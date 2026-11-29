@@ -378,11 +378,15 @@ class TestPrimaryWhisperLifecycle(unittest.TestCase):
     def test_default_windows_cpu_releases_only_after_quiet_period(self):
         import transcriber
 
-        whisper, _, _, cache_setting = self._engine()
-        self.assertEqual(cache_setting, "1")
-        self.assertFalse(whisper.release_if_idle())
-        with patch.object(transcriber.time, "monotonic",
-                          return_value=whisper._last_model_use + transcriber.PRIMARY_WHISPER_IDLE_SECONDS):
+        # This fractional clock value exposes rounding when elapsed time is subtracted.
+        start = 450.0075187969925
+        deadline = start + transcriber.PRIMARY_WHISPER_IDLE_SECONDS
+        with patch.object(transcriber.time, "monotonic", return_value=start) as clock:
+            whisper, _, _, cache_setting = self._engine()
+            self.assertEqual(cache_setting, "1")
+            clock.return_value = deadline - 0.001
+            self.assertFalse(whisper.release_if_idle())
+            clock.return_value = deadline
             self.assertTrue(whisper.release_if_idle())
             self.assertIsNone(whisper.model)
             self.assertFalse(whisper.release_if_idle())

@@ -613,7 +613,8 @@ class WhisperTranscriber:
         if not _WHISPER_INFERENCE_LOCK.acquire(blocking=False):
             return False
         try:
-            if self.model is None or time.monotonic() - self._last_model_use < PRIMARY_WHISPER_IDLE_SECONDS:
+            deadline = self._last_model_use + PRIMARY_WHISPER_IDLE_SECONDS
+            if self.model is None or time.monotonic() < deadline:
                 return False
             self.model = None
             # The tokenizer and native wrappers can retain a cycle after a reload.
