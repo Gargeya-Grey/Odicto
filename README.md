@@ -35,20 +35,20 @@ update that copy with its `odicto update` instead, and do not run this installer
 3. Windows can show a blue box, "Windows protected your PC". Click **More info**, then **Run anyway**.
    Windows shows this box for apps from a publisher that has not bought a code-signing certificate.
    Odicto is free and has no certificate yet. Its code is public in this repository.
-4. A window shows three steps and takes a few minutes. You do not need to type anything.
-   At the end, Odicto is running, it starts when you sign in, and Setup opens in your browser.
-5. Try it: click in a text box, press **Ctrl** and **\`** (the key under Esc), speak, and press them again.
+4. Wait for the installer to open **Odicto Setup** in your browser.
+5. In Setup, follow any permission prompts and select **Start Odicto**. When **Try dictation**
+   appears, dictate a sentence.
 
-If a copy of Odicto that you installed from its folder is on the computer, the installer installs
-the new copy but does not start it, because two copies must never run together. Follow
+If the installer finds a copy from a source folder, it installs the new copy and asks you to
+move your settings before you open Setup. Follow
 [Moving from a source checkout](#moving-from-a-source-checkout). The installer finds that copy by
 its Start Menu and Startup shortcuts only. If you made it without shortcuts, stop it before you run
 the installer. If you run the installer again on a computer that has the new copy, it repairs that
 copy and keeps your start-at-sign-in choice.
 
-The Start Menu then has **Odicto**, **Odicto Setup** and **Stop Odicto**. You never need a terminal.
-Updates install by themselves when Odicto starts. To stop Odicto starting at sign-in, turn it off
-in Task Manager, **Startup apps** ("Odicto managed").
+Open **Odicto Setup** from the Start Menu to resume. The Start Menu also has **Odicto** and
+**Stop Odicto**. Open **Odicto** from the Start Menu to start with update checks. If you enable start at sign-in, you can
+turn it off in Task Manager under **Startup apps** ("Odicto managed").
 
 If Odicto says **Another copy of Odicto is running**, a different Odicto is already on, usually
 a copy that you installed from a source folder. Odicto does not start a second copy, because
@@ -76,14 +76,14 @@ On Ubuntu, Debian or Linux Mint, press **Ctrl + Alt + T** to open a terminal. Pa
 wget -nv -O- https://github.com/Gargeya-Grey/Odicto/releases/latest/download/install-odicto.sh | bash
 ```
 
-It takes a few minutes. It installs Odicto, turns on start at login, starts Odicto and opens Setup in
-your browser. On Ubuntu or Debian it can ask for your password once, to install system packages. On a
-Mac, if it says that Odicto did not start, turn on **Accessibility** and **Input Monitoring** for
-Terminal (System Settings, Privacy & Security), then run the line that it prints.
+The installer takes a few minutes and opens Setup in your browser. On Ubuntu or Debian it can
+ask for your password to install missing system packages. Follow the steps on the **Home** page
+in Setup. If macOS asks you to reopen Terminal, close all Setup tabs first. Then run the Setup
+command printed by the installer in the new Terminal window.
 
 Linux needs an X11 (Xorg) session. Ubuntu 25.10 and newer have no Xorg session, so Odicto does not run
 on them yet. If a copy of Odicto that you installed from a source folder is on the computer, the
-installer installs the new copy but does not start it, because two copies must never run together.
+installer installs the new copy and asks you to move your settings before opening Setup.
 Follow [Moving from a source checkout](#moving-from-a-source-checkout). The installer finds that copy by
 its start-at-login entry and by a running process. If you run the line again on a computer that has the
 new copy, it repairs that copy and keeps your start-at-login choice.
@@ -105,8 +105,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install-managed.ps1
 bash install-managed.sh
 ```
 
-The [install guide](docs/install.md#macos) shows each click for macOS and Linux, including how to
-open a terminal in the folder.
+Follow the [install guide](docs/install.md) for Setup and the first dictation.
 
 The installer supplies Python, verifies the release and installs the `odicto`
 command. You do not need Git, Node, npm or a preinstalled Python. It does not start
@@ -126,9 +125,11 @@ This opens the settings UI in your browser and starts its local web server.
 The usual address is **http://127.0.0.1:8765**. If that port is occupied, Odicto
 opens and prints the selected address. No separate server command is needed.
 
-Choose the speech backend and microphone. Local Whisper works without an API key;
-its first use may download model weights. Add a provider key only for the cloud
-features you want. Configure vocabulary, Polish and hotkeys, then save.
+On **Home**, follow the permission prompts and select **Start Odicto**. Local Whisper works
+without an API key. For local dictation, Odicto downloads the selected model on first start
+if it is missing.
+Change the microphone, vocabulary, Polish settings or hotkeys as needed. Add a provider key
+for the cloud features you choose.
 
 Closing Setup shuts down its web server. Dictation is a separate background app.
 
@@ -188,9 +189,11 @@ indicator changes when Save restarts Odicto.
 
 ## Updates and settings
 
-Automatic update checks run before `start` and `setup`, at most once every eight
+Automatic update checks run before `start`, at most once every eight
 hours. New versions are downloaded and verified separately. A running app or open
 Setup defers activation. Offline checks keep the installed version available.
+Setup opens and starts the currently installed version. To apply a staged update, close
+Setup and stop Odicto, then run `odicto update`.
 
 Settings, provider keys and your private prompt live in a stable data directory,
 separate from versioned application files. Updates preserve them. Use
@@ -278,7 +281,6 @@ The repository holds application code in `app/`, UI assets in `assets/`, tests i
 and documentation in `docs/`. Daily use goes through the installed `odicto` command.
 
 - [Step-by-step install guide](docs/install.md)
-- [Plan: zero-prerequisite install on macOS and Linux](docs/plans/zero-prerequisite-install-macos-linux.md)
 - [Development and advanced configuration](docs/development.md)
 - [Architecture and invariants](docs/architecture.md)
 - [Engineering notes](docs/engineering-notes.md)

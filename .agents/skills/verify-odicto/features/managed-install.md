@@ -68,45 +68,32 @@ establish Wayland support, or replace an owner-confirmed real dictation journey.
 
 ## Double-click installer and Start Menu (Windows)
 
-`tests/test_easy_install.py` runs a built `Install-Odicto.cmd` with a fake bootstrap and a fake
-`odicto.cmd` (order autostart, start, setup; exit codes; `wait-ready` answers 0, 20, 21 or 1) and
-writes real shortcuts in a temp Programs folder. A real install from the published asset needs a fresh Windows user or machine,
-with the owner's hands: download it, pass SmartScreen, and confirm the Start Menu items, the
-HUD after start, and Setup in the browser. Never run it on a machine that runs Odicto for real.
-
-### When Odicto waits
-
-The install downloads the speech model in the step "Getting the speech model" (the first start
-then has nothing to download). `odicto start` succeeds when Odicto runs, even if it still waits.
-It then prints one line that says what for: no microphone, a speech model that did not load, or a
-model that still downloads. The installer asks once more, and in that case ends with a yellow
-"Odicto is running. It is not ready to dictate yet." instead of "Odicto is ready.". Setup still
-opens and the exit code stays 0. `odicto run status` prints a `Start-up:` line that names the
-stage and the last failed step. An update that activates a new release is stricter: its first
-start must reach full readiness, or the old release comes back. To prove the waiting path on a
-fresh user, start with no microphone (disable it in Device Manager) and expect the yellow
-summary and the notice; enable the microphone and expect dictation to work without a restart.
+`tests/test_easy_install.py` runs the built `Install-Odicto.cmd` with a fake bootstrap
+and a fake `odicto.cmd`. The installer calls `setup` once. The fixture checks the exits
+and the resume instructions, including when Start Menu shortcuts are missing or point
+elsewhere. The fixture writes real shortcuts only in a temporary Programs folder.
 
 ### Owner checklist: a fresh Windows user
 
-Use a new local Windows account (Settings, Accounts, Other users) or a Windows Sandbox with a
-microphone. No Odicto, Git or Python is installed there.
+Use a new local Windows account or a Windows Sandbox with a working microphone.
+Use an account separate from the one used for everyday dictation.
 
-1. Open the README's **Download for Windows** link. Expect `Install-Odicto.cmd` (about 10 KB).
-   Keep the file when the browser asks.
-2. Double-click it. Expect "Windows protected your PC". Click **More info**, then **Run anyway**.
-3. Expect a console window with "Step 1 of 3" to "Step 3 of 3" and no question. At the end,
-   expect "Odicto is ready.", the Odicto icon near the clock, Setup in the browser, and "Press
-   any key to close this window." The HUD is not visible while Odicto waits; that is correct.
-4. Dictate in Notepad, or in the browser's address bar (Windows Sandbox has no Notepad): tap Ctrl+\`. Expect the HUD at the bottom of the screen. Speak, tap
-   Ctrl+\` again, and expect the words at the cursor.
-5. Start Menu: expect the folder **Odicto** with Odicto, Odicto Setup and Stop Odicto, each with
-   the Odicto logo. Stop Odicto removes the icon near the clock; Odicto brings it back (dictate
-   once more); Odicto Setup opens Setup.
-6. Task Manager, Startup apps: expect "Odicto managed", enabled. Sign out and in: the icon near
-   the clock returns, and dictation works.
-7. Repair: double-click `Install-Odicto.cmd` again. Expect the same three steps, one running
-   Odicto (type a sentence; no letter twice), and the start-at-sign-in choice unchanged.
+1. Open the README's **Download for Windows** link. Open the downloaded file. If
+   SmartScreen offers **Run anyway**, use it only for the official download you chose.
+2. Expect two steps and the installed message. Confirm that Setup opens in the browser
+   and Task Manager has no new Odicto startup entry. At this point no Odicto icon
+   should appear next to the clock.
+3. Close Setup. Open **Odicto Setup** from the Start Menu. Confirm that the same first-run
+   page appears. Select **Start Odicto**. On a fresh account, wait for the first model
+   download. If the microphone is unavailable, expect a waiting message in Setup.
+4. When Setup shows **Try dictation**, dictate there and in Notepad. Expect the HUD
+   during capture and your words at the cursor.
+5. Use **Stop Odicto** from the Start Menu. The icon goes away. Open **Odicto Setup**
+   and select **Start Odicto** again. Confirm that the cached model is used.
+6. To prove opt-in sign-in startup, run the installed `odicto autostart`, sign out, and
+   sign in. Expect one Odicto owner and working dictation.
+7. Open `Install-Odicto.cmd` again. Expect it to open Setup. Confirm that settings and
+   the sign-in entry stay and that dictation still types one copy of each letter.
 8. Optional, needs a fresh clone of 1.5.0 or later in the same account that was never migrated
    (a migrated checkout forwards its launchers to the managed copy), installed with
    `install.ps1 -NoShortcuts` (without the flag it takes over the Start Menu items). Call the
@@ -123,43 +110,42 @@ microphone. No Odicto, Git or Python is installed there.
 
 ## One-line installer (macOS and Linux)
 
-`tests/test_posix_easy_install.py` runs a built `install-odicto.sh` from a pipe (`cat | bash`) with
-fake `uname`, `curl`, `uv`, `sudo`, `apt-get`, `dpkg-query` and `ps`, and a fake managed `odicto`
-(order autostart, start, the readiness check, setup; exit codes; a source copy that blocks the start).
-CI builds the file and pipes it into `bash` on every macOS and Linux job. A real install needs a
-clean machine and the owner's hands: grant the Mac permissions, dictate, and sign out and in.
-Never run it on a machine that runs Odicto for real.
+`tests/test_posix_easy_install.py` runs the generated `install-odicto.sh` from a Bash
+pipe with fake platform commands and a fake managed launcher. Check that installation
+opens Setup with the absolute managed path and does not start dictation or enable
+sign-in startup. The tests replay the printed command after a Setup failure. CI runs
+the same Bash-pipe route with fakes on macOS and Linux.
 
-### Owner checklist: a Mac (for example a new Mac Studio)
+Only a real new user or clean machine can prove the download, permission, microphone,
+and text-insertion path. An owner drives that check on a test account.
 
-Use a new macOS user (System Settings, Users & Groups) with a microphone. No Odicto, Homebrew,
-Git or Python is needed.
+### Owner checklist: a Mac
 
-1. Open Terminal (Command + Space, `Terminal`, Return). Paste the line from the README and press
-   Return. Expect "Step 1 of 3" and no question.
-2. Expect macOS to ask for Accessibility and for Input Monitoring, and System Settings to open on
-   the pane. Turn on the entry it names (Terminal, or `python3.12`), for both permissions.
-3. Paste the line again. Expect "Odicto is ready." (or "not ready to dictate yet" while a microphone
-   prompt is open: click Allow), and Setup in the browser.
-4. Dictate in TextEdit: tap Control+\`, speak, tap Control+\` again. Expect the words at the cursor
-   and the HUD at the bottom of the screen.
-5. Sign out and in. Expect Odicto to run again without Terminal (the LaunchAgent
-   `com.odicto.managed`), and dictation to work. This is the first proof that the permissions hold
-   for a start at sign-in.
-6. `"$HOME/Library/Application Support/Odicto/bin/odicto" update`. Expect "is up to date" or a working
-   update, also when Terminal's PATH has no `~/.local/bin`.
-7. Clean up: `odicto stop`, then delete the test user.
+1. Create a new macOS user with a microphone. Paste the README command into Terminal.
+   Expect the installed message, a resume command, and Setup in the browser.
+2. On **Home**, grant the permissions Setup requests. Turn on the entry macOS names.
+   If Settings asks you to quit and reopen Terminal, close all Setup tabs first.
+   Run the printed command in the new Terminal window. Confirm that Setup reflects the change.
+3. Select **Start Odicto**. Allow microphone access if macOS prompts you. On a fresh
+   user, confirm that Setup reports speech model preparation while the model downloads.
+4. Dictate into the **Try dictation** field and TextEdit. Confirm that the words land
+   at the cursor. Record the running version and health state with the verify-odicto
+   doctor and log report.
+5. Close and reopen Setup with the printed command. After a second test, choose whether
+   to enable sign-in startup with the managed `autostart` command. If enabled, sign
+   out and back in to check the LaunchAgent and repeat the TextEdit test.
+6. Stop Odicto in the test account. Remove that account only if you created it for this test.
 
-### Owner checklist: Linux (an Ubuntu 24.04 or Linux Mint machine or VM, Xorg session)
+### Owner checklist: Linux (Ubuntu 24.04 or Linux Mint, Xorg session)
 
-1. Log in with an Xorg session. Open a terminal, paste the README line. Expect one password
-   question (for system packages), then "Step 1 of 3" to "Step 3 of 3" and Setup in the browser.
-2. Dictate in the text editor: tap Ctrl+\`, speak, tap again. Expect the words at the cursor.
-3. Log out and in. Expect Odicto to run again (`~/.config/autostart/odicto-managed.desktop`).
-4. `~/.local/share/odicto/bin/odicto update` from the autostarted session: expect no
-   "uv was not found".
-5. Ubuntu 25.10 or newer (no Xorg session): expect the installer to stop before the password
-   question with "Nothing was installed" and the reason.
+1. Paste the README command in an Xorg session. When system packages are missing,
+   expect a password prompt. Expect the installed message and Setup in the browser.
+2. Select **Start Odicto**. Confirm a sentence appears in an editor and reopen Setup
+   with the printed command.
+3. If you choose to enable sign-in startup, run the managed `autostart` command. Sign
+   out and back in. Confirm dictation works and there is one managed desktop startup entry.
+4. On a Wayland-only desktop, expect the installer to explain the session requirement
+   before downloading or asking for a password.
 
 ### WSL (testing only)
 

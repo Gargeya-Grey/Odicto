@@ -100,24 +100,26 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-11-24, macOS hotkey recorder & keycaps (PR #50): updated hotkey capture script
 # (immediate commit on primary keydown, physical code fallback for Option/Shift/Ctrl,
 # Esc cancel, AI_HOTKEY primary sync) and Mac-aware Option label / Controls footnote.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': 'e262850827092380f1a3820dc77f18a12697c3b02c0cde7f977b09781781910a',
- 'provider_meta': '340f10414a3b73a7935a862f0f7da0a8c22cef07bab53e72e4899665f8ff883c',
- 'provider_openrouter': 'caf771f5c3ee9588a1cc2ca69d4930f15b6646c3cb9a3e30a1899334478a337a',
- 'provider_gemini': '32c9e46125ba09604e11eae46eb16d14e7497407f0594bfc7b94d2827fe830df',
- 'provider_ollama': 'bdde7571e4745b807a3b5da42ec8b7193d15da0cb58efc43c006fd3c77083c29',
- 'provider_none': 'e262850827092380f1a3820dc77f18a12697c3b02c0cde7f977b09781781910a',
- 'provider_groq': 'a04aadf1581918fba719f25a19a46a197cbd0fa14d9bfbd404ed30c257f715a3',
- 'polish_enabled': '3f2f177e2405ff68062fb9b9c8603729328566d68392feb554f76d0a90a84555',
- 'history_and_custom': '2187b0119ebc174ac61585ce245131e99341d2c6c4dd7113ee9e45eac22f4794',
- 'hotkey_short': 'b9ca28a993139121c2eff4dd72850dccfce5b20ab5ba32467292a60af3becb08',
- 'stt_gemini': '4f2260870ba162df62bc8307f4cc9dbd6c33730a8e2297e16854c64a039efe73',
- 'prompt_from_file': 'b560019dca0ec8ea13500ec62d8e88e9780cd320906e5694d6d8b5b49458695b',
- 'prompt_from_inline_env': '1f552b1367dca337e751402b71dfb097acf06c401efc75eaeb32a4ddcef27696',
- 'msg_ok': '994e5af4662dcf569971325b7d51e48eb979a2b1d11a5f3071c7682c40ee60a5',
- 'msg_err': '921650cf03a9529751281b6aa7eef4fbabeb0894975291428b818fc2a43fd3c1',
- 'msg_neutral': 'f42b1228a0087e16f51c7e9391a8066a171e57aa4e2ba8144894b80b92e0779e',
- 'admin_on': 'd21cf60d0ded3425e801b90070f2be0694359d7194bf4f8d7546ae0252016ea2',
- 'admin_unavailable': '78a8a61efd56969522e542181137da820ff0c7aeb080bb0776641a7521fba5d5'}
+# 2026-11-29: Home reports missing permissions and startup waits and offers
+# a local dictation practice field. The previous template reproduced all prior hashes.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '82f861d394bbd8b3fe273a8c71883d036c5802db978ba2b7465def2133f48d99',
+ 'provider_meta': '8e179dc77684e2ec1e34b082aedc95eb828610b2be53b75a5cb72bb54870fd25',
+ 'provider_openrouter': '02fbf133712f1ae25194e0a6c12125984609e45c6eeb2f55324939fedda0b04e',
+ 'provider_gemini': 'c24b0916670b1c5b96bbf27923b96738db9a7af6ad52830cc67c311c730d3f23',
+ 'provider_ollama': 'a27e8405715f550cbbfde9d5456c32dda74c7fe9e7a034938af787638ff6a5a1',
+ 'provider_none': '82f861d394bbd8b3fe273a8c71883d036c5802db978ba2b7465def2133f48d99',
+ 'provider_groq': 'f71fac6df8f78eb5227bfa5ebc17f9da111620ccce2289dc77ce3014ad76cb42',
+ 'polish_enabled': 'a0e701dd686cfeee404860c3c312f14fbc395c7b1c2b2a9762efd544995c38d3',
+ 'history_and_custom': 'b843ffdf77f76d19ae348f3c9a53955be3ac8712cb410c611d9815886c8a4953',
+ 'hotkey_short': '72b23cb72680c356917f0b970b2e14dd3c9a47c62f880f139dc7579b5979007f',
+ 'stt_gemini': '7561de66d4736fa6a4c4f8ebe9566f5ec6c317d2d6f212a99296640430744000',
+ 'prompt_from_file': '8ecafef03045210f7f7b9ca5c014d663b8e68cbd80f243af35df3e05c1ff58d6',
+ 'prompt_from_inline_env': 'aa99cf4a020a137b10c831e436244fba31db09fbd0f6daefcb74b9d03cee5e3d',
+ 'msg_ok': '0704e58cf59513f6ac262cb36e424f7f648970c4393c86c33fd49afc817fd053',
+ 'msg_err': 'c7b724112c355e4d4dd9f56078a102b9b98ce0b98c93a930853e69e5990c3893',
+ 'msg_neutral': '905fbb4c6c27da1165bcd1415bbec0053eb6ac88a625a4ff9da96273b4ff6d91',
+ 'admin_on': 'e7c43403d4ce3817b7e33623861cab45011e72d536a5ddb1e4fc51f3e2b219cf',
+ 'admin_unavailable': 'd88ca1de7e2e5d416e3edc1a6de1912f01caedd3416d4ef7f57c724c98b044b1'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

@@ -109,15 +109,13 @@ jobs:
           [IO.File]::WriteAllText("$PWD/out/$name.sha256", "$hash  $name`n")
           "name=$name" >> $env:GITHUB_OUTPUT
 
-      # One file a Windows user can double-click: the same verified bootstrap, then start
-      # at sign-in, start and Setup. Unsigned, so Windows SmartScreen asks once.
+      # The Windows installer runs the verified bootstrap, then opens Setup.
       - name: Build the double-click Windows installer
         run: |
           .venv\Scripts\python.exe tools/distribution/build_easy_installer.py out/Install-Odicto.cmd
           if ($LASTEXITCODE -ne 0) { throw 'installer build failed' }
 
-      # One file a macOS or Linux user pastes into a terminal as `curl -fsSL <url> | bash`: the same
-      # verified bootstrap, then start at login, start and Setup. Built here, tested in the gate.
+      # The macOS and Linux installer runs the verified bootstrap, then opens Setup.
       - name: Build the one-line macOS and Linux installer
         run: |
           .venv\Scripts\python.exe tools/distribution/build_posix_installer.py out/install-odicto.sh

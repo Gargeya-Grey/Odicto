@@ -717,8 +717,8 @@ cloud install would be the opposite trade: +741 MB for a 2 s gain on a rare fail
 How it works (`_LocalWhisperFallback` in `app/transcriber.py`): each backup use restarts a
 daemon `threading.Timer` (`WHISPER_FALLBACK_IDLE_SECONDS = 600`). The timer drops the model
 only when no backup decode runs and no newer use has restarted it (a generation number), then
-runs `gc.collect()`. The next failure loads the model again. The primary Whisper
-(`STT_PROVIDER=whisper`) and a live-only Whisper are separate objects and stay loaded.
+runs `gc.collect()`. The next failure loads the model again. Primary and live-only
+Whisper use separate objects.
 
 **MKL keeps memory per released model.** The first version released the model but kept
 about 124 MB per load-and-release cycle: committed memory after each release went 262, 386,
@@ -737,6 +737,21 @@ starts. So the value goes with a marker, `ODICTO_SET_MKL_DISABLE_FAST_MM=1`, and
 `app/main.py` removes a marked value before anything can load ctranslate2. Without that, a
 switch from a cloud engine to Whisper through Save would start a primary Whisper with the
 cache off (about 70 ms slower per 5 s clip). A value the user set has no marker and stays.
+
+### Idle release for the Windows primary Whisper model
+
+Windows primary tiny and base Whisper models on CPU load at startup to confirm
+the installation. Ten minutes after their last use, the runtime monitor releases
+the model when dictation is idle. On the next capture, Odicto starts reloading it
+while the user speaks. A decode that arrives first loads it itself. A reload uses
+cached files without contacting the model host, and can fetch the model again
+if those files were removed. The same lock protects decoding, reload and release.
+Garbage collection after release reclaims cycles left by repeated reloads.
+
+Odicto disables the MKL buffer cache for this case before ctranslate2 loads, so
+repeated releases can recover the native memory. It honors an explicit MKL
+override and keeps the weights loaded if ctranslate2 was already imported with
+unknown settings.
 
 ### By eye
 

@@ -205,7 +205,7 @@ class TestPathHint(unittest.TestCase):
 
             def run_install(env_path: str) -> str:
                 out = io.StringIO()
-                mgr = self.manager.Manager(home=home, speech_preparer=lambda *_: None)
+                mgr = self.manager.Manager(home=home)
                 with patch.object(self.manager, "Manager", return_value=mgr), \
                      patch.object(mgr, "update", return_value=record), \
                      patch.object(mgr, "active", return_value=None), \

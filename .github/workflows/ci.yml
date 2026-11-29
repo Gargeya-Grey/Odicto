@@ -123,8 +123,8 @@ jobs:
             XDG_SESSION_TYPE=x11 T_HOME="$managed" T_LOG="$work/log" T_FAKE="$work/fake-odicto" bash \
             > "$work/output.txt" 2>&1 || { cat "$work/output.txt"; echo "the installer exited non-zero"; exit 1; }
           cat "$work/output.txt"
-          printf 'autostart\nstart\nwait-ready --timeout 5 --report-waiting\nsetup\n' | diff - "$work/log"
-          grep -q 'Odicto is ready.' "$work/output.txt"
+          printf 'setup\n' | diff - "$work/log"
+          grep -Fq 'Odicto is installed. Continue in Setup.' "$work/output.txt"
       - name: Retain exact OS, install, test and smoke evidence
         if: always()
         uses: actions/upload-artifact@v4

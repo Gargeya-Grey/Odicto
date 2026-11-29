@@ -482,17 +482,21 @@ print('NATIVE DEPENDENCY PASS')
         self.assertIn(str(self.manager.update_log), err)
         self.assertEqual(self.manager.active()["version"], "v1.2.0")
 
-    def test_update_while_odicto_runs_says_it_is_ready_for_the_next_start(self):
+    def test_update_while_odicto_runs_explains_how_to_activate_the_staged_release(self):
         self.initial()
         self.add_release("v1.3.0")
         with dist.file_lock(self.manager.data / "dictation.lock"):
             code, out, err = self._update_output()
         self.assertEqual(code, 0, err)
         self.assertNotIn("failed", out)
-        self.assertIn("Odicto 1.3.0 is ready.", out)
-        self.assertIn("odicto restart", out)
+        self.assertIn("Odicto 1.3.0 is ready to install. Close Setup and stop Odicto.", out)
+        self.assertIn("Then run:\n  odicto update", out)
         self.assertEqual(self.manager.active()["version"], "v1.2.0")
         self.assertTrue((self.manager.home / "pending.json").exists())
+        code, out, err = self._update_output()
+        self.assertEqual(code, 0, err)
+        self.assertIn("Odicto 1.3.0 is ready.", out)
+        self.assertEqual(self.manager.active()["version"], "v1.3.0")
 
     def test_a_failed_check_does_not_point_at_the_install_log(self):
         self.initial()

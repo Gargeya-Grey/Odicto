@@ -14,6 +14,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+from contextlib import suppress
 import os
 import json
 import time
@@ -53,10 +54,12 @@ def cmd_setup(_args) -> int:
     return 0
 
 
-def _managed_receipt(state: str) -> None:
+def _managed_receipt(state: str, *, setup_port: int | None = None) -> None:
     from state_lock import StateLease
     path = Path(os.environ["ODICTO_LAUNCH_RECEIPT"])
     value = {"token": os.environ["ODICTO_LAUNCH_TOKEN"], "pid": os.getpid(), "state": state}
+    if setup_port is not None:
+        value["setup_port"] = setup_port
     home = Path(os.environ["ODICTO_MANAGED_HOME"])
     with StateLease(home / "launch-intent.lock"):
         intent = json.loads((home / "launch-intent.json").read_text(encoding="utf-8"))
@@ -152,41 +155,16 @@ def cmd_managed_owner(_args) -> int:
     return 0
 
 
-def cmd_prepare_speech(_args) -> int:
-    """Download the configured Whisper model now (the managed install runs this once).
-
-    Local Whisper is also the backup of the cloud engines, so every provider needs it.
-    A value that is an existing folder is a local model: nothing to download. The error line
-    names only the class of the failure, never a path or a key.
-    """
-    from config import Config
-
-    size = str(Config.WHISPER_MODEL_SIZE or "").strip()
-    if os.path.isdir(size):
-        print("The speech model is a local folder. Nothing to download.")
-        return 0
-    try:
-        from faster_whisper.utils import download_model
-
-        try:  # a repair finds it cached and asks no server
-            cached = os.path.isfile(os.path.join(download_model(size, local_files_only=True), "model.bin"))
-        except Exception:
-            cached = False
-        if not cached:
-            download_model(size)
-    except Exception as error:
-        print(f"The speech model was not downloaded ({type(error).__name__}).", file=sys.stderr)
-        return 1
-    print(f"The speech model '{size}' is ready.")
-    return 0
-
-
 def cmd_managed_setup(_args) -> int:
     import setup_web
     import webbrowser
     from state_lock import StateLease
     if not os.environ.get("ODICTO_MANAGED_HOME") or not os.environ.get("ODICTO_LAUNCH_TOKEN"):
         raise RuntimeError("The managed setup command requires its supervising launcher")
+
+    def report_address(port: int, reused: bool) -> None:
+        _managed_receipt("setup-reused" if reused else "setup-owned", setup_port=port)
+
     _managed_startup_guard()
     lease = StateLease(Path(_data_root()) / "setup.lock")
     try:
@@ -196,13 +174,14 @@ def cmd_managed_setup(_args) -> int:
         for port in range(first, first + 10):
             url = setup_web._existing_setup_url(port)
             if url:
-                webbrowser.open(url)
+                report_address(port, True)
+                with suppress(OSError, webbrowser.Error):
+                    webbrowser.open(url)
                 return 0
         print("This installation's Setup is busy; its existing page is not ready yet.", file=sys.stderr)
         return 1
     try:
-        _managed_receipt("setup-owned")
-        setup_web._run_server()
+        setup_web._run_server(on_listening=report_address)
         return 0
     finally:
         lease.__exit__(None, None, None)
@@ -541,8 +520,7 @@ def cmd_remove_autostart(_args) -> int:
 
 
 def main() -> int:
-    internal = {"_managed-owner": cmd_managed_owner, "_managed-setup": cmd_managed_setup,
-                "_prepare-speech": cmd_prepare_speech}
+    internal = {"_managed-owner": cmd_managed_owner, "_managed-setup": cmd_managed_setup}
     if len(sys.argv) == 2 and sys.argv[1] in internal:
         return internal[sys.argv[1]](None)
     parser = argparse.ArgumentParser(prog="odicto")

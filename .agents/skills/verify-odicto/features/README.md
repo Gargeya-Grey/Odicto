@@ -10,7 +10,7 @@ the owner's hands plus `log_report.py`, and what proves it.
 | Hotkey responsiveness | [responsiveness.md](responsiveness.md) | `hud_lag` ≤ 1 s after idle; doctor working set stays high |
 | F7 live dictation | [live-f7.md](live-f7.md) | interim captions in the pill; one insert at stop |
 | Vocabulary and Polish | [vocabulary-polish.md](vocabulary-polish.md) | spelling hints reach STT, F8 applies editing guidance to a selection or supported field |
-| Managed installation, migration and updates | [managed-install.md](managed-install.md) | customer install path, source retirement, stable admin/settings, activation and rollback |
+| Managed installation, migration and updates | [managed-install.md](managed-install.md) | installer opens Setup, first dictation works, settings and ownership survive updates |
 | Cancel (Esc) | [cancel.md](cancel.md) | `Cancelled. Nothing inserted.`; nothing pasted |
 | The leaf HUD | [hud-leaf.md](hud-leaf.md) | offscreen renders of every state at 100 % and 200 %; owner accepts the look; `hud_lag` ≤ 1 s |
 

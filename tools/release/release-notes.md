@@ -4,9 +4,9 @@
 
 Stable releases only: a pre-release does not have this file, and the file always installs the
 latest stable release. Download `Install-Odicto.cmd` below and double-click it. Windows can show
-"Windows protected your PC", because the file is not signed: click **More info**, then **Run
-anyway**. The window installs Odicto in a few minutes. Then Odicto starts at sign-in, it is
-running, and Setup opens in your browser. The Start Menu has Odicto, Odicto Setup and Stop Odicto.
+"Windows protected your PC". If you trust the download, select **More info** and then
+**Run anyway** if available. After installation, follow the steps on **Home** in Setup.
+To resume later, open **Odicto Setup** in the Start Menu.
 An Odicto that this installer or `install-managed.ps1` installed in its default folder is
 updated in place. A copy in your own folder (`-HomePath`) is not: update it with its
 `odicto update` instead, and do not run this file.
@@ -15,8 +15,8 @@ Do you already use Odicto from a source folder? Quit it first and turn off its s
 Scheduler if you used Admin mode.
 The installer does not see that task. A source copy older than 1.5.0
 does not check for other copies, so never run it beside the new copy. When the installer finds
-the source copy's Start Menu or Startup shortcut, it installs the new copy but does not start
-it, turn on start at sign-in or open Setup. Then follow "Existing source installations" below.
+the source copy's Start Menu or Startup shortcut, it asks you to move your settings
+before opening Setup. Follow "Existing source installations" below.
 
 ### Windows, from a terminal
 
@@ -45,10 +45,11 @@ wget -nv -O- https://github.com/Gargeya-Grey/Odicto/releases/latest/download/ins
 ```
 
 It needs no Python, Homebrew or Git. Linux asks for your password once, only to install system
-packages. In a few minutes Odicto starts at sign-in, it is running, and Setup opens in your browser.
-On a Mac, macOS asks for Accessibility and Input Monitoring: turn both on, then paste the line again.
+packages. After installation, follow the steps on **Home** in Setup. On a Mac, grant
+the permissions Setup requests. If macOS asks you to reopen Terminal, close all Setup tabs first.
+In the new Terminal window, run the printed Setup command.
 When the installer finds a source copy of Odicto (its start-at-sign-in entry, or a copy that runs
-now), it installs the new copy but does not start it. Then follow "Existing source installations" below.
+now), it asks you to move your settings before opening Setup. Follow "Existing source installations" below.
 
 Linux needs an X11 (Xorg) desktop. Ubuntu 25.10 and newer have no Xorg session, so they are not
 supported yet. Odicto in WSL is for testing only: its keys work only while a Linux window has focus.
@@ -62,12 +63,12 @@ directory and run:
 bash install-managed.sh
 ```
 
-Use the command path printed by the installer to run `odicto setup`, then
-`odicto start`. On macOS, grant Accessibility and Input Monitoring when requested.
+Use the Setup command printed by the installer. Follow the steps on **Home**.
 
 ### Updates and rollback
 
-The managed command checks for updates before launch. It stages verified versions
+The Start Menu item **Odicto** and `odicto start` check for updates. Setup uses the installed
+version. Odicto stages verified versions
 separately and activates them after Odicto and Setup release their locks. Settings
 stay in a stable data directory. Run `odicto update` to check immediately, or
 `odicto rollback` to restore the previous ready version. Automatic checks can be

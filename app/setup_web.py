@@ -25,6 +25,7 @@ import threading
 import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from typing import Callable
 from urllib.parse import parse_qs, quote, unquote
 
 from theme import DEFAULT_THEME, PRESETS as THEME_PRESETS, hud_palette, page_theme, parse_theme, theme_hue_k
@@ -960,11 +961,60 @@ def _pid_alive(pid) -> bool:
         return False
 
 
+_MAC_PERMISSION_LABELS = {
+    "macos_accessibility": "Accessibility",
+    "macos_input_monitoring": "Input Monitoring",
+    "macos_microphone": "Microphone",
+}
+_WINDOWS_MIC_HELP = (
+    "Check that a microphone is connected. In Windows microphone settings, allow desktop apps to use it."
+)
+
+
+def _setup_permission(waiting_for: str) -> dict | None:
+    """The next check the user can act on. Reading status never opens Settings."""
+    if sys.platform == "darwin":
+        from platforms.preflight import environment_problems
+
+        for problem in environment_problems():
+            label = _MAC_PERMISSION_LABELS.get(problem.code)
+            if label is not None:
+                return {"code": problem.code, "label": label, "message": problem.message}
+    elif sys.platform == "win32" and waiting_for == "mic":
+        return {"code": "windows_microphone", "label": "Microphone settings", "message": _WINDOWS_MIC_HELP}
+    return None
+
+
+def open_setup_permission(code: str) -> dict:
+    """Act only on the current permission, never a path or command from the request."""
+    permission = runtime_status()["permission"]
+    if not permission or permission["code"] != code:
+        return {"ok": False, "message": "Odicto's status has changed. Check the current step."}
+
+    if code in ("macos_accessibility", "macos_input_monitoring"):
+        from platforms.preflight import Problem, guide_to_consent
+
+        lines = []
+        guide_to_consent([Problem("error", code, permission["message"])], out=lines.append)
+        return {"ok": bool(lines), "message": " ".join(lines) or permission["message"]}
+    if code == "macos_microphone":
+        from platforms import macos
+
+        return {"ok": macos.open_privacy_pane("microphone"), "message": permission["message"]}
+    if code == "windows_microphone":
+        try:
+            os.startfile("ms-settings:privacy-microphone")
+        except OSError:
+            return {"ok": False, "message": "Open Settings and look for Microphone under Privacy."}
+        return {"ok": True, "message": permission["message"]}
+    return {"ok": False, "message": "This permission is not available."}
+
+
 def runtime_status() -> dict:
     """What the page shows about the running Odicto, read from its health file.
 
-    Only lifecycle facts: running, ready, state and the microphone's name. A stale
-    file or a dead PID reads as not running.
+    Only lifecycle facts, no text or credential data. A stale file or a dead
+    PID reads as stopped and does not contribute readiness or a wait reason.
     """
     _, admin_enabled = _admin_mode_state()
     out = {
@@ -976,14 +1026,16 @@ def runtime_status() -> dict:
         "state": "",
         "microphone": "",
         "admin": admin_enabled,
+        "waiting_for": "",
+        "permission": None,
     }
     try:
         with open(os.path.join(str(DATA_ROOT), "dictation-health.json"), "r", encoding="utf-8") as handle:
             data = json.load(handle)
     except (OSError, ValueError):
-        return out
+        data = {}
     if not isinstance(data, dict):
-        return out
+        data = {}
     updated = data.get("updated_at")
     fresh = (
         isinstance(updated, (int, float))
@@ -991,6 +1043,7 @@ def runtime_status() -> dict:
         and -5.0 <= time.time() - updated <= _HEALTH_FRESH_S
     )
     if not fresh or not _pid_alive(data.get("pid")):
+        out["permission"] = _setup_permission("")
         return out
     out["running"] = True
     out["ready"] = data.get("ready") is True
@@ -1000,6 +1053,17 @@ def runtime_status() -> dict:
     device = microphone.get("device") if isinstance(microphone, dict) else None
     name = device.get("name") if isinstance(device, dict) else ""
     out["microphone"] = name[:80] if isinstance(name, str) else ""
+    if not out["ready"]:
+        init = data.get("init")
+        init = init if isinstance(init, dict) else {}
+        reason = init.get("reason")
+        if init.get("stage") == "speech-download":
+            out["waiting_for"] = "speech-download"
+        elif reason == "mic" or data.get("initialized") is True:
+            out["waiting_for"] = "mic"
+        elif reason == "speech":
+            out["waiting_for"] = "speech"
+        out["permission"] = _setup_permission(out["waiting_for"])
     return out
 
 
@@ -1029,13 +1093,14 @@ def set_admin_mode(enabled: bool) -> dict:
 def start_odicto() -> dict:
     """Start Odicto from the page. The button shows only while Odicto is stopped.
 
-    Admin mode uses "Ensure" (run the logon task, no UAC prompt); otherwise this is the
-    same stop-then-start as Save.
+    Managed Start uses the supervisor's start path. Setup Save still explicitly
+    restarts to apply edits.
     """
+    managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     try:
         from windows_admin import run_if_needed
 
-        elevated = None if os.environ.get("ODICTO_MANAGED_HOME") else run_if_needed(str(ROOT), "Ensure")
+        elevated = None if managed_home else run_if_needed(str(ROOT), "Ensure")
     except Exception as error:
         return {"ok": False, "message": f"Odicto did not start ({error})."}
     if elevated is not None:
@@ -1043,8 +1108,28 @@ def start_odicto() -> dict:
             return {"ok": True, "message": "Odicto is starting."}
         return {"ok": False, "message": f"Odicto did not start (exit code {elevated})."}
     if _SPAWN_BLOCKED.is_set():
-        message = "This setup page runs as administrator. Run odicto start from a normal terminal." if os.environ.get("ODICTO_MANAGED_HOME") else _SPAWN_BLOCKED_MESSAGE
+        message = ("This setup page runs as administrator. Open Odicto again from a normal session."
+                   if managed_home else _SPAWN_BLOCKED_MESSAGE)
         return {"ok": False, "message": message}
+    if managed_home:
+        from platforms.preflight import environment_problems
+
+        blockers = [problem.message for problem in environment_problems() if problem.severity == "error"]
+        if blockers:
+            return {"ok": False, "message": blockers[0]}
+        launcher = os.path.join(managed_home, "launcher.py")
+        if not os.path.isfile(launcher):
+            return {"ok": False, "message": "The Odicto launcher is missing. Repair the installation."}
+        try:
+            result = subprocess.run(
+                [sys.executable, launcher, "run", "--no-auto-updates", "start"], timeout=90)
+        except (OSError, subprocess.SubprocessError):
+            return {"ok": False, "message": "Odicto did not confirm its start. Check its status and try again."}
+        if result.returncode == 75:
+            return {"ok": False, "message": "Another copy of Odicto is running. Quit that copy and try again."}
+        if result.returncode:
+            return {"ok": False, "message": f"Odicto could not start (exit code {result.returncode}). Try again."}
+        return {"ok": True, "message": "Odicto is starting."}
     try:
         message = restart_odicto()
     except Exception as error:  # an elevated restart reports failure by raising
@@ -1250,6 +1335,10 @@ class _Handler(BaseHTTPRequestHandler):
 
         if self.path == "/start":
             self._send_json(start_odicto())
+            return
+
+        if self.path == "/permission":
+            self._send_json(open_setup_permission((form.get("code") or [""])[0]), no_store=True)
             return
 
         if self.path == "/admin-mode":
@@ -1550,7 +1639,8 @@ def run_server(port: int = 8765, open_browser: bool = True) -> None:
         lease.__exit__(None, None, None)
 
 
-def _run_server(port: int = 8765, open_browser: bool = True) -> None:
+def _run_server(port: int = 8765, open_browser: bool = True, *,
+                on_listening: Callable[[int, bool], None] | None = None) -> None:
     port = int(os.getenv("SETUP_PORT", str(port)))
     server = None
     for candidate in range(port, port + 10):
@@ -1561,7 +1651,10 @@ def _run_server(port: int = 8765, open_browser: bool = True) -> None:
             existing = _existing_setup_url(candidate)
             if existing:
                 # One setup page per computer: show the open one again.
-                print(f"Odicto setup page is already open: {existing}")
+                if on_listening is None:
+                    print(f"Odicto Setup: {existing}", flush=True)
+                else:
+                    on_listening(candidate, True)
                 if open_browser:
                     webbrowser.open(existing)
                 return
@@ -1571,17 +1664,21 @@ def _run_server(port: int = 8765, open_browser: bool = True) -> None:
     server.odicto_last_request = time.monotonic()
     server.odicto_bye_at = None
     server.odicto_clients = {}
-    url = f"http://127.0.0.1:{server.server_address[1]}"
-    print(f"Odicto setup page: {url}")
-    print("It stops by itself when you close the page.")
+    bound_port = server.server_address[1]
+    url = f"http://127.0.0.1:{bound_port}"
     stop = threading.Event()
-    threading.Thread(
-        target=_watch_lifetime, args=(server, stop, SETUP_IDLE_EXIT_S, SETUP_BYE_GRACE_S),
-        daemon=True, name="odicto-setup-lifetime",
-    ).start()
-    if open_browser:
-        threading.Thread(target=lambda: webbrowser.open(url), daemon=True).start()
     try:
+        if on_listening is None:
+            print(f"Odicto setup page: {url} (open this address if your browser does not open)", flush=True)
+            print("It stops by itself when you close the page.")
+        else:
+            on_listening(bound_port, False)
+        threading.Thread(
+            target=_watch_lifetime, args=(server, stop, SETUP_IDLE_EXIT_S, SETUP_BYE_GRACE_S),
+            daemon=True, name="odicto-setup-lifetime",
+        ).start()
+        if open_browser:
+            threading.Thread(target=lambda: webbrowser.open(url), daemon=True).start()
         server.serve_forever()
     except KeyboardInterrupt:
         pass

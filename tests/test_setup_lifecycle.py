@@ -83,7 +83,8 @@ class StatusRouteTests(_ServerCase):
         self.assertEqual(payload["service"], "odicto-setup")
         self.assertEqual(payload["version"], "9.9.9")
         self.assertEqual(
-            set(payload), {"service", "version", "running", "ready", "state", "microphone", "admin", "install_id"}
+            set(payload), {"service", "version", "running", "ready", "state", "microphone", "admin",
+                           "install_id", "waiting_for", "permission"}
         )
         self.assertEqual(payload["install_id"], setup_web._install_id())
 
@@ -178,6 +179,18 @@ class StartAndAdminRouteTests(_ServerCase):
         start.assert_not_called()
         admin.assert_not_called()
 
+    def test_permission_route_has_the_same_host_origin_and_token_checks(self) -> None:
+        action = mock.Mock(return_value={"ok": True, "message": "Opened."})
+        with mock.patch.object(setup_web, "open_setup_permission", action):
+            self.assertEqual(self._post("/permission", b"code=macos_accessibility", token=None)[0], 403)
+            headers = {"Origin": "https://other.invalid", "X-Odicto-Token": TOKEN}
+            self.assertEqual(self._req("POST", "/permission", b"", headers)[0], 403)
+            self.assertEqual(self._req("POST", "/permission", b"", {}, host="other.invalid")[0], 403)
+            action.assert_not_called()
+            status, _, body = self._post("/permission", b"code=macos_accessibility")
+        self.assertEqual((status, json.loads(body)), (200, {"ok": True, "message": "Opened."}))
+        action.assert_called_once_with("macos_accessibility")
+
 
 class StartOdictoTests(unittest.TestCase):
     def setUp(self) -> None:
@@ -194,8 +207,8 @@ class StartOdictoTests(unittest.TestCase):
              mock.patch("platforms.preflight.environment_problems", return_value=[]):
             result = setup_web.start_odicto()
         self.assertTrue(result["ok"], result)
-        # The restart is the first call; a second call only asks whether Odicto still waits.
-        self.assertEqual(run.call_args_list[0].args[0][-3:], ["run", "--no-auto-updates", "restart"])
+        run.assert_called_once()
+        self.assertEqual(run.call_args.args[0][-3:], ["run", "--no-auto-updates", "start"])
 
     def test_managed_supervisor_failure_still_reports_failure(self) -> None:
         with mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": "/fake-managed"}), \
@@ -362,6 +375,62 @@ class RuntimeStatusTests(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(text)
             self.assertFalse(setup_web.runtime_status()["running"], text)
+
+    def test_status_reports_only_named_waits_from_a_fresh_owner(self) -> None:
+        cases = (
+            ({"stage": "speech-download"}, False, "speech-download"),
+            ({"stage": "speech-download", "reason": "speech"}, False, "speech-download"),
+            ({"stage": "speech-download", "reason": "mic"}, False, "speech-download"),
+            ({"reason": "speech"}, False, "speech"),
+            ({"reason": "mic"}, False, "mic"),
+            ({"reason": "input with private detail"}, False, ""),
+            ({"stage": "speech-download"}, True, ""),
+        )
+        for init, ready, waiting in cases:
+            with self.subTest(init=init, ready=ready):
+                self._write(init=init, ready=ready)
+                self.assertEqual(setup_web.runtime_status()["waiting_for"], waiting)
+        self._write(init={"reason": "mic"}, ready=False, updated_at=0)
+        self.assertEqual(setup_web.runtime_status()["waiting_for"], "")
+
+    def test_first_missing_mac_permission_changes_after_grant(self) -> None:
+        from platforms.preflight import Problem
+
+        accessibility = Problem("error", "macos_accessibility", "Enable Accessibility.")
+        keyboard = Problem("error", "macos_input_monitoring", "Enable Input Monitoring.")
+        with mock.patch.object(setup_web, "sys", types.SimpleNamespace(platform="darwin")), \
+             mock.patch("platforms.preflight.environment_problems", return_value=[accessibility, keyboard]) as checks:
+            self.assertEqual(setup_web.runtime_status()["permission"]["code"], "macos_accessibility")
+            checks.return_value = [keyboard]
+            self.assertEqual(setup_web.runtime_status()["permission"]["code"], "macos_input_monitoring")
+            checks.return_value = []
+            self.assertIsNone(setup_web.runtime_status()["permission"])
+
+
+class PermissionActionTests(unittest.TestCase):
+    def test_mac_action_uses_only_the_currently_missing_permission(self) -> None:
+        import platforms
+
+        backend = types.SimpleNamespace(open_privacy_pane=mock.Mock(return_value=True))
+        guide = mock.Mock(side_effect=lambda problems, out: out("Open Accessibility."))
+        current = {"code": "macos_accessibility", "label": "Accessibility", "message": "Allow it."}
+        with mock.patch.object(setup_web, "runtime_status", return_value={"permission": current}), \
+             mock.patch.object(platforms, "macos", backend, create=True), \
+             mock.patch("platforms.preflight.guide_to_consent", guide):
+            self.assertFalse(setup_web.open_setup_permission("macos_input_monitoring")["ok"])
+            guide.assert_not_called()
+            backend.open_privacy_pane.assert_not_called()
+            self.assertTrue(setup_web.open_setup_permission("macos_accessibility")["ok"])
+        guide.assert_called_once()
+        self.assertEqual(guide.call_args.args[0][0].code, "macos_accessibility")
+
+    def test_windows_action_opens_only_the_microphone_settings(self) -> None:
+        current = {"code": "windows_microphone", "label": "Microphone settings", "message": "Check the microphone."}
+        with mock.patch.object(setup_web, "runtime_status", return_value={"permission": current}), \
+             mock.patch.object(setup_web.os, "startfile", create=True) as open_settings:
+            self.assertFalse(setup_web.open_setup_permission("https://elsewhere.invalid")["ok"])
+            self.assertTrue(setup_web.open_setup_permission("windows_microphone")["ok"])
+        open_settings.assert_called_once_with("ms-settings:privacy-microphone")
 
 
 class WatchLifetimeTests(unittest.TestCase):

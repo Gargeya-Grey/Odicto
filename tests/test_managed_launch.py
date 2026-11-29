@@ -172,6 +172,21 @@ class TestManagedLaunch(unittest.TestCase):
         self.manager.activate(staged)
         self.assertEqual(self.manager.active()["version"], "v1.3.0")
 
+    def test_setup_command_prints_the_address_even_if_the_child_has_no_console(self):
+        for state, code in (("setup-owned", None), ("setup-reused", 0)):
+            with self.subTest(state=state):
+                def spawn(*args, **kwargs):
+                    env = kwargs["env"]
+                    dist.atomic_json(Path(env["ODICTO_LAUNCH_RECEIPT"]), {
+                        "token": env["ODICTO_LAUNCH_TOKEN"], "state": state, "setup_port": 8767,
+                    })
+                    return Child(code=code)
+
+                output = io.StringIO()
+                with patch.object(dist.subprocess, "Popen", side_effect=spawn), patch("sys.stdout", output):
+                    self.assertEqual(self.manager.run(["setup"], automatic_updates=False), 0)
+                self.assertIn("http://127.0.0.1:8767", output.getvalue())
+
     def test_stop_reports_busy_until_a_pending_start_has_handed_off(self):
         entered = threading.Event()
         release = threading.Event()
@@ -916,10 +931,45 @@ class TestManagedChildProtocol(unittest.TestCase):
             "state_lock.StateLease.__enter__", side_effect=OSError("owned")
         ), patch.object(setup_web, "_existing_setup_url", return_value="http://127.0.0.1:8765"), patch(
             "webbrowser.open"
-        ) as open_page, patch.object(setup_web, "_run_server") as server:
+        ) as open_page, patch.object(setup_web, "_run_server") as server, \
+                patch.object(odicto, "_managed_receipt") as receipt, \
+                patch.dict(os.environ, SETUP_PORT="8765"):
             self.assertEqual(odicto.cmd_managed_setup(None), 0)
         open_page.assert_called_once_with("http://127.0.0.1:8765")
+        receipt.assert_called_once_with("setup-reused", setup_port=8765)
         server.assert_not_called()
+
+    def test_managed_setup_acknowledges_the_listener_under_the_setup_lease(self):
+        import setup_web
+
+        environment = {"ODICTO_MANAGED_HOME": "synthetic-home", "ODICTO_LAUNCH_TOKEN": "synthetic-token"}
+
+        def bound(*, on_listening):
+            receipt.assert_not_called()
+            with self.assertRaises(OSError), state_lock.StateLease(self.data_root / "setup.lock"):
+                self.fail("Setup's lease was not held while exposing the listener")
+            on_listening(8767, False)
+
+        import state_lock
+        with patch.dict(os.environ, environment), patch.object(odicto, "_managed_startup_guard"), \
+                patch.object(odicto, "_data_root", return_value=str(self.data_root)), \
+                patch.object(odicto, "_managed_receipt") as receipt, \
+                patch.object(setup_web, "_run_server", side_effect=bound):
+            self.assertEqual(odicto.cmd_managed_setup(None), 0)
+        receipt.assert_called_once_with("setup-owned", setup_port=8767)
+
+    def test_managed_setup_does_not_acknowledge_a_failed_bind(self):
+        import setup_web
+
+        environment = {"ODICTO_MANAGED_HOME": "synthetic-home", "ODICTO_LAUNCH_TOKEN": "synthetic-token"}
+        with patch.dict(os.environ, environment), patch.object(odicto, "_managed_startup_guard"), \
+                patch.object(odicto, "_data_root", return_value=str(self.data_root)), \
+                patch.object(odicto, "_managed_receipt") as receipt, \
+                patch.object(setup_web, "_SetupServer", side_effect=OSError("Port occupied")), \
+                patch.object(setup_web, "_existing_setup_url", return_value=""), \
+                self.assertRaisesRegex(SystemExit, "No free port"):
+            odicto.cmd_managed_setup(None)
+        receipt.assert_not_called()
 
     def test_readiness_rejects_stale_launch_token_and_other_release(self):
         import psutil

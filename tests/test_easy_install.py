@@ -33,14 +33,15 @@ def _powershell(script, **values):
                           env=dict(os.environ, **values), capture_output=True, text=True, timeout=60, check=True)
 
 
-def _make_links(*pairs):
-    """Make every (link, target) shortcut with one PowerShell process: each start costs seconds."""
-    for path, _ in pairs:
+def _make_links(*links):
+    """Make every shortcut with one PowerShell process."""
+    for path, *_ in links:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     _powershell("$s = New-Object -ComObject WScript.Shell;"
                 "foreach ($row in $env:T_LINKS.Split([char]10)) { $p = $row.Split([char]9);"
-                "$l = $s.CreateShortcut($p[0]); $l.TargetPath = $p[1]; $l.Save() }",
-                T_LINKS="\n".join(f"{path}\t{target}" for path, target in pairs))
+                "$l = $s.CreateShortcut($p[0]); $l.TargetPath = $p[1]; $l.Arguments = $p[2]; $l.Save() }",
+                T_LINKS="\n".join(f"{path}\t{target}\t{args[0] if args else ''}"
+                                  for path, target, *args in links))
 
 
 class TestEasyInstallerBuild(unittest.TestCase):
@@ -61,10 +62,10 @@ class TestEasyInstallerBuild(unittest.TestCase):
         self.assertEqual(self.built.count(builder.MARKER), 1)
         self.assertLess(lines.index("exit /b %ODICTO_STATUS%"), lines.index(builder.MARKER))
 
-    def test_steps_after_install_are_autostart_start_setup_in_order(self):
+    def test_installer_calls_only_setup(self):
         tail = self.built.split("$odicto = ", 1)[1]
-        positions = [tail.index("& $odicto " + step) for step in ("autostart", "start", "setup")]
-        self.assertEqual(positions, sorted(positions))
+        calls = [line.strip() for line in tail.splitlines() if line.strip().startswith("& $odicto ")]
+        self.assertEqual(calls, ["& $odicto setup"])
 
     def test_cli_writes_the_file(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -95,57 +96,51 @@ class TestWindowsEasyInstallerRuns(unittest.TestCase):
         self.bin = self.local / "Odicto" / "bin"
         self.fake = self.root / "fake-odicto.cmd"
         self.calls = self.root / "calls.txt"
-        self.waits = self.root / "wait.txt"
         self.fake_odicto()
 
-    def fake_odicto(self, failing="", waiting=0):
-        """`waiting` is the exit code of `wait-ready`; its calls go to wait.txt, not to calls.txt."""
-        lines = ["@echo off", 'if "%1"=="wait-ready" (', '  >>"%T_WAIT%" echo %*', f"  exit /b {waiting}", ")",
-                 '>>"%T_CALLS%" echo %*']
+    def fake_odicto(self, failing=""):
+        lines = ["@echo off", '>>"%T_CALLS%" echo %*']
         if failing:
             lines.append(f'if "%1"=="{failing}" exit /b 3')
         lines.append("exit /b 0")
         self.fake.write_text("\r\n".join(lines) + "\r\n", encoding="ascii")
 
     def managed_links(self, *extra):
-        _make_links(*[(self.menu / "Odicto" / (name + ".lnk"), self.bin / "odicto.cmd")
-                      for name in ("Odicto", "Odicto Setup", "Stop Odicto")], *extra)
+        _make_links(*[(self.menu / "Odicto" / (name + ".lnk"), self.bin / "odicto.cmd", command)
+                      for name, command, _ in dist.SHORTCUTS], *extra)
 
     def run_installer(self, bootstrap=None):
         self.calls.unlink(missing_ok=True)
-        self.waits.unlink(missing_ok=True)
         installer = self.folder / "Install-Odicto.cmd"
         installer.write_bytes(builder.build(self.INSTALL if bootstrap is None else bootstrap))
         environment = dict(os.environ, LOCALAPPDATA=str(self.local), APPDATA=str(self.roaming),
-                           T_BIN=str(self.bin), T_FAKE=str(self.fake), T_CALLS=str(self.calls),
-                           T_WAIT=str(self.waits))
+                           T_BIN=str(self.bin), T_FAKE=str(self.fake), T_CALLS=str(self.calls))
         done = subprocess.run(["cmd.exe", "/d", "/c", str(installer)], env=environment, stdin=subprocess.DEVNULL,
                               capture_output=True, text=True, timeout=60)
         calls = self.calls.read_text(encoding="ascii").split() if self.calls.exists() else []
         return done, calls
 
-    def test_new_install_turns_on_autostart_then_starts_then_opens_setup(self):
+    def test_new_install_opens_setup_only(self):
         self.managed_links()
         done, calls = self.run_installer("#Requires -Version 5.1\n" + self.INSTALL + "Write-Host 'FAKE BOOTSTRAP'\n")
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertIn("FAKE BOOTSTRAP", done.stdout)
-        self.assertEqual(calls, ["autostart", "start", "setup"])
-        self.assertIn("It starts by itself when you sign in.", done.stdout)
-        self.assertIn("Your browser shows Odicto Setup.", done.stdout)
-        self.assertIn("Step 3 of 3", done.stdout)
-        self.assertIn("Odicto is ready.", done.stdout)
-        self.assertIn("Try it now:", done.stdout)
+        self.assertEqual(calls, ["setup"])
+        self.assertIn("Odicto is installed. Continue in Setup.", done.stdout)
+        self.assertIn("Step 2 of 2", done.stdout)
+        self.assertNotIn("Odicto is ready.", done.stdout)
         self.assertIn("are in the Start Menu", done.stdout)
 
     def test_repair_keeps_the_sign_in_choice(self):
         self.managed_links()
         self.bin.mkdir(parents=True)
         (self.bin / "odicto.cmd").write_bytes(self.fake.read_bytes())
-        (self.local / "Odicto" / "autostart.json").write_text("{}", encoding="ascii")
+        receipt = self.local / "Odicto" / "autostart.json"
+        receipt.write_bytes(b'{"path": "fixture", "sha256": "test"}\n')
         done, calls = self.run_installer()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(calls, ["start", "setup"])
-        self.assertNotIn("sign in", done.stdout)
+        self.assertEqual(calls, ["setup"])
+        self.assertEqual(receipt.read_bytes(), b'{"path": "fixture", "sha256": "test"}\n')
 
     def test_a_repair_without_a_receipt_keeps_sign_in_off(self):
         self.managed_links()
@@ -153,7 +148,7 @@ class TestWindowsEasyInstallerRuns(unittest.TestCase):
         (self.bin / "odicto.cmd").write_bytes(self.fake.read_bytes())
         done, calls = self.run_installer()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(calls, ["start", "setup"])
+        self.assertEqual(calls, ["setup"])
 
     def test_the_migrated_checkouts_menu_item_after_a_finished_migration_does_not_block(self):
         other = self.root / "checkout" / "start_dictation.bat"
@@ -166,7 +161,7 @@ class TestWindowsEasyInstallerRuns(unittest.TestCase):
         receipt.write_text(json.dumps(record), encoding="ascii")
         done, calls = self.run_installer()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(calls, ["start", "setup"])
+        self.assertEqual(calls, ["setup"])
         receipt.write_text(json.dumps(dict(record, state="copying")), encoding="ascii")
         done, calls = self.run_installer()
         self.assertEqual(calls, [])
@@ -218,16 +213,19 @@ class TestWindowsEasyInstallerRuns(unittest.TestCase):
         (self.local / "Odicto" / "migration.json").write_text('{"state": "complete"}', encoding="ascii")
         done, calls = self.run_installer()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertIn("hands over to this copy", done.stdout)
+        self.assertNotIn("Some Odicto Start Menu items are missing", done.stdout)
+        self.assertIn("To reopen Setup, run this line in PowerShell.", done.stdout)
 
-    def test_a_pending_sign_in_receipt_is_tried_again(self):
+    def test_a_pending_sign_in_receipt_is_preserved_without_retrying(self):
         self.managed_links()
         self.bin.mkdir(parents=True)
         (self.bin / "odicto.cmd").write_bytes(self.fake.read_bytes())
-        (self.local / "Odicto" / "autostart.json").write_text('{"pending": true}', encoding="ascii")
+        receipt = self.local / "Odicto" / "autostart.json"
+        receipt.write_bytes(b'{"pending": true}\n')
         done, calls = self.run_installer()
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(calls, ["autostart", "start", "setup"])
+        self.assertEqual(calls, ["setup"])
+        self.assertEqual(receipt.read_bytes(), b'{"pending": true}\n')
 
     def test_a_failed_repair_says_to_stop_odicto_first(self):
         self.bin.mkdir(parents=True)
@@ -238,12 +236,12 @@ class TestWindowsEasyInstallerRuns(unittest.TestCase):
         self.assertEqual(calls, [])
 
     def test_missing_start_menu_items_are_reported(self):
-        _make_links(*[(self.menu / "Odicto" / (name + ".lnk"), self.bin / "odicto.cmd")
-                      for name in ("Odicto Setup", "Stop Odicto")])
+        self.managed_links()
+        (self.menu / "Odicto" / "Odicto.lnk").unlink()
         done, calls = self.run_installer()
         self.assertEqual(done.returncode, 1)
-        self.assertEqual(calls, ["autostart", "start", "setup"])
-        self.assertIn("The Start Menu items were not made", done.stdout)
+        self.assertEqual(calls, ["setup"])
+        self.assertIn("Some Odicto Start Menu items are missing", done.stdout)
         self.assertNotIn("are in the Start Menu", done.stdout)
 
     def test_failed_bootstrap_runs_no_odicto_command(self):
@@ -252,116 +250,99 @@ class TestWindowsEasyInstallerRuns(unittest.TestCase):
         self.assertIn("Odicto was not installed: fixture failure", done.stdout)
         self.assertEqual(calls, [])
 
-    def test_failed_start_exits_non_zero_and_skips_setup(self):
-        self.managed_links()
-        self.fake_odicto(failing="start")
-        done, calls = self.run_installer()
+    def test_bootstrap_success_without_a_launcher_stops_before_setup(self):
+        done, calls = self.run_installer("param([string]$HomePath)\n")
         self.assertEqual(done.returncode, 1)
-        self.assertEqual(calls, ["autostart", "start"])
-        self.assertIn("Odicto did not start", done.stdout)
+        self.assertEqual(calls, [])
+        self.assertIn("odicto.cmd is missing.", done.stdout)
+        self.assertNotIn("Odicto is installed.", done.stdout)
 
-    def wait_calls(self):
-        return self.waits.read_text(encoding="ascii").splitlines() if self.waits.exists() else []
-
-    def test_after_a_good_start_it_asks_once_and_a_ready_owner_gets_the_green_summary(self):
-        self.managed_links()
-        done, calls = self.run_installer()
-        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-        self.assertEqual(self.wait_calls(), ["wait-ready --timeout 5 --report-waiting"])
-        self.assertIn("Odicto is ready.", done.stdout)
-        self.assertIn("Try it now:", done.stdout)
-        self.assertNotIn("not ready to dictate yet", done.stdout)
-        self.assertNotIn("When it is ready:", done.stdout)
-        self.assertNotIn("ODICTO-WAITING", done.stdout)  # the answer is not shown
-
-    def test_a_waiting_owner_gets_the_yellow_summary_and_setup_still_opens(self):
-        for code in (20, 21):
-            with self.subTest(code=code):
-                self.managed_links()
-                self.fake_odicto(waiting=code)
-                done, calls = self.run_installer()
-                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-                self.assertEqual(calls[-2:], ["start", "setup"])  # the second pass is a repair
-                self.assertEqual(self.wait_calls(), ["wait-ready --timeout 5 --report-waiting"])
-                self.assertIn("Odicto is running. It is not ready to dictate yet.", done.stdout)
-                self.assertIn("The lines above say what it waits for. It gets ready by itself.", done.stdout)
-                self.assertIn("When it is ready:", done.stdout)
-                self.assertIn("  1. Click in any text box, for example a new email.", done.stdout)
-                self.assertNotIn("Try it now:", done.stdout)
-                self.assertNotIn("Odicto is ready.", done.stdout)
-                self.assertIn("Your browser shows Odicto Setup.", done.stdout)
-                self.assertNotIn("Some steps did not finish.", done.stdout)
-
-    def test_any_other_answer_of_the_check_leaves_readiness_unconfirmed(self):
-        # Only exit 0 may say "ready": an owner that ended after the start answers 1.
-        for code in (1, 3, 19, 22):
-            with self.subTest(code=code):
-                self.managed_links()
-                self.fake_odicto(waiting=code)
-                done, calls = self.run_installer()
-                self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
-                self.assertEqual(calls[-2:], ["start", "setup"])
-                self.assertIn("Odicto started. It did not confirm that it is ready.", done.stdout)
-                self.assertIn("If dictation does not work, open the Start Menu and click Odicto.", done.stdout)
-                self.assertIn("Try it now:", done.stdout)
-                self.assertNotIn("Odicto is ready.", done.stdout)
-                self.assertNotIn("not ready to dictate yet", done.stdout)
-                self.assertNotIn("Some steps did not finish.", done.stdout)
-
-    def test_an_unconfirmed_owner_with_another_failed_step_still_exits_non_zero(self):
-        self.managed_links()
-        self.fake_odicto(failing="setup", waiting=1)
-        done, _ = self.run_installer()
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("Odicto started. It did not confirm that it is ready.", done.stdout)
-        self.assertIn("Some steps did not finish.", done.stdout)
-
-    def test_a_waiting_owner_with_another_failed_step_still_exits_non_zero(self):
-        self.managed_links()
-        self.fake_odicto(failing="setup", waiting=20)
-        done, calls = self.run_installer()
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("Odicto is running. It is not ready to dictate yet.", done.stdout)
-        self.assertIn("Some steps did not finish.", done.stdout)
-        self.assertIn("Odicto Setup did not open.", done.stdout)
-
-    def test_the_summary_is_yellow_when_waiting_and_the_check_runs_only_after_a_good_start(self):
-        self.assertIn("$colour = if ($failed.Count -or $state -ne 'ready') { 'Yellow' } else { 'Green' }",
-                      builder.build((DISTRIBUTION / "bootstrap.ps1").read_text(encoding="utf-8")).decode("ascii"))
-        self.managed_links()
-        self.fake_odicto(failing="start", waiting=20)
-        done, calls = self.run_installer()
-        self.assertEqual(done.returncode, 1)
-        self.assertEqual(self.wait_calls(), [])  # a failed start never asks
-
-    def test_a_failed_start_blames_nothing_and_says_how_to_try_again(self):
-        self.managed_links()
-        self.fake_odicto(failing="start")
-        done, calls = self.run_installer()
-        self.assertEqual(done.returncode, 1)
-        self.assertIn("Odicto did not start. The lines above say why.", done.stdout)
-        self.assertIn("open the Start Menu and click Odicto to try again.", done.stdout)
-        self.assertNotIn("another copy", done.stdout)
-        self.assertNotIn("Step 3 of 3", done.stdout)
-
-    def test_failed_autostart_still_starts_and_says_so(self):
-        self.managed_links()
-        self.fake_odicto(failing="autostart")
-        done, calls = self.run_installer()
-        self.assertEqual(done.returncode, 1)
-        self.assertEqual(calls, ["autostart", "start", "setup"])
-        self.assertIn("It does not start by itself when you sign in.", done.stdout)
-        self.assertNotIn("It starts by itself", done.stdout)
-
-    def test_failed_setup_says_so(self):
+    def test_failed_setup_keeps_the_installed_state(self):
         self.managed_links()
         self.fake_odicto(failing="setup")
         done, calls = self.run_installer()
         self.assertEqual(done.returncode, 1)
-        self.assertIn("Odicto Setup did not open.", done.stdout)
-        self.assertIn("Some steps did not finish.", done.stdout)
+        self.assertEqual(calls, ["setup"])
+        self.assertIn("Odicto is installed. Continue in Setup.", done.stdout)
+        self.assertIn("Odicto Setup could not start.", done.stdout)
         self.assertNotIn("Odicto is ready.", done.stdout)
-        self.assertNotIn("Your browser shows", done.stdout)
+        self.assertNotIn("double-click Install-Odicto.cmd again", done.stdout)
+
+    def test_failed_setup_points_to_the_working_start_menu_shortcut(self):
+        self.managed_links()
+        self.fake_odicto(failing="setup")
+        done, _ = self.run_installer()
+        self.assertEqual(done.returncode, 1)
+        self.assertIn("To reopen Setup, choose Odicto Setup in the Start Menu.", done.stdout)
+        self.assertNotIn("run this line in PowerShell", done.stdout)
+
+    def test_failed_setup_without_a_shortcut_prints_a_usable_resume_command(self):
+        self.local = self.root / "O'Brien $test"
+        self.bin = self.local / "Odicto" / "bin"
+        self.fake_odicto(failing="setup")
+        done, calls = self.run_installer()
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(calls, ["setup"])
+        command = next(line.strip() for line in done.stdout.splitlines() if line.startswith("  & '"))
+        self.fake_odicto()
+        (self.bin / "odicto.cmd").write_bytes(self.fake.read_bytes())
+        _powershell("& ([scriptblock]::Create($env:T_RESUME)); exit $LASTEXITCODE",
+                    T_RESUME=command, T_CALLS=str(self.calls))
+        self.assertEqual(self.calls.read_text(encoding="ascii").split(), ["setup", "setup"])
+
+    def test_resume_avoids_shortcut_with_the_wrong_arguments(self):
+        link = self.menu / "Odicto" / "Odicto Setup.lnk"
+        self.managed_links((link, self.bin / "odicto.cmd", "start"))
+        done, calls = self.run_installer()
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(calls, ["setup"])
+        self.assertIn("To reopen Setup, run this line in PowerShell.", done.stdout)
+        self.assertNotIn("choose Odicto Setup in the Start Menu", done.stdout)
+
+    def test_resume_avoids_shortcut_to_another_program(self):
+        link = self.menu / "Odicto" / "Odicto Setup.lnk"
+        other = self.root / "unrelated.exe"
+        self.managed_links((link, other, "setup"))
+        before = link.read_bytes()
+        done, calls = self.run_installer()
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(calls, ["setup"])
+        self.assertIn("To reopen Setup, run this line in PowerShell.", done.stdout)
+        self.assertEqual(link.read_bytes(), before)
+
+    def test_a_repair_with_missing_setup_shortcut_can_still_open_setup(self):
+        self.managed_links()
+        (self.menu / "Odicto" / "Odicto Setup.lnk").unlink()
+        self.bin.mkdir(parents=True)
+        (self.bin / "odicto.cmd").write_bytes(self.fake.read_bytes())
+        done, calls = self.run_installer()
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(calls, ["setup"])
+        self.assertIn("Some Odicto Start Menu items are missing", done.stdout)
+        self.assertIn("To reopen Setup, run this line in PowerShell.", done.stdout)
+        self.assertNotIn("Odicto Setup could not start.", done.stdout)
+
+    def test_closed_setup_does_not_imply_dictation_has_started(self):
+        self.managed_links()
+        done, calls = self.run_installer()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(calls, ["setup"])
+        self.assertNotIn("Odicto is running", done.stdout)
+        self.assertNotIn("Try it now", done.stdout)
+
+    def test_success_always_prints_how_to_reopen_setup(self):
+        self.managed_links()
+        done, _ = self.run_installer()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertIn("To reopen Setup, choose Odicto Setup in the Start Menu.", done.stdout)
+
+    def test_fresh_install_creates_no_start_at_sign_in_entry(self):
+        self.managed_links()
+        done, calls = self.run_installer()
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(calls, ["setup"])
+        self.assertFalse((self.menu / "Startup").exists())
+        self.assertFalse((self.local / "Odicto" / "autostart.json").exists())
 
     def test_real_bootstrap_payload_parses(self):
         installer = self.folder / "Install-Odicto.cmd"

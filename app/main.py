@@ -526,6 +526,8 @@ class DictationApp:
                 with open(temporary, "w", encoding="utf-8") as f:
                     json.dump(snapshot, f)
                 os.replace(temporary, path)
+                if self.ready and self.state == AppState.IDLE and isinstance(self.transcriber, WhisperTranscriber):
+                    self.transcriber.release_if_idle()
             except Exception:
                 pass  # diagnostics must not break dictation
             if self._closing.wait(2.0):
@@ -892,7 +894,7 @@ class DictationApp:
                 elif provider in ("groq", "openrouter"):
                     self.transcriber = CloudTranscriber(provider)
                 else:
-                    self.transcriber = WhisperTranscriber()
+                    self.transcriber = WhisperTranscriber(idle_release=True)
             except Exception as e:
                 print(f"!!! Speech engine init error: {e}", file=sys.stderr)
                 return "speech"

@@ -10,6 +10,7 @@ import importlib.util
 import io
 import os
 from pathlib import Path
+import shlex
 import shutil
 import subprocess
 import sys
@@ -67,7 +68,6 @@ def write_program(path: Path, text: str) -> None:
 FAKE_ODICTO = """#!/bin/sh
 printf 'odicto|%s|%s\\n' "$0" "$*" >> "$T_LOG"
 case "$1" in
-  wait-ready) echo "FAKE-WAIT-OUTPUT"; exit "${T_WAIT:-0}" ;;
   "$T_FAIL") echo "FAKE failure of $1"; exit 3 ;;
 esac
 exit 0
@@ -105,9 +105,11 @@ FAKES = {
 }
 
 # The pasted line is `curl ... | bash`: the shell reads the script from a pipe.
-RUNNER = ('export HOME="$T_ROOT/home" PATH="$T_FAKES:/usr/bin:/bin:$PATH" XDG_SESSION_TYPE="${T_SESSION:-x11}"\n'
+RUNNER = ('export HOME="$T_ROOT/home" PATH="$T_FAKES:/usr/bin:/bin" XDG_SESSION_TYPE="${T_SESSION:-x11}"\n'
           # No WSL: a developer may run these tests inside WSL, and the bootstrap checks for it.
           'unset XDG_DATA_HOME XDG_CACHE_HOME WAYLAND_DISPLAY DISPLAY WSL_DISTRO_NAME WSL_INTEROP\n'
+          'if [ -n "$T_XDG_DATA_HOME" ]; then export XDG_DATA_HOME="$T_XDG_DATA_HOME"; fi\n'
+          'cd "$T_ROOT" || exit 1\n'
           'for d in "$HOME/.cache/odicto-bootstrap/uv" "$HOME/Library/Caches/Odicto-bootstrap/uv"; do\n'
           '  mkdir -p "$d" && cp "$T_FAKES/private-uv" "$d/uv" && chmod +x "$d/uv"\n'
           'done\n'
@@ -203,7 +205,7 @@ class TestPosixInstallerRuns(unittest.TestCase):
         installer.write_bytes(self.script if script is None else script)
         environment = dict(os.environ, T_ROOT=posix(self.root), T_FAKES=posix(self.fakes),
                            T_SCRIPT=posix(installer), T_LOG=posix(self.log), T_PS=posix(self.ps),
-                           T_SYSTEM=system, T_FAKE_ODICTO=posix(self.fake_odicto),
+                           T_SYSTEM=system, T_FAKE_ODICTO=posix(self.fake_odicto), T_XDG_DATA_HOME="",
                            T_HOME=extra.pop("home", None) or posix(self.managed(system)))
         environment.update({key: str(value) for key, value in extra.items()})
         done = subprocess.run([self.bash, "-c", RUNNER, "sh", *args], env=environment, stdin=subprocess.DEVNULL,
@@ -222,21 +224,18 @@ class TestPosixInstallerRuns(unittest.TestCase):
     def output(self, done):
         return done.stdout + done.stderr
 
-    def test_new_install_runs_autostart_then_start_then_the_check_then_setup(self):
+    def test_new_install_opens_setup_only(self):
         done = self.run_installer()
         self.assertEqual(done.returncode, 0, self.output(done))
-        self.assertEqual(self.calls(), ["autostart", "start", "wait-ready --timeout 5 --report-waiting", "setup"])
+        self.assertEqual(self.calls(), ["setup"])
         # The bootstrap (the fake uv) runs first, and no download starts: uv is found.
         self.assertEqual([row[0] for row in self.records()][0], "uv")
         self.assertNotIn("curl", [row[0] for row in self.records()])
         self.assertNotIn("path-uv", [row[0] for row in self.records()])
         out = self.output(done)
-        for text in ("Step 1 of 3", "Step 2 of 3: Starting Odicto", "Step 3 of 3", "Odicto is ready.", "Try it now:",
-                     "It starts by itself when you sign in.", "Your browser shows Odicto Setup."):
+        for text in ("Step 1 of 2", "Step 2 of 2: Opening Odicto Setup", "Odicto is installed. Continue in Setup."):
             self.assertIn(text, out)
-        self.assertNotIn("FAKE-WAIT-OUTPUT", out)  # the answer of the check is not shown
-        self.assertNotIn("not ready to dictate yet", out)
-        self.assertNotIn("When it is ready:", out)
+        self.assertNotIn("Odicto is ready.", out)
 
     def test_every_command_is_called_by_its_full_path_in_the_managed_home(self):
         for system in ("Linux", "Darwin"):
@@ -245,7 +244,7 @@ class TestPosixInstallerRuns(unittest.TestCase):
                 self.assertEqual(done.returncode, 0, self.output(done))
                 paths = {row[1] for row in self.records() if row[0] == "odicto"}
                 self.assertEqual(paths, {posix(self.managed(system)) + "/bin/odicto"})
-                self.assertIn('"' + posix(self.managed(system)) + '/bin/odicto" stop', self.output(done))
+                self.assertEqual(shlex.split(self.resume_command(done)), [posix(self.managed(system)) + "/bin/odicto", "setup"])
                 shutil.rmtree(self.home)
                 self.home.mkdir()
 
@@ -253,7 +252,7 @@ class TestPosixInstallerRuns(unittest.TestCase):
         done = self.run_installer(system="Darwin")
         self.assertEqual(done.returncode, 0, self.output(done))
         self.assertTrue((self.managed("Darwin") / "bin" / "odicto").is_file())
-        self.assertEqual(self.calls(), ["autostart", "start", "wait-ready --timeout 5 --report-waiting", "setup"])
+        self.assertEqual(self.calls(), ["setup"])
 
     def test_the_home_argument_goes_to_the_bootstrap_and_to_the_commands(self):
         other = self.root / "other home"
@@ -270,23 +269,27 @@ class TestPosixInstallerRuns(unittest.TestCase):
                 self.install_existing(system)
                 done = self.run_installer(system=system)
                 self.assertEqual(done.returncode, 0, self.output(done))
-                self.assertEqual(self.calls(), ["start", "wait-ready --timeout 5 --report-waiting", "setup"])
+                self.assertEqual(self.calls(), ["setup"])
                 self.assertNotIn("sign in", self.output(done))
                 shutil.rmtree(self.home)
                 self.home.mkdir()
 
-    def test_a_pending_sign_in_receipt_is_tried_again(self):
+    def test_a_pending_sign_in_receipt_is_preserved_without_retrying(self):
         home = self.install_existing()
-        (home / "autostart.json").write_text('{"path": "x", "pending": true}', encoding="ascii")
+        receipt = home / "autostart.json"
+        receipt.write_bytes(b'{"path": "x", "pending": true}\n')
         done = self.run_installer()
         self.assertEqual(done.returncode, 0, self.output(done))
-        self.assertEqual(self.calls()[:2], ["autostart", "start"])
+        self.assertEqual(self.calls(), ["setup"])
+        self.assertEqual(receipt.read_bytes(), b'{"path": "x", "pending": true}\n')
 
     def test_a_finished_receipt_with_no_pending_flag_keeps_the_choice(self):
         home = self.install_existing()
-        (home / "autostart.json").write_text('{"path": "x", "sha256": "y"}', encoding="ascii")
+        receipt = home / "autostart.json"
+        receipt.write_bytes(b'{"path": "x", "sha256": "y"}\n')
         done = self.run_installer()
-        self.assertEqual(self.calls()[:1], ["start"], self.output(done))
+        self.assertEqual(self.calls(), ["setup"], self.output(done))
+        self.assertEqual(receipt.read_bytes(), b'{"path": "x", "sha256": "y"}\n')
 
     def source_entry(self, system="Linux") -> Path:
         if system == "Darwin":
@@ -304,10 +307,10 @@ class TestPosixInstallerRuns(unittest.TestCase):
                 self.assertEqual(self.calls(), [])
                 out = self.output(done)
                 self.assertIn("another copy of Odicto is on this computer", out)
-                self.assertIn("Two copies must never run together, so the new copy was not started.", out)
+                self.assertIn("Move your settings to the new copy before opening Setup.", out)
                 self.assertIn("https://github.com/Gargeya-Grey/Odicto#moving-from-a-source-checkout", out)
                 self.assertIn(str(entry.name), out)
-                self.assertNotIn("Step 2 of 3", out)
+                self.assertNotIn("Step 2 of 2", out)
                 shutil.rmtree(self.home)
                 self.home.mkdir()
 
@@ -318,7 +321,7 @@ class TestPosixInstallerRuns(unittest.TestCase):
             entry.write_text("managed", encoding="ascii")
         done = self.run_installer()
         self.assertEqual(done.returncode, 0, self.output(done))
-        self.assertEqual(self.calls()[:2], ["autostart", "start"])
+        self.assertEqual(self.calls(), ["setup"])
 
     def test_a_source_entry_blocks_even_after_a_finished_migration(self):
         # The migration retires the source entry, so this one belongs to another copy (review of 1.6.0).
@@ -326,7 +329,7 @@ class TestPosixInstallerRuns(unittest.TestCase):
         receipt = self.managed() / "migration.json"
         receipt.write_text('{"state": "complete"}', encoding="ascii")
         done = self.run_installer()
-        self.assertEqual(self.calls(), ["start", "wait-ready --timeout 5 --report-waiting", "setup"], self.output(done))
+        self.assertEqual(self.calls(), ["setup"], self.output(done))
         entry = self.source_entry()
         entry.parent.mkdir(parents=True)
         entry.write_text("another source copy", encoding="ascii")
@@ -396,7 +399,7 @@ class TestPosixInstallerRuns(unittest.TestCase):
         ]) + "\n", encoding="ascii")
         done = self.run_installer()
         self.assertEqual(done.returncode, 0, self.output(done))
-        self.assertEqual(self.calls()[:2], ["autostart", "start"])
+        self.assertEqual(self.calls(), ["setup"])
 
     def test_the_managed_owner_itself_is_not_another_copy(self):
         home = self.install_existing()
@@ -408,100 +411,79 @@ class TestPosixInstallerRuns(unittest.TestCase):
                            encoding="ascii")
         done = self.run_installer()
         self.assertEqual(done.returncode, 0, self.output(done))
-        self.assertEqual(self.calls()[:1], ["start"])
+        self.assertEqual(self.calls(), ["setup"])
 
-    def test_a_ready_owner_gets_the_ready_summary(self):
-        done = self.run_installer(T_WAIT=0)
-        self.assertEqual(done.returncode, 0, self.output(done))
-        self.assertEqual(self.calls().count("wait-ready --timeout 5 --report-waiting"), 1)
-        self.assertIn("Odicto is ready.", self.output(done))
+    def resume_command(self, done):
+        return next(line.strip() for line in self.output(done).splitlines()
+                    if line.startswith("  ") and line.endswith("/bin/odicto setup"))
 
-    def test_a_waiting_owner_gets_the_waiting_summary_and_setup_still_opens(self):
-        for code in (20, 21):
-            with self.subTest(code=code):
-                done = self.run_installer(T_WAIT=code)
-                self.assertEqual(done.returncode, 0, self.output(done))
-                self.assertEqual(self.calls()[-2:], ["wait-ready --timeout 5 --report-waiting", "setup"])
-                out = self.output(done)
-                self.assertIn("Odicto is running. It is not ready to dictate yet.", out)
-                self.assertIn("The lines above say what it waits for. It gets ready by itself.", out)
-                self.assertIn("When it is ready:", out)
-                self.assertIn("  1. Click in any text box, for example a new email.", out)
-                self.assertNotIn("Try it now:", out)
-                self.assertNotIn("Odicto is ready.", out)
-                self.assertIn("Your browser shows Odicto Setup.", out)
-                self.assertNotIn("Some steps did not finish.", out)
-                shutil.rmtree(self.home)
-                self.home.mkdir()
-
-    def test_any_other_answer_of_the_check_leaves_readiness_unconfirmed(self):
-        # Only exit 0 may say "ready": an owner that ended after the start answers 1.
-        for code in (1, 3, 19, 22, 75, 127):
-            with self.subTest(code=code):
-                done = self.run_installer(T_WAIT=code)
-                self.assertEqual(done.returncode, 0, self.output(done))
-                self.assertEqual(self.calls()[-1], "setup")
-                out = self.output(done)
-                self.assertIn("Odicto started. It did not confirm that it is ready.", out)
-                self.assertIn("If dictation does not work, run this line to start Odicto again:", out)
-                self.assertIn("Try it now:", out)
-                self.assertNotIn("Odicto is ready.", out)
-                self.assertNotIn("not ready to dictate yet", out)
-                self.assertNotIn("Some steps did not finish.", out)
-                shutil.rmtree(self.home)
-                self.home.mkdir()
-
-    def test_a_failed_start_says_so_and_claims_no_setup(self):
-        done = self.run_installer(T_FAIL="start")
-        self.assertEqual(done.returncode, 1)
-        self.assertEqual(self.calls(), ["autostart", "start"])  # no check, no setup
-        out = self.output(done)
-        self.assertIn("Odicto did not start. The lines above say why.", out)
-        self.assertIn("After you fix that, paste the install line again. It starts Odicto and opens Setup.", out)
-        self.assertNotIn("Step 3 of 3", out)
-        self.assertNotIn("Odicto is ready.", out)
-        self.assertNotIn("Your browser shows", out)
-        self.assertNotIn("another copy", out)
-        self.assertNotIn("Privacy & Security", out)  # the Mac text is for a Mac
-
-    def test_a_failed_start_on_a_mac_names_the_two_permissions(self):
-        done = self.run_installer(system="Darwin", T_FAIL="start")
-        self.assertEqual(done.returncode, 1)
-        out = self.output(done)
-        self.assertIn("Accessibility and Input Monitoring", out)
-        self.assertNotIn("Your browser shows", out)
-
-    def test_a_failed_autostart_still_starts_and_says_so(self):
-        done = self.run_installer(T_FAIL="autostart")
-        self.assertEqual(done.returncode, 1)
-        self.assertEqual(self.calls(), ["autostart", "start", "wait-ready --timeout 5 --report-waiting", "setup"])
-        out = self.output(done)
-        self.assertIn("It does not start by itself when you sign in.", out)
-        self.assertNotIn("It starts by itself", out)
-        self.assertIn("Odicto is running. Some steps did not finish.", out)
-        self.assertNotIn("Odicto is ready.", out)
-
-    def test_a_failed_setup_says_so_and_does_not_claim_ready(self):
+    def test_failed_setup_reports_installed_and_a_resume_command(self):
         done = self.run_installer(T_FAIL="setup")
         self.assertEqual(done.returncode, 1)
+        self.assertEqual(self.calls(), ["setup"])
         out = self.output(done)
-        self.assertIn("Odicto Setup did not open.", out)
-        self.assertIn("Odicto is running. Some steps did not finish.", out)
+        self.assertIn("Odicto is installed. Continue in Setup.", out)
+        self.assertIn("Odicto Setup could not start. Use the line above to reopen it.", out)
         self.assertNotIn("Odicto is ready.", out)
-        self.assertNotIn("Your browser shows", out)
+        self.assertNotIn("paste the install line again", out)
+        self.assertEqual(shlex.split(self.resume_command(done)), [posix(self.managed()) + "/bin/odicto", "setup"])
 
-    def test_an_unconfirmed_or_waiting_owner_with_a_failed_step_exits_non_zero(self):
-        for code, text in ((1, "Odicto started. It did not confirm that it is ready."),
-                           (20, "Odicto is running. It is not ready to dictate yet.")):
-            with self.subTest(code=code):
-                done = self.run_installer(T_FAIL="setup", T_WAIT=code)
-                self.assertEqual(done.returncode, 1)
-                out = self.output(done)
-                self.assertIn(text, out)
-                self.assertIn("Some steps did not finish.", out)
-                self.assertIn("Odicto Setup did not open.", out)
-                shutil.rmtree(self.home)
-                self.home.mkdir()
+    def test_macos_setup_failure_does_not_guess_which_permission_is_missing(self):
+        done = self.run_installer(system="Darwin", T_FAIL="setup")
+        self.assertEqual(done.returncode, 1)
+        self.assertEqual(self.calls(), ["setup"])
+        out = self.output(done)
+        self.assertIn("Odicto Setup could not start.", out)
+        self.assertNotIn("Accessibility", out)
+        self.assertNotIn("Input Monitoring", out)
+        self.assertEqual(shlex.split(self.resume_command(done)),
+                         [posix(self.managed("Darwin")) + "/bin/odicto", "setup"])
+
+    def test_the_resume_command_reopens_setup_without_reinstalling(self):
+        done = self.run_installer(T_FAIL="setup")
+        self.assertEqual(done.returncode, 1)
+        command = self.resume_command(done)
+        launcher = shlex.split(command)
+        self.assertEqual(launcher, [posix(self.managed()) + "/bin/odicto", "setup"])
+        resumed = subprocess.run([self.bash, "-c", command], env=dict(os.environ, T_LOG=posix(self.log), T_FAIL=""),
+                                 capture_output=True, timeout=60)
+        self.assertEqual(resumed.returncode, 0, resumed.stderr)
+        self.assertEqual(self.calls(), ["setup", "setup"])
+        self.assertEqual([row[0] for row in self.records()].count("uv"), 2)  # version check and install
+
+    def test_a_custom_home_with_shell_metacharacters_can_reopen_setup(self):
+        other = self.root / "O'Brien $cash (local)"
+        done = self.run_installer("--home=" + posix(other), home=posix(other))
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertEqual(self.calls(), ["setup"])
+        self.assertEqual(shlex.split(self.resume_command(done)), [posix(other) + "/bin/odicto", "setup"])
+
+    def test_a_relative_home_prints_an_absolute_resume_command(self):
+        other = self.root / "other home"
+        done = self.run_installer("--home", "other home", home=posix(other))
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertEqual(shlex.split(self.resume_command(done)), [posix(other) + "/bin/odicto", "setup"])
+
+    def test_a_tilde_home_prints_an_absolute_resume_command(self):
+        other = self.home / "other home"
+        done = self.run_installer("--home=~/other home", home=posix(other))
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertEqual(shlex.split(self.resume_command(done)), [posix(other) + "/bin/odicto", "setup"])
+
+    def test_uses_the_linux_data_home_for_setup_and_recovery(self):
+        data = self.root / "desktop data"
+        done = self.run_installer(T_XDG_DATA_HOME=posix(data), home=posix(data / "odicto"))
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertEqual(self.calls(), ["setup"])
+        self.assertEqual(shlex.split(self.resume_command(done)), [posix(data / "odicto") + "/bin/odicto", "setup"])
+        self.assertFalse(self.managed().exists())
+
+    def test_fresh_install_creates_no_login_entry(self):
+        done = self.run_installer()
+        self.assertEqual(done.returncode, 0, self.output(done))
+        self.assertEqual(self.calls(), ["setup"])
+        self.assertFalse((self.home / ".config" / "autostart").exists())
+        self.assertFalse((self.managed() / "autostart.json").exists())
 
     def test_a_failed_bootstrap_runs_no_odicto_command_and_keeps_its_exit_code(self):
         done = self.run_installer(T_UV_EXIT=7)
@@ -510,14 +492,14 @@ class TestPosixInstallerRuns(unittest.TestCase):
         out = self.output(done)
         self.assertIn("Odicto was not installed. The lines above say why.", out)
         self.assertNotIn("stop it first", out)
-        self.assertNotIn("Step 2 of 3", out)
+        self.assertNotIn("Step 2 of 2", out)
 
     def test_a_failed_repair_says_to_stop_odicto_first(self):
         self.install_existing()
         done = self.run_installer(T_UV_EXIT=7)
         self.assertEqual(done.returncode, 7)
         self.assertEqual(self.calls(), [])
-        self.assertIn("If Odicto is open, stop it first:", self.output(done))
+        self.assertIn("If Odicto is open, stop it first.", self.output(done))
 
     def test_a_wayland_desktop_stops_in_the_bootstrap_before_anything_else(self):
         done = self.run_installer(T_SESSION="wayland")
@@ -540,8 +522,8 @@ class TestPosixInstallerRuns(unittest.TestCase):
         self.assertEqual([row[1] for row in rows],
                          ["apt-get update", "apt-get install -y xdotool"])
         # The script went on after sudo read all of its stdin.
-        self.assertEqual(self.calls()[:2], ["autostart", "start"])
-        self.assertIn("Odicto is ready.", self.output(done))
+        self.assertEqual(self.calls(), ["setup"])
+        self.assertIn("Odicto is installed. Continue in Setup.", self.output(done))
 
     def test_a_script_cut_before_its_last_line_runs_nothing(self):
         lines = self.script.decode("ascii").splitlines(keepends=True)
@@ -551,7 +533,7 @@ class TestPosixInstallerRuns(unittest.TestCase):
             with self.subTest(cut=name):
                 done = self.run_installer(script=cut)
                 self.assertEqual(self.records(), [])
-                self.assertNotIn("Step 1 of 3", self.output(done))
+                self.assertNotIn("Step 1 of 2", self.output(done))
                 self.assertFalse(self.managed().exists())
 
     def test_the_built_file_parses_in_this_bash(self):

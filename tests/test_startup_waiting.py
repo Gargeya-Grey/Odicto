@@ -385,6 +385,16 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
             self.manager.run(["setup"], automatic_updates=False)
         self.assertEqual(seen, [False, False])
 
+    def test_opening_setup_keeps_the_active_release_and_skips_the_update_check(self):
+        active = self.manager.active()
+        self.fixture.add_release("v1.3.0")
+        with patch.object(self.manager, "_launch", return_value=0) as launch, \
+                patch.object(self.manager, "update", wraps=self.manager.update) as update:
+            self.assertEqual(self.manager.run(["setup"]), 0)
+        update.assert_not_called()
+        self.assertEqual(self.manager.active(), active)
+        self.assertEqual(launch.call_args.args[0], self.manager.release_path(active))
+
     def test_the_precheck_accepts_a_waiting_owner_without_spawning(self):
         for state in ("mic", "speech", "speech-download"):
             with self.subTest(state=state):
@@ -722,7 +732,8 @@ class TestModelDownloadPending(unittest.TestCase):
             if self.cached is False:
                 raise OSError("not in the cache")
             if self.cached is True:
-                Path(self.cache, "model.bin").write_bytes(b"weights")
+                for name in ("model.bin", "config.json", "tokenizer.json", "vocabulary.txt"):
+                    Path(self.cache, name).write_bytes(b"cached")
             return self.cache
         self.cached = False
         utils = type(sys)("faster_whisper.utils")
@@ -767,6 +778,35 @@ class TestModelDownloadPending(unittest.TestCase):
         self.cached = "partial"  # an interrupted download left the folder, not model.bin
         self.build()
         self.assertEqual([seen for _, _, seen in self.real.built], [True])
+
+    def test_idle_reload_fetches_a_missing_model_config_even_if_weights_remain(self):
+        from types import SimpleNamespace
+        import numpy as np
+
+        config = Path(self.cache, "config.json")
+
+        class ReloadModel(self.real):
+            def __init__(self, size, **kwargs):
+                super().__init__(size, **kwargs)
+                if kwargs.get("local_files_only") and not config.is_file():
+                    raise OSError("missing cached model config")
+                config.write_text("{}", encoding="utf-8")
+
+            def transcribe(self, audio, **kwargs):
+                return [SimpleNamespace(text="Still transcribing.")], None
+
+        self.cached = True
+        with patch.object(transcriber, "WhisperModel", ReloadModel), \
+                patch.object(transcriber, "_REAL_WHISPER_MODEL", ReloadModel), \
+                patch.object(transcriber, "_PRIMARY_IDLE_SUPPORTED", True), \
+                patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0), \
+                patch.object(transcriber.sys, "platform", "win32"):
+            engine = transcriber.WhisperTranscriber(idle_release=True)
+            self.assertTrue(engine.release_if_idle())
+            self.cached = "partial"
+            config.unlink()
+            self.assertEqual(engine.transcribe(np.ones(16000, dtype=np.float32)), "Still transcribing.")
+        self.assertEqual([seen for _, _, seen in self.real.built], [False, True])
 
     def test_the_flag_is_down_again_before_the_gpu_warmup(self):
         seen = []

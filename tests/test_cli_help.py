@@ -137,7 +137,7 @@ class TestCliHelp(unittest.TestCase):
         self.assertNotIn("No Odicto processes found", stop)  # admin-mode stop prints nothing then
         self.assertNotIn("one Odicto runs at a time", start)  # the lock is per install
         self.assertIn("one Odicto install at a time", start)
-        self.assertIn("does not check for", restart)  # Manager.run updates only before start/setup
+        self.assertIn("does not check for", restart)  # Manager.run updates only before start
         self.assertNotIn("same as 'odicto stop' followed", restart)
         self.assertNotIn("every setting", out + config)  # SETUP_PORT is not shown; vocabulary is a count
         self.assertIn("main settings", config)

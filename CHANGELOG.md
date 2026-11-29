@@ -4,6 +4,14 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.8.0] - 2026-11-29
+
+- The Windows, macOS and Linux quick installers open Setup before starting dictation. Setup shows permission and microphone steps, speech model progress, and a practice field. Reopen Setup to pick up where you left off.
+- The installer leaves sign-in startup up to you and preserves the existing choice during a repair. Odicto downloads the local speech model on first use and reuses cached weights.
+- On Windows, small CPU Whisper models release their weights after ten idle minutes and reload during the next recording. The first dictation after a long pause can take longer.
+- Use PyAV 18.1.1 on Python 3.11 and later to pick up an audio decoder crash fix.
+- On macOS, fix a keyboard layout lookup that could crash when the dictation indicator was active, improve hotkey matching and focus handling, and print a PATH command when the shell cannot find `odicto`.
+
 ## [1.7.0] - 2026-11-22
 
 - AI answers remembers the fastest reasoning choice. Blank or zero output tokens uses the provider limit. OpenRouter retries respect an explicit cap.

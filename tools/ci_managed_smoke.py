@@ -1,10 +1,12 @@
 """Real staged-venv/update checks using a committed archive on disposable OS runners."""
 import argparse
+from contextlib import redirect_stdout
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import sys
@@ -23,40 +25,50 @@ def setup_handoff(manager, update, BusyError):
     def spawn(command, *args, **kwargs):
         if isinstance(command, list) and command[-1] == "_managed-setup":
             command = [command[0], "-u", "-c", adapter, *command[1:]]
+            kwargs["stdout"] = subprocess.DEVNULL
             child = real_popen(command, *args, **kwargs)
             children.append(child)
             return child
         return real_popen(command, *args, **kwargs)
 
+    def open_setup():
+        with redirect_stdout(io.StringIO()) as output:
+            assert manager.run(["setup"], automatic_updates=False) == 0
+        match = re.search(r"http://127\.0\.0\.1:(\d+)", output.getvalue())
+        if not match:
+            raise AssertionError("The managed launcher did not print the Setup address")
+        return match[0], int(match[1])
+
     with socket.socket() as reservation:
         reservation.bind(("127.0.0.1", 0))
         port = reservation.getsockname()[1]
-    try:
-        with patch.dict(os.environ, SETUP_PORT=str(port)), patch.object(subprocess, "Popen", side_effect=spawn):
-            assert manager.run(["setup"], automatic_updates=False) == 0
-            deadline = time.monotonic() + 30
-            while True:
+        try:
+            with patch.dict(os.environ, SETUP_PORT=str(port)), patch.object(subprocess, "Popen", side_effect=spawn):
+                url, bound = open_setup()
+                assert port < bound < port + 10
+                deadline = time.monotonic() + 30
+                while True:
+                    try:
+                        with urllib.request.urlopen(f"{url}/status", timeout=2) as response:
+                            status = json.load(response)
+                        assert status["service"] == "odicto-setup"
+                        break
+                    except OSError:
+                        if time.monotonic() >= deadline:
+                            raise TimeoutError("Managed Setup did not serve HTTP after its lease handoff")
+                        time.sleep(0.1)
+                assert open_setup() == (url, bound)
                 try:
-                    with urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=2) as response:
-                        status = json.load(response)
-                    assert status["service"] == "odicto-setup"
-                    break
-                except OSError:
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError("Managed Setup did not serve HTTP after its lease handoff")
-                    time.sleep(0.1)
-            assert manager.run(["setup"], automatic_updates=False) == 0
-            try:
-                manager.activate(update)
-            except BusyError:
-                pass
-            else:
-                raise AssertionError("An actual open managed Setup did not block activation")
-    finally:
-        for child in children:
-            if child.poll() is None:
-                child.terminate()
-            child.wait(timeout=10)
+                    manager.activate(update)
+                except BusyError:
+                    pass
+                else:
+                    raise AssertionError("An actual open managed Setup did not block activation")
+        finally:
+            for child in children:
+                if child.poll() is None:
+                    child.terminate()
+                child.wait(timeout=10)
 
 
 def main():
@@ -133,6 +145,7 @@ def main():
         "source_sha": os.environ.get("GITHUB_SHA"), "actual_dependency_install": True,
         "versioned_venv_locations": [original["directory"], update["directory"]],
         "checks": ["initial activation", "installed version CLI", "managed Setup HTTP after launch handoff",
+                   "launcher prints the actual Setup address even with child output hidden",
                    "second managed Setup reuses existing server", "actual Setup blocks update", "runtime lease blocks update",
                    "Setup lease blocks update", "activation", "rollback", "settings and unknown-file preservation"],
         "limits": ["Future-version fixture changes VERSION only in the committed archive",

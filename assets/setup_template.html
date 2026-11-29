@@ -733,20 +733,28 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
         <section class="view active" id="view-overview" aria-labelledby="h_overview">
           <header class="page-head">
             <h1 id="h_overview">Welcome to Odicto</h1>
-            <p>Speak anywhere on your computer. Odicto types what you say, or answers with AI. Every backend remembers its own key, so you only enter it once.</p>
+            <p>Start Odicto and try saying a sentence. Local dictation works without an account or API key.</p>
           </header>
 
           <div class="hero" id="hero" data-tone="unknown">
             <div class="hero-stage"><canvas id="hero_leaf" width="239" height="71" role="img" aria-label="The Odicto leaf, listening"></canvas></div>
-            <div class="hero-text">
+            <div class="hero-text" role="status">
               <div class="hero-title" id="hero_title">Checking Odicto</div>
               <div class="hero-sub" id="hero_sub">Reading its status on this computer.</div>
+              <div class="hero-sub" id="setup_result"></div>
             </div>
             <div class="hero-side">
               <span class="chip muted" id="hero_chip">Checking</span>
               <button type="button" class="btn primary small" id="start_button" onclick="startOdicto()" hidden>Start Odicto</button>
             </div>
           </div>
+
+          <section class="sect" aria-labelledby="h_try_dictation" id="try_dictation" hidden>
+            <div class="sect-label"><h2 id="h_try_dictation">Try dictation</h2></div>
+            <label class="field-label" for="dictation_sample">Practice field</label>
+            <p class="note" id="dictation_hint" data-chord="__HOTKEY__" data-toggle="__HOTKEY_TOGGLE_TRUE__"></p>
+            <textarea id="dictation_sample" rows="2" aria-describedby="dictation_hint" data-nodirty="true" autocomplete="off" spellcheck="false"></textarea>
+          </section>
 
           <section class="sect" aria-labelledby="h_howto">
             <div class="sect-label"><h2 id="h_howto">How to use</h2><span class="sect-note" id="howto_style">Long ride</span></div>
@@ -1505,7 +1513,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 </div>
 
 <div class="toast-region" id="toast_region" role="status" aria-live="polite">__SERVER_STATUS__</div>
-<div class="offline" id="offline_banner" hidden><div class="offline-inner"><span class="dot"></span><span>This setup page has closed. Run <code>setup.bat</code> (or <code>setup.sh</code>) to open it again. Odicto keeps running.</span></div></div>
+<div class="offline" id="offline_banner" hidden><div class="offline-inner"><span class="dot"></span><span>Setup lost its connection. On Windows, open <strong>Odicto Setup</strong> from Start. On Mac or Linux, run the Setup command printed during installation.</span></div></div>
 
 <script>
 var DEFAULT_SYSTEM_PROMPT = __DEFAULT_SYSTEM_PROMPT_JSON__;
@@ -3005,14 +3013,34 @@ async function resetSettings() {
 // ------------------------------------------------------- running status
 var STATUS_TIMER = null;
 var STATUS_FAILS = 0;
+var SETUP_PERMISSION = null;
+var STARTUP_WAIT_MESSAGES = {
+  mic: ['Waiting for a microphone', 'Check that your microphone is connected and selected.'],
+  speech: ['Waiting for the speech model', 'Check your connection. Odicto will try again.'],
+  'speech-download': ['Downloading the speech model', 'You can keep this page open while Odicto prepares local dictation.']
+};
+function setStatusText(id, text) {
+  var field = el(id);
+  if (field && field.textContent !== text) field.textContent = text;
+}
+function setupActionLabel() {
+  return SETUP_PERMISSION ? 'Open ' + SETUP_PERMISSION.label : 'Start Odicto';
+}
 function renderStatus(s) {
-  var tone = 'stopped', title = 'Odicto is not running', sub = 'Start it to use your shortcuts.', chip = 'Stopped';
+  var tone = 'stopped', title = 'Odicto is installed', sub = 'Start it to get ready for your first dictation.', chip = 'Stopped';
+  var permission = s.permission || null;
   if (s.running && s.ready) {
     tone = 'ready'; title = 'Odicto is ready'; chip = 'Ready';
     sub = s.microphone ? ('Listening on ' + s.microphone) : 'Waiting for your shortcut.';
     if (s.state && s.state !== 'IDLE') { chip = s.state.charAt(0) + s.state.slice(1).toLowerCase(); }
   } else if (s.running) {
     tone = 'starting'; title = 'Odicto is starting'; sub = 'Loading speech and the microphone.'; chip = 'Starting';
+    var wait = STARTUP_WAIT_MESSAGES[s.waiting_for];
+    if (wait) { title = wait[0]; sub = wait[1]; chip = 'Waiting'; }
+  }
+  if (permission) {
+    title = permission.code === 'windows_microphone' ? 'Check your microphone' : 'Allow ' + permission.label;
+    sub = permission.message;
   }
   if (s.admin && s.running) sub += ' Admin windows on.';
   var card = el('run_card');
@@ -3020,17 +3048,26 @@ function renderStatus(s) {
   var hero = el('hero');
   if (hero) hero.setAttribute('data-tone', tone);
   if (el('run_title')) el('run_title').textContent = tone === 'ready' ? 'Running' : (tone === 'starting' ? 'Starting' : 'Not running');
-  if (el('run_sub')) el('run_sub').textContent = tone === 'ready' ? (s.microphone || 'Ready') : (tone === 'starting' ? 'Almost ready' : 'Start from Home');
-  if (el('hero_title')) el('hero_title').textContent = title;
-  if (el('hero_sub')) el('hero_sub').textContent = sub;
+  if (el('run_sub')) el('run_sub').textContent = tone === 'ready' ? (s.microphone || 'Ready') : (tone === 'starting' ? title : 'Open Home');
+  setStatusText('hero_title', title);
+  setStatusText('hero_sub', sub);
+  if (tone === 'ready' || (SETUP_PERMISSION && (!permission || SETUP_PERMISSION.code !== permission.code))) {
+    setStatusText('setup_result', '');
+  }
+  SETUP_PERMISSION = permission;
   var chipEl = el('hero_chip');
   if (chipEl) {
     chipEl.textContent = chip;
     chipEl.className = 'chip' + (tone === 'ready' ? '' : (tone === 'starting' ? ' warn' : ' muted'));
-    chipEl.hidden = tone === 'stopped';
+    chipEl.hidden = tone === 'stopped' || Boolean(permission);
   }
   var startBtn = el('start_button');
-  if (startBtn) startBtn.hidden = tone !== 'stopped';
+  if (startBtn) {
+    startBtn.hidden = !permission && tone !== 'stopped';
+    if (!startBtn.disabled) startBtn.textContent = setupActionLabel();
+  }
+  var field = el('try_dictation');
+  if (field) field.hidden = tone !== 'ready';
 }
 // One poll loop only: a call while a request is out asks for one more poll after it.
 var STATUS_BUSY = false;
@@ -3058,17 +3095,22 @@ function pollStatus() {
 }
 async function startOdicto() {
   var btn = el('start_button');
+  var permission = SETUP_PERMISSION;
   btn.disabled = true;
-  btn.innerHTML = '<span class="spinner"></span> Starting';
+  btn.textContent = permission ? 'Opening settings…' : 'Starting…';
+  setStatusText('setup_result', '');
   try {
-    var resp = await fetch('/start', { method: 'POST' });
+    var resp = permission
+      ? await fetch('/permission', { method: 'POST', body: new URLSearchParams({ code: permission.code }) })
+      : await fetch('/start', { method: 'POST' });
     var data = await resp.json();
-    toast(data.ok ? 'ok' : 'err', data.message);
+    if (permission || !data.ok) setStatusText('setup_result', data.message);
   } catch (e) {
-    toast('err', 'Could not reach the setup page server.');
+    document.getElementById('offline_banner').hidden = false;
+    setStatusText('setup_result', 'Could not reach Setup.');
   }
   btn.disabled = false;
-  btn.textContent = 'Start Odicto';
+  btn.textContent = setupActionLabel();
   pollStatus();
 }
 
@@ -3126,6 +3168,14 @@ function initLifecycle() {
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden) pollStatus();
   });
+  window.addEventListener('focus', pollStatus);
+  var hint = el('dictation_hint');
+  if (hint) {
+    var shortcut = keyLabel(hint.getAttribute('data-chord'));
+    hint.textContent = hint.getAttribute('data-toggle') === 'false'
+      ? 'Click in the field. Hold ' + shortcut + ', speak, then let go.'
+      : 'Click in the field. Press ' + shortcut + ', speak, then press it again.';
+  }
 }
 
 // ------------------------------------------------------------------- theme

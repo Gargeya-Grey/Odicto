@@ -66,47 +66,42 @@ for the WSLg microphone). A test hides WSL by clearing both variables (the test 
 
 ## Install
 
-On Windows, the release also has `Install-Odicto.cmd`. It holds `bootstrap.ps1` unchanged
-(built by `build_easy_installer.py` in the Release workflow). Double-clicked, it runs that
-bootstrap, then `odicto autostart` (new installs only), `odicto start` and `odicto setup`,
-and waits for a key. It starts nothing when a Startup `Odicto.lnk` exists (a source checkout;
-the migration retires the migrated checkout's one), or when the Start Menu item `Odicto` runs
-another program, except a file of the checkout that a complete `migration.json` names as its
-`source` (that checkout forwards to this install); the user migrates first. The check reads only those two shortcuts, under
-`%APPDATA%`: a source copy without them, or a running source owner, is not detected. It reports
-each failed step and exits 1. After a start that worked it asks `odicto wait-ready --timeout 5
---report-waiting`; when Odicto still waits for a microphone or its speech model (exit 20 or 21),
-the summary is yellow ("Odicto is running. It is not ready to dictate yet."), Setup still
-opens, and the exit code stays 0. Any answer other than 0, 20 or 21 gives a yellow "Odicto
-started. It did not confirm that it is ready."; only exit 0 gives "Odicto is ready." A failed start says "Odicto did not start. The lines above say
-why." and to click Odicto in the Start Menu after the cause is fixed. Pre-releases do not get the file, because it installs the latest
-stable release.
-It is not signed. On Windows, install also writes the Start Menu folder `Odicto` with
-Odicto, Odicto Setup and Stop Odicto, which run the stable `bin\odicto.cmd`. A shortcut of
-the same name that runs another program is kept.
+Stable releases include a double-click Windows installer (`Install-Odicto.cmd`) and a
+one-line macOS and Linux installer (`install-odicto.sh`). Both run the verified bootstrap
+and open Setup through the installed command. The installer reports the installed state
+and prints how to reopen Setup before it calls `odicto setup`. The user starts dictation
+from Setup. A new install has no sign-in entry. Repairs keep the existing sign-in choice.
+Setup owns the separate microphone and speech readiness checks.
 
-On macOS and Linux, a stable release also has `install-odicto.sh` (built by
-`build_posix_installer.py` in the Release workflow; a pre-release does not get it). A user pastes
-`curl -fsSL https://github.com/Gargeya-Grey/Odicto/releases/latest/download/install-odicto.sh | bash` on a Mac, or
-`wget -nv -O- https://github.com/Gargeya-Grey/Odicto/releases/latest/download/install-odicto.sh | bash` on Linux
-(`MAC_LINE` and `LINUX_LINE` in that file; Ubuntu's desktop has `wget` but no `curl`, and the bootstrap
-installs `curl` with the other packages) in a terminal. The file holds `bootstrap.sh` unchanged inside a shell function, then the same steps as
-the Windows installer. Every line is inside a function and the call is the last line, so bash has read
-the whole file before it runs anything: a download that stops halfway runs nothing. The bootstrap's own
-exit codes stay; a failed install ends with "Odicto was not installed. The lines above say why." and the
-same code. The managed command is called by its full path in the managed home (the same folder as
-`default_home()`, or the `--home` argument). A new install runs `odicto autostart`; an existing install
-keeps its sign-in choice, and a pending `autostart.json` is tried again. Then it runs `odicto start`,
-asks once `odicto wait-ready --timeout 5 --report-waiting` with its output discarded (0 is ready; 20 and
-21 are waiting; any other answer leaves readiness unconfirmed; the three summaries have the Windows
-texts), and runs `odicto setup`. A failed start ends with "Odicto did not start. The lines above say
-why." and exit 1, with no check and no Setup. The installer starts nothing, prints why and exits 0 when
-a source copy's start entry exists (`~/Library/LaunchAgents/com.odicto.plist`,
-`~/.config/autostart/odicto.desktop`) and `migration.json` is not complete, or when `ps` shows a Python
-that runs a `main.py` with an `odicto.py` beside it outside the managed home. The process check is best
-effort: a machine with no `ps` shows no process. `tests/test_posix_easy_install.py` runs the built file
-from a pipe with `bash` and fakes for `uname`, `curl`, `uv`, `sudo`, `apt-get`, `dpkg-query`, `ps` and the
-managed command. The `test` job of CI repeats one run from a pipe on each macOS and Linux runner.
+On Windows, the installer creates **Odicto**, **Odicto Setup**, and **Stop Odicto** shortcuts
+to the stable `bin\odicto.cmd`. If **Odicto Setup** is missing or points to another program,
+the installer prints a PowerShell command to open the installed Setup. A Start Menu item
+that runs another copy or a source `Startup\Odicto.lnk` blocks the handoff to Setup. A Start
+Menu link to the checkout named by a complete migration receipt can forward to the managed
+copy. The installer detects those two source shortcuts. Stop any other source copy yourself
+before installing. Some Windows security policies block the unsigned Windows file.
+
+On macOS and Linux, run the command for your system.
+
+```bash
+# macOS
+curl -fsSL https://github.com/Gargeya-Grey/Odicto/releases/latest/download/install-odicto.sh | bash
+# Linux
+wget -nv -O- https://github.com/Gargeya-Grey/Odicto/releases/latest/download/install-odicto.sh | bash
+```
+
+`build_posix_installer.py` embeds `bootstrap.sh` in a function. The final line calls the
+installer. A truncated download that omits the call runs nothing. Bootstrap failures retain
+their exit code. The installer uses the full path to `bin/odicto` in the default or `--home`
+directory. A source `~/Library/LaunchAgents/com.odicto.plist` or
+`~/.config/autostart/odicto.desktop` blocks the handoff to Setup. The installer also checks
+for a running source owner outside the managed home when `ps` is available. Move the settings
+and retire the source startup entry before opening managed Setup.
+
+`tests/test_easy_install.py` and `tests/test_posix_easy_install.py` check the generated files
+with synthetic bootstraps and managed commands. These tests check which commands run, the
+reopen instructions, and the exits on failure. CI also runs the POSIX file from a Bash pipe
+on macOS and Linux.
 
 From 1.5.0 every Odicto takes a session keyboard-hook lock before it hooks the keyboard
 (`docs/architecture.md` section 7), so two installs of 1.5.0 or later never run together in one
@@ -191,7 +186,8 @@ installer edits no profile, not even through `uv`.
 | `odicto migrate --source "PATH" --check` | Inspect a source migration without applying it |
 | `odicto migrate --source "PATH"` | Apply or resume a stopped source installation's migration |
 
-Automatic checks run before `start` and `setup`, at most once every eight hours.
+Automatic checks run before `start`, at most once every eight hours.
+Opening Setup uses the active release and keeps it available offline.
 Offline checks and staging failures retain the active release. Explicit `update`
 can retry a version blocked after rollback. The command does not kill an owner to
 activate an update; a busy owner or Setup defers activation and preserves the ready
@@ -294,13 +290,9 @@ its `admin-receipt-<uuid>.json` after it reads it; after a timeout or an unreada
 file stays as the record of what the elevated helper did. `launch-receipt-*` files go only together
 with their intent.
 
-`odicto install` also gets the speech model, in the step "Getting the speech model", after the
-settings exist. It runs the hidden app command `_prepare-speech` with the release's Python and
-the managed environment (time limit 900 seconds; output goes to `<data>/update.log`). The
-command downloads the configured `WHISPER_MODEL_SIZE` for every speech provider, because local
-Whisper is also the backup of the cloud engines, unless the value is an existing folder. If the
-step fails or times out, the install prints "The speech model was not downloaded now. Odicto
-downloads it at its first start." and continues.
+When Odicto first uses Whisper, it gets the selected speech model if it is missing from
+the local cache. Setup reports when Odicto is waiting for the speech model or the microphone.
+Reopen Setup to check the state without reinstalling.
 
 Known limits:
 

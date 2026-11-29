@@ -36,13 +36,14 @@ WhisperModel = None  # type: ignore
 # The faster-whisper class itself, kept when it is first imported. Only that class (never a
 # test double) may trigger the model cache check.
 _REAL_WHISPER_MODEL = None  # type: ignore
+_PRIMARY_IDLE_SUPPORTED = False
 # Real model builds that would download files right now (a count: backups load in threads).
 _DOWNLOADS_PENDING = 0
 _DOWNLOADS_LOCK = threading.Lock()
 
 _genai_client_lock = threading.Lock()
-# Serialises every local Whisper decode in the process (see WhisperTranscriber.transcribe).
-_WHISPER_INFERENCE_LOCK = threading.Lock()
+# A model reload or release must not race the lazy decoder. GPU warmup also decodes.
+_WHISPER_INFERENCE_LOCK = threading.RLock()
 
 
 class LocalFallbackDisabled(RuntimeError):
@@ -307,6 +308,17 @@ PREWARM_TIMEOUT_SECONDS = 2.0
 
 MKL_FAST_MM_VAR = "MKL_DISABLE_FAST_MM"
 MKL_FAST_MM_MARKER = "ODICTO_SET_MKL_DISABLE_FAST_MM"  # app/main.py reads the same name
+PRIMARY_WHISPER_IDLE_SECONDS = 600.0
+
+
+def _disable_mkl_buffer_cache() -> bool:
+    """Respect an explicit override and apply our choice before MKL loads."""
+    if _ctranslate2_loaded():
+        return False
+    if MKL_FAST_MM_VAR not in os.environ:
+        os.environ[MKL_FAST_MM_VAR] = "1"
+        os.environ[MKL_FAST_MM_MARKER] = "1"
+    return os.environ[MKL_FAST_MM_VAR] == "1"
 
 
 def _backup_only_mkl_settings() -> None:
@@ -316,13 +328,12 @@ def _backup_only_mkl_settings() -> None:
     served, even after the model is dropped, so each idle release of the backup
     would leave that much behind. Without the cache the memory stays flat across
     releases, and a decode takes about 20% longer (0.29 s to 0.36 s for a 5 s clip
-    with tiny.en). Only the backup pays that: a primary or live Whisper keeps the
-    cache. MKL reads the setting once, so it applies only before ctranslate2 loads,
-    and a value already in the environment wins.
+    with tiny.en). A primary that releases its weights applies the same setting
+    itself. MKL reads the setting once, before ctranslate2 loads.
 
     Children inherit the environment (the tray's setup page, and the Odicto that its
     Save starts), so Odicto marks the value as its own: app/main.py removes a marked
-    value before anything loads, and a later primary Whisper keeps MKL's cache.
+    value before anything loads and decides again for its own provider.
     """
     if _ctranslate2_loaded() or MKL_FAST_MM_VAR in os.environ:
         return
@@ -331,8 +342,7 @@ def _backup_only_mkl_settings() -> None:
             return
     except Exception:
         return
-    os.environ[MKL_FAST_MM_VAR] = "1"
-    os.environ[MKL_FAST_MM_MARKER] = "1"
+    _disable_mkl_buffer_cache()
 
 
 def _ctranslate2_loaded() -> bool:
@@ -360,14 +370,19 @@ def _model_files_missing(model_size: str) -> bool:
     try:
         from faster_whisper.utils import download_model
 
-        # An interrupted download leaves the folder without its weights.
-        return not os.path.isfile(os.path.join(download_model(model_size, local_files_only=True), "model.bin"))
+        folder = download_model(model_size, local_files_only=True)
+        # An interrupted download can leave the weights but omit files needed to load locally.
+        complete = all(os.path.isfile(os.path.join(folder, name))
+                       for name in ("model.bin", "config.json", "tokenizer.json"))
+        vocabulary = any(os.path.isfile(os.path.join(folder, name))
+                         for name in ("vocabulary.txt", "vocabulary.json"))
+        return not (complete and vocabulary)
     except Exception:
         return True
 
 
 class WhisperTranscriber:
-    def __init__(self, backup: bool = False) -> None:
+    def __init__(self, backup: bool = False, *, idle_release: bool = False) -> None:
         """Initializes the Whisper model with hardware acceleration detection and safety fallbacks.
 
         ``backup`` marks the cloud backends' backup model, which is released when idle.
@@ -376,9 +391,13 @@ class WhisperTranscriber:
         self.device: str = ""
         self.compute_type: str = ""
         self._backup = backup
+        self._idle_release_requested = idle_release
+        self._idle_release = False
+        self._prewarmer = Prewarmer()
         self._load_model()
+        self._last_model_use = time.monotonic()
 
-    def _load_model(self) -> None:
+    def _load_model(self, *, reloading: bool = False) -> None:
         """Internal helper to load the Whisper model.
 
         Attempts to load on CUDA (GPU) first if auto-detected or configured, and falls
@@ -391,15 +410,22 @@ class WhisperTranscriber:
         )
 
         last_error: Optional[Exception] = None
-        global WhisperModel, _REAL_WHISPER_MODEL, _DOWNLOADS_PENDING
+        global WhisperModel, _REAL_WHISPER_MODEL, _PRIMARY_IDLE_SUPPORTED, _DOWNLOADS_PENDING
+        small_windows_cpu = (getattr(self, "_idle_release_requested", False)
+                             and not getattr(self, "_backup", False) and sys.platform == "win32"
+                             and model_size.lower().startswith(("tiny", "base"))
+                             and devices_to_try == [("cpu", "int8")])
         if WhisperModel is None:
             if getattr(self, "_backup", False):
                 _backup_only_mkl_settings()
+            elif small_windows_cpu and not _PRIMARY_IDLE_SUPPORTED:
+                _PRIMARY_IDLE_SUPPORTED = _disable_mkl_buffer_cache()
             from faster_whisper import WhisperModel as _WhisperModel
 
             WhisperModel = _WhisperModel
             if str(getattr(_WhisperModel, "__module__", "")).startswith("faster_whisper"):
                 _REAL_WHISPER_MODEL = _WhisperModel
+        self._idle_release = small_windows_cpu and _PRIMARY_IDLE_SUPPORTED
         if any(device == "cuda" for device, _ in devices_to_try):
             if configured_device == "auto":
                 if sys.platform == "darwin" or not wait_for_cuda_driver(max_wait_s=0.0):
@@ -421,6 +447,7 @@ class WhisperTranscriber:
                 # The flag covers the constructor only (it downloads, then loads): a hang in the
                 # GPU warmup after it must not look like a download.
                 downloading = _model_files_missing(model_size)
+                cache_options = {"local_files_only": True} if reloading and not downloading else {}
                 if downloading:
                     with _DOWNLOADS_LOCK:
                         _DOWNLOADS_PENDING += 1
@@ -432,6 +459,7 @@ class WhisperTranscriber:
                         # Reduce CPU oversubscription when using GPU; still fine on CPU.
                         cpu_threads=max(1, (os.cpu_count() or 4) // 2),
                         num_workers=1,
+                        **cache_options,
                     )
                 finally:
                     if downloading:
@@ -500,7 +528,7 @@ class WhisperTranscriber:
             str: The transcribed text.
         """
         del allow_local_fallback
-        if not self.model:
+        if not self.model and not getattr(self, "_idle_release", False):
             raise RuntimeError("Whisper model is not loaded.")
 
         if isinstance(audio, str):
@@ -552,18 +580,47 @@ class WhisperTranscriber:
         # cloud fallback after the pipeline deadline) must not halve the CPU of
         # the decode that matters. segments is lazy, so consume it inside.
         with _WHISPER_INFERENCE_LOCK:
-            segments, _info = self.model.transcribe(audio, **transcribe_kwargs)
-
-            # Consume generator promptly; join without intermediate list growth for tiny clips.
-            parts: List[str] = []
-            for segment in segments:
-                text = segment.text
-                if text:
-                    parts.append(text)
+            if self.model is None:
+                self._load_model(reloading=True)
+            try:
+                segments, _info = self.model.transcribe(audio, **transcribe_kwargs)
+                parts: List[str] = []
+                for segment in segments:
+                    text = segment.text
+                    if text:
+                        parts.append(text)
+            finally:
+                self._last_model_use = time.monotonic()
         return "".join(parts).strip()
 
     def prewarm(self) -> None:
-        """Nothing to warm: the model is loaded in ``__init__``."""
+        """Reload a released CPU model in the background while the user speaks."""
+        if getattr(self, "_idle_release", False):
+            self._last_model_use = time.monotonic()
+            if self.model is None:
+                self._prewarmer.fire(self._reload_idle_model, name="odicto-whisper-prewarm")
+
+    def _reload_idle_model(self) -> None:
+        with _WHISPER_INFERENCE_LOCK:
+            if self.model is None:
+                self._load_model(reloading=True)
+            self._last_model_use = time.monotonic()
+
+    def release_if_idle(self) -> bool:
+        """Free the primary CPU model after a quiet period without blocking a decode."""
+        if not getattr(self, "_idle_release", False) or self.model is None:
+            return False
+        if not _WHISPER_INFERENCE_LOCK.acquire(blocking=False):
+            return False
+        try:
+            if self.model is None or time.monotonic() - self._last_model_use < PRIMARY_WHISPER_IDLE_SECONDS:
+                return False
+            self.model = None
+            # The tokenizer and native wrappers can retain a cycle after a reload.
+            gc.collect()
+            return True
+        finally:
+            _WHISPER_INFERENCE_LOCK.release()
 
     def local_fallback(self, audio: Union[str, np.ndarray]) -> str:
         return self.transcribe(audio)
@@ -574,8 +631,7 @@ class WhisperTranscriber:
 
 
 # The cloud backends' backup Whisper loads on the first cloud failure and is released
-# after this long without use. The next failure loads it again (1-5 s). The primary
-# Whisper (STT_PROVIDER=whisper) is a different object and stays loaded.
+# after this long without use. The next failure loads it again (1-5 s).
 WHISPER_FALLBACK_IDLE_SECONDS = 600.0
 
 

@@ -317,8 +317,8 @@ class TestChildOdictoDropsTheInheritedSetting(unittest.TestCase):
         self.assertEqual(info["extra"], "1")
 
 
-class TestPrimaryWhisperStaysLoaded(unittest.TestCase):
-    """STT_PROVIDER=whisper keeps its model: releasing it would slow every dictation."""
+class TestPrimaryWhisperLifecycle(unittest.TestCase):
+    """A quiet Windows CPU instance can release its model and wake it for dictation."""
 
     def test_the_dictation_and_live_whisper_are_not_backups(self):
         import ast
@@ -330,8 +330,10 @@ class TestPrimaryWhisperStaysLoaded(unittest.TestCase):
         calls = [node for node in ast.walk(tree) if isinstance(node, ast.Call)
                  and getattr(node.func, "id", None) == "WhisperTranscriber"]
         self.assertGreaterEqual(len(calls), 2, "the dictation engine and the live engine")
-        for call in calls:
-            self.assertEqual((call.args, call.keywords), ([], []), ast.dump(call))
+        self.assertTrue(all(not call.args for call in calls))
+        by_mode = [tuple((kw.arg, getattr(kw.value, "value", None)) for kw in call.keywords)
+                   for call in calls]
+        self.assertCountEqual(by_mode, [(), (("idle_release", True),)])
 
     def test_release_drops_the_model(self):
         import transcriber
@@ -340,6 +342,186 @@ class TestPrimaryWhisperStaysLoaded(unittest.TestCase):
         whisper.model = object()
         whisper.release()
         self.assertIsNone(whisper.model)
+
+    def _engine(self, *, device="auto", size="tiny.en", platform="win32", mkl=None,
+                already_loaded=False, idle_release=True, fail_first=False):
+        from types import ModuleType, SimpleNamespace
+        from unittest.mock import MagicMock
+
+        import transcriber
+
+        engine = ModuleType("faster_whisper")
+        native_model = MagicMock()
+        native_model.transcribe.return_value = ([SimpleNamespace(text="Words at the cursor.")], None)
+        engine.WhisperModel = MagicMock(return_value=native_model)
+        if fail_first:
+            engine.WhisperModel.side_effect = [OSError("model download unavailable"), native_model]
+        with patch.dict(sys.modules, {"faster_whisper": engine}), \
+                patch.dict(os.environ, {}), \
+                patch.object(transcriber, "_ctranslate2_loaded", return_value=already_loaded), \
+                patch.object(transcriber, "_PRIMARY_IDLE_SUPPORTED", False), \
+                patch.object(transcriber, "WhisperModel", None), \
+                patch.object(transcriber.Config, "WHISPER_MODEL_SIZE", size), \
+                patch.object(transcriber.Config, "WHISPER_DEVICE", device), \
+                patch.object(transcriber.sys, "platform", platform), redirect_stdout(io.StringIO()):
+            os.environ.pop(transcriber.MKL_FAST_MM_VAR, None)
+            os.environ.pop(transcriber.MKL_FAST_MM_MARKER, None)
+            if mkl is not None:
+                os.environ[transcriber.MKL_FAST_MM_VAR] = mkl
+            if fail_first:
+                with self.assertRaises(OSError):
+                    transcriber.WhisperTranscriber(idle_release=idle_release)
+            whisper = transcriber.WhisperTranscriber(idle_release=idle_release)
+            cache_setting = os.environ.get(transcriber.MKL_FAST_MM_VAR)
+        return whisper, engine.WhisperModel, native_model, cache_setting
+
+    def test_default_windows_cpu_releases_only_after_quiet_period(self):
+        import transcriber
+
+        whisper, _, _, cache_setting = self._engine()
+        self.assertEqual(cache_setting, "1")
+        self.assertFalse(whisper.release_if_idle())
+        with patch.object(transcriber.time, "monotonic",
+                          return_value=whisper._last_model_use + transcriber.PRIMARY_WHISPER_IDLE_SECONDS):
+            self.assertTrue(whisper.release_if_idle())
+            self.assertIsNone(whisper.model)
+            self.assertFalse(whisper.release_if_idle())
+
+    def test_windows_base_cpu_uses_the_same_idle_policy(self):
+        import transcriber
+
+        whisper, _, _, _ = self._engine(size="base", device="cpu")
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertTrue(whisper.release_if_idle())
+
+    def test_primary_can_release_after_an_initial_model_download_failure(self):
+        import transcriber
+
+        whisper, load, _, cache_setting = self._engine(fail_first=True)
+        self.assertEqual(load.call_count, 2)
+        self.assertEqual(cache_setting, "1")
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertTrue(whisper.release_if_idle())
+
+    def test_separate_live_model_keeps_the_native_cache_and_the_weights(self):
+        import transcriber
+
+        whisper, _, native_model, cache_setting = self._engine(idle_release=False)
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertFalse(whisper.release_if_idle())
+        self.assertIs(whisper.model, native_model)
+        self.assertIsNone(cache_setting)
+
+    def test_gpu_setup_keeps_weights(self):
+        import transcriber
+
+        whisper, _, native_model, cache_setting = self._engine(device="cuda")
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertFalse(whisper.release_if_idle())
+        self.assertIs(whisper.model, native_model)
+        self.assertIsNone(cache_setting)
+
+    def test_explicit_mkl_buffer_cache_keeps_weights(self):
+        import transcriber
+
+        whisper, _, native_model, cache_setting = self._engine(mkl="0")
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertFalse(whisper.release_if_idle())
+        self.assertIs(whisper.model, native_model)
+        self.assertEqual(cache_setting, "0")
+
+    def test_whisper_keeps_weights_when_mkl_may_already_be_initialized(self):
+        import transcriber
+
+        whisper, _, native_model, cache_setting = self._engine(already_loaded=True)
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertFalse(whisper.release_if_idle())
+        self.assertIs(whisper.model, native_model)
+        self.assertIsNone(cache_setting)
+
+    def test_macos_keeps_weights(self):
+        import transcriber
+
+        whisper, _, native_model, cache_setting = self._engine(platform="darwin")
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertFalse(whisper.release_if_idle())
+        self.assertIs(whisper.model, native_model)
+        self.assertIsNone(cache_setting)
+
+    def test_first_capture_after_release_reloads_and_returns_the_transcript(self):
+        import numpy as np
+        import transcriber
+
+        whisper, load, native_model, _ = self._engine()
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertTrue(whisper.release_if_idle())
+        with patch.object(transcriber, "WhisperModel", load), redirect_stdout(io.StringIO()):
+            self.assertEqual(whisper.transcribe(np.ones(16000, np.float32)), "Words at the cursor.")
+        self.assertEqual(load.call_count, 2)
+        self.assertEqual(native_model.transcribe.call_count, 1)
+        self.assertTrue(load.call_args.kwargs["local_files_only"])
+
+    def test_missing_cache_can_be_recovered_after_release(self):
+        import numpy as np
+        import transcriber
+
+        whisper, load, _, _ = self._engine()
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertTrue(whisper.release_if_idle())
+        with patch.object(transcriber, "WhisperModel", load), \
+                patch.object(transcriber, "_model_files_missing", return_value=True), \
+                redirect_stdout(io.StringIO()):
+            self.assertEqual(whisper.transcribe(np.ones(16000, np.float32)), "Words at the cursor.")
+        self.assertFalse(load.call_args.kwargs.get("local_files_only", False))
+
+    def test_capture_prewarm_reloads_once_and_reuses_the_model(self):
+        import numpy as np
+        import transcriber
+
+        whisper, load, model, _ = self._engine()
+        with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+            self.assertTrue(whisper.release_if_idle())
+        with patch.object(transcriber, "WhisperModel", load), \
+                patch.object(whisper._prewarmer, "fire", side_effect=lambda work, **_: work()) as warm, \
+                redirect_stdout(io.StringIO()):
+            whisper.prewarm()
+            whisper.prewarm()
+            self.assertIs(whisper.model, model)
+            self.assertEqual(whisper.transcribe(np.ones(16000, np.float32)), "Words at the cursor.")
+        warm.assert_called_once()
+        self.assertEqual(load.call_count, 2)
+        self.assertTrue(load.call_args.kwargs["local_files_only"])
+
+    def test_idle_check_leaves_an_in_flight_decode_alone(self):
+        import threading
+        from types import SimpleNamespace
+
+        import numpy as np
+        import transcriber
+
+        whisper, _, model, _ = self._engine()
+        started, finish = threading.Event(), threading.Event()
+        result = []
+
+        def segments():
+            started.set()
+            if finish.wait(3):
+                yield SimpleNamespace(text="Words at the cursor.")
+
+        model.transcribe.return_value = (segments(), None)
+        worker = threading.Thread(
+            target=lambda: result.append(whisper.transcribe(np.ones(16000, np.float32))))
+        worker.start()
+        try:
+            self.assertTrue(started.wait(3))
+            with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
+                self.assertFalse(whisper.release_if_idle())
+            self.assertIs(whisper.model, model)
+        finally:
+            finish.set()
+            worker.join(3)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(result, ["Words at the cursor."])
 
 
 # --------------------------------------------------------------------------- tray icon

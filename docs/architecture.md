@@ -797,8 +797,8 @@ killed launcher counts as handed off only when it still runs after that launcher
 activation (`strict`) hands off only a fully ready owner and otherwise rolls back; any
 other start also hands off an owner that waits for a microphone or its speech model, through
 the same hand-off. The admin request records `strict`; a request without it stays strict.
-`odicto install` downloads the speech model in its own step, so the first start does not wait
-for it; a failed download only delays it to the first start. On the start that updates from
+`odicto install` prepares the launcher and dependencies. The first start that uses local
+Whisper downloads the speech model if it is missing. On the start that updates from
 1.5.0 the old manager supervises the new app, so this applies from the next start. See
 `tools/distribution/README.md` for the pointer, ownership and rollback protocol.
 X11 grabs the configured modifier masks plus lock-key variants, preserving desktop

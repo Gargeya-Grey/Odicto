@@ -1,8 +1,7 @@
 """Build install-odicto.sh, the one-line installer for macOS and Linux.
 
-The file is bootstrap.sh unchanged, turned into a shell function, plus the steps after the
-install: start at sign-in (new installs only), start Odicto, check that it is ready, open
-Setup. It mirrors build_easy_installer.py, the Windows one-file installer. Usage:
+The file is bootstrap.sh unchanged, turned into a shell function, followed by the
+handoff to Setup. It mirrors build_easy_installer.py, the Windows one-file installer. Usage:
     python tools/distribution/build_posix_installer.py out/install-odicto.sh
 
 A user pastes MAC_LINE or LINUX_LINE. Bash runs a script from a pipe while it reads it. So
@@ -40,7 +39,7 @@ FUNCTION_CLOSE = "}\n"
 AFTER = r"""
 odicto_say() { printf '%s\n' "$@"; }
 
-odicto_step() { odicto_say '' "Step $1 of 3: $2"; }
+odicto_step() { odicto_say '' "Step $1 of 2: $2"; }
 
 # The same folder as default_home() in tools/distribution/manager.py, or the --home argument.
 odicto_home_from() {
@@ -56,6 +55,11 @@ odicto_home_from() {
     esac
     shift
   done
+  case "$home" in
+    '~/'*) home="$HOME${home#\~}" ;;
+    /*) ;;
+    *) home="$PWD/$home" ;;
+  esac
   printf '%s\n' "$home"
 }
 
@@ -138,17 +142,10 @@ odicto_source_owner() {
 }
 
 odicto_install_main() {
-  local home odicto installed=0 migrated=0 chosen=0 status entry owner failed=" " state=unconfirmed code
+  local home odicto installed=0 status entry owner
   home="$(odicto_home_from "$@")"
   odicto="$home/bin/odicto"
   if [ -e "$odicto" ]; then installed=1; fi
-  if [ -f "$home/migration.json" ] \
-      && grep -Eq '"state"[[:space:]]*:[[:space:]]*"complete"' "$home/migration.json"; then migrated=1; fi
-  # A new install turns on start at sign-in. An existing one keeps its choice (on or off), except
-  # an unfinished attempt: a pending receipt is tried again.
-  if [ "$migrated" = 1 ] || [ "$installed" = 1 ]; then chosen=1; fi
-  if [ "$migrated" = 0 ] && [ -f "$home/autostart.json" ] \
-      && grep -Eq '"pending"[[:space:]]*:[[:space:]]*true' "$home/autostart.json"; then chosen=0; fi
 
   odicto_say '' '  Odicto installer' \
     '  This terminal installs Odicto, free voice typing for macOS and Linux.' \
@@ -162,7 +159,10 @@ odicto_install_main() {
   status=$?
   if [ "$status" -ne 0 ]; then
     odicto_say '' 'Odicto was not installed. The lines above say why.'
-    if [ "$installed" = 1 ]; then odicto_say "If Odicto is open, stop it first: \"$odicto\" stop"; fi
+    if [ "$installed" = 1 ]; then
+      odicto_say 'If Odicto is open, stop it first.'
+      printf '  %q stop\n' "$odicto"
+    fi
     odicto_say 'After you fix that, paste the install line again.'
     exit "$status"
   fi
@@ -180,69 +180,18 @@ odicto_install_main() {
     odicto_say '' 'Odicto is installed, but another copy of Odicto is on this computer.'
     if [ -n "$entry" ]; then odicto_say "That copy starts when you sign in: $entry"; fi
     if [ -n "$owner" ]; then odicto_say "That copy is running now: $owner"; fi
-    odicto_say 'Two copies must never run together, so the new copy was not started.' \
-      'Move your settings to the new copy first:' \
+    odicto_say 'Move your settings to the new copy before opening Setup.' \
       '  https://github.com/Gargeya-Grey/Odicto#moving-from-a-source-checkout'
     exit 0
   fi
 
-  odicto_step 2 'Starting Odicto'
-  if [ "$chosen" = 0 ]; then
-    if ! "$odicto" autostart </dev/null; then failed="${failed}autostart "; fi
-  fi
-  if ! "$odicto" start </dev/null; then
-    odicto_say '' 'Odicto did not start. The lines above say why.'
-    if [ "$(uname -s)" = Darwin ]; then
-      odicto_say 'On a Mac, a missing permission is the usual cause. Open System Settings, Privacy & Security,' \
-        'and turn on Accessibility and Input Monitoring for Terminal.'
-    fi
-    odicto_say 'After you fix that, paste the install line again. It starts Odicto and opens Setup.'
+  odicto_step 2 'Opening Odicto Setup'
+  odicto_say 'Odicto is installed. Continue in Setup.' 'To reopen Setup, run this line.'
+  printf '  %q setup\n' "$odicto"
+  if ! "$odicto" setup </dev/null; then
+    odicto_say 'Odicto Setup could not start. Use the line above to reopen it.'
     exit 1
   fi
-  # Odicto can run and still wait for a microphone or its speech model. The start said so above;
-  # this asks again, with its output discarded, so the summary does not claim more than is true.
-  # Any answer other than ready (0) or waiting (20, 21) leaves readiness unconfirmed.
-  "$odicto" wait-ready --timeout 5 --report-waiting </dev/null >/dev/null 2>&1
-  code=$?
-  case "$code" in 0) state=ready ;; 20|21) state=waiting ;; esac
-  odicto_step 3 'Opening Odicto Setup in your browser'
-  if ! "$odicto" setup </dev/null; then failed="${failed}setup "; fi
-
-  odicto_say '' '  =========================================='
-  if [ "$state" = waiting ]; then
-    odicto_say '  Odicto is running. It is not ready to dictate yet.'
-    if [ "$failed" != " " ]; then odicto_say '  Some steps did not finish.'; fi
-  elif [ "$state" != ready ]; then
-    odicto_say '  Odicto started. It did not confirm that it is ready.'
-    if [ "$failed" != " " ]; then odicto_say '  Some steps did not finish.'; fi
-  elif [ "$failed" != " " ]; then
-    odicto_say '  Odicto is running. Some steps did not finish.'
-  else
-    odicto_say '  Odicto is ready.'
-  fi
-  odicto_say '  ==========================================' ''
-  if [ "$state" = waiting ]; then
-    odicto_say 'The lines above say what it waits for. It gets ready by itself.' '' 'When it is ready:'
-  else
-    if [ "$state" != ready ]; then
-      odicto_say 'If dictation does not work, run this line to start Odicto again:' "  \"$odicto\" start" ''
-    fi
-    odicto_say 'Try it now:'
-  fi
-  odicto_say '  1. Click in any text box, for example a new email.' \
-    '  2. Press Ctrl and the ` key together (the key under Esc, left of 1).' \
-    '  3. Speak. Then press Ctrl and ` again. Your words appear.' \
-    '  The first time can take a little longer.' '' \
-    'Odicto runs in the background. To stop it, run this line:' "  \"$odicto\" stop"
-  case "$failed" in
-    *" autostart "*) odicto_say 'It does not start by itself when you sign in.' ;;
-    *) if [ "$chosen" = 0 ]; then odicto_say 'It starts by itself when you sign in.'; fi ;;
-  esac
-  case "$failed" in
-    *" setup "*) odicto_say 'Odicto Setup did not open. Open it with this line:' "  \"$odicto\" setup" ;;
-    *) odicto_say 'Your browser shows Odicto Setup. Change the microphone or the keys there.' ;;
-  esac
-  if [ "$failed" != " " ]; then exit 1; fi
   exit 0
 }
 

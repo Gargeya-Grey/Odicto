@@ -519,9 +519,13 @@ class TestManagedWindowsIdentity(unittest.TestCase):
         self.assertEqual(run.call_args.args[0], [sys.executable, str(self.home / "launcher.py"), "admin", "on"])
 
     def test_managed_setup_start_routes_to_manager_without_source_admin_dispatch(self):
-        with patch.object(windows_admin, "run_if_needed", side_effect=AssertionError("source admin route")), patch.object(setup_web, "restart_odicto", return_value=setup_web.RestartMessage("ready", started=True)):
+        (self.home / "launcher.py").write_text("# fixture")
+        with patch.object(windows_admin, "run_if_needed", side_effect=AssertionError("source admin route")), \
+             patch("platforms.preflight.environment_problems", return_value=[]), \
+             patch.object(setup_web.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
             result = setup_web.start_odicto()
         self.assertTrue(result["ok"])
+        self.assertEqual(run.call_args.args[0][-3:], ["run", "--no-auto-updates", "start"])
 
 
 class TestManagedNativeBoundary(unittest.TestCase):

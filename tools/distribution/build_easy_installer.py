@@ -1,8 +1,7 @@
 """Build Install-Odicto.cmd, the double-click installer for Windows.
 
-The file is a cmd header plus PowerShell. The header runs the PowerShell part, which is
-bootstrap.ps1 unchanged (the same verified install as install-managed.ps1), then turns on
-start at sign-in, starts Odicto and opens Setup. Usage:
+The file is a cmd header plus PowerShell. The header runs the verified bootstrap, then
+hands off to Setup. Usage:
     python tools/distribution/build_easy_installer.py out/Install-Odicto.cmd
 """
 from pathlib import Path
@@ -38,17 +37,10 @@ if (Test-Path -LiteralPath $receipt) {
         if ($migrated -and $journal.source -is [string]) { $migratedSource = $journal.source }
     } catch { }
 }
-# A new install turns on start at sign-in. An existing one keeps its choice (on or off), except
-# an unfinished attempt: a pending receipt is tried again.
-$chosen = $migrated -or $installed
-$startup = Join-Path $managed 'autostart.json'
-if (-not $migrated -and (Test-Path -LiteralPath $startup)) {
-    try { if ((Get-Content -LiteralPath $startup -Raw | ConvertFrom-Json).pending -eq $true) { $chosen = $false } } catch { }
-}
 function Step([int]$Number, [string]$Text) {
     Write-Host ''
-    Write-Host ("Step $Number of 3: " + $Text) -ForegroundColor Cyan
-    try { $Host.UI.RawUI.WindowTitle = "Odicto installer - step $Number of 3" } catch { }
+    Write-Host ("Step $Number of 2: " + $Text) -ForegroundColor Cyan
+    try { $Host.UI.RawUI.WindowTitle = "Odicto installer - step $Number of 2" } catch { }
 }
 Write-Host ''
 Write-Host '  Odicto installer' -ForegroundColor Cyan
@@ -75,12 +67,13 @@ if (-not (Test-Path -LiteralPath $odicto)) {
 }
 $menu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'
 $shell = New-Object -ComObject WScript.Shell
-function Test-OdictoLink([string]$Name) {
+function Test-OdictoLink([string]$Name, [string]$Command) {
     $path = Join-Path $menu $Name
     if (-not (Test-Path -LiteralPath $path)) { return $null }
-    $target = [string]$shell.CreateShortcut($path).TargetPath
-    return ($target -and [string]::Equals([IO.Path]::GetFullPath($target), [IO.Path]::GetFullPath($odicto),
-        [StringComparison]::OrdinalIgnoreCase))
+    $link = $shell.CreateShortcut($path)
+    return ($link.TargetPath -and [string]::Equals([IO.Path]::GetFullPath($link.TargetPath),
+        [IO.Path]::GetFullPath($odicto), [StringComparison]::OrdinalIgnoreCase) -and
+        (-not $Command -or $link.Arguments -eq $Command))
 }
 function Test-MigratedSourceLink([string]$Name) {
     if (-not $migratedSource) { return $false }
@@ -97,85 +90,28 @@ if (((Test-OdictoLink 'Odicto\Odicto.lnk') -eq $false -and -not (Test-MigratedSo
         (Test-Path -LiteralPath (Join-Path $menu 'Startup\Odicto.lnk'))) {
     Write-Host ''
     Write-Host 'Odicto is installed, but another copy of Odicto is on this computer.'
-    Write-Host 'Two copies must never run together, so the new copy was not started.'
-    Write-Host 'Move your settings to the new copy first:'
+    Write-Host 'Move your settings to the new copy before opening Setup.'
     Write-Host '  https://github.com/Gargeya-Grey/Odicto#moving-from-a-source-checkout'
     exit 0
 }
-$failed = @()
-Step 2 'Starting Odicto'
-if (-not $chosen) {
-    & $odicto autostart
-    if ($LASTEXITCODE -ne 0) { $failed += 'autostart' }
+Step 2 'Opening Odicto Setup'
+Write-Host 'Odicto is installed. Continue in Setup.'
+$setupLink = Test-OdictoLink 'Odicto\Odicto Setup.lnk' 'setup'
+$items = (Test-OdictoLink 'Odicto\Odicto.lnk' 'start') -and $setupLink -and
+    (Test-OdictoLink 'Odicto\Stop Odicto.lnk' 'stop')
+if ($items) { Write-Host 'Odicto, Odicto Setup and Stop Odicto are in the Start Menu.' }
+elseif (-not $migrated) { Write-Host 'Some Odicto Start Menu items are missing or belong to another copy.' }
+if ($setupLink) { Write-Host 'To reopen Setup, choose Odicto Setup in the Start Menu.' }
+else {
+    Write-Host 'To reopen Setup, run this line in PowerShell.'
+    Write-Host ("  & '" + $odicto.Replace("'", "''") + "' setup")
 }
-& $odicto start
+& $odicto setup
 if ($LASTEXITCODE -ne 0) {
-    Write-Host ''
-    Write-Host 'Odicto did not start. The lines above say why.'
-    Write-Host 'After you fix that, open the Start Menu and click Odicto to try again.'
+    Write-Host 'Odicto Setup could not start. Use the instructions above to reopen it.'
     exit 1
 }
-# Odicto can run and still wait for a microphone or its speech model. The start said so above;
-# this asks again, with its output discarded, so the summary does not claim more than is true.
-# Any answer other than ready (0) or waiting (20, 21) leaves readiness unconfirmed.
-$state = 'unconfirmed'
-$previous = $ErrorActionPreference
-$ErrorActionPreference = 'Continue'
-try {
-    & $odicto wait-ready --timeout 5 --report-waiting *> $null
-    if ($LASTEXITCODE -eq 0) { $state = 'ready' }
-    elseif ($LASTEXITCODE -in 20, 21) { $state = 'waiting' }
-} catch { }
-$ErrorActionPreference = $previous
-$waiting = $state -eq 'waiting'
-Step 3 'Opening Odicto Setup in your browser'
-& $odicto setup
-if ($LASTEXITCODE -ne 0) { $failed += 'setup' }
-$items = (Test-OdictoLink 'Odicto\Odicto.lnk') -and (Test-OdictoLink 'Odicto\Odicto Setup.lnk') -and
-    (Test-OdictoLink 'Odicto\Stop Odicto.lnk')
-if (-not $items -and -not $migrated) { $failed += 'shortcuts' }
-$colour = if ($failed.Count -or $state -ne 'ready') { 'Yellow' } else { 'Green' }
-try { $Host.UI.RawUI.WindowTitle = 'Odicto installer - done' } catch { }
-Write-Host ''
-Write-Host '  ==========================================' -ForegroundColor $colour
-if ($waiting) {
-    Write-Host '  Odicto is running. It is not ready to dictate yet.' -ForegroundColor $colour
-    if ($failed.Count) { Write-Host '  Some steps did not finish.' -ForegroundColor $colour }
-}
-elseif ($state -ne 'ready') {
-    Write-Host '  Odicto started. It did not confirm that it is ready.' -ForegroundColor $colour
-    if ($failed.Count) { Write-Host '  Some steps did not finish.' -ForegroundColor $colour }
-}
-elseif ($failed.Count) { Write-Host '  Odicto is running. Some steps did not finish.' -ForegroundColor $colour }
-else { Write-Host '  Odicto is ready.' -ForegroundColor $colour }
-Write-Host '  ==========================================' -ForegroundColor $colour
-Write-Host ''
-if ($waiting) {
-    Write-Host 'The lines above say what it waits for. It gets ready by itself.'
-    Write-Host ''
-    Write-Host 'When it is ready:'
-}
-else {
-    if ($state -ne 'ready') {
-        Write-Host 'If dictation does not work, open the Start Menu and click Odicto.'
-        Write-Host ''
-    }
-    Write-Host 'Try it now:'
-}
-Write-Host '  1. Click in any text box, for example a new email.'
-Write-Host '  2. Press Ctrl and the ` key together (the key under Esc, left of 1).'
-Write-Host '  3. Speak. Then press Ctrl and ` again. Your words appear.'
-Write-Host '  The first time can take a little longer.'
-Write-Host ''
-Write-Host 'Odicto runs in the background. Its icon is next to the clock.'
-if ('autostart' -in $failed) { Write-Host 'It does not start by itself when you sign in.' }
-elseif (-not $chosen) { Write-Host 'It starts by itself when you sign in.' }
-if ('setup' -in $failed) { Write-Host 'Odicto Setup did not open. Open it from the Start Menu: Odicto Setup.' }
-else { Write-Host 'Your browser shows Odicto Setup. Change the microphone or the keys there.' }
-if ($items) { Write-Host 'Odicto, Odicto Setup and Stop Odicto are in the Start Menu.' }
-elseif ($migrated) { Write-Host 'The Odicto items in the Start Menu open your old folder, which hands over to this copy.' }
-else { Write-Host 'The Start Menu items were not made. To stop Odicto, right-click the Odicto icon next to the clock and click Quit Odicto.' }
-if ($failed.Count) { exit 1 }
+if (-not $items -and -not $migrated) { exit 1 }
 exit 0
 """
 

@@ -81,7 +81,9 @@ GATE = {
     # Plus 11 portable checks for the macOS main-thread pynput Carbon layout cache, live refresh & fail-fast timeout: 1804.
     # Plus 12 portable checks for the POSIX installer PATH copy-paste hint (plus POSIX live-shell checks): 1816.
     # Plus 18 portable checks for macOS hotkey selection, LIVE_HOTKEY modifiers, exact matching, pynput & HUD fixes: 1834.
-    "floor": 1834,
+    # Guided Setup and managed handoff (+8), idle model release and reload (+12), deferred install speech (-10).
+    # Plus 2 for the printed Setup fallback and idle recovery from a partial model cache.
+    "floor": 1846,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

@@ -145,8 +145,13 @@ class Release:
 
 
 _UPDATE_STEPS = {"check": "Checking for updates", "download": "Downloading and verifying",
-                 "install": "Installing", "verify": "Checking that it works",
-                 "speech": "Getting the speech model"}
+                 "install": "Installing", "verify": "Checking that it works"}
+
+
+def _print_setup_address(receipt: dict) -> None:
+    port = receipt.get("setup_port")
+    if receipt.get("state") in ("setup-owned", "setup-reused") and type(port) is int and 0 < port <= 65535:
+        print(f"If your browser did not open, enter http://127.0.0.1:{port} in its address bar.", flush=True)
 
 
 class _UpdateSteps:
@@ -865,8 +870,7 @@ def _delete_trash_folder(releases: str, name: str, deadline: float, clock: Calla
 
 
 class Manager:
-    def __init__(self, home: Path, *, fetch: Callable = download, installer: Callable | None = None,
-                 speech_preparer: Callable | None = None):
+    def __init__(self, home: Path, *, fetch: Callable = download, installer: Callable | None = None):
         self.home = Path(home).expanduser().resolve()
         self.data = self.home / "data"
         self.releases = self.home / "releases"
@@ -874,7 +878,6 @@ class Manager:
         self.marker = self.home / ".odicto-managed.json"
         self.fetch = fetch
         self.installer = installer or self._install_dependencies
-        self.speech_preparer = speech_preparer or self._download_speech_model
         # The state a start accepted while the owner still waited ("" when it was ready); run()
         # prints the matching line. Reset at the start of every run and every launch.
         self.launch_notice = ""
@@ -1068,16 +1071,6 @@ class Manager:
                                 capture_output=True, text=True)
         if (directory / "VERSION").read_text(encoding="utf-8").strip() not in result.stdout:
             raise DistributionError("Staged release did not report its expected version")
-
-    def _download_speech_model(self, directory: Path, environment: dict) -> None:
-        """Download the configured speech model with the release's own Python. Output goes to the log."""
-        self.update_log.parent.mkdir(parents=True, exist_ok=True)
-        with self.update_log.open("a", encoding="utf-8", errors="replace") as log:
-            log.write(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} speech model {directory.name}\n")
-            log.flush()
-            subprocess.run([str(self._python(directory)), str(directory / "odicto.py"), "_prepare-speech"],
-                           check=True, cwd=directory, env=environment, timeout=900,
-                           stdout=log, stderr=subprocess.STDOUT)
 
     def stage(self, release: Release) -> dict:
         self.progress("download")
@@ -1504,7 +1497,7 @@ runpy.run_path(str(script), run_name='__main__')
                 if command[0] not in {"status", "version", "stop", "wait-ready", "--help", "-h"}:
                     self._migration_guard()
                 before = self.active()
-                if automatic_updates and command[0] in {"start", "setup"}:
+                if automatic_updates and command[0] == "start":
                     try:
                         self.update(force_check=False)
                     except Exception as error:
@@ -1925,19 +1918,23 @@ runpy.run_path(str(script), run_name='__main__')
                     if state.get("state") != "claimed" or not self._pid_alive(state.get("launcher_pid")):
                         return 1
                 status = process.poll()
+                setup = {}
+                if command == "setup" and receipt.exists():
+                    state = self._read_json(receipt)
+                    if state.get("token") == token:
+                        setup = state
                 if status is not None:
                     confirmed = True
+                    if command == "setup" and status == 0:
+                        _print_setup_address(setup)
                     if command == "start" and status != EXIT_ANOTHER_OWNER:
                         for line in self._startup_refusals(log_start):
                             print(line, file=sys.stderr)
                         print(f"Odicto exited during startup (code {status}); see {self.data / 'dictation.log'}.",
                               file=sys.stderr)
                     return status if status else (0 if command == "setup" else 1)
-                owned_setup = False
+                owned_setup = setup.get("state") == "setup-owned"
                 accepted = "none"
-                if command == "setup" and receipt.exists():
-                    state = self._read_json(receipt)
-                    owned_setup = state.get("token") == token and state.get("state") == "setup-owned"
                 if command == "start":
                     accepted = self._started_state(directory, python, token, strict=strict)
                     if accepted == "speech-download" and time.monotonic() - began < DOWNLOAD_ACCEPT_SECONDS:
@@ -1956,6 +1953,8 @@ runpy.run_path(str(script), run_name='__main__')
                     process.stdin.close()
                     confirmed = True
                     self.launch_notice = accepted if accepted in _WAITING_CODES else ""
+                    if owned_setup:
+                        _print_setup_address(setup)
                     if command == "start":
                         for line in self._startup_warnings(log_start):
                             print(line, file=sys.stderr)
@@ -2282,11 +2281,11 @@ def main(argv=None) -> int:
                     if args.command != "update" or not pending.exists():
                         steps.end(" failed")
                         raise
-                    # Staged and checked; a running Odicto holds the lock, so it switches at next start.
+                    # Staged and checked. Activation still needs both Odicto and Setup to close.
                     steps.end(" done")
                     version = manager._read_json(pending).get("version", "")
-                    print(f"\nOdicto {version[1:]} is ready. Odicto or its setup page is open, so it switches"
-                          f" to the new version the next time it starts:\n  odicto restart")
+                    print(f"\nOdicto {version[1:]} is ready to install. Close Setup and stop Odicto. "
+                          "Then run:\n  odicto update")
                     return 0
                 except Exception:
                     failed_step = steps.last
@@ -2304,14 +2303,6 @@ def main(argv=None) -> int:
                     print(_update_result(before, record))
                 if args.command == "install":
                     manager.initialize_settings(record)
-                    manager.progress("speech")
-                    try:
-                        manager.speech_preparer(manager.release_path(record), manager.environment())
-                        steps.end(" done")
-                    except Exception:
-                        # The first start downloads the model instead; the install itself worked.
-                        steps.end(" skipped")
-                        print("The speech model was not downloaded now. Odicto downloads it at its first start.")
                     manager.install_launchers()
                     try:
                         command_path = manager.expose_command()
