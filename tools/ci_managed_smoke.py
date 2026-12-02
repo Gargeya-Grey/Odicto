@@ -16,7 +16,7 @@ from unittest.mock import patch
 import zipfile
 
 
-def setup_handoff(manager, update, BusyError):
+def setup_handoff(manager, update, BusyError, launcher=None):
     children = []
     real_popen = subprocess.Popen
     adapter = ("import runpy,sys,webbrowser;webbrowser.open=lambda *a,**k:False;"
@@ -57,7 +57,17 @@ def setup_handoff(manager, update, BusyError):
                         if time.monotonic() >= deadline:
                             raise TimeoutError("Managed Setup did not serve HTTP after its lease handoff")
                         time.sleep(0.1)
-                assert open_setup() == (url, bound)
+                if launcher is None:
+                    assert open_setup() == (url, bound)
+                else:
+                    # Exercise the generated shell launcher through a symlink outside its install.
+                    # The already-running Setup performs the HTTP work; no browser is needed on CI.
+                    completed = subprocess.run([str(launcher), "setup"], capture_output=True,
+                                               text=True, timeout=60, cwd=launcher.parent,
+                                               env=dict(os.environ, BROWSER="/usr/bin/true"))
+                    if completed.returncode or url not in completed.stdout:
+                        raise RuntimeError("The linked Mac launcher did not reopen Setup: "
+                                           + (completed.stderr or completed.stdout).strip())
                 try:
                     manager.activate(update)
                 except BusyError:
@@ -121,7 +131,19 @@ def main():
         (manager.data / name).write_bytes(contents)
     assert manager.run(["version"], automatic_updates=False) == 0
     update = manager.stage(releases[1])
-    setup_handoff(manager, update, BusyError)
+    mac_launcher = None
+    if sys.platform == "darwin":
+        manager.install_launchers()
+        bin_dir = manager.home.parent / "Odicto linked bin"
+        bin_dir.mkdir()
+        mac_launcher = bin_dir / "odicto"
+        mac_launcher.symlink_to(manager.home / "bin" / "odicto")
+        result = subprocess.run([str(mac_launcher), "version"], capture_output=True,
+                                text=True, timeout=60, cwd=bin_dir)
+        if result.returncode or version not in result.stdout:
+            raise RuntimeError("The linked Mac launcher did not report the installed version: "
+                               + (result.stderr or result.stdout).strip())
+    setup_handoff(manager, update, BusyError, mac_launcher)
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
     from state_lock import StateLease
     for name in ("dictation.lock", "setup.lock"):
@@ -148,6 +170,7 @@ def main():
                    "launcher prints the actual Setup address even with child output hidden",
                    "second managed Setup reuses existing server", "actual Setup blocks update", "runtime lease blocks update",
                    "Setup lease blocks update", "activation", "rollback", "settings and unknown-file preservation"],
+        "mac_linked_launcher": "version and Setup handoff passed" if mac_launcher else "not applicable",
         "limits": ["Future-version fixture changes VERSION only in the committed archive",
                    "No physical microphone, permissions or global-hook start"]}, indent=2), encoding="utf-8")
     return 0

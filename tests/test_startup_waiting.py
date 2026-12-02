@@ -341,7 +341,7 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
     def test_a_strict_start_after_an_update_still_fails_and_rolls_back_for_a_waiting_owner(self):
         for state in ("mic", "speech", "speech-download"):
             with self.subTest(state=state):
-                self.fixture.add_release("v1.3.0")
+                self.manager.stage(self.fixture.add_release("v1.3.0"))
                 child = self.child()
                 with patch.object(dist, "STARTUP_TIMEOUT", 0.3), patch.object(dist, "DOWNLOAD_ACCEPT_SECONDS", 0):
                     result, errors, spawn = self.start(child, self.probe(state), automatic_updates=True)
@@ -372,7 +372,7 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
         self.assertEqual(seen, [False])
 
     def test_an_update_before_start_makes_the_start_strict(self):
-        self.fixture.add_release("v1.3.0")
+        self.manager.stage(self.fixture.add_release("v1.3.0"))
         seen = []
         with patch.object(self.manager, "_launch", side_effect=lambda *a, **k: seen.append(k["strict"]) or 0):
             self.manager.run(["start"])
@@ -387,9 +387,9 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
 
     def test_opening_setup_keeps_the_active_release_and_skips_the_update_check(self):
         active = self.manager.active()
-        self.fixture.add_release("v1.3.0")
+        self.manager.stage(self.fixture.add_release("v1.3.0"))
         with patch.object(self.manager, "_launch", return_value=0) as launch, \
-                patch.object(self.manager, "update", wraps=self.manager.update) as update:
+                patch.object(self.manager, "_start_automatic_update") as update:
             self.assertEqual(self.manager.run(["setup"]), 0)
         update.assert_not_called()
         self.assertEqual(self.manager.active(), active)
@@ -404,7 +404,7 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
                 self.assertEqual(errors.strip(), dist._LAUNCH_NOTICES[state])
 
     def test_the_precheck_after_an_update_still_launches_for_a_waiting_owner(self):
-        self.fixture.add_release("v1.3.0")
+        self.manager.stage(self.fixture.add_release("v1.3.0"))
         child = self.child(code=3)
         result, _, spawn = self.start(child, self.probe("mic"), automatic_updates=True)
         self.assertEqual(result, 3)
@@ -523,6 +523,7 @@ class TestInitStage(_Base):
 
     def test_the_stage_names_each_step_while_it_runs_and_clears_at_the_end(self):
         app = self.app()
+        app._health_wakeup = threading.Event()
         stages = []
         recorder = MagicMock()
 
@@ -538,6 +539,7 @@ class TestInitStage(_Base):
         self.assertIsNone(app._init_stage)
         self.assertIsNone(app._init_reason)
         self.assertTrue(app.ready)
+        self.assertTrue(app._health_wakeup.is_set())
 
     def test_only_the_steps_that_run_are_named(self):
         app = self.app()
@@ -670,9 +672,9 @@ class TestInitStage(_Base):
     def publish(self, app, microphone):
         class OneRound(threading.Event):
             def wait(self, timeout=None):
-                self.set()
+                app._closing.set()
                 return True
-        app._closing = OneRound()
+        app._health_wakeup = OneRound()
         app._runtime_enabled = True
         app.recorder = MagicMock()
         app.recorder.health_snapshot.return_value = microphone

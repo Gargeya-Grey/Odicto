@@ -427,6 +427,7 @@ class DictationApp:
         self.ready: bool = False
         self._runtime_enabled = runtime
         self._closing = threading.Event()
+        self._health_wakeup = threading.Event()
         self._lifecycle_lock = threading.Lock()
         self._init_lock = threading.Lock()
 
@@ -511,6 +512,7 @@ class DictationApp:
         path = os.path.join(str(DATA_ROOT), "dictation-health.json")
         temporary = path + f".{os.getpid()}.tmp"
         while not self._closing.is_set():
+            self._health_wakeup.clear()
             try:
                 microphone = self.recorder.health_snapshot() if self.recorder else None
                 ready = (self.ready and microphone is not None and not microphone["closed"]
@@ -530,8 +532,7 @@ class DictationApp:
                     self.transcriber.release_if_idle()
             except Exception:
                 pass  # diagnostics must not break dictation
-            if self._closing.wait(2.0):
-                break
+            self._health_wakeup.wait(2.0)
         try:
             os.remove(temporary)
         except OSError:
@@ -746,6 +747,9 @@ class DictationApp:
             reason = self._init_attempt()
             self._init_reason = reason if reason != "closing" else None
             if reason is None:
+                wakeup = getattr(self, "_health_wakeup", None)
+                if wakeup is not None:
+                    wakeup.set()
                 break
             if reason == "closing" or self._closing.is_set():
                 return
@@ -823,6 +827,8 @@ class DictationApp:
             )
         print("Press Ctrl+C in this terminal window to terminate.")
         print("==================================================")
+        if getattr(self, "_runtime_enabled", False) and self.refiner is not None:
+            self.refiner.warm_deferred_client()
 
     def _report_environment(self) -> None:
         """Print preflight problems and config warnings once; remember the first error."""
@@ -902,7 +908,7 @@ class DictationApp:
         if self.refiner is None:
             self._init_stage = "ai"
             try:
-                refiner = TextRefiner()
+                refiner = TextRefiner(defer_openai=getattr(self, "_runtime_enabled", False))
                 refiner.preload()
                 self.refiner = refiner
             except Exception as e:
@@ -1265,6 +1271,9 @@ class DictationApp:
             if self._closing.is_set():
                 return
             self._closing.set()
+            wakeup = getattr(self, "_health_wakeup", None)
+            if wakeup is not None:
+                wakeup.set()
         actions = getattr(self, "_hotkey_actions", None)
         if actions is not None:
             actions.put(None)
@@ -1679,7 +1688,7 @@ class DictationApp:
             if platforms.foreground_window_id() != target:
                 self.last_status = "polish_target"
                 return
-            if self.refiner is None or not self.refiner.client:
+            if self.refiner is None:
                 self.last_status = "polish_fallback"
                 return
             outcome, stage = self._run_stage(lambda: self.refiner.polish(text),

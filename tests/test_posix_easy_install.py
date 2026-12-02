@@ -546,7 +546,6 @@ class TestPosixInstallerRuns(unittest.TestCase):
 class TestWorkflowsUseTheInstaller(unittest.TestCase):
     def setUp(self):
         self.release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-        self.ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 
     def test_only_a_stable_release_publishes_the_file_after_it_is_built(self):
         self.assertLess(self.release.index("build_posix_installer.py out/install-odicto.sh"),
@@ -559,12 +558,10 @@ class TestWorkflowsUseTheInstaller(unittest.TestCase):
         # It travels with the Windows installer, as the same kind of asset.
         self.assertIn("'out/Install-Odicto.cmd'", stable)
 
-    def test_every_macos_and_linux_ci_job_runs_the_built_file_from_a_pipe(self):
-        step = self.ci.split("- name: One-line installer, run from a pipe with fakes", 1)[1]
-        step = step.split("- name:", 1)[0]
-        self.assertIn("if: runner.os != 'Windows'", step)
-        self.assertIn("build_posix_installer.py", step)
-        self.assertIn('cat "$work/install-odicto.sh" | env -i', step)
+    def test_release_reuses_commit_platform_gate_before_packaging(self):
+        self.assertLess(self.release.index("check_platform_gate.py"),
+                        self.release.index("- name: Package the release files"))
+        self.assertNotIn("tools/run_tests.py", self.release)
 
 
 class TestTheDocsGiveTheLines(unittest.TestCase):

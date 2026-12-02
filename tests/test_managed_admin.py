@@ -119,7 +119,7 @@ class TestManagedAdmin(unittest.TestCase):
         self.support.start_task.side_effect = task
         with patch.object(self.manager, "_startup_state", return_value="none"):
             self.assertEqual(self.manager.run(["start"], automatic_updates=False), 0)
-            self.fixture.add_release("v1.3.0")
+            self.manager.stage(self.fixture.add_release("v1.3.0"))
             self.assertEqual(self.manager.run(["start"]), 0)  # the update makes it a strict start
         self.assertEqual(seen, [False, True])
 
@@ -149,7 +149,7 @@ class TestManagedAdmin(unittest.TestCase):
         self.assertEqual(self.manager._read_json(self.manager.home / "admin-request.json")["state"], "released")
 
     def test_a_task_after_an_update_stays_strict_and_the_update_rolls_back(self):
-        self.fixture.add_release("v1.3.0")
+        self.manager.stage(self.fixture.add_release("v1.3.0"))
         child = Child()
         child.stdin = MagicMock(spec=io.BytesIO)
         child.stdin.closed = False

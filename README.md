@@ -189,8 +189,8 @@ indicator changes when Save restarts Odicto.
 
 ## Updates and settings
 
-Automatic update checks run before `start`, at most once every eight
-hours. New versions are downloaded and verified separately. A running app or open
+Automatic update checks run in the background after `start`, at most once every
+eight hours. New versions are downloaded and verified for the next launch. A running app or open
 Setup defers activation. Offline checks keep the installed version available.
 Setup opens and starts the currently installed version. To apply a staged update, close
 Setup and stop Odicto, then run `odicto update`.

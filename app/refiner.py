@@ -642,14 +642,16 @@ class _GeminiClient:
 
 
 class TextRefiner:
-    def __init__(self) -> None:
+    def __init__(self, *, defer_openai: bool = False) -> None:
         """Initializes the LLM API client based on configuration.
 
         Supports local Ollama, OpenRouter, Meta API, Gemini API, or 'none' (direct transcription bypass).
         """
         self.provider: str = Config.LLM_PROVIDER
         self.model: str = Config.effective_llm_model()
-        self.client = None  # OpenAI for ollama/openrouter; _MetaClient for meta; _GeminiClient for gemini; None for none
+        self._client = None
+        self._deferred_openai = None
+        self._client_lock = threading.Lock()
         self.last_notice = ""
         self._polish_lock = threading.Lock()
         self._history_lock = threading.Lock()
@@ -671,29 +673,27 @@ class TextRefiner:
                 api_key="ollama",
                 max_retries=0,
             )
-        elif self.provider == "groq":
-            if Config.effective_api_key():
-                _require_openai()
-                self.client = _openai_client(base_url=Config.GROQ_API_BASE,
-                                             api_key=Config.effective_api_key(), max_retries=0)
+        elif self.provider in ("groq", "openrouter"):
+            key = Config.effective_api_key()
+            if not key:
+                if self.provider == "groq":
+                    _warn_missing_api_key("GROQ_API_KEY", "Groq")
+                else:
+                    _warn_missing_api_key("OPENROUTER_API_KEY", "OpenRouter")
             else:
-                _warn_missing_api_key("GROQ_API_KEY", "Groq")
-        elif self.provider == "openrouter":
-            if not Config.effective_api_key():
-                _warn_missing_api_key("OPENROUTER_API_KEY", "OpenRouter")
-                self.client = None
-            else:
-                _require_openai()
-                self.client = _openai_client(
-                    base_url=Config.effective_llm_api_base(),
-                    api_key=Config.effective_api_key(),
-                    max_retries=0,
-                    default_headers={
+                options = {"base_url": Config.GROQ_API_BASE, "api_key": key, "max_retries": 0}
+                if self.provider == "openrouter":
+                    options["base_url"] = Config.effective_llm_api_base()
+                    options["default_headers"] = {
                         "HTTP-Referer": "https://github.com/odicto",
                         "X-Title": "Odicto",
-                    },
-                )
-                prefetch_openrouter_catalog()
+                    }
+                if defer_openai:
+                    self._deferred_openai = options
+                else:
+                    self.client = _openai_client(**options)
+                if self.provider == "openrouter":
+                    prefetch_openrouter_catalog()
         elif self.provider == "meta":
             if not Config.effective_api_key():
                 _warn_missing_api_key("META_API_KEY", "Meta")
@@ -715,6 +715,38 @@ class TextRefiner:
                 )
         else:  # "none"
             self.client = None
+
+    @property
+    def client(self):
+        if self._deferred_openai is not None:
+            self._load_deferred_client()
+        return self._client
+
+    @client.setter
+    def client(self, value) -> None:
+        with self._client_lock:
+            self._client = value
+            self._deferred_openai = None
+
+    def _load_deferred_client(self) -> None:
+        with self._client_lock:
+            if self._deferred_openai is None:
+                return
+            try:
+                self._client = _openai_client(**self._deferred_openai)
+            except Exception as error:
+                # Raw dictation already works. The next AI request can retry this client.
+                print(f"AI client could not initialize ({error_summary(error)}).", file=sys.stderr, flush=True)
+            else:
+                self._deferred_openai = None
+
+    def warm_deferred_client(self) -> None:
+        """Prepare the client after runtime readiness, without sending a request."""
+        if self._deferred_openai is not None:
+            try:
+                threading.Thread(target=self._load_deferred_client, daemon=True, name="odicto-ai-client").start()
+            except RuntimeError:
+                pass  # the first AI request can still build the client
 
     def _remove_turn_locked(self, turn: Optional[dict]) -> None:
         """Remove exactly this turn object (identity), never "the last user turn"."""
@@ -839,25 +871,23 @@ class TextRefiner:
         for ollama (local) and none. It sends no generation request.
         """
         try:
-            client = self.client
-            if client is None or self.provider in ("ollama", "none"):
+            if self.provider in ("ollama", "none") or (self._client is None and self._deferred_openai is None):
                 return
-            if self.provider in ("openrouter", "groq"):
-                base = str(getattr(client, "base_url", "") or "")
-                if not base:
-                    base = (
-                        Config.GROQ_API_BASE
-                        if self.provider == "groq"
-                        else Config.effective_llm_api_base()
-                    )
-                work = lambda: warm_httpx_origin(base)  # noqa: E731
-            elif isinstance(client, (_MetaClient, _GeminiClient)):
-                work = client.prewarm
-            else:
-                return
-            self._prewarmer.fire(work, name="odicto-llm-prewarm")
+            self._prewarmer.fire(self._warm_client_connection, name="odicto-llm-prewarm")
         except Exception:
             pass
+
+    def _warm_client_connection(self) -> None:
+        client = self.client
+        if client is None:
+            return
+        if self.provider in ("openrouter", "groq"):
+            base = str(getattr(client, "base_url", "") or "")
+            if not base:
+                base = Config.GROQ_API_BASE if self.provider == "groq" else Config.effective_llm_api_base()
+            warm_httpx_origin(base)
+        elif isinstance(client, (_MetaClient, _GeminiClient)):
+            client.prewarm()
 
     def reset_context(self) -> None:
         """Clears the multi-turn conversation history (spoken 'reset chat' or hotkey)."""
@@ -877,8 +907,8 @@ class TextRefiner:
             self._pending_turns = []
             self.conversation_history.clear()
             # Same lock as _record_reply: a late Gemini id cannot slip in.
-            if isinstance(self.client, _GeminiClient):
-                self.client.reset_context()
+            if isinstance(self._client, _GeminiClient):
+                self._client.reset_context()
         print(">>> AI context cleared (fresh conversation).", flush=True)
         return True
 

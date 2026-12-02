@@ -167,7 +167,7 @@ installer edits no profile, not even through `uv`.
 | Command | Behavior |
 | --- | --- |
 | `odicto setup` | Open Setup using the active release and stable settings |
-| `odicto start` | Check for updates when due, then invoke the active lifecycle CLI |
+| `odicto start` | Apply a ready update if possible, invoke the active lifecycle CLI, and check for updates in the background when due |
 | `odicto stop` | Stop through the active lifecycle CLI; never update first |
 | `odicto restart` | Stop, then start through the active lifecycle CLI; it does not check for updates |
 | `odicto config` / `odicto version` | Show the main resolved settings (keys show only as `<set>`) / the version |
@@ -186,7 +186,9 @@ installer edits no profile, not even through `uv`.
 | `odicto migrate --source "PATH" --check` | Inspect a source migration without applying it |
 | `odicto migrate --source "PATH"` | Apply or resume a stopped source installation's migration |
 
-Automatic checks run before `start`, at most once every eight hours.
+Automatic checks run in the background after `start`, at most once every eight hours.
+The update lease serializes staging with manual updates and release retirement.
+An automatic download does not hold the manager lease while it fetches or prepares the release.
 Opening Setup uses the active release and keeps it available offline.
 Offline checks and staging failures retain the active release. Explicit `update`
 can retry a version blocked after rollback. The command does not kill an owner to

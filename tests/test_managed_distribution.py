@@ -14,6 +14,7 @@ import sys
 import re
 import subprocess
 import tempfile
+import threading
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
@@ -615,13 +616,94 @@ print('NATIVE DEPENDENCY PASS')
             self.manager.activate(new)
         self.assertEqual(self.manager.active()["directory"], old["directory"])
 
-    def test_network_failure_keeps_existing_version_and_launches_it_with_stable_data_root(self):
+    def test_start_launches_before_starting_background_update_check(self):
         old = self.initial()
-        self.manager.fetch = lambda *_: (_ for _ in ()).throw(OSError("offline"))
-        with patch.object(dist.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as command:
+        self.requests.clear()
+        (self.manager.home / "launcher.py").touch()
+        with patch.object(self.manager, "_launch", return_value=0) as launch, \
+                patch.object(dist.subprocess, "Popen") as worker:
+            worker.side_effect = lambda *args, **kwargs: launch.assert_called_once()
             self.assertEqual(self.manager.run(["start"]), 0)
-        self.assertEqual(Path(command.call_args.args[0][1]).parent, self.manager.release_path(old))
-        self.assertEqual(command.call_args.kwargs["env"]["ODICTO_DATA_ROOT"], str(self.manager.data))
+        self.assertEqual(launch.call_args.args[0], self.manager.release_path(old))
+        self.assertEqual(worker.call_args.args[0],
+                         [sys.executable, str(self.manager.home / "launcher.py"), "update", "--automatic-stage"])
+        self.assertEqual(self.requests, [])
+
+    def test_background_fetch_and_install_leave_start_available(self):
+        old = self.initial()
+        new = self.add_release("v1.3.0")
+        fetching, continue_fetch = threading.Event(), threading.Event()
+        installing, continue_install = threading.Event(), threading.Event()
+        fetch, install = self.manager.fetch, self.manager.installer
+
+        def delayed_fetch(url, maximum):
+            if url == dist.RELEASE_MANIFEST:
+                fetching.set()
+                if not continue_fetch.wait(10):
+                    raise TimeoutError("fixture fetch did not resume")
+            return fetch(url, maximum)
+
+        def delayed_install(directory, environment):
+            installing.set()
+            if not continue_install.wait(10):
+                raise TimeoutError("fixture install did not resume")
+            install(directory, environment)
+
+        self.manager.fetch, self.manager.installer = delayed_fetch, delayed_install
+        worker = threading.Thread(target=self.manager._auto_stage)
+        worker.start()
+        try:
+            with patch.object(self.manager, "_launch", return_value=0) as launch:
+                self.assertTrue(fetching.wait(5))
+                self.assertEqual(self.manager.run(["start"]), 0)
+                self.assertEqual(launch.call_args.args[0], self.manager.release_path(old))
+                continue_fetch.set()
+                self.assertTrue(installing.wait(5))
+                self.assertEqual(self.manager.run(["start"]), 0)
+                self.assertEqual(launch.call_args.args[0], self.manager.release_path(old))
+                self.assertEqual(self.manager.active()["version"], old["version"])
+        finally:
+            continue_fetch.set()
+            continue_install.set()
+            worker.join(10)
+        self.assertFalse(worker.is_alive())
+        self.assertEqual(self.manager.active()["version"], old["version"])
+        with patch.object(self.manager, "_launch", return_value=0) as launch:
+            self.assertEqual(self.manager.run(["start"]), 0)
+            self.assertTrue(launch.call_args.kwargs["strict"])
+        self.assertEqual(self.manager.active()["version"], new.tag)
+
+    def test_automatic_update_retries_after_network_failure_and_throttles_success(self):
+        self.initial()
+        original = self.manager.fetch
+        attempts = []
+
+        def flaky(url, maximum):
+            attempts.append(url)
+            if len(attempts) == 1:
+                raise OSError("offline")
+            return original(url, maximum)
+
+        self.manager.fetch = flaky
+        self.manager._auto_stage()
+        self.manager._auto_stage()
+        self.manager._auto_stage()
+        self.assertEqual(attempts, [dist.RELEASE_MANIFEST, dist.RELEASE_MANIFEST])
+
+    def test_automatic_update_respects_opt_out_while_metadata_is_fetching(self):
+        old = self.initial()
+        self.add_release("v1.3.0")
+        original = self.manager.fetch
+
+        def opt_out(url, maximum):
+            self.assertEqual(dist.main(["--home", str(self.manager.home), "auto-updates", "off"]), 0)
+            return original(url, maximum)
+
+        self.manager.fetch = opt_out
+        self.manager._auto_stage()
+        self.assertEqual(self.manager.active()["directory"], old["directory"])
+        self.assertEqual(self.requests[-1:], [dist.RELEASE_MANIFEST])
+        self.assertEqual(self.manager._read_json(self.manager.home / "pending.json")["version"], old["version"])
 
     def test_stop_command_never_checks_for_updates(self):
         self.initial()
@@ -642,11 +724,11 @@ print('NATIVE DEPENDENCY PASS')
 
     def test_a_start_refused_by_another_running_copy_keeps_the_new_release(self):
         self.initial()
-        newer = self.add_release("v1.3.0")
+        newer = self.manager.stage(self.add_release("v1.3.0"))
         with patch.object(self.manager, "_launch", return_value=dist.EXIT_ANOTHER_OWNER),                 patch.object(dist.sys, "stderr", new_callable=io.StringIO) as error:
             self.assertEqual(self.manager.run(["start"]), dist.EXIT_ANOTHER_OWNER)
         self.assertIn("Another copy of Odicto is running", error.getvalue())
-        self.assertEqual(self.manager.active()["version"], newer.tag)
+        self.assertEqual(self.manager.active()["version"], newer["version"])
         self.assertNotIn("blocked_version", self.manager._read_json(self.manager.marker))
 
     def test_a_restart_refused_by_another_running_copy_says_why(self):
@@ -659,6 +741,7 @@ print('NATIVE DEPENDENCY PASS')
     def test_failed_new_start_rolls_back_and_does_not_retry_bad_release_automatically(self):
         old = self.initial()
         self.add_release("v1.3.0")
+        self.manager._auto_stage()
         with patch.object(dist.subprocess, "run", return_value=SimpleNamespace(returncode=1)):
             self.assertEqual(self.manager.run(["start"]), 1)
         self.assertEqual(self.manager.active()["directory"], old["directory"])
