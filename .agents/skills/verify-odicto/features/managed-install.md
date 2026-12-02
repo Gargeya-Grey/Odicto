@@ -25,6 +25,15 @@ hands on their computer. A read-only migration check may be run by the agent.
 6. Drive raw dictation and F8 Polish with the owner's hands. Require the owner to
    confirm the text/result card, not just a healthy PID or green synthetic test.
 
+## Startup with an update check due
+
+Use a disposable managed install. Start with a slow or offline network and record
+the time from invoking the normal launcher to the first successful raw dictation.
+Use the same microphone, provider, and model between runs. The installed version
+should start while the automatic update check runs separately. Verify that a
+ready update is still applied at a later start and that a failed new runtime
+leaves the previous release active.
+
 ## Updates in Setup
 
 1. On a disposable managed install with a newer stable release available, open

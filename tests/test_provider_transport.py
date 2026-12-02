@@ -16,7 +16,7 @@ import refiner
 import transcriber
 from config import Config
 from refiner import TextRefiner, _MetaClient
-from tests.test_reliability import refiner_fixture
+from tests.test_reliability import app_fixture, refiner_fixture
 
 
 def _reply(content="An answer.", finish="stop"):
@@ -499,6 +499,72 @@ class TestPrewarm(unittest.TestCase):
 
 
 class TestOpenAIClients(unittest.TestCase):
+    def test_runtime_can_reach_ready_before_openai_client_construction(self):
+        with patch.object(Config, "LLM_PROVIDER", "openrouter"), patch.object(
+            Config, "OPENROUTER_API_KEY", "synthetic-key"
+        ), patch.object(refiner, "prefetch_openrouter_catalog"), patch.object(refiner, "_openai_client") as factory:
+            app = app_fixture()
+            app._runtime_enabled = True
+            app.ready = False
+            app._bind_hotkeys = MagicMock()
+            self.assertIsNone(app._init_steps())
+            self.assertTrue(app.ready)
+            app._bind_hotkeys.assert_called_once()
+            app.refiner.reset_context()
+            factory.assert_not_called()
+            factory.return_value.chat.completions.create.return_value = _reply()
+            self.assertEqual(app.refiner.refine("a question"), "An answer.")
+            factory.assert_called_once()
+            self.assertEqual(factory.call_args.kwargs["api_key"], "synthetic-key")
+            self.assertEqual(factory.call_args.kwargs["max_retries"], 0)
+            self.assertEqual(factory.call_args.kwargs["default_headers"]["X-Title"], "Odicto")
+
+    def test_deferred_client_warmup_and_first_ai_share_one_client(self):
+        entered, release, warmed = threading.Event(), threading.Event(), threading.Event()
+        client = MagicMock()
+        client.base_url = "https://api.groq.com/openai/v1"
+        client.chat.completions.create.return_value = _reply()
+
+        def construct(**options):
+            entered.set()
+            if not release.wait(5):
+                raise RuntimeError("fixture release timed out")
+            return client
+
+        def warm(_base):
+            warmed.set()
+
+        with patch.object(Config, "LLM_PROVIDER", "groq"), patch.object(
+            Config, "GROQ_API_KEY", "synthetic-key"
+        ), patch.object(refiner, "_openai_client", side_effect=construct) as factory, patch.object(
+            refiner, "warm_httpx_origin", side_effect=warm
+        ) as connection:
+            result = TextRefiner(defer_openai=True)
+            result.warm_deferred_client()
+            try:
+                self.assertTrue(entered.wait(2))
+                connection.assert_not_called()
+                result.prewarm()
+                self.assertFalse(warmed.is_set())
+            finally:
+                release.set()
+            self.assertEqual(result.refine("a question"), "An answer.")
+            self.assertTrue(warmed.wait(2))
+            factory.assert_called_once()
+            connection.assert_called_once_with(client.base_url)
+
+    def test_deferred_sdk_failure_falls_back_and_can_retry(self):
+        client = MagicMock()
+        client.chat.completions.create.return_value = _reply()
+        with patch.object(Config, "LLM_PROVIDER", "groq"), patch.object(
+            Config, "GROQ_API_KEY", "synthetic-key"
+        ), patch.object(refiner, "_openai_client", side_effect=[RuntimeError("fixture"), client]) as factory:
+            result = TextRefiner(defer_openai=True)
+            self.assertEqual(result.refine("a question"), "a question")
+            self.assertEqual(result.last_notice, "ai_fallback")
+            self.assertEqual(result.refine("a question"), "An answer.")
+            self.assertEqual(factory.call_count, 2)
+
     def test_every_openai_client_uses_shared_http_client(self):
         shared = http_clients.shared_httpx_client()
         cases = [

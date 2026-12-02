@@ -4,6 +4,11 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.8.2] - 2026-12-02
+
+- Managed installs check and prepare updates in the background so a slow connection does not delay startup. Verified updates can apply on a later launch.
+- Prepare the Groq and OpenRouter AI clients after dictation initialization. Report startup readiness without waiting for the next periodic heartbeat.
+
 ## [1.8.1] - 2026-12-02
 
 - Check for updates in Setup on managed installs. Odicto downloads and verifies the new version while you work and applies it on the next normal start when automatic updates are enabled.

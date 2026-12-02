@@ -48,7 +48,7 @@ class TestManagedLaunch(unittest.TestCase):
         self.old = self.fixture.initial()
 
     def update(self):
-        self.fixture.add_release("v1.3.0")
+        self.manager.stage(self.fixture.add_release("v1.3.0"))
 
     def test_starting_owner_only_spawns_validation_after_its_first_heartbeat(self):
         directory = self.manager.home / "releases" / self.old["directory"]

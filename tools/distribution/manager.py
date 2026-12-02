@@ -1138,26 +1138,81 @@ class Manager:
         atomic_json(self.marker, marker)
         return previous
 
+    def _pending_update(self, current: dict | None, *, blocked_version=None) -> dict | None:
+        path = self.home / "pending.json"
+        if not path.exists():
+            return None
+        pending = self._read_json(path)
+        version = pending.get("version")
+        if version != blocked_version and (current is None or version_tuple(version) > version_tuple(current["version"])):
+            return pending
+        return None
+
+    def _automatic_check_due(self, marker: dict) -> bool:
+        if marker.get("automatic_updates") is False:
+            return False
+        last_check = marker.get("last_check", 0)
+        if isinstance(last_check, (int, float)) and 0 <= time.time() - last_check < CHECK_INTERVAL:
+            return False
+        try:
+            last_check = self._read_json(self.home / "automatic-check.json").get("checked_at", 0)
+        except DistributionError:
+            return True
+        return not (isinstance(last_check, (int, float)) and 0 <= time.time() - last_check < CHECK_INTERVAL)
+
+    def _start_automatic_update(self) -> None:
+        launcher = self.home / "launcher.py"
+        if not launcher.is_file():
+            return
+        options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
+        try:
+            subprocess.Popen([sys.executable, str(launcher), "update", "--automatic-stage"], cwd=self.home,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, **options)
+        except OSError as error:
+            self._log(f"Automatic update could not start ({type(error).__name__})")
+
+    def _auto_stage(self) -> None:
+        """Stage off the startup path. The update lease protects in-progress release files."""
+        try:
+            with file_lock(self.home / "update.lock"):
+                self._migration_guard()
+                marker = self._read_json(self.marker)
+                current = self.active()
+                if (current is None or not self._automatic_check_due(marker)
+                        or self._pending_update(current, blocked_version=marker.get("blocked_version"))):
+                    return
+                release = latest_release(self.fetch)
+                self._migration_guard()
+                marker = self._read_json(self.marker)
+                current = self.active()
+                if current is None or marker.get("automatic_updates") is False:
+                    return
+                if (release.tag != marker.get("blocked_version")
+                        and version_tuple(release.tag) > version_tuple(current["version"])):
+                    self.stage(release)
+                # Keep the automatic check timestamp separate from preferences so a download
+                # never takes manager.lock or suppresses a retry after a transient failure.
+                atomic_json(self.home / "automatic-check.json", {"checked_at": time.time()})
+        except BusyError:
+            pass
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
+            self._log(f"Automatic update deferred ({type(error).__name__})")
+
     def update(self, *, force_check: bool = True, stage_only: bool = False) -> dict:
         current = self.active()
         marker = self._read_json(self.marker)
         if not force_check and marker.get("automatic_updates") is False:
             return current
-        pending_path = self.home / "pending.json"
-        if pending_path.exists():
-            pending = self._read_json(pending_path)
-            blocked = not force_check and pending.get("version") == marker.get("blocked_version")
-            if not blocked and (current is None or version_tuple(pending.get("version")) > version_tuple(current["version"])):
-                if stage_only:
-                    self.release_path(pending)
-                    return pending
-                self.activate(pending)
-                return self.active()
-        now = time.time()
-        last_check = marker.get("last_check", 0)
-        if (not force_check and current and (marker.get("automatic_updates") is False
-                or isinstance(last_check, (int, float)) and 0 <= now - last_check < CHECK_INTERVAL)):
+        pending = self._pending_update(current, blocked_version=None if force_check else marker.get("blocked_version"))
+        if pending:
+            if stage_only:
+                self.release_path(pending)
+                return pending
+            self.activate(pending)
+            return self.active()
+        if not force_check and current and not self._automatic_check_due(marker):
             return current
+        now = time.time()
         self.progress("check")
         release = latest_release(self.fetch)
         marker["last_check"] = now
@@ -1307,7 +1362,7 @@ class Manager:
         then delete with the lock released. Both steps share one deadline."""
         deadline = time.monotonic() + CLEANUP_BUDGET
         try:
-            with file_lock(self.home / "manager.lock"):
+            with file_lock(self.home / "manager.lock"), file_lock(self.home / "update.lock"):
                 self.retire_old_releases(deadline=deadline)
         except Exception:
             pass
@@ -1495,6 +1550,7 @@ runpy.run_path(str(script), run_name='__main__')
             raise DistributionError("Unsupported managed Odicto command")
         self.launch_notice = ""
         requested = command[0]  # an admin restart is rewritten to start below
+        check_after_start = False
         self.initialize()
         if command[0] not in {"status", "version", "stop", "wait-ready", "--help", "-h"}:
             self._migration_guard()
@@ -1503,15 +1559,17 @@ runpy.run_path(str(script), run_name='__main__')
                 if command[0] not in {"status", "version", "stop", "wait-ready", "--help", "-h"}:
                     self._migration_guard()
                 before = self.active()
-                if automatic_updates and command[0] == "start":
+                if automatic_updates and command[0] == "start" and before is not None:
                     try:
-                        self.update(force_check=False)
-                    except Exception as error:
-                        if before is None:
-                            raise
-                        detail = (f" Details: {self.update_log}"
-                                  if isinstance(error, subprocess.CalledProcessError) else "")
-                        print(f"Update deferred ({type(error).__name__}); keeping {before['version']}.{detail}",
+                        marker = self._read_json(self.marker)
+                        if marker.get("automatic_updates") is not False:
+                            pending = self._pending_update(before, blocked_version=marker.get("blocked_version"))
+                            if pending:
+                                self.activate(pending)
+                            else:
+                                check_after_start = self._automatic_check_due(marker)
+                    except (RuntimeError, OSError, ValueError) as error:
+                        print(f"Update deferred ({type(error).__name__}); keeping {before['version']}.",
                               file=sys.stderr)
                 current = self.active()
                 if current is None:
@@ -1564,6 +1622,8 @@ runpy.run_path(str(script), run_name='__main__')
         elif result == 0 and requested == "start":
             self._tidy_releases()
             self._refresh_launchers()
+            if check_after_start:
+                self._start_automatic_update()
         return result
 
     def _refresh_launchers(self) -> None:
@@ -1589,7 +1649,7 @@ runpy.run_path(str(script), run_name='__main__')
             source = _runnable(os.environ.get("UV") or "") or self._launcher_uv(owned)
             if source is None and private is None:
                 return
-            with file_lock(self.home / "manager.lock"):
+            with file_lock(self.home / "manager.lock"), file_lock(self.home / "update.lock"):
                 if self.ensure_private_uv(source) is None:
                     return
                 self.install_launchers()
@@ -2105,15 +2165,14 @@ def _app_parser() -> argparse.ArgumentParser:
         "The page runs on this computer only, usually at http://127.0.0.1:8765. If that\n"
         "port is busy, Odicto opens and prints another address. Choose the speech engine,\n"
         "microphone, keys, vocabulary, Polish and shortcuts. Closing the page stops its\n"
-        "server. Dictation is a separate background app. Odicto checks for an update first\n"
-        "when one is due.")
+        "server. Dictation is a separate background app.")
     add("start", "Start dictation in the background",
         "Odicto runs in the background and shows a small indicator at the bottom of the\n"
         "screen. This command returns when Odicto is ready. It also returns when Odicto\n"
         "runs but still waits for a microphone or its speech model, and says which. If\n"
-        "Odicto already runs, nothing changes. Odicto checks for an update first when one\n"
-        "is due. Run only one Odicto install at a time: two installs would each hook the\n"
-        "keyboard.")
+        "Odicto already runs, nothing changes. If enabled, a due update check runs in\n"
+        "the background after startup. A ready update can apply at launch.\n"
+        "Run only one Odicto install at a time: two installs would each hook the keyboard.")
     add("restart", "Stop Odicto, then start it again",
         "Like 'odicto stop' followed by 'odicto start', except that it does not check for\n"
         "an update. A ready update is applied by 'odicto start' or 'odicto update'.")
@@ -2198,7 +2257,9 @@ def main(argv=None) -> int:
     }
     for command, summary in summaries.items():
         sub.add_parser(command, help=summary, description=f"{summary}.")
-    sub.choices["update"].add_argument(
+    update_options = sub.choices["update"].add_mutually_exclusive_group()
+    update_options.add_argument("--automatic-stage", action="store_true", help=argparse.SUPPRESS)
+    update_options.add_argument(
         "--stage-only", action="store_true", help="Prepare an update without activating it and report the result as JSON.")
     automatic = sub.add_parser("auto-updates", help="Turn the automatic update check on or off",
                                description="Turn the automatic update check on or off.")
@@ -2265,8 +2326,14 @@ def main(argv=None) -> int:
             print(json.dumps(result.as_dict() if hasattr(result, "as_dict") else result, indent=2))
             return 0
         manager.initialize()
+        if args.command == "update" and args.automatic_stage:
+            manager._auto_stage()
+            return 0
         cleanup_deadline = None
-        with file_lock(manager.home / "manager.lock"):
+        with ExitStack() as locks:
+            locks.enter_context(file_lock(manager.home / "manager.lock"))
+            if args.command in {"install", "stage", "update", "rollback"}:
+                locks.enter_context(file_lock(manager.home / "update.lock"))
             if args.command == "status":
                 print(json.dumps(manager.active(), indent=2))
             elif args.command == "auto-updates":
