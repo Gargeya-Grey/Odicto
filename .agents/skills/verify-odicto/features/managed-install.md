@@ -25,6 +25,17 @@ hands on their computer. A read-only migration check may be run by the agent.
 6. Drive raw dictation and F8 Polish with the owner's hands. Require the owner to
    confirm the text/result card, not just a healthy PID or green synthetic test.
 
+## Updates in Setup
+
+1. On a disposable managed install with a newer stable release available, open
+   Setup, select **Updates**, and select **Check for updates**.
+2. Confirm the installed version stays active while Setup reports the new version
+   is ready. Select the button again and verify it reports the same ready version.
+3. Close all Setup tabs, quit Odicto, and start it from its regular launcher.
+   Check that Odicto reports the new active version and the same settings.
+4. A source checkout hides the Updates entry. With automatic updates off, Setup
+   can still download a release and tells you to apply it with `odicto update`.
+
 ## Private-directory permissions (Windows)
 
 Elevated writes (admin receipts, launch results, the admin marker, PID, health, logs and

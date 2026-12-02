@@ -159,7 +159,7 @@ function Invoke-WebRequest { throw 'The network was used' }
                 self.assertEqual(code, 0, text)
                 self.assertEqual(log.read_text(encoding="utf-8").splitlines(), [
                     "--version",
-                    f"run --python 3.12 --no-project --no-config python - --home {home}"])
+                    f"run --managed-python --python 3.12 --no-project --no-config python - --home {home}"])
                 self.assertFalse(home.exists())
                 # PowerShell itself may make folders in the temporary profile; nothing else may appear.
                 made = sorted(p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file())

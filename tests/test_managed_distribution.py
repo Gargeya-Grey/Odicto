@@ -420,8 +420,10 @@ print('NATIVE DEPENDENCY PASS')
             dist.subprocess, "run", return_value=SimpleNamespace(stdout="Odicto 1.2.0\n")
         ) as run:
             self.manager._install_dependencies(directory, self.manager.environment())
-        self.assertEqual(run.call_args_list[0].args[0],
-                         ["uv-fixture", "venv", "--python", "3.12", str(directory / ".venv")])
+        venv = run.call_args_list[0].args[0]
+        self.assertEqual(venv[:2], ["uv-fixture", "venv"])
+        self.assertEqual("--managed-python" in venv, sys.platform == "win32")
+        self.assertEqual(venv[-3:], ["--python", "3.12", str(directory / ".venv")])
         sync = run.call_args_list[1].args[0]
         self.assertEqual(sync[:3], ["uv-fixture", "pip", "sync"])
         self.assertIn("--require-hashes", sync)
@@ -443,12 +445,31 @@ print('NATIVE DEPENDENCY PASS')
             self.assertEqual(Path(call.kwargs["stdout"].name), self.manager.update_log)
         self.assertIn(directory.name, self.manager.update_log.read_text(encoding="utf-8"))
 
-    def _update_output(self):
+    def _update_output(self, *options):
         out, err = io.StringIO(), io.StringIO()
         with patch.object(dist, "Manager", return_value=self.manager), \
                 patch("sys.stdout", out), patch("sys.stderr", err):
-            code = dist.main(["--home", str(self.manager.home), "update"])
+            code = dist.main(["--home", str(self.manager.home), "update", *options])
         return code, out.getvalue(), err.getvalue()
+
+    def test_setup_prepares_update_with_both_leases_held_and_reuses_it_on_start(self):
+        self.initial()
+        code, out, err = self._update_output("--stage-only")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out), {"version": "1.2.0", "ready": False, "automatic": True, "blocked": False})
+        self.add_release("v1.3.0")
+        with dist.file_lock(self.manager.data / "setup.lock"), dist.file_lock(self.manager.data / "dictation.lock"):
+            code, out, err = self._update_output("--stage-only")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(json.loads(out),
+                             {"version": "1.3.0", "ready": True, "automatic": True, "blocked": False})
+            self.assertEqual(self.manager.active()["version"], "v1.2.0")
+            requests = list(self.requests)
+            code, repeated, err = self._update_output("--stage-only")
+            self.assertEqual(code, 0, err)
+            self.assertEqual(repeated, out)
+        self.assertEqual(self.manager.update(force_check=False)["version"], "v1.3.0")
+        self.assertEqual(self.requests, requests)
 
     def test_update_shows_steps_and_a_short_result(self):
         self.initial()
@@ -651,6 +672,8 @@ print('NATIVE DEPENDENCY PASS')
             self.manager.install_launchers()
             self.manager.install_launchers()
             compile((self.manager.home / "launcher.py").read_text(encoding="utf-8"), "launcher.py", "exec")
+            powershell = (self.manager.home / "bin" / "odicto.ps1").read_text(encoding="utf-8")
+            self.assertIn("run --managed-python --python 3.12", powershell)
             launcher = self.manager.home / "bin" / "odicto"
             launcher.write_text("owner custom launcher", encoding="utf-8")
             with self.assertRaises(dist.DistributionError):

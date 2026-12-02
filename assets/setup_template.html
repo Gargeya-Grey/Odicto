@@ -716,6 +716,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
       <button type="button" class="nav-item" data-view="controls" title="Shortcuts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></svg><span class="nav-label">Shortcuts</span><span class="nav-dot" id="nav_dot_controls"></span></button>
       <button type="button" class="nav-item" data-view="appearance" title="Appearance"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/></svg><span class="nav-label">Appearance</span></button>
       <button type="button" class="nav-item" data-view="prompt" title="Prompt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg><span class="nav-label">Prompt</span><span class="nav-dot" id="nav_dot_prompt"></span></button>
+      <button type="button" class="nav-item" data-view="updates" title="Updates"__UPDATES_HIDDEN__><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span class="nav-label">Updates</span></button>
       <button type="button" class="nav-item" data-view="system" title="System"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span class="nav-label">System</span><span class="nav-dot" id="nav_dot_system"></span></button>
     </nav>
 
@@ -1431,6 +1432,19 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
         </section>
 
         <!-- ============================================================ system -->
+        <section class="view" id="view-updates" aria-labelledby="h_updates"__UPDATES_HIDDEN__>
+          <header class="page-head">
+            <h1 id="h_updates">Updates</h1>
+            <p>Download updates without interrupting dictation.</p>
+          </header>
+          <ul class="group">
+            <li class="row">
+              <div class="row-text"><h3>Odicto __APP_VERSION__</h3><p id="update_status" role="status">Installed version</p></div>
+              <div class="row-ctl"><button type="button" class="btn secondary small" id="check_updates">Check for updates</button></div>
+            </li>
+          </ul>
+        </section>
+
         <section class="view" id="view-system" aria-labelledby="h_system">
           <header class="page-head">
             <h1 id="h_system">System</h1>
@@ -1574,7 +1588,8 @@ function initMotion() {
 // ------------------------------------------------------------------ views
 var CURRENT_VIEW = 'overview';
 function showView(name) {
-  if (!el('view-' + name)) name = 'overview';
+  var view = el('view-' + name);
+  if (!view || view.hidden) name = 'overview';
   CURRENT_VIEW = name;
   if (name === "polish") refreshPolishModels();
   var views = document.querySelectorAll('.view');
@@ -3706,6 +3721,22 @@ initKeyInputs();
 initDirtyTracking();
 initServerToasts();
 initAdminToggle();
+el('check_updates').addEventListener('click', async function (event) {
+  var button = event.currentTarget;
+  var status = el('update_status');
+  button.disabled = true;
+  status.textContent = 'Checking for updates. If a new version is available, this may take a few minutes.';
+  try {
+    var response = await fetch('/updates', { method: 'POST', body: new URLSearchParams() });
+    if (!response.ok) throw new Error('Update request failed');
+    var result = await response.json();
+    status.textContent = result.message;
+  } catch (error) {
+    status.textContent = 'Could not reach Setup. Reopen Setup and try again.';
+  } finally {
+    button.disabled = false;
+  }
+});
 initLifecycle();
 updateKeycaps();
 pollStatus();
