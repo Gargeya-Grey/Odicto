@@ -222,11 +222,11 @@ _MACOS_CONSENT = {
 }
 
 
-def guide_to_consent(problems, out=None) -> list[str]:
+def guide_to_consent(problems, out=None, *, after_grant="then start Odicto again.") -> list[str]:
     """macOS: for each missing permission, ask macOS to show its prompt and open the pane.
 
-    Called only on the way out of a refused start, never from ``environment_problems()``
-    (which setup and status call often). Every call is best effort and never raises, so
+    Called for a refused start or a user action in Setup. Reading status never calls
+    this function. Every call is best effort and never raises, so
     the caller's exit message always follows. Binds no hook. Returns the codes acted on.
     """
     if sys.platform != "darwin":
@@ -260,7 +260,7 @@ def guide_to_consent(problems, out=None) -> list[str]:
         try:
             where = (f"System Settings opened at Privacy & Security > {switch}." if opened
                      else f"Open System Settings > Privacy & Security > {switch}.")
-            write(f"{where} Turn on the switch for {program}, then start Odicto again.")
+            write(f"{where} Turn on the switch for {program}, {after_grant}")
         except Exception:
             pass
     return acted
