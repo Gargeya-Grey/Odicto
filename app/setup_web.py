@@ -795,6 +795,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     admin_available, admin_enabled = _admin_mode_state()
     replacements = {
         "__APP_VERSION__": html.escape(app_version()),
+        "__UPDATES_HIDDEN__": "" if os.environ.get("ODICTO_MANAGED_HOME") else " hidden",
         "__ADMIN_HIDDEN__": '' if admin_available else ' hidden',
         "__ADMIN_CHECKED__": ' checked' if admin_enabled else '',
         "__HOTKEY_GEAR_CLASS__": 'long' if hotkey_toggle_on else 'short',
@@ -1145,6 +1146,32 @@ def start_odicto() -> dict:
     return {"ok": ok, "message": message}
 
 
+def prepare_update() -> dict:
+    managed_home = os.environ.get("ODICTO_MANAGED_HOME")
+    if not managed_home:
+        return {"ok": False, "message": "Updates in Setup require a managed install."}
+    launcher = os.path.join(managed_home, "launcher.py")
+    try:
+        result = subprocess.run(
+            [sys.executable, launcher, "update", "--stage-only"],
+            capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=2400,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+        status = json.loads(result.stdout)
+        version = status["version"]
+        if not status["ready"]:
+            return {"ok": True, "message": f"Odicto {version} is up to date."}
+        if status["blocked"]:
+            next_step = "This version was rolled back. To retry it, close Setup, quit Odicto, and run odicto update."
+        elif status["automatic"]:
+            next_step = "Close Setup and quit Odicto. The update will install when you start Odicto from its usual launcher."
+        else:
+            next_step = "Automatic updates are off. Close Setup and quit Odicto, then run odicto update."
+        return {"ok": True, "message": f"Odicto {version} is ready. {next_step}"}
+    except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
+        return {"ok": False, "message": "Could not prepare an update. Try again, or run odicto update for details."}
+
+
 class _Handler(BaseHTTPRequestHandler):
     server_version = "OdictoSetup/1.0"
     timeout = 15
@@ -1335,6 +1362,10 @@ class _Handler(BaseHTTPRequestHandler):
 
         if self.path == "/start":
             self._send_json(start_odicto())
+            return
+
+        if self.path == "/updates":
+            self._send_json(prepare_update(), no_store=True)
             return
 
         if self.path == "/permission":

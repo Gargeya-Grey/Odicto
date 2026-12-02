@@ -102,24 +102,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # Esc cancel, AI_HOTKEY primary sync) and Mac-aware Option label / Controls footnote.
 # 2026-11-29: Home reports missing permissions and startup waits and offers
 # a local dictation practice field. The previous template reproduced all prior hashes.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '82f861d394bbd8b3fe273a8c71883d036c5802db978ba2b7465def2133f48d99',
- 'provider_meta': '8e179dc77684e2ec1e34b082aedc95eb828610b2be53b75a5cb72bb54870fd25',
- 'provider_openrouter': '02fbf133712f1ae25194e0a6c12125984609e45c6eeb2f55324939fedda0b04e',
- 'provider_gemini': 'c24b0916670b1c5b96bbf27923b96738db9a7af6ad52830cc67c311c730d3f23',
- 'provider_ollama': 'a27e8405715f550cbbfde9d5456c32dda74c7fe9e7a034938af787638ff6a5a1',
- 'provider_none': '82f861d394bbd8b3fe273a8c71883d036c5802db978ba2b7465def2133f48d99',
- 'provider_groq': 'f71fac6df8f78eb5227bfa5ebc17f9da111620ccce2289dc77ce3014ad76cb42',
- 'polish_enabled': 'a0e701dd686cfeee404860c3c312f14fbc395c7b1c2b2a9762efd544995c38d3',
- 'history_and_custom': 'b843ffdf77f76d19ae348f3c9a53955be3ac8712cb410c611d9815886c8a4953',
- 'hotkey_short': '72b23cb72680c356917f0b970b2e14dd3c9a47c62f880f139dc7579b5979007f',
- 'stt_gemini': '7561de66d4736fa6a4c4f8ebe9566f5ec6c317d2d6f212a99296640430744000',
- 'prompt_from_file': '8ecafef03045210f7f7b9ca5c014d663b8e68cbd80f243af35df3e05c1ff58d6',
- 'prompt_from_inline_env': 'aa99cf4a020a137b10c831e436244fba31db09fbd0f6daefcb74b9d03cee5e3d',
- 'msg_ok': '0704e58cf59513f6ac262cb36e424f7f648970c4393c86c33fd49afc817fd053',
- 'msg_err': 'c7b724112c355e4d4dd9f56078a102b9b98ce0b98c93a930853e69e5990c3893',
- 'msg_neutral': '905fbb4c6c27da1165bcd1415bbec0053eb6ac88a625a4ff9da96273b4ff6d91',
- 'admin_on': 'e7c43403d4ce3817b7e33623861cab45011e72d536a5ddb1e4fc51f3e2b219cf',
- 'admin_unavailable': 'd88ca1de7e2e5d416e3edc1a6de1912f01caedd3416d4ef7f57c724c98b044b1'}
+# 2026-12-02: Setup includes the managed Updates view and its button handler.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '7250e9534b4c00fd267d8f3ac3ad72a16ba6d4c2e4f441f10ac0b90791c2914f',
+ 'provider_meta': '36338f7088ed943898cd4a833d5d698e8b97c0ca69406641a81d2cdfb2332c86',
+ 'provider_openrouter': 'd50a5c0d50abb5c659806748d4a2ad9249fd3e8e428fb5d90053999b204da218',
+ 'provider_gemini': '3c174da47a58e12a8604904b6bfd3b70ff399c6d8fe81f37b629c5a08353de52',
+ 'provider_ollama': 'fad612b3da3158c8f6528232a45c220992738d44c901d6c483249256ce96dee0',
+ 'provider_none': '7250e9534b4c00fd267d8f3ac3ad72a16ba6d4c2e4f441f10ac0b90791c2914f',
+ 'provider_groq': 'c48134b283e0217088a9dfa114aaa53977782caa239d9ad2542a4b3bd7a9e353',
+ 'polish_enabled': 'd15632ddd78ac32458b2be1b3281f7a60302df089a72252340aa54961f431e35',
+ 'history_and_custom': 'c6700bba3e07d6f1aefba2c439f118647b00bbfa70189f05f021aed8b5fe053b',
+ 'hotkey_short': '9cad86c48b3ade4126d796d0c5fe81cc5178fc4ea05fcc74e9385627853ac317',
+ 'stt_gemini': 'eae133e9e0ef397b8209b8f244c1d32d8fcaf0b564b295049127803e53731fd6',
+ 'prompt_from_file': '54f772aafc7a8a520faf307c733fcbf1e32245bf95afb54a5f62aadde2edc96b',
+ 'prompt_from_inline_env': '15d51bb57216f7f7937e948d81d8f16d0575888feea76371f243208da35c9ccb',
+ 'msg_ok': '802814aa98a50183f5a7dc44f60522f010254a6cf22f9cb252bf6ed72f82c106',
+ 'msg_err': 'a51382fd5ad75837d9798bcbd4cd6fea7adf45bbac7f82758d8fab0a46ed78ff',
+ 'msg_neutral': 'b92d1eaf55f78d4c55fad864816694efc35f9244b73e6b2df1f026179b20be75',
+ 'admin_on': '3577190175ed6c244561548b442c85886f731831f2978ee84d62e837cf8a3d94',
+ 'admin_unavailable': 'a26bfd78f58eb0a0d4870b1261515e6f6c804a948c9077c260214e2a8b034735'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
@@ -232,6 +233,7 @@ def _render_page_in(state: dict, tmp: str) -> str:
         # Reproduce the source-install default even if tests route runtime data
         # elsewhere. The prompt directory below still contains only this fixture.
         stack.enter_context(mock.patch.object(config, "DATA_ROOT", config.ROOT))
+        stack.enter_context(mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": ""}))
         stack.enter_context(mock.patch.object(config, "_prompt_dir", lambda: prompt_dir))
         stack.enter_context(mock.patch.object(setup_web, "ENV_PATH", env_path))
         stack.enter_context(

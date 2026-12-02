@@ -1051,7 +1051,8 @@ class Manager:
 
     def _install_steps(self, uv: str, lock: Path, python: Path, directory: Path, environment: dict,
                        quiet: dict) -> None:
-        subprocess.run([uv, "venv", "--python", "3.12", str(directory / ".venv")], check=True,
+        python_selection = ["--managed-python"] if sys.platform == "win32" else []
+        subprocess.run([uv, "venv", *python_selection, "--python", "3.12", str(directory / ".venv")], check=True,
                        cwd=directory, env=environment, timeout=600, **quiet)
         subprocess.run([uv, "pip", "sync", "--python", str(python), "--require-hashes", str(lock)],
                        check=True, cwd=directory, env=environment, timeout=1200, **quiet)
@@ -1137,7 +1138,7 @@ class Manager:
         atomic_json(self.marker, marker)
         return previous
 
-    def update(self, *, force_check: bool = True) -> dict:
+    def update(self, *, force_check: bool = True, stage_only: bool = False) -> dict:
         current = self.active()
         marker = self._read_json(self.marker)
         if not force_check and marker.get("automatic_updates") is False:
@@ -1147,6 +1148,9 @@ class Manager:
             pending = self._read_json(pending_path)
             blocked = not force_check and pending.get("version") == marker.get("blocked_version")
             if not blocked and (current is None or version_tuple(pending.get("version")) > version_tuple(current["version"])):
+                if stage_only:
+                    self.release_path(pending)
+                    return pending
                 self.activate(pending)
                 return self.active()
         now = time.time()
@@ -1163,6 +1167,8 @@ class Manager:
         if not force_check and release.tag == marker.get("blocked_version"):
             return current
         staged = self.stage(release)
+        if stage_only:
+            return staged
         self.activate(staged)
         return self.active()
 
@@ -1358,7 +1364,7 @@ runpy.run_path(str(script), run_name='__main__')
         powershell_uv = "'" + uv.replace("'", "''") + "'"
         powershell = ("$ErrorActionPreference = 'Stop'\n"
                       "$launcher = Join-Path (Split-Path -Parent $PSScriptRoot) 'launcher.py'\n"
-                      f"& {powershell_uv} run --python 3.12 --no-project --no-config $launcher @args\n"
+                      f"& {powershell_uv} run --managed-python --python 3.12 --no-project --no-config $launcher @args\n"
                       "exit $LASTEXITCODE\n")
         shell = self._posix_launcher(uv)
         command = ('@"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" '
@@ -2192,6 +2198,8 @@ def main(argv=None) -> int:
     }
     for command, summary in summaries.items():
         sub.add_parser(command, help=summary, description=f"{summary}.")
+    sub.choices["update"].add_argument(
+        "--stage-only", action="store_true", help="Prepare an update without activating it and report the result as JSON.")
     automatic = sub.add_parser("auto-updates", help="Turn the automatic update check on or off",
                                description="Turn the automatic update check on or off.")
     automatic.add_argument("setting", choices=("on", "off"))
@@ -2270,6 +2278,14 @@ def main(argv=None) -> int:
                 print(json.dumps(manager.rollback(), indent=2))
             elif args.command == "stage":
                 print(json.dumps(manager.stage(latest_release(manager.fetch)), indent=2))
+            elif args.command == "update" and args.stage_only:
+                before = manager.active()
+                staged = manager.update(stage_only=True)
+                marker = manager._read_json(manager.marker)
+                print(json.dumps({"version": staged["version"][1:],
+                                  "ready": before is None or before["version"] != staged["version"],
+                                  "automatic": marker.get("automatic_updates") is not False,
+                                  "blocked": marker.get("blocked_version") == staged["version"]}))
             else:
                 before = manager.active()
                 steps = _UpdateSteps()

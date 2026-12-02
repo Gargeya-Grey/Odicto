@@ -122,7 +122,8 @@ $savedBootstrapUv = [Environment]::GetEnvironmentVariable('ODICTO_BOOTSTRAP_UV',
 try {
     $env:PATH = $uvDirectory + [IO.Path]::PathSeparator + $env:PATH
     [Environment]::SetEnvironmentVariable('ODICTO_BOOTSTRAP_UV', $uv, 'Process')
-    $bootstrap | & $uv run --python 3.12 --no-project --no-config python - @managerArgs
+    # Microsoft Store Python redirects writes to LOCALAPPDATA where uv cannot see them.
+    $bootstrap | & $uv run --managed-python --python 3.12 --no-project --no-config python - @managerArgs
     if ($LASTEXITCODE -ne 0) { throw 'Odicto managed installation failed' }
 } finally {
     $env:PATH = $savedPath

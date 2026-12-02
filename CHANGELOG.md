@@ -4,6 +4,11 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.8.1] - 2026-12-02
+
+- Check for updates in Setup on managed installs. Odicto downloads and verifies the new version while you work and applies it on the next normal start when automatic updates are enabled.
+- The Windows managed installer uses managed Python to avoid Microsoft Store Python redirecting the install to another folder.
+
 ## [1.8.0] - 2026-11-29
 
 - The Windows, macOS and Linux quick installers open Setup before starting dictation. Setup shows permission and microphone steps, speech model progress, and a practice field. Reopen Setup to pick up where you left off.

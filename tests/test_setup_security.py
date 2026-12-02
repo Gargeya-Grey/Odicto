@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import http.client
+import json
+import subprocess
+import sys
 import os
 import re
 import tempfile
@@ -82,12 +85,31 @@ class SetupSecurityTests(unittest.TestCase):
 
     def test_missing_or_wrong_token_forbidden_no_side_effect(self) -> None:
         for token in (None, "wrong", ""):
-            for path in ("/save", "/reset", "/test", "/pull-ollama"):
+            for path in ("/save", "/reset", "/test", "/pull-ollama", "/updates"):
                 status, _ = self._post(path, token=token)
                 self.assertEqual(status, 403, (path, token))
         self.assertFalse(os.path.exists(self.env_path))
         self.assertFalse(os.path.exists(self.prompt_path))
         setup_web.start_ollama_pull.assert_not_called()
+
+    def test_update_uses_only_the_managed_launcher_and_ignores_form_arguments(self) -> None:
+        with mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": self.tmp.name}), \
+                mock.patch.object(setup_web.subprocess, "run", return_value=subprocess.CompletedProcess(
+                    [], 0, stdout='{"version":"2.0.0","ready":true,"automatic":true,"blocked":false}')) as run:
+            status, body = self._post("/updates", b"command=stop&launcher=other")
+        self.assertEqual(status, 200)
+        self.assertIn("start Odicto from its usual launcher", json.loads(body)["message"])
+        self.assertEqual(run.call_args.args[0],
+                         [sys.executable, os.path.join(self.tmp.name, "launcher.py"), "update", "--stage-only"])
+        self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_source_install_cannot_prepare_update(self) -> None:
+        with mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": ""}), \
+                mock.patch.object(setup_web.subprocess, "run") as run:
+            status, body = self._post("/updates")
+        self.assertEqual(status, 200)
+        self.assertFalse(json.loads(body)["ok"])
+        run.assert_not_called()
 
     def test_valid_token_header_ok(self) -> None:
         status, _ = self._post("/save", b"HOTKEY_TOGGLE=false&SYSTEM_PROMPT=Hello+there")
