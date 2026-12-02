@@ -398,11 +398,17 @@ class RuntimeStatusTests(unittest.TestCase):
 
         accessibility = Problem("error", "macos_accessibility", "Enable Accessibility.")
         keyboard = Problem("error", "macos_input_monitoring", "Enable Input Monitoring.")
+        microphone = Problem("warning", "macos_microphone", "Enable Microphone.")
         with mock.patch.object(setup_web, "sys", types.SimpleNamespace(platform="darwin")), \
-             mock.patch("platforms.preflight.environment_problems", return_value=[accessibility, keyboard]) as checks:
+             mock.patch("platforms.preflight.environment_problems", return_value=[accessibility, keyboard, microphone]) as checks:
             self.assertEqual(setup_web.runtime_status()["permission"]["code"], "macos_accessibility")
-            checks.return_value = [keyboard]
+            self.assertIn("Setup checks the permission automatically",
+                          setup_web.runtime_status()["permission"]["message"])
+            checks.return_value = [keyboard, microphone]
             self.assertEqual(setup_web.runtime_status()["permission"]["code"], "macos_input_monitoring")
+            checks.return_value = [microphone]
+            self.assertEqual(setup_web.runtime_status()["permission"]["code"], "macos_microphone")
+            self.assertEqual(setup_web.runtime_status()["permission"]["message"], microphone.message)
             checks.return_value = []
             self.assertIsNone(setup_web.runtime_status()["permission"])
 
@@ -412,15 +418,19 @@ class PermissionActionTests(unittest.TestCase):
         import platforms
 
         backend = types.SimpleNamespace(open_privacy_pane=mock.Mock(return_value=True))
-        guide = mock.Mock(side_effect=lambda problems, out: out("Open Accessibility."))
+        guide = mock.Mock(side_effect=lambda problems, out, after_grant: out("Open Accessibility, " + after_grant))
         current = {"code": "macos_accessibility", "label": "Accessibility", "message": "Allow it."}
         with mock.patch.object(setup_web, "runtime_status", return_value={"permission": current}), \
              mock.patch.object(platforms, "macos", backend, create=True), \
-             mock.patch("platforms.preflight.guide_to_consent", guide):
+             mock.patch("platforms.preflight.guide_to_consent", guide), \
+             mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": "/Users/local/Application Support/Odicto"}):
             self.assertFalse(setup_web.open_setup_permission("macos_input_monitoring")["ok"])
             guide.assert_not_called()
             backend.open_privacy_pane.assert_not_called()
-            self.assertTrue(setup_web.open_setup_permission("macos_accessibility")["ok"])
+            result = setup_web.open_setup_permission("macos_accessibility")
+            self.assertTrue(result["ok"])
+            self.assertIn("return to this Setup tab", result["message"])
+            self.assertIn("'/Users/local/Application Support/Odicto/bin/odicto' setup", result["message"])
         guide.assert_called_once()
         self.assertEqual(guide.call_args.args[0][0].code, "macos_accessibility")
 

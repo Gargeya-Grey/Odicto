@@ -14,11 +14,13 @@ from __future__ import annotations
 import html
 import json
 import os
+import posixpath
 from paths import ROOT, DATA_ROOT
 import re
 import subprocess
 import hmac
 import secrets
+import shlex
 import socket
 import sys
 import threading
@@ -980,7 +982,11 @@ def _setup_permission(waiting_for: str) -> dict | None:
         for problem in environment_problems():
             label = _MAC_PERMISSION_LABELS.get(problem.code)
             if label is not None:
-                return {"code": problem.code, "label": label, "message": problem.message}
+                message = problem.message
+                if problem.code != "macos_microphone":
+                    message = (f"Open {label} in System Settings and allow the terminal or Python that opened Odicto. "
+                               "Return to this tab. Setup checks the permission automatically.")
+                return {"code": problem.code, "label": label, "message": message}
     elif sys.platform == "win32" and waiting_for == "mic":
         return {"code": "windows_microphone", "label": "Microphone settings", "message": _WINDOWS_MIC_HELP}
     return None
@@ -996,8 +1002,16 @@ def open_setup_permission(code: str) -> dict:
         from platforms.preflight import Problem, guide_to_consent
 
         lines = []
-        guide_to_consent([Problem("error", code, permission["message"])], out=lines.append)
-        return {"ok": bool(lines), "message": " ".join(lines) or permission["message"]}
+        guide_to_consent([Problem("error", code, permission["message"])], out=lines.append,
+                         after_grant="then return to this Setup tab. Setup checks the permission automatically.")
+        message = " ".join(lines) or permission["message"]
+        managed_home = os.environ.get("ODICTO_MANAGED_HOME")
+        if managed_home:
+            reopen = shlex.join([posixpath.join(managed_home, "bin", "odicto"), "setup"])
+            message += (" If macOS asks you to reopen your terminal, copy this command first. Close all Odicto"
+                        " Setup tabs, then quit and reopen the terminal. Wait about 10 seconds for Setup to close,"
+                        f" then paste and run: {reopen}")
+        return {"ok": bool(lines), "message": message}
     if code == "macos_microphone":
         from platforms import macos
 

@@ -4,6 +4,10 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.8.3] - 2026-12-02
+
+- On Mac, Setup guides you back after granting Accessibility or Input Monitoring and provides the exact command to reopen Setup if macOS asks you to reopen your terminal.
+
 ## [1.8.2] - 2026-12-02
 
 - Managed installs check and prepare updates in the background so a slow connection does not delay startup. Verified updates can apply on a later launch.
