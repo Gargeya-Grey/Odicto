@@ -6,6 +6,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
+import yaml
+
 
 path = Path(__file__).resolve().parents[1] / "tools" / "release" / "check_platform_gate.py"
 spec = importlib.util.spec_from_file_location("release_platform_gate", path)
@@ -64,8 +66,11 @@ class TestReleasePlatformGate(unittest.TestCase):
 
     def test_platform_matrix_matches_gate(self):
         source = (path.parents[2] / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
-        for name in gate.REQUIRED_JOBS:
-            self.assertIn(name.removeprefix("platform-"), source)
+        jobs = yaml.safe_load(source)["jobs"]
+        matrix = jobs["test"]["strategy"]["matrix"]["os"]
+        expected = {f"platform-{os}" for os in matrix}
+        expected.add(jobs["latest-linux"]["name"])
+        self.assertEqual(gate.REQUIRED_JOBS, expected)
 
     def test_fresh_installer_never_runs_on_an_ordinary_machine(self):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}), patch.object(smoke, "run") as run:
@@ -91,12 +96,13 @@ class TestReleasePlatformGate(unittest.TestCase):
                 smoke.installed(Path(temp), Path(temp), "a" * 40)
 
     def test_requested_mac_os_and_architecture_are_enforced(self):
-        report = dict(system="Darwin", macos_version="27.0.1", machine="arm64")
-        smoke.validate_platform("xcode-27", report)
+        report = dict(system="Darwin", macos_version="26.6.2", machine="arm64")
+        smoke.validate_platform("macos-26", report)
+        smoke.validate_platform("macos-26-intel", dict(report, machine="x86_64"))
         with self.assertRaises(RuntimeError):
-            smoke.validate_platform("macos-26", report)
+            smoke.validate_platform("macos-26", dict(report, macos_version="27.0.1"))
         with self.assertRaises(RuntimeError):
-            smoke.validate_platform("macos-26-intel", dict(report, macos_version="26.6.2"))
+            smoke.validate_platform("macos-26-intel", report)
 
     def test_latest_ubuntu_vm_cannot_be_substituted_by_host_distro(self):
         report = dict(system="Linux", os_release={"ID": "ubuntu", "VERSION_ID": "26.10"})

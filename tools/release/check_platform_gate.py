@@ -15,7 +15,7 @@ import urllib.request
 
 REQUIRED_JOBS = frozenset({
     "platform-windows-2025", "platform-macos-26", "platform-macos-26-intel",
-    "platform-xcode-27", "platform-ubuntu-26.04", "platform-ubuntu-26.10-vm",
+    "platform-ubuntu-26.04", "platform-ubuntu-26.10-vm",
 })
 
 

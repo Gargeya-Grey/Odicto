@@ -55,8 +55,8 @@ def os_report() -> dict:
 
 
 def validate_platform(label: str, report: dict) -> None:
-    if label in ("macos-26", "macos-26-intel", "xcode-27"):
-        major = "27" if label == "xcode-27" else "26"
+    if label in ("macos-26", "macos-26-intel"):
+        major = "26"
         if report.get("system") != "Darwin" or report.get("macos_version", "").split(".")[0] != major:
             raise RuntimeError("Runner does not provide the requested macOS major version")
         expected_arch = "x86_64" if label == "macos-26-intel" else "arm64"
@@ -297,7 +297,7 @@ def fresh_install(source: Path, root: Path, evidence: Path, sha: str) -> int:
          "--evidence", str(evidence), "--sha", sha], cwd=root,
         output=evidence / "smoke.txt", timeout=900, env=environment)
     run([str(python), str(root / "tools/ci_managed_smoke.py"), "--archive", str(archive),
-         "--root", str(root.parent / "odicto-managed-smoke"), "--evidence", str(evidence)],
+         "--root", str(root.parent / "Odicto Managed Smoke"), "--evidence", str(evidence)],
         cwd=root, output=evidence / "managed-update.txt", timeout=1200, env=environment)
     return 0
 

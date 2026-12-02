@@ -81,7 +81,9 @@ VERSION-only fixture, not a second published release.
 Evidence is uploaded per OS as `platform.json`, installer/test logs and
 `managed-update.json`. Linux additionally drives real key events against an isolated
 Xvfb editor with `tools/x11_integration_check.py`. The Ubuntu VM records its actual
-kernel and OS release. Publication requires all six jobs at the exact main commit.
+kernel and OS release. Publication requires all five jobs at the exact main commit. The release workflow
+uses the test results from that commit. On Mac, managed smoke also checks the
+installed launcher through a symlink and a path with spaces.
 
 These checks do not grant macOS permissions, record physical microphone audio,
 establish Wayland support, or replace an owner-confirmed real dictation journey.

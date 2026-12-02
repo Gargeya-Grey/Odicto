@@ -103,6 +103,7 @@ class TestCiPathFilter(unittest.TestCase):
 
     def test_push_runs_every_job_on_every_change(self):
         push = triggers()["push"]
+        self.assertEqual(push["branches"], ["main"])
         self.assertNotIn("paths", push, "the release gate needs a full push run on main")
         self.assertNotIn("paths-ignore", push, "the release gate needs a full push run on main")
 
