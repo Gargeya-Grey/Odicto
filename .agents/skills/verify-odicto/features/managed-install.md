@@ -145,9 +145,12 @@ and text-insertion path. An owner drives that check on a test account.
 
 1. Create a new macOS user with a microphone. Paste the README command into Terminal.
    Expect the installed message, a resume command, and Setup in the browser.
-2. On **Home**, grant the permissions Setup requests. Turn on the entry macOS names.
-   If Settings asks you to quit and reopen Terminal, close all Setup tabs first.
-   Run the printed command in the new Terminal window. Confirm that Setup reflects the change.
+2. On **Home**, grant Accessibility to the entry macOS names. Return to the same
+   Setup tab. Expect **Accessibility allowed** and the next permission, or
+   **Ready to start Odicto** if no permission is left. The Accessibility action
+   and instructions should clear without reloading the tab.
+   Expand **If macOS asks you to reopen Terminal** to find the separate command.
+   If macOS asks for a restart, follow those steps and confirm the updated status.
 3. Select **Start Odicto**. Allow microphone access if macOS prompts you. On a fresh
    user, confirm that Setup reports speech model preparation while the model downloads.
 4. Dictate into the **Try dictation** field and TextEdit. Confirm that the words land

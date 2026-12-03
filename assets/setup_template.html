@@ -485,6 +485,27 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .hero .chip.muted { background: var(--glass-hi); }
 .hero .chip.warn { background: color-mix(in srgb, var(--warn) 14%, transparent); color: var(--warn); }
 .hero .chip.warn::before { width: 8px; height: 8px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
+.hero[data-permission] {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  gap: 16px 24px; align-items: start;
+}
+.hero[data-permission] .hero-stage { display: none; }
+.hero[data-permission] .btn { min-height: 44px; }
+.permission-confirmation { color: var(--accent); }
+.permission-guide { grid-column: 1 / -1; min-width: 0; font-size: 1rem; line-height: 1.5; }
+.permission-guide ol { list-style: decimal; margin: 0; padding-inline-start: 1.5em; }
+.permission-guide li + li { margin-top: 6px; }
+.permission-reopen { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--line); }
+.permission-reopen summary { cursor: pointer; font-weight: 500; }
+.permission-reopen ol { margin-top: 10px; }
+.permission-command {
+  margin: 12px 0 0; padding: 10px 12px; border-radius: 6px; background: var(--glass-hi);
+  font-size: 0.875rem; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+@media (max-width: 560px) {
+  .hero[data-permission] { grid-template-columns: minmax(0, 1fr); }
+  .hero[data-permission] .hero-side { margin-left: 0; }
+}
 
 .howto { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .howto-card { display: flex; flex-direction: column; gap: 12px; padding: 18px 18px 20px; }
@@ -742,11 +763,28 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
             <div class="hero-text" role="status">
               <div class="hero-title" id="hero_title">Checking Odicto</div>
               <div class="hero-sub" id="hero_sub">Reading its status on this computer.</div>
+              <div class="hero-sub permission-confirmation" id="permission_confirmation"></div>
               <div class="hero-sub" id="setup_result"></div>
             </div>
             <div class="hero-side">
               <span class="chip muted" id="hero_chip">Checking</span>
               <button type="button" class="btn primary small" id="start_button" onclick="startOdicto()" hidden>Start Odicto</button>
+            </div>
+            <div class="permission-guide" id="permission_guide" hidden>
+              <ol>
+                <li>In System Settings, go to <strong>Privacy &amp; Security → <span id="permission_pane"></span></strong>.</li>
+                <li>Turn on the entry macOS shows for the terminal app you used or for Python.</li>
+                <li>Return to this tab. Setup checks the permission automatically.</li>
+              </ol>
+              <details class="permission-reopen" id="permission_reopen" hidden>
+                <summary>If macOS asks you to reopen Terminal</summary>
+                <ol>
+                  <li>Copy the command below.</li>
+                  <li>Close all Odicto Setup tabs. Quit and reopen Terminal.</li>
+                  <li>Wait about 10 seconds, then paste the command and press Return.</li>
+                </ol>
+                <pre class="permission-command"><code id="permission_command"></code></pre>
+              </details>
             </div>
           </div>
 
@@ -3039,11 +3077,16 @@ function setStatusText(id, text) {
   if (field && field.textContent !== text) field.textContent = text;
 }
 function setupActionLabel() {
+  if (SETUP_PERMISSION && SETUP_PERMISSION.code === 'macos_accessibility_unavailable') return 'Check again';
   return SETUP_PERMISSION ? 'Open ' + SETUP_PERMISSION.label : 'Start Odicto';
 }
 function renderStatus(s) {
   var tone = 'stopped', title = 'Odicto is installed', sub = 'Start it to get ready for your first dictation.', chip = 'Stopped';
   var permission = s.permission || null;
+  if (s.mac_permissions_ready) {
+    title = 'Ready to start Odicto';
+    sub = 'Allow microphone access if macOS asks.';
+  }
   if (s.running && s.ready) {
     tone = 'ready'; title = 'Odicto is ready'; chip = 'Ready';
     sub = s.microphone ? ('Listening on ' + s.microphone) : 'Waiting for your shortcut.';
@@ -3054,7 +3097,9 @@ function renderStatus(s) {
     if (wait) { title = wait[0]; sub = wait[1]; chip = 'Waiting'; }
   }
   if (permission) {
-    title = permission.code === 'windows_microphone' ? 'Check your microphone' : 'Allow ' + permission.label;
+    title = 'Allow ' + permission.label;
+    if (permission.code === 'windows_microphone') title = 'Check your microphone';
+    if (permission.code === 'macos_accessibility_unavailable') title = 'Could not check Accessibility';
     sub = permission.message;
   }
   if (s.admin && s.running) sub += ' Admin windows on.';
@@ -3066,10 +3111,25 @@ function renderStatus(s) {
   if (el('run_sub')) el('run_sub').textContent = tone === 'ready' ? (s.microphone || 'Ready') : (tone === 'starting' ? title : 'Open Home');
   setStatusText('hero_title', title);
   setStatusText('hero_sub', sub);
-  if (tone === 'ready' || (SETUP_PERMISSION && (!permission || SETUP_PERMISSION.code !== permission.code))) {
-    setStatusText('setup_result', '');
-  }
+  var permissionChanged = (SETUP_PERMISSION && SETUP_PERMISSION.code) !== (permission && permission.code);
+  if (tone === 'ready' || permissionChanged) setStatusText('setup_result', '');
+  var accessibilityConfirmed = s.mac_permissions_ready || (permission
+    && (permission.code === 'macos_input_monitoring' || permission.code === 'macos_microphone'));
+  setStatusText('permission_confirmation', accessibilityConfirmed ? 'Accessibility allowed.' : '');
+  var macKeyboardPermission = Boolean(permission
+    && (permission.code === 'macos_accessibility' || permission.code === 'macos_input_monitoring'));
+  var permissionLayout = Boolean(s.mac_permissions_ready || (permission && permission.code.startsWith('macos_')));
+  var permissionLayoutChanged = hero.hasAttribute('data-permission') !== permissionLayout;
+  hero.toggleAttribute('data-permission', permissionLayout);
+  el('permission_guide').hidden = !macKeyboardPermission;
+  setStatusText('permission_pane', macKeyboardPermission ? permission.label : '');
+  var reopen = macKeyboardPermission ? permission.reopen : '';
+  var reopenDetails = el('permission_reopen');
+  reopenDetails.hidden = !reopen;
+  if (permissionChanged) reopenDetails.open = false;
+  setStatusText('permission_command', reopen || '');
   SETUP_PERMISSION = permission;
+  if (permissionLayoutChanged) leafPreviewSync();
   var chipEl = el('hero_chip');
   if (chipEl) {
     chipEl.textContent = chip;
@@ -3111,6 +3171,7 @@ function pollStatus() {
 async function startOdicto() {
   var btn = el('start_button');
   var permission = SETUP_PERMISSION;
+  if (permission && permission.code === 'macos_accessibility_unavailable') { pollStatus(); return; }
   btn.disabled = true;
   btn.textContent = permission ? 'Opening settings…' : 'Starting…';
   setStatusText('setup_result', '');
@@ -3119,7 +3180,9 @@ async function startOdicto() {
       ? await fetch('/permission', { method: 'POST', body: new URLSearchParams({ code: permission.code }) })
       : await fetch('/start', { method: 'POST' });
     var data = await resp.json();
-    if (permission || !data.ok) setStatusText('setup_result', data.message);
+    if (!data.ok && (!permission || (SETUP_PERMISSION && SETUP_PERMISSION.code === permission.code))) {
+      setStatusText('setup_result', data.message);
+    }
   } catch (e) {
     document.getElementById('offline_banner').hidden = false;
     setStatusText('setup_result', 'Could not reach Setup.');
@@ -3593,7 +3656,8 @@ function leafShouldRun() {
   return LEAF.ready && CURRENT_VIEW === 'appearance' && !document.hidden && !LEAF.still;
 }
 function heroShouldRun() {
-  return LEAF.ready && LEAF.hero && CURRENT_VIEW === 'overview' && !document.hidden && !LEAF.still;
+  return LEAF.ready && LEAF.hero && CURRENT_VIEW === 'overview'
+    && !el('hero').hasAttribute('data-permission') && !document.hidden && !LEAF.still;
 }
 function leafFrame() {
   LEAF.raf = 0;
@@ -3609,7 +3673,8 @@ function leafPreviewSync() { // the loop runs only while a leaf is on screen, th
   if (!LEAF.ready) return;
   LEAF.still = leafIsStill();
   var onPreview = CURRENT_VIEW === 'appearance' && !document.hidden;
-  var onHero = !!LEAF.hero && CURRENT_VIEW === 'overview' && !document.hidden;
+  var onHero = !!LEAF.hero && CURRENT_VIEW === 'overview'
+    && !el('hero').hasAttribute('data-permission') && !document.hidden;
   if (!(onPreview || onHero) || LEAF.still) {
     if (LEAF.raf) { cancelAnimationFrame(LEAF.raf); LEAF.raf = 0; }
     if (onPreview) leafPaintStill();

@@ -103,24 +103,26 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-11-29: Home reports missing permissions and startup waits and offers
 # a local dictation practice field. The previous template reproduced all prior hashes.
 # 2026-12-02: Setup includes the managed Updates view and its button handler.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '7250e9534b4c00fd267d8f3ac3ad72a16ba6d4c2e4f441f10ac0b90791c2914f',
- 'provider_meta': '36338f7088ed943898cd4a833d5d698e8b97c0ca69406641a81d2cdfb2332c86',
- 'provider_openrouter': 'd50a5c0d50abb5c659806748d4a2ad9249fd3e8e428fb5d90053999b204da218',
- 'provider_gemini': '3c174da47a58e12a8604904b6bfd3b70ff399c6d8fe81f37b629c5a08353de52',
- 'provider_ollama': 'fad612b3da3158c8f6528232a45c220992738d44c901d6c483249256ce96dee0',
- 'provider_none': '7250e9534b4c00fd267d8f3ac3ad72a16ba6d4c2e4f441f10ac0b90791c2914f',
- 'provider_groq': 'c48134b283e0217088a9dfa114aaa53977782caa239d9ad2542a4b3bd7a9e353',
- 'polish_enabled': 'd15632ddd78ac32458b2be1b3281f7a60302df089a72252340aa54961f431e35',
- 'history_and_custom': 'c6700bba3e07d6f1aefba2c439f118647b00bbfa70189f05f021aed8b5fe053b',
- 'hotkey_short': '9cad86c48b3ade4126d796d0c5fe81cc5178fc4ea05fcc74e9385627853ac317',
- 'stt_gemini': 'eae133e9e0ef397b8209b8f244c1d32d8fcaf0b564b295049127803e53731fd6',
- 'prompt_from_file': '54f772aafc7a8a520faf307c733fcbf1e32245bf95afb54a5f62aadde2edc96b',
- 'prompt_from_inline_env': '15d51bb57216f7f7937e948d81d8f16d0575888feea76371f243208da35c9ccb',
- 'msg_ok': '802814aa98a50183f5a7dc44f60522f010254a6cf22f9cb252bf6ed72f82c106',
- 'msg_err': 'a51382fd5ad75837d9798bcbd4cd6fea7adf45bbac7f82758d8fab0a46ed78ff',
- 'msg_neutral': 'b92d1eaf55f78d4c55fad864816694efc35f9244b73e6b2df1f026179b20be75',
- 'admin_on': '3577190175ed6c244561548b442c85886f731831f2978ee84d62e837cf8a3d94',
- 'admin_unavailable': 'a26bfd78f58eb0a0d4870b1261515e6f6c804a948c9077c260214e2a8b034735'}
+# 2026-12-03: Mac permission steps, recovery command, and live confirmation.
+# The previous template reproduced every hash. All states changed by the same lines.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '0ca21b1a718a9937b16be51513f66e2990811674a15c2ed7fb42c80c144a4741',
+ 'provider_meta': '8aaf3a0854d15a4aa08af19ed4feb99aa419c8a352266e82646ac9b4fda75d6f',
+ 'provider_openrouter': '5c4a52a72742e0bf56e250fc045a0c062e398c31aab1bbc1db3177dc8c28500d',
+ 'provider_gemini': '1b567d3880538ab87a350e9542286bcf074f236910e31e1f2f9e8cd4ca4da6f0',
+ 'provider_ollama': '3006c6f3e0a5601e623239ca958e955c840dbcc25422a86152e8b0df265aacb2',
+ 'provider_none': '0ca21b1a718a9937b16be51513f66e2990811674a15c2ed7fb42c80c144a4741',
+ 'provider_groq': '8594794f77af5203b29a084fce3a1573af220fa9fa9f1c2d64a405bc21dbcab4',
+ 'polish_enabled': 'f2327c9226d8a4da41c5e57f703cf738bd075c1e90ab372aed228d132a9e49f6',
+ 'history_and_custom': '4961332e9cbe40a831734e74ef7ed9f69aa5140378ba91a96826bd997f1bcb15',
+ 'hotkey_short': '76fa74cc8b714547ee2d9defa8d7ec62e16dd6c707f00d21555346e09d34770a',
+ 'stt_gemini': '110d7421f5f0886e076e381ad63cfb315417fc6cd2ef3c459bc73ddc2053fb6b',
+ 'prompt_from_file': '7458e177bc6be72f546bb27bd26186ce77127dfee3203f9404e9735889ef5d3b',
+ 'prompt_from_inline_env': '256d01763cbe76fd402c8d4fba1db08e942378acdfab1571256ebd4418130580',
+ 'msg_ok': 'b027003af8e83a7add581f620a2c621859e029ad3894f94ced6a0bf361b27302',
+ 'msg_err': '0d54d5191e6115f1d7ce6c92eafd87bb46525581979059764e353ab5f17acaa4',
+ 'msg_neutral': 'd8bfc38df0e2e271ed95b7d61a8ea1f542b0262951136dc5b01066c6e1007536',
+ 'admin_on': 'c81e1f4a9d0ec81da0eaae78900bbde565a253f7b381877e3e120213c0d37e05',
+ 'admin_unavailable': '20ae57b155216d48aee96387f48292e429bd8e6ab7c96f1581d9724c75ed17ea'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

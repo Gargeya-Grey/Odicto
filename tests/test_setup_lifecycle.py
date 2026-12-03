@@ -84,7 +84,7 @@ class StatusRouteTests(_ServerCase):
         self.assertEqual(payload["version"], "9.9.9")
         self.assertEqual(
             set(payload), {"service", "version", "running", "ready", "state", "microphone", "admin",
-                           "install_id", "waiting_for", "permission"}
+                           "install_id", "waiting_for", "permission", "mac_permissions_ready"}
         )
         self.assertEqual(payload["install_id"], setup_web._install_id())
 
@@ -400,10 +400,12 @@ class RuntimeStatusTests(unittest.TestCase):
         keyboard = Problem("error", "macos_input_monitoring", "Enable Input Monitoring.")
         microphone = Problem("warning", "macos_microphone", "Enable Microphone.")
         with mock.patch.object(setup_web, "sys", types.SimpleNamespace(platform="darwin")), \
-             mock.patch("platforms.preflight.environment_problems", return_value=[accessibility, keyboard, microphone]) as checks:
-            self.assertEqual(setup_web.runtime_status()["permission"]["code"], "macos_accessibility")
-            self.assertIn("Setup checks the permission automatically",
-                          setup_web.runtime_status()["permission"]["message"])
+             mock.patch("platforms.preflight.environment_problems", return_value=[accessibility, keyboard, microphone]) as checks, \
+             mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": "/Users/local/Application Support/Odicto"}):
+            permission = setup_web.runtime_status()["permission"]
+            self.assertEqual(permission["code"], "macos_accessibility")
+            self.assertEqual(permission["message"], "Odicto needs this permission to insert text.")
+            self.assertEqual(permission["reopen"], "'/Users/local/Application Support/Odicto/bin/odicto' setup")
             checks.return_value = [keyboard, microphone]
             self.assertEqual(setup_web.runtime_status()["permission"]["code"], "macos_input_monitoring")
             checks.return_value = [microphone]
@@ -411,6 +413,33 @@ class RuntimeStatusTests(unittest.TestCase):
             self.assertEqual(setup_web.runtime_status()["permission"]["message"], microphone.message)
             checks.return_value = []
             self.assertIsNone(setup_web.runtime_status()["permission"])
+
+    def test_accessibility_grant_reaches_setup_without_restarting_the_server(self) -> None:
+        from platforms import preflight
+
+        denied = types.SimpleNamespace(returncode=3)
+        allowed = types.SimpleNamespace(returncode=0)
+        unavailable = types.SimpleNamespace(returncode=1)
+        with mock.patch.object(setup_web.sys, "platform", "darwin"), \
+             mock.patch.object(preflight, "_MACOS_PROBES", (preflight._macos_accessibility,)), \
+             mock.patch("ctypes.cdll.LoadLibrary", return_value=types.SimpleNamespace(
+                 AXIsProcessTrusted=mock.Mock(return_value=False))), \
+             mock.patch("subprocess.run", side_effect=[denied, allowed, unavailable, denied]) as probe:
+            before = setup_web.runtime_status()
+            after = setup_web.runtime_status()
+            unknown = setup_web.runtime_status()
+            revoked = setup_web.runtime_status()
+
+        self.assertEqual(before["permission"]["code"], "macos_accessibility")
+        self.assertIsNone(after["permission"])
+        self.assertFalse(before["mac_permissions_ready"])
+        self.assertTrue(after["mac_permissions_ready"])
+        self.assertEqual(unknown["permission"]["code"], "macos_accessibility_unavailable")
+        self.assertFalse(unknown["mac_permissions_ready"])
+        self.assertEqual(revoked["permission"]["code"], "macos_accessibility")
+        self.assertFalse(revoked["mac_permissions_ready"])
+        self.assertEqual(probe.call_count, 4)
+        self.assertEqual(probe.call_args.kwargs["timeout"], 0.5)
 
 
 class PermissionActionTests(unittest.TestCase):
@@ -430,7 +459,7 @@ class PermissionActionTests(unittest.TestCase):
             result = setup_web.open_setup_permission("macos_accessibility")
             self.assertTrue(result["ok"])
             self.assertIn("return to this Setup tab", result["message"])
-            self.assertIn("'/Users/local/Application Support/Odicto/bin/odicto' setup", result["message"])
+            self.assertNotIn("Application Support", result["message"])
         guide.assert_called_once()
         self.assertEqual(guide.call_args.args[0][0].code, "macos_accessibility")
 

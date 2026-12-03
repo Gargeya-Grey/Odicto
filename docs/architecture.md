@@ -330,7 +330,9 @@ platforms` gives one consistent surface on every OS.
 | `app/platforms/preflight.py` | 271 | Start-up probes (`environment_problems`), the WSL rule, `guide_to_consent` (macOS) |
 
 **Preflight, consent and WSL.** `environment_problems()` only reports; it never prompts and never
-opens a window, because setup and status call it often. The one place that acts on a blocker is the
+opens a window, because setup and status call it often. Setup polls Accessibility
+in a fresh Python child because macOS can cache the result for the life of the
+calling process. The one place that acts on a blocker is the
 exit path of `app/main.py` (`stop_for_startup_blockers`): it prints each error first, then calls
 `preflight.guide_to_consent`, then exits 2. No hook is bound before or after. On macOS, for a missing
 Accessibility or Input Monitoring permission, `guide_to_consent` asks macOS to show its consent prompt

@@ -2,7 +2,7 @@
 
 Stdlib only; OS-specific imports are lazy so this module imports everywhere.
 ``environment_problems()`` never raises and never blocks for long: every
-subprocess call (none today) must use a 0.5 s timeout. Each probe is isolated:
+subprocess call must use a 0.5 s timeout. Each probe is isolated:
 a probe that raises is skipped, the others still report.
 """
 
@@ -11,6 +11,7 @@ from __future__ import annotations
 import os
 import importlib.util
 import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
 
@@ -137,16 +138,42 @@ def _linux_portaudio() -> list[Problem]:
 
 # ---- macOS probes -----------------------------------------------------------
 
-def _macos_accessibility() -> list[Problem]:
-    import ctypes
-    import ctypes.util
+def _macos_accessibility(*, fresh: bool = False) -> list[Problem]:
+    if fresh:
+        # AXIsProcessTrusted can cache its first answer for the life of Setup.
+        # A child inherits the same macOS responsibility and gets a new answer.
+        denied = 3
+        script = (
+            "import runpy, sys; "
+            "probe = runpy.run_path(sys.argv[1])['_macos_accessibility']; "
+            "sys.exit(int(sys.argv[2]) if probe() else 0)"
+        )
+        try:
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", "-c", script, os.path.abspath(__file__), str(denied)],
+                stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                timeout=0.5,
+            )
+            status = result.returncode
+        except (OSError, subprocess.SubprocessError):
+            status = None
+        if status == 0:
+            return []
+        if status != denied:
+            return [Problem(
+                "warning", "macos_accessibility_unavailable",
+                "Setup will check again automatically.",
+            )]
+    else:
+        import ctypes
+        import ctypes.util
 
-    lib = ctypes.cdll.LoadLibrary(
-        ctypes.util.find_library("ApplicationServices")
-        or "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
-    lib.AXIsProcessTrusted.restype = ctypes.c_bool
-    if bool(lib.AXIsProcessTrusted()):
-        return []
+        lib = ctypes.cdll.LoadLibrary(
+            ctypes.util.find_library("ApplicationServices")
+            or "/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+        lib.AXIsProcessTrusted.restype = ctypes.c_bool
+        if bool(lib.AXIsProcessTrusted()):
+            return []
     return [Problem(
         "error", "macos_accessibility",
         "Accessibility permission is missing, so paste and key synthesis do nothing; open System "
@@ -266,8 +293,8 @@ def guide_to_consent(problems, out=None, *, after_grant="then start Odicto again
     return acted
 
 
-def environment_problems() -> list[Problem]:
-    """Return known blockers for this OS. Never raises; a failing probe is skipped."""
+def environment_problems(*, fresh_accessibility: bool = False) -> list[Problem]:
+    """Return known blockers. Setup requests a fresh Accessibility check on macOS."""
     if sys.platform.startswith("linux"):
         probes = _LINUX_PROBES
     elif sys.platform == "darwin":
@@ -277,7 +304,10 @@ def environment_problems() -> list[Problem]:
     problems: list[Problem] = []
     for probe in probes:
         try:
-            problems.extend(probe())
+            if fresh_accessibility and probe is _macos_accessibility:
+                problems.extend(probe(fresh=True))
+            else:
+                problems.extend(probe())
         except Exception:
             continue
     return problems
