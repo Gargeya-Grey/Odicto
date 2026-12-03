@@ -465,7 +465,8 @@ def restart_odicto() -> RestartMessage:
     """
     if sys.platform.startswith("linux") or sys.platform == "darwin":
         from platforms.preflight import environment_problems
-        blockers = [problem.message for problem in environment_problems() if problem.severity == "error"]
+        blockers = [problem.message for problem in environment_problems(fresh_accessibility=True)
+                    if problem.severity == "error"]
         if blockers:
             raise RuntimeError("Settings saved, but Odicto cannot start: " + " ".join(blockers))
     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
@@ -979,14 +980,22 @@ def _setup_permission(waiting_for: str) -> dict | None:
     if sys.platform == "darwin":
         from platforms.preflight import environment_problems
 
-        for problem in environment_problems():
+        for problem in environment_problems(fresh_accessibility=True):
+            if problem.code == "macos_accessibility_unavailable":
+                return {"code": problem.code, "label": "Accessibility", "message": problem.message}
             label = _MAC_PERMISSION_LABELS.get(problem.code)
             if label is not None:
-                message = problem.message
+                permission = {"code": problem.code, "label": label, "message": problem.message}
                 if problem.code != "macos_microphone":
-                    message = (f"Open {label} in System Settings and allow the terminal or Python that opened Odicto. "
-                               "Return to this tab. Setup checks the permission automatically.")
-                return {"code": problem.code, "label": label, "message": message}
+                    permission["message"] = (
+                        "Odicto needs this permission to insert text."
+                        if problem.code == "macos_accessibility"
+                        else "Odicto needs this permission to detect your shortcuts."
+                    )
+                    managed_home = os.environ.get("ODICTO_MANAGED_HOME")
+                    if managed_home:
+                        permission["reopen"] = shlex.join([posixpath.join(managed_home, "bin", "odicto"), "setup"])
+                return permission
     elif sys.platform == "win32" and waiting_for == "mic":
         return {"code": "windows_microphone", "label": "Microphone settings", "message": _WINDOWS_MIC_HELP}
     return None
@@ -1005,12 +1014,6 @@ def open_setup_permission(code: str) -> dict:
         guide_to_consent([Problem("error", code, permission["message"])], out=lines.append,
                          after_grant="then return to this Setup tab. Setup checks the permission automatically.")
         message = " ".join(lines) or permission["message"]
-        managed_home = os.environ.get("ODICTO_MANAGED_HOME")
-        if managed_home:
-            reopen = shlex.join([posixpath.join(managed_home, "bin", "odicto"), "setup"])
-            message += (" If macOS asks you to reopen your terminal, copy this command first. Close all Odicto"
-                        " Setup tabs, then quit and reopen the terminal. Wait about 10 seconds for Setup to close,"
-                        f" then paste and run: {reopen}")
         return {"ok": bool(lines), "message": message}
     if code == "macos_microphone":
         from platforms import macos
@@ -1043,6 +1046,7 @@ def runtime_status() -> dict:
         "admin": admin_enabled,
         "waiting_for": "",
         "permission": None,
+        "mac_permissions_ready": False,
     }
     try:
         with open(os.path.join(str(DATA_ROOT), "dictation-health.json"), "r", encoding="utf-8") as handle:
@@ -1059,6 +1063,7 @@ def runtime_status() -> dict:
     )
     if not fresh or not _pid_alive(data.get("pid")):
         out["permission"] = _setup_permission("")
+        out["mac_permissions_ready"] = sys.platform == "darwin" and out["permission"] is None
         return out
     out["running"] = True
     out["ready"] = data.get("ready") is True
@@ -1129,7 +1134,8 @@ def start_odicto() -> dict:
     if managed_home:
         from platforms.preflight import environment_problems
 
-        blockers = [problem.message for problem in environment_problems() if problem.severity == "error"]
+        blockers = [problem.message for problem in environment_problems(fresh_accessibility=True)
+                    if problem.severity == "error"]
         if blockers:
             return {"ok": False, "message": blockers[0]}
         launcher = os.path.join(managed_home, "launcher.py")

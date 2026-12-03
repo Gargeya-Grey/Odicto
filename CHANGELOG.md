@@ -4,6 +4,11 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.8.4] - 2026-12-03
+
+- On Mac, Setup shows short permission steps and confirms Accessibility when macOS grants it. The Terminal restart command is in a separate section.
+- Keep Unix line endings in the release ZIP so the Mac and Linux shell installers run.
+
 ## [1.8.3] - 2026-12-02
 
 - On Mac, Setup guides you back after granting Accessibility or Input Monitoring and provides the exact command to reopen Setup if macOS asks you to reopen your terminal.
