@@ -228,6 +228,7 @@ class StartOdictoTests(unittest.TestCase):
     def test_legacy_source_restart_fixture_cannot_use_an_inherited_managed_launcher(self) -> None:
         from tests.test_units import TestCrossPlatform
         with mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": "/synthetic-managed-home"}), \
+             mock.patch("platforms.preflight.environment_problems", return_value=[]), \
              mock.patch.object(setup_web.subprocess, "run", side_effect=AssertionError("A test reached a real launcher")) as run:
             TestCrossPlatform("test_restart_odicto_stops_then_starts").test_restart_odicto_stops_then_starts()
         run.assert_not_called()
