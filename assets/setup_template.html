@@ -218,6 +218,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .nav-label { flex: 1; }
 .nav-dot { width: 5px; height: 5px; border-radius: 50%; background: transparent; flex: none; }
 .nav-dot.warn { width: 7px; height: 7px; box-shadow: inset 0 0 0 1.5px var(--warn); }
+#updates_dot { background: var(--accent); box-shadow: 0 0 6px var(--glow); }
 .rail-foot { margin-top: auto; display: flex; flex-direction: column; gap: 8px; padding: 0 8px; }
 .rail-link { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); }
 .rail-link:hover { color: var(--accent); text-decoration: none; }
@@ -747,7 +748,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
       <button type="button" class="nav-item" data-view="controls" title="Shortcuts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></svg><span class="nav-label">Shortcuts</span><span class="nav-dot" id="nav_dot_controls"></span></button>
       <button type="button" class="nav-item" data-view="appearance" title="Appearance"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/></svg><span class="nav-label">Appearance</span></button>
       <button type="button" class="nav-item" data-view="prompt" title="Prompt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg><span class="nav-label">Prompt</span><span class="nav-dot" id="nav_dot_prompt"></span></button>
-      <button type="button" class="nav-item" data-view="updates" title="Updates"__UPDATES_HIDDEN__><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span class="nav-label">Updates</span></button>
+      <button type="button" class="nav-item" data-view="updates" title="Updates"__UPDATES_HIDDEN__><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span class="nav-label">Updates</span><span class="nav-dot" id="updates_dot" hidden aria-hidden="true"></span></button>
       <button type="button" class="nav-item" data-view="system" title="System"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span class="nav-label">System</span><span class="nav-dot" id="nav_dot_system"></span></button>
     </nav>
 
@@ -3841,9 +3842,15 @@ initKeyInputs();
 initDirtyTracking();
 initServerToasts();
 initAdminToggle();
+var updateClicked = false;
+function showUpdateState(dot, label) {
+  el('updates_dot').hidden = !dot;
+  el('check_updates').textContent = label;
+}
 el('check_updates').addEventListener('click', async function (event) {
   var button = event.currentTarget;
   var status = el('update_status');
+  updateClicked = true;
   button.disabled = true;
   status.textContent = 'Checking for updates. If a new version is available, this may take a few minutes.';
   try {
@@ -3851,12 +3858,34 @@ el('check_updates').addEventListener('click', async function (event) {
     if (!response.ok) throw new Error('Update request failed');
     var result = await response.json();
     status.textContent = result.message;
+    if (result.message.indexOf('is up to date') >= 0) showUpdateState(false, 'Check for updates');
+    else if (result.message.indexOf('is ready') >= 0) showUpdateState(true, 'Check again');
   } catch (error) {
     status.textContent = 'Could not reach Setup. Reopen Setup and try again.';
   } finally {
     button.disabled = false;
   }
 });
+// A managed install checks once in the background on open. Offline stays quiet: the row keeps
+// "Installed version" and the dot stays hidden. A click wins over a late answer.
+async function autoCheckUpdates() {
+  var view = el('view-updates');
+  if (!view || view.hidden) return;
+  try {
+    var response = await fetch('/updates', { cache: 'no-store' });
+    if (!response.ok || updateClicked) return;
+    var result = await response.json();
+    if (updateClicked) return;
+    if (result.state === 'available') showUpdateState(true, 'Download update');
+    else if (result.state === 'ready') showUpdateState(true, 'Check again');
+    else if (result.state === 'current') showUpdateState(false, 'Check for updates');
+    else return;
+    el('update_status').textContent = result.message;
+  } catch (error) {
+    // Offline or Setup closed: leave the row as it is.
+  }
+}
+autoCheckUpdates();
 initLifecycle();
 updateKeycaps();
 pollStatus();

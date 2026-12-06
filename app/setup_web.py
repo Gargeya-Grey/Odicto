@@ -907,7 +907,7 @@ _MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
 _TOKEN_SNIPPET = """<meta name="odicto-token" content="__TOKEN__">
 <script>(function(){var t=document.querySelector('meta[name="odicto-token"]').content;
 var f=window.fetch;window.fetch=function(u,o){o=o||{};
-if(String(o.method||'GET').toUpperCase()==='POST'){var h=new Headers(o.headers||{});h.set('X-Odicto-Token',t);o.headers=h;}
+if(String(o.method||'GET').toUpperCase()==='POST'||String(u||'')==='/updates'){var h=new Headers(o.headers||{});h.set('X-Odicto-Token',t);o.headers=h;}
 return f.call(this,u,o);};
 document.addEventListener('DOMContentLoaded',function(){var fm=document.getElementById('setupForm');
 if(fm&&!fm.querySelector('input[name="_odicto_token"]')){var i=document.createElement('input');
@@ -1167,6 +1167,7 @@ def start_odicto() -> dict:
 
 
 def prepare_update() -> dict:
+    reset_update_check_cache()
     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     if not managed_home:
         return {"ok": False, "message": "Updates in Setup require a managed install."}
@@ -1181,15 +1182,138 @@ def prepare_update() -> dict:
         version = status["version"]
         if not status["ready"]:
             return {"ok": True, "message": f"Odicto {version} is up to date."}
-        if status["blocked"]:
-            next_step = "This version was rolled back. To retry it, close Setup, quit Odicto, and run odicto update."
-        elif status["automatic"]:
-            next_step = "Close Setup and quit Odicto. The update will install when you start Odicto from its usual launcher."
-        else:
-            next_step = "Automatic updates are off. Close Setup and quit Odicto, then run odicto update."
+        next_step = _update_next_step(blocked=status["blocked"], automatic=status["automatic"])
         return {"ok": True, "message": f"Odicto {version} is ready. {next_step}"}
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
         return {"ok": False, "message": "Could not prepare an update. Try again, or run odicto update for details."}
+
+
+def _update_next_step(*, blocked: bool, automatic: bool) -> str:
+    """What to do with a staged release; prepare_update and check_update_status share it."""
+    if blocked:
+        return "This version was rolled back. To retry it, close Setup, quit Odicto, and run odicto update."
+    if automatic:
+        return "Close Setup and quit Odicto. The update will install when you start Odicto from its usual launcher."
+    return "Automatic updates are off. Close Setup and quit Odicto, then run odicto update."
+
+
+_SEMVER_RE = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", re.ASCII)
+_STAGED_DIR_RE = re.compile(r"v\d+\.\d+\.\d+-[a-f0-9]{12}-[a-f0-9]{8}", re.ASCII)
+_UPDATE_CHECK_LOCK = threading.Lock()
+_UPDATE_CHECK_TTL_S = 300.0
+_UPDATE_CHECK_CACHE: dict = {}
+
+
+def reset_update_check_cache() -> None:
+    """Drop the in-process update check cache (tests and after POST /updates)."""
+    with _UPDATE_CHECK_LOCK:
+        _UPDATE_CHECK_CACHE.clear()
+
+
+def _semver(value) -> tuple[int, int, int] | None:
+    """MAJOR.MINOR.PATCH as a tuple, with surrounding space and one leading "v" removed; None when malformed."""
+    if not isinstance(value, str):
+        return None
+    text = value.strip()
+    if text[:1] in ("v", "V"):
+        text = text[1:]
+    match = _SEMVER_RE.fullmatch(text)
+    return tuple(int(part) for part in match.groups()) if match else None
+
+
+def _read_managed_json(path: str) -> dict:
+    """A managed-install metadata file, read the way the manager reads it: no symlink, 64 KiB at most."""
+    if os.path.islink(path) or os.path.getsize(path) > 64 * 1024:
+        raise ValueError("unsafe managed metadata")
+    with open(path, encoding="utf-8") as handle:
+        value = json.load(handle)
+    if not isinstance(value, dict):
+        raise ValueError("managed metadata is not an object")
+    return value
+
+
+def _read_managed_marker(managed_home: str) -> dict:
+    try:
+        return _read_managed_json(os.path.join(managed_home, ".odicto-managed.json"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _staged_update(managed_home: str) -> tuple[str, bool, bool] | None:
+    """The staged release (version, blocked, automatic) when one is ready; reads only, takes no lock.
+
+    The layout is the one tools/distribution/manager.py writes: pending.json names the staged
+    release, its folder holds .odicto-ready.json with the same record, and .odicto-managed.json
+    holds automatic_updates and blocked_version.
+    """
+    try:
+        pending = _read_managed_json(os.path.join(managed_home, "pending.json"))
+        version, directory = pending.get("version"), pending.get("directory")
+        if (not isinstance(version, str) or not version.startswith("v") or _semver(version) is None
+                or not isinstance(directory, str) or not _STAGED_DIR_RE.fullmatch(directory)):
+            return None
+        releases_dir = os.path.join(managed_home, "releases")
+        release_dir = os.path.join(releases_dir, directory)
+        if os.path.islink(releases_dir) or os.path.islink(release_dir):
+            return None
+        if os.path.dirname(os.path.realpath(release_dir)) != os.path.realpath(releases_dir):
+            return None
+        ready = _read_managed_json(os.path.join(release_dir, ".odicto-ready.json"))
+        if ready.get("version") != version or ready.get("directory") != directory:
+            return None
+    except (OSError, ValueError):
+        return None
+    marker = _read_managed_marker(managed_home)
+    return version[1:], marker.get("blocked_version") == version, marker.get("automatic_updates") is not False
+
+
+def check_update_status() -> dict:
+    """Whether a newer release is staged or published. Changes nothing on disk; GET /updates calls it."""
+    current_v = app_version()
+    managed_home = os.environ.get("ODICTO_MANAGED_HOME")
+    if not managed_home:
+        return {"ok": False, "state": "unmanaged", "available": False, "current": current_v, "latest": "",
+                "message": "Updates in Setup require a managed install."}
+    current = _semver(current_v) or (0, 0, 0)
+    staged = _staged_update(managed_home)
+    if staged is not None and _semver(staged[0]) > current:
+        staged_v, blocked, automatic = staged
+        next_step = _update_next_step(blocked=blocked, automatic=automatic)
+        return {"ok": True, "state": "blocked" if blocked else "ready", "available": not blocked,
+                "current": current_v, "latest": staged_v,
+                "message": f"Odicto {staged_v} is ready. {next_step}"}
+    cache_key = (managed_home, current_v)
+    with _UPDATE_CHECK_LOCK:
+        cached = _UPDATE_CHECK_CACHE.get(cache_key)
+        if cached is not None and time.monotonic() - cached[0] < _UPDATE_CHECK_TTL_S:
+            return dict(cached[1])
+        launcher = os.path.join(managed_home, "launcher.py")
+        try:
+            result = subprocess.run(
+                [sys.executable, launcher, "check"],
+                capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=12,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            latest = _semver(result.stdout)
+            if latest is None:
+                raise ValueError("launcher check printed no release tag")
+        except (OSError, subprocess.SubprocessError, ValueError):
+            return {"ok": False, "state": "error", "available": False, "current": current_v, "latest": "",
+                    "message": "Could not check for updates right now."}
+        latest_v = "%d.%d.%d" % latest
+        marker = _read_managed_marker(managed_home)
+        if latest > current:
+            if marker.get("blocked_version") == f"v{latest_v}":
+                reply = {"ok": True, "state": "blocked", "available": False, "current": current_v, "latest": latest_v,
+                         "message": f"Odicto {latest_v} was rolled back. {_update_next_step(blocked=True, automatic=False)}"}
+            else:
+                reply = {"ok": True, "state": "available", "available": True, "current": current_v, "latest": latest_v,
+                         "message": f"Odicto {latest_v} is available. Click Download update to prepare it without interrupting dictation."}
+        else:
+            reply = {"ok": True, "state": "current", "available": False, "current": current_v, "latest": latest_v,
+                     "message": f"Odicto {current_v} is up to date."}
+        _UPDATE_CHECK_CACHE[cache_key] = (time.monotonic(), dict(reply))
+        return reply
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -1216,6 +1340,13 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(403, "Forbidden: unexpected Host")
             return
         path, _, query = self.path.partition("?")
+        if path == "/updates":
+            if not self._token_ok({}):
+                self.send_error(403, "Forbidden: missing or invalid token")
+                return
+            self._touch()
+            self._send_json(check_update_status(), no_store=True)
+            return
         self._touch((parse_qs(query).get("c") or [""])[0] if path == "/status" else "")
         if path == "/pull-status":
             self._send_json(pull_status())

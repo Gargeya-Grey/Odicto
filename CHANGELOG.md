@@ -4,6 +4,10 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.9.1] - 2026-12-06
+
+- On managed installs, Setup checks for updates by itself when it opens. The Updates view shows whether a newer version is available or already downloaded, and a dot on the Updates item marks it. You no longer need to press **Check for updates** first. When you are offline, the view stays quiet.
+
 ## [1.9.0] - 2026-12-06
 
 - **Automatic free-tier failover and cooldowns:** Odicto now classifies provider rate limits (`429`), out-of-credit (`402`), invalid key (`401`/`403`), and transient server errors, honors `Retry-After` headers, and automatically fails over across your other saved API keys (Groq, Gemini, OpenRouter, Meta) for speech, AI answers, and F8 Polish before falling back to local Whisper.
