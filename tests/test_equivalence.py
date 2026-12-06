@@ -105,24 +105,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-02: Setup includes the managed Updates view and its button handler.
 # 2026-12-03: Mac permission steps, recovery command, and live confirmation.
 # The previous template reproduced every hash. All states changed by the same lines.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '0ca21b1a718a9937b16be51513f66e2990811674a15c2ed7fb42c80c144a4741',
- 'provider_meta': '8aaf3a0854d15a4aa08af19ed4feb99aa419c8a352266e82646ac9b4fda75d6f',
- 'provider_openrouter': '5c4a52a72742e0bf56e250fc045a0c062e398c31aab1bbc1db3177dc8c28500d',
- 'provider_gemini': '1b567d3880538ab87a350e9542286bcf074f236910e31e1f2f9e8cd4ca4da6f0',
- 'provider_ollama': '3006c6f3e0a5601e623239ca958e955c840dbcc25422a86152e8b0df265aacb2',
- 'provider_none': '0ca21b1a718a9937b16be51513f66e2990811674a15c2ed7fb42c80c144a4741',
- 'provider_groq': '8594794f77af5203b29a084fce3a1573af220fa9fa9f1c2d64a405bc21dbcab4',
- 'polish_enabled': 'f2327c9226d8a4da41c5e57f703cf738bd075c1e90ab372aed228d132a9e49f6',
- 'history_and_custom': '4961332e9cbe40a831734e74ef7ed9f69aa5140378ba91a96826bd997f1bcb15',
- 'hotkey_short': '76fa74cc8b714547ee2d9defa8d7ec62e16dd6c707f00d21555346e09d34770a',
- 'stt_gemini': '110d7421f5f0886e076e381ad63cfb315417fc6cd2ef3c459bc73ddc2053fb6b',
- 'prompt_from_file': '7458e177bc6be72f546bb27bd26186ce77127dfee3203f9404e9735889ef5d3b',
- 'prompt_from_inline_env': '256d01763cbe76fd402c8d4fba1db08e942378acdfab1571256ebd4418130580',
- 'msg_ok': 'b027003af8e83a7add581f620a2c621859e029ad3894f94ced6a0bf361b27302',
- 'msg_err': '0d54d5191e6115f1d7ce6c92eafd87bb46525581979059764e353ab5f17acaa4',
- 'msg_neutral': 'd8bfc38df0e2e271ed95b7d61a8ea1f542b0262951136dc5b01066c6e1007536',
- 'admin_on': 'c81e1f4a9d0ec81da0eaae78900bbde565a253f7b381877e3e120213c0d37e05',
- 'admin_unavailable': '20ae57b155216d48aee96387f48292e429bd8e6ab7c96f1581d9724c75ed17ea'}
+# 2026-12-06, v1.9.0 free tier: Connections tags Groq, Gemini and OpenRouter as "Free tier" and says that
+# several saved free keys fail over on a rate limit; the OpenRouter picker gained a "Free models only" filter
+# and a "Free" tag per model (catalog free flag or :free slug). Combined with v1.8.4 Mac permission steps.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '5b3d9cf3a1829aae30fd942a93525f413b442adeb48c97da160f0463a4ffa9e9',
+ 'provider_meta': '2485c778508b42d3af518b8900c2790789b0b24d4331bcd48d417890d8947e7b',
+ 'provider_openrouter': 'f26d9a5b1c7b968149ebbc537200899a88e6d6cfdfc032f544d5d576088222e9',
+ 'provider_gemini': '532ef1b86aa44bbdc00da2c1db02ea4bbefb9b9661e6e3ed632d8d96cb4405dc',
+ 'provider_ollama': '57b65f6b6301b6cb00c1126535b0fa513e799ad9435f4df644f4dc88277b8820',
+ 'provider_none': '5b3d9cf3a1829aae30fd942a93525f413b442adeb48c97da160f0463a4ffa9e9',
+ 'provider_groq': '21161c429f1e87878a4767a26829137e6b74ae6aad959b61b273e583a8ae26a9',
+ 'polish_enabled': '3d47fcc03b387b199c9e19426b7ba78c540adb3748e838adab73fcfe5e56b83d',
+ 'history_and_custom': '64921a0a5cc0e86d8036af9c1873e5358ad232010a7f8c5056ad34767ed6583c',
+ 'hotkey_short': '2e65ba6147a2232bc45c15f8df8c62bcd6975e0f869ca38cbcc8bbc227ed6069',
+ 'stt_gemini': 'f60d7600bcb1c483867ad160e39b5a7a2558049ed61d4bf875202401b0a8d052',
+ 'prompt_from_file': '5cdfde12fce7f280281c65700660d8fbcb06674377e8fea514205c3fec9cc517',
+ 'prompt_from_inline_env': 'dbd592d4db18d3d3b638a095c2a613e958e7a5bebad5f5b4439bcf94a62a140d',
+ 'msg_ok': '41ed9b228019d753986d60f06cb4c0442dbcfe466b0031cab6eab924c62f0b7d',
+ 'msg_err': '3299e4df1e0cc81305cffdecd22fa04392d8aee15bd6751c7b33a9aa2f1c77a2',
+ 'msg_neutral': 'f956647b2c33a046640b4139cb42218a33a73e3d286b843c281324a86e253798',
+ 'admin_on': '8b4c5e6bcd02e73e7db00d070b6f0595e3caedfffa9c566fab4503ba17f4e737',
+ 'admin_unavailable': '659542a6f6e3877aa4f55af51c08d488a4e710ac08f83b95d2a72b7826feb63f'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

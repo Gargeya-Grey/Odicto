@@ -4,6 +4,16 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.9.0] - 2026-12-06
+
+- **Automatic free-tier failover and cooldowns:** Odicto now classifies provider rate limits (`429`), out-of-credit (`402`), invalid key (`401`/`403`), and transient server errors, honors `Retry-After` headers, and automatically fails over across your other saved API keys (Groq, Gemini, OpenRouter, Meta) for speech, AI answers, and F8 Polish before falling back to local Whisper.
+- **Actionable HUD notices:** Instead of silent fallbacks or generic failures, the leaf HUD now explains what happened (for example `Groq limit · used Gemini`, `Groq limit · local speech`, `AI limit hit · raw text`, `AI limit hit · text kept`, or `AI key rejected · Setup`).
+- **Selection protection on AI failure:** When AI mode fails while text is highlighted, Odicto no longer overwrites your selected text with your spoken instruction. It keeps your selection intact and saves the spoken text to recent history.
+- **Recent dictations in the tray (RAM-only):** The tray menu now includes **Copy last dictation**, a **Recent dictations** list (last 10 items in memory only, never logged or saved to disk, cleared on quit), **Open log**, and a live status tooltip showing active speech and AI providers.
+- **App-aware AI answers and faster F8 Polish:** AI mode and F8 Polish now receive a privacy-safe active app hint (app category and name only, never window titles) to match tone across chat, email, IDE, docs, and terminals. F8 Polish now pre-warms the AI connection and uses the fastest thinking/effort tier on Gemini and Meta as well as OpenRouter.
+- **Smarter, lighter speech:** Added a Whisper hallucination guard for silent clips, enabled 10-minute idle Whisper memory release on macOS and Linux in addition to Windows, scaled speech deadlines automatically for long recordings, passed language hints to multilingual Whisper models and vocabulary hints to OpenRouter speech, and stopped F7 Live from retrying Gemini batch after a Live rate limit.
+- **Multi-monitor HUD and free-tier Setup:** The leaf HUD now opens on the monitor under your cursor instead of always on the primary display. Setup now labels free-tier providers on Connections, explains multi-key failover, and adds a **Free models only** filter and `Free` badges to the OpenRouter model picker.
+
 ## [1.8.4] - 2026-12-03
 
 - On Mac, Setup shows short permission steps and confirms Accessibility when macOS grants it. The Terminal restart command is in a separate section.

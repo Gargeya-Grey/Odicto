@@ -42,6 +42,7 @@ __all__ = [
     "foreground_window_id",
     "foreground_is_terminal",
     "foreground_is_ide_host",
+    "foreground_app_identity",
     "force_release_modifiers",
     "wm_copy_foreground",
     "apply_window_exstyles",
