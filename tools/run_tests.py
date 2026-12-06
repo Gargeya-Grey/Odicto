@@ -84,7 +84,8 @@ GATE = {
     # Guided Setup and managed handoff (+8), idle model release and reload (+12), deferred install speech (-10).
     # Plus 2 for the printed Setup fallback and idle recovery from a partial model cache.
     # 1.9.0 (provider health & failover +49, STT resilience +24, AI/app resilience +24, pipeline/HUD/tray +34, setup free tier +7): 1984.
-    "floor": 1984,
+    # 1.9.1 (Setup update check on open, GET /updates, token & cache guards, and the Updates nav dot +21): 2005.
+    "floor": 2005,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

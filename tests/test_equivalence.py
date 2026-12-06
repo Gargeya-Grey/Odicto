@@ -108,24 +108,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-06, v1.9.0 free tier: Connections tags Groq, Gemini and OpenRouter as "Free tier" and says that
 # several saved free keys fail over on a rate limit; the OpenRouter picker gained a "Free models only" filter
 # and a "Free" tag per model (catalog free flag or :free slug). Combined with v1.8.4 Mac permission steps.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '5b3d9cf3a1829aae30fd942a93525f413b442adeb48c97da160f0463a4ffa9e9',
- 'provider_meta': '2485c778508b42d3af518b8900c2790789b0b24d4331bcd48d417890d8947e7b',
- 'provider_openrouter': 'f26d9a5b1c7b968149ebbc537200899a88e6d6cfdfc032f544d5d576088222e9',
- 'provider_gemini': '532ef1b86aa44bbdc00da2c1db02ea4bbefb9b9661e6e3ed632d8d96cb4405dc',
- 'provider_ollama': '57b65f6b6301b6cb00c1126535b0fa513e799ad9435f4df644f4dc88277b8820',
- 'provider_none': '5b3d9cf3a1829aae30fd942a93525f413b442adeb48c97da160f0463a4ffa9e9',
- 'provider_groq': '21161c429f1e87878a4767a26829137e6b74ae6aad959b61b273e583a8ae26a9',
- 'polish_enabled': '3d47fcc03b387b199c9e19426b7ba78c540adb3748e838adab73fcfe5e56b83d',
- 'history_and_custom': '64921a0a5cc0e86d8036af9c1873e5358ad232010a7f8c5056ad34767ed6583c',
- 'hotkey_short': '2e65ba6147a2232bc45c15f8df8c62bcd6975e0f869ca38cbcc8bbc227ed6069',
- 'stt_gemini': 'f60d7600bcb1c483867ad160e39b5a7a2558049ed61d4bf875202401b0a8d052',
- 'prompt_from_file': '5cdfde12fce7f280281c65700660d8fbcb06674377e8fea514205c3fec9cc517',
- 'prompt_from_inline_env': 'dbd592d4db18d3d3b638a095c2a613e958e7a5bebad5f5b4439bcf94a62a140d',
- 'msg_ok': '41ed9b228019d753986d60f06cb4c0442dbcfe466b0031cab6eab924c62f0b7d',
- 'msg_err': '3299e4df1e0cc81305cffdecd22fa04392d8aee15bd6751c7b33a9aa2f1c77a2',
- 'msg_neutral': 'f956647b2c33a046640b4139cb42218a33a73e3d286b843c281324a86e253798',
- 'admin_on': '8b4c5e6bcd02e73e7db00d070b6f0595e3caedfffa9c566fab4503ba17f4e737',
- 'admin_unavailable': '659542a6f6e3877aa4f55af51c08d488a4e710ac08f83b95d2a72b7826feb63f'}
+# 2026-12-06, v1.9.1: the Updates nav item gained a hidden update dot (#updates_dot, accent colour) and the page
+# checks GET /updates once on open, then shows the dot, the status and the button label. Before rebasing, the previous
+# template reproduced every old golden. Every state changed by the same 28 lines (1 CSS, 1 nav, 26 script) and nothing else.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': 'f13c98c772fcf29590c5c466285035cb3a3c952b236099cdd861e103e9c37b3e',
+ 'provider_meta': '4d545708bb30674f4f5b8a6a633c2046fc4a03fbc60e8d6fdb7ebd1c54a294ba',
+ 'provider_openrouter': '2c9ac46337c80f34b838b7ba812b32b1b2aaac632f5ff073d0d12175e58196e4',
+ 'provider_gemini': '033f98458415f680df02ca2a5c5229a1dd07546957408130c2df9e1dbfe34e25',
+ 'provider_ollama': 'd67cb3240bd77236a5aa0f89a00e822e05a5dd54ae4db905fac31511175a1203',
+ 'provider_none': 'f13c98c772fcf29590c5c466285035cb3a3c952b236099cdd861e103e9c37b3e',
+ 'provider_groq': '88350b6f5b0c87ad21bdc14ef3bc6b71793e582c020817472a87806dc8c7e675',
+ 'polish_enabled': '3bb2c0c927489859aef17c2994f462d3404124a18aa9014910fb763d6d54e6cf',
+ 'history_and_custom': '550226977330f900ab1f0a2a690278fd89fb15bb0780507dd2773b1f72007971',
+ 'hotkey_short': 'a09afcbdaf1339dabee26a94227c5b0ff47707db1a874905f249b0d4638de7f7',
+ 'stt_gemini': 'e3325bdf0da70ebb304ebfacd7d6a5cee46b5b9c84b3027c2d26d54a9df7f01d',
+ 'prompt_from_file': '2de11cae9f9aa12be6b13fa4d3e17136f306b1a63f42231bd24a7776a998cef9',
+ 'prompt_from_inline_env': '063edd0eff66385d3b3f36426a407b7b32e9f97dd90de4ba6d23b883cf7267e1',
+ 'msg_ok': 'b866a96511443ef35e50a133804b4741ddc012a3725e3970ee233443171e34f1',
+ 'msg_err': '125095e0ebafc8a36c961981f6f8046359aede8fe52811b55001ae4e2c92da29',
+ 'msg_neutral': '628da949fc1cf6ee77012b178d4e66a6a65a869c558811bcaf5e6436505fb7e6',
+ 'admin_on': '2ff18164b54dd2581a9fb5960accea2a546dd4e29b172250a92b24569c8404c4',
+ 'admin_unavailable': '307af669b2aa3cb45baccb7ecdda24474f1b6463d42d27c1038014964fa1e366'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
