@@ -14,6 +14,11 @@ section as the release notes and refuses a version that has no section.
 - **Smarter, lighter speech:** Added a Whisper hallucination guard for silent clips, enabled 10-minute idle Whisper memory release on macOS and Linux in addition to Windows, scaled speech deadlines automatically for long recordings, passed language hints to multilingual Whisper models and vocabulary hints to OpenRouter speech, and stopped F7 Live from retrying Gemini batch after a Live rate limit.
 - **Multi-monitor HUD and free-tier Setup:** The leaf HUD now opens on the monitor under your cursor instead of always on the primary display. Setup now labels free-tier providers on Connections, explains multi-key failover, and adds a **Free models only** filter and `Free` badges to the OpenRouter model picker.
 
+## [1.8.4] - 2026-12-03
+
+- On Mac, Setup shows short permission steps and confirms Accessibility when macOS grants it. The Terminal restart command is in a separate section.
+- Keep Unix line endings in the release ZIP so the Mac and Linux shell installers run.
+
 ## [1.8.3] - 2026-12-02
 
 - On Mac, Setup guides you back after granting Accessibility or Input Monitoring and provides the exact command to reopen Setup if macOS asks you to reopen your terminal.

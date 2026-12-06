@@ -1,0 +1,2 @@
+# Release ZIPs must contain POSIX scripts that Bash can read on macOS and Linux.
+*.sh text eol=lf

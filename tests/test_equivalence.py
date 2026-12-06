@@ -103,28 +103,29 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-11-29: Home reports missing permissions and startup waits and offers
 # a local dictation practice field. The previous template reproduced all prior hashes.
 # 2026-12-02: Setup includes the managed Updates view and its button handler.
+# 2026-12-03: Mac permission steps, recovery command, and live confirmation.
+# The previous template reproduced every hash. All states changed by the same lines.
 # 2026-12-06, v1.9.0 free tier: Connections tags Groq, Gemini and OpenRouter as "Free tier" and says that
 # several saved free keys fail over on a rate limit; the OpenRouter picker gained a "Free models only" filter
-# and a "Free" tag per model (catalog free flag or :free slug). The previous template reproduced every old
-# golden, and every state changed by the same 3 removed and 58 added lines and nothing else.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '562ec47314bfea229800a16eeead6719f42bdf6b3cac8d5d1b1b857012db80c4',
- 'provider_meta': '37f59b64649131aa7712bc0c4a4ebbd9c2766d3b5d869b1a77b94d5d121f66b1',
- 'provider_openrouter': '6c35a38090b0470f3347355f3f3cd9da89c925018494820f191dcec9501a0584',
- 'provider_gemini': 'db3015b75854ca97b55ac5628005973d718dbf2bfe6b64e7252c860724db225e',
- 'provider_ollama': 'b45fc3ad7052f308fdc7f878a1d06dbab25c60f94daf207224ac7aba3de6923f',
- 'provider_none': '562ec47314bfea229800a16eeead6719f42bdf6b3cac8d5d1b1b857012db80c4',
- 'provider_groq': 'a5a70cdb10c3d80f613827261c6c0ce9f9e02a8c170731421b9ca6048e5d7810',
- 'polish_enabled': '874a0cb107acf955cbe59e5451a7e7d3338d43bb9181363e8426ecc03f11d403',
- 'history_and_custom': '174d81e247014857fa51c074e12562359f85f1befe135db1d57b82b4f1d80e34',
- 'hotkey_short': '1557b88aae177841841bdb4324e940d23dd39a44b8f2f62ec49bf3caf2e0280f',
- 'stt_gemini': '2a7487eb6c880bb290c3f9d71a426ee6a72a574797130bc6a830d35448931e60',
- 'prompt_from_file': '9b22d2aaec6aa9ab69ac5693c4886eed2498f17ebad8dad82bca4bcac814d424',
- 'prompt_from_inline_env': 'f9669b576771f0a59d68d7b3a486b103b33f04682de282bc7297dc69f05b1772',
- 'msg_ok': '801bceb97b4a2725449ba5bdebbf960654aec076a803668edb01a2aa325c853e',
- 'msg_err': '03401a2b1f9c73e54925376d9f62316f72408cce8f1ca5e7ad09c969d142382c',
- 'msg_neutral': '4ddeac151d0f4a1d1881db56ec000bebbc842ebe4486912e8c0b27bd7a1134ed',
- 'admin_on': '6596389b980d00c6846efe5ad7c24da54347c192b2d78ed18482da76ddccce38',
- 'admin_unavailable': 'd8ab62482802909a911f7f707c1526cde45bb952f94693d22a055207fd94de68'}
+# and a "Free" tag per model (catalog free flag or :free slug). Combined with v1.8.4 Mac permission steps.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '5b3d9cf3a1829aae30fd942a93525f413b442adeb48c97da160f0463a4ffa9e9',
+ 'provider_meta': '2485c778508b42d3af518b8900c2790789b0b24d4331bcd48d417890d8947e7b',
+ 'provider_openrouter': 'f26d9a5b1c7b968149ebbc537200899a88e6d6cfdfc032f544d5d576088222e9',
+ 'provider_gemini': '532ef1b86aa44bbdc00da2c1db02ea4bbefb9b9661e6e3ed632d8d96cb4405dc',
+ 'provider_ollama': '57b65f6b6301b6cb00c1126535b0fa513e799ad9435f4df644f4dc88277b8820',
+ 'provider_none': '5b3d9cf3a1829aae30fd942a93525f413b442adeb48c97da160f0463a4ffa9e9',
+ 'provider_groq': '21161c429f1e87878a4767a26829137e6b74ae6aad959b61b273e583a8ae26a9',
+ 'polish_enabled': '3d47fcc03b387b199c9e19426b7ba78c540adb3748e838adab73fcfe5e56b83d',
+ 'history_and_custom': '64921a0a5cc0e86d8036af9c1873e5358ad232010a7f8c5056ad34767ed6583c',
+ 'hotkey_short': '2e65ba6147a2232bc45c15f8df8c62bcd6975e0f869ca38cbcc8bbc227ed6069',
+ 'stt_gemini': 'f60d7600bcb1c483867ad160e39b5a7a2558049ed61d4bf875202401b0a8d052',
+ 'prompt_from_file': '5cdfde12fce7f280281c65700660d8fbcb06674377e8fea514205c3fec9cc517',
+ 'prompt_from_inline_env': 'dbd592d4db18d3d3b638a095c2a613e958e7a5bebad5f5b4439bcf94a62a140d',
+ 'msg_ok': '41ed9b228019d753986d60f06cb4c0442dbcfe466b0031cab6eab924c62f0b7d',
+ 'msg_err': '3299e4df1e0cc81305cffdecd22fa04392d8aee15bd6751c7b33a9aa2f1c77a2',
+ 'msg_neutral': 'f956647b2c33a046640b4139cb42218a33a73e3d286b843c281324a86e253798',
+ 'admin_on': '8b4c5e6bcd02e73e7db00d070b6f0595e3caedfffa9c566fab4503ba17f4e737',
+ 'admin_unavailable': '659542a6f6e3877aa4f55af51c08d488a4e710ac08f83b95d2a72b7826feb63f'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
