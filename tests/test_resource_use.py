@@ -443,14 +443,16 @@ class TestPrimaryWhisperLifecycle(unittest.TestCase):
         self.assertIs(whisper.model, native_model)
         self.assertIsNone(cache_setting)
 
-    def test_macos_keeps_weights(self):
+    def test_macos_tiny_cpu_releases_idle_weights_too(self):
+        # 1.9.0: the small-CPU idle release runs on every platform, macOS included.
         import transcriber
 
-        whisper, _, native_model, cache_setting = self._engine(platform="darwin")
+        whisper, _, _, cache_setting = self._engine(platform="darwin")
+        self.assertEqual(cache_setting, "1")
         with patch.object(transcriber, "PRIMARY_WHISPER_IDLE_SECONDS", 0):
-            self.assertFalse(whisper.release_if_idle())
-        self.assertIs(whisper.model, native_model)
-        self.assertIsNone(cache_setting)
+            self.assertTrue(whisper.release_if_idle())
+        self.assertIsNone(whisper.model)
+        self.assertFalse(whisper.release_if_idle())
 
     def test_first_capture_after_release_reloads_and_returns_the_transcript(self):
         import numpy as np

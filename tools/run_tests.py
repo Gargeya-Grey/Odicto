@@ -83,7 +83,8 @@ GATE = {
     # Plus 18 portable checks for macOS hotkey selection, LIVE_HOTKEY modifiers, exact matching, pynput & HUD fixes: 1834.
     # Guided Setup and managed handoff (+8), idle model release and reload (+12), deferred install speech (-10).
     # Plus 2 for the printed Setup fallback and idle recovery from a partial model cache.
-    "floor": 1846,
+    # 1.9.0 (provider health & failover +49, STT resilience +24, AI/app resilience +24, pipeline/HUD/tray +34, setup free tier +7): 1984.
+    "floor": 1984,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

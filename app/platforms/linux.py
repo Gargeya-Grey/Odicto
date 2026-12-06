@@ -106,6 +106,26 @@ def foreground_is_ide_host(extra=()) -> bool:
         return False
 
 
+def foreground_app_identity() -> dict:
+    """Privacy-safe identity of the focused window's process (X11 only).
+
+    Uses the same active-window PID lookup as ``foreground_is_terminal`` and
+    never reads a window title. Wayland or an unresolved window returns ``{}``;
+    this never raises.
+    """
+    from platforms.base import classify_app_identifiers
+
+    try:
+        pid = _x11_active_window_pid()
+        if not pid:
+            return {}
+        import psutil
+
+        return classify_app_identifiers((psutil.Process(pid).name(),))
+    except Exception:
+        return {}
+
+
 def apply_window_exstyles(widget) -> None:
     # Qt window flags handle topmost/click-through on X11/Wayland.
     return None

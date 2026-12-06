@@ -857,6 +857,23 @@ def foreground_is_terminal(extra=()) -> bool:
     return is_terminal_identifier(identifiers, extra)
 
 
+def foreground_app_identity() -> dict:
+    """Privacy-safe identity of the frontmost app: bundle id, then app name.
+
+    Window titles are never read. Returns ``{}`` on failure; this never raises.
+    """
+    try:
+        from AppKit import NSWorkspace
+        from platforms.base import classify_app_identifiers
+
+        app = NSWorkspace.sharedWorkspace().frontmostApplication()
+        if app is None:
+            return {}
+        return classify_app_identifiers((app.bundleIdentifier() or "", app.localizedName() or ""))
+    except Exception:
+        return {}
+
+
 def apply_window_exstyles(widget) -> None:
     """Configure the macOS HUD NSWindow as a transparent, non-activating floating overlay."""
     if sys.platform != "darwin" or widget is None:

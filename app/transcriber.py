@@ -3,8 +3,10 @@ import base64
 import gc
 import io
 import json
+import numbers
 import os
 import queue
+import re
 import subprocess
 import sys
 import threading
@@ -16,6 +18,7 @@ import numpy as np
 
 from config import Config
 from http_clients import error_summary
+from provider_health import ProviderError, classify_provider_error, provider_health
 from http_clients import (
     KEEPALIVE_SECONDS,
     Prewarmer,
@@ -381,6 +384,62 @@ def _model_files_missing(model_size: str) -> bool:
         return True
 
 
+# Whisper invents these on silence or noise. Compared after lower-casing and removing
+# punctuation, and only when the phrase is the whole output.
+PHANTOM_PHRASES = frozenset({
+    "thank you",
+    "thanks for watching",
+    "thank you for watching",
+    "you",
+    "bye",
+    "subtitles by",
+    "mbc news",
+})
+NO_SPEECH_DROP = 0.65  # with AVG_LOGPROB_DROP: Whisper itself doubts the segment
+AVG_LOGPROB_DROP = -1.0
+PHANTOM_NO_SPEECH = 0.45  # a lone phantom phrase above this is dropped
+_PUNCTUATION_RE = re.compile(r"[^\w\s]+", re.UNICODE)
+_ISO_639_1_RE = re.compile(r"[a-z]{2}")
+
+
+def _segment_number(segment, name: str) -> float:
+    """A real number attribute of a segment, else 0.0 (minimal test segments, mocks)."""
+    value = getattr(segment, name, 0.0)
+    if isinstance(value, bool) or not isinstance(value, numbers.Real):
+        return 0.0
+    return float(value)
+
+
+def _phantom_key(text: str) -> str:
+    return " ".join(_PUNCTUATION_RE.sub(" ", str(text or "").lower()).split())
+
+
+def drop_hallucinated_segments(segments: list) -> list:
+    """Remove segments that Whisper made up from silence. Keeps every likely real word.
+
+    A segment goes when Whisper marks it as probably no speech *and* decodes it with low
+    confidence. A single-segment output that is only a known phantom phrase goes when the
+    no-speech probability is moderate. A segment without these attributes always stays.
+    """
+    kept = [
+        segment for segment in segments
+        if not (_segment_number(segment, "no_speech_prob") > NO_SPEECH_DROP
+                and _segment_number(segment, "avg_logprob") < AVG_LOGPROB_DROP)
+    ]
+    if (len(kept) == 1 and _phantom_key(kept[0].text) in PHANTOM_PHRASES
+            and _segment_number(kept[0], "no_speech_prob") > PHANTOM_NO_SPEECH):
+        return []
+    return kept
+
+
+def _whisper_language(model_name: str) -> Optional[str]:
+    """``en`` for an English-only model; else a single saved ISO 639-1 code, or None (detect)."""
+    if str(model_name or "").endswith(".en"):
+        return "en"
+    code = str(getattr(Config, "GEMINI_TRANSCRIBE_LANGUAGE", "") or "").strip().lower()
+    return code if _ISO_639_1_RE.fullmatch(code) else None
+
+
 class WhisperTranscriber:
     def __init__(self, backup: bool = False, *, idle_release: bool = False) -> None:
         """Initializes the Whisper model with hardware acceleration detection and safety fallbacks.
@@ -411,21 +470,22 @@ class WhisperTranscriber:
 
         last_error: Optional[Exception] = None
         global WhisperModel, _REAL_WHISPER_MODEL, _PRIMARY_IDLE_SUPPORTED, _DOWNLOADS_PENDING
-        small_windows_cpu = (getattr(self, "_idle_release_requested", False)
-                             and not getattr(self, "_backup", False) and sys.platform == "win32"
-                             and model_size.lower().startswith(("tiny", "base"))
-                             and devices_to_try == [("cpu", "int8")])
+        # A small primary CPU model releases its weights when idle, on every platform.
+        small_cpu = (getattr(self, "_idle_release_requested", False)
+                     and not getattr(self, "_backup", False)
+                     and model_size.lower().startswith(("tiny", "base"))
+                     and devices_to_try == [("cpu", "int8")])
         if WhisperModel is None:
             if getattr(self, "_backup", False):
                 _backup_only_mkl_settings()
-            elif small_windows_cpu and not _PRIMARY_IDLE_SUPPORTED:
+            elif small_cpu and not _PRIMARY_IDLE_SUPPORTED:
                 _PRIMARY_IDLE_SUPPORTED = _disable_mkl_buffer_cache()
             from faster_whisper import WhisperModel as _WhisperModel
 
             WhisperModel = _WhisperModel
             if str(getattr(_WhisperModel, "__module__", "")).startswith("faster_whisper"):
                 _REAL_WHISPER_MODEL = _WhisperModel
-        self._idle_release = small_windows_cpu and _PRIMARY_IDLE_SUPPORTED
+        self._idle_release = small_cpu and _PRIMARY_IDLE_SUPPORTED
         if any(device == "cuda" for device, _ in devices_to_try):
             if configured_device == "auto":
                 if sys.platform == "darwin" or not wait_for_cuda_driver(max_wait_s=0.0):
@@ -545,8 +605,6 @@ class WhisperTranscriber:
         else:
             raise TypeError(f"Unsupported audio type: {type(audio)}")
 
-        is_english_model = Config.WHISPER_MODEL_SIZE.endswith(".en")
-
         # Hold-to-talk already bounds the utterance. Silero VAD on short clips
         # costs extra CPU and can clip the first syllable; skip it unless the
         # clip is long enough that silence-trimming pays off, or the user
@@ -563,7 +621,7 @@ class WhisperTranscriber:
             "vad_filter": use_vad,
             "condition_on_previous_text": False,
             "without_timestamps": True,
-            "language": "en" if is_english_model else None,
+            "language": _whisper_language(Config.WHISPER_MODEL_SIZE),
             "word_timestamps": False,
         }
         vocabulary = Config.speech_vocabulary_prompt()
@@ -584,14 +642,10 @@ class WhisperTranscriber:
                 self._load_model(reloading=True)
             try:
                 segments, _info = self.model.transcribe(audio, **transcribe_kwargs)
-                parts: List[str] = []
-                for segment in segments:
-                    text = segment.text
-                    if text:
-                        parts.append(text)
+                kept = [segment for segment in segments if segment.text]
             finally:
                 self._last_model_use = time.monotonic()
-        return "".join(parts).strip()
+        return "".join(segment.text for segment in drop_hallucinated_segments(kept)).strip()
 
     def prewarm(self) -> None:
         """Reload a released CPU model in the background while the user speaks."""
@@ -751,7 +805,10 @@ def _post_bytes(
             detail = resp.text[:300]
         except Exception:
             detail = ""
-        raise RuntimeError(f"HTTP {resp.status_code} {detail}".strip())
+        error = RuntimeError(f"HTTP {resp.status_code} {detail}".strip())
+        error.status_code = resp.status_code  # type: ignore[attr-defined]
+        error.response = resp  # type: ignore[attr-defined]  # Retry-After for cooldowns
+        raise error
     try:
         payload = json.loads(resp.content.decode("utf-8"))
     except Exception as e:
@@ -791,6 +848,8 @@ class CloudTranscriber(_LocalWhisperFallback):
             disabled = LocalFallbackDisabled(reason)
             # The log line for this failure: the cause's type and status, or our own reason text.
             disabled.log_summary = error_summary(error) if error is not None else reason
+            if error is not None:
+                raise disabled from error  # classify_provider_error reads the cause
             raise disabled
         label = {"groq": "Groq", "openrouter": "OpenRouter"}.get(
             self.kind, self.kind or "Cloud"
@@ -866,6 +925,9 @@ class CloudTranscriber(_LocalWhisperFallback):
                 }
                 if language:
                     payload["language"] = language
+                vocabulary = Config.speech_vocabulary_prompt()
+                if vocabulary:
+                    payload["prompt"] = vocabulary
                 body = json.dumps(payload).encode("utf-8")
                 headers["Content-Type"] = "application/json"
             else:
@@ -943,6 +1005,8 @@ class GeminiTranscriber(_LocalWhisperFallback):
             disabled = LocalFallbackDisabled(reason)
             # The log line for this failure: the cause's type and status, or our own reason text.
             disabled.log_summary = error_summary(error) if error is not None else reason
+            if error is not None:
+                raise disabled from error  # classify_provider_error reads the cause
             raise disabled
         print(f"Gemini STT fallback to Whisper ({error_summary(error) if error is not None else reason})", flush=True)
         return self.local_fallback(audio)
@@ -1017,6 +1081,142 @@ class GeminiTranscriber(_LocalWhisperFallback):
         return self._whisper_fallback(audio, "missing or invalid Gemini transcript", allow_local_fallback)
 
 
+# Cloud speech providers in their default failover order, and the key each one needs.
+CLOUD_STT_PROVIDERS = ("groq", "gemini", "openrouter")
+_CLOUD_STT_KEYS = {
+    "groq": "GROQ_API_KEY",
+    "gemini": "GEMINI_API_KEY",
+    "openrouter": "OPENROUTER_API_KEY",
+}
+# A failover attempt starts only when at least this much of the deadline is left.
+FAILOVER_MIN_REMAINING_S = 3.0
+
+
+class CloudSttFailed(LocalFallbackDisabled):
+    """Every cloud speech provider tried has failed. The caller runs local Whisper.
+
+    ``provider_error`` and ``provider_name`` describe the last failure; ``route`` is the
+    same metadata a success returns, so the HUD can say exactly what happened.
+    """
+
+    def __init__(self, reason: str, *, provider_name: str, provider_error: ProviderError,
+                 route: dict) -> None:
+        super().__init__(reason)
+        self.provider_name = provider_name
+        self.provider_error = provider_error
+        self.route = route
+
+
+def _cloud_key_saved(name: str) -> bool:
+    attr = _CLOUD_STT_KEYS.get(name)
+    return bool(attr) and bool(str(getattr(Config, attr, "") or "").strip())
+
+
+def configured_cloud_stt_fallbacks(primary: str) -> List[str]:
+    """Other cloud speech providers with a saved key, ready ones first."""
+    current = str(primary or "").strip().lower()
+    candidates = [name for name in CLOUD_STT_PROVIDERS
+                  if name != current and _cloud_key_saved(name)]
+    return provider_health().order_candidates("stt", candidates)
+
+
+def cloud_transcriber_name(engine) -> str:
+    """``groq``, ``gemini`` or ``openrouter`` for a cloud transcriber; else ``""``."""
+    if isinstance(engine, GeminiTranscriber):
+        return "gemini"
+    if isinstance(engine, CloudTranscriber):
+        return engine.kind
+    return str(getattr(engine, "provider_name", "") or "").strip().lower()
+
+
+def build_cloud_transcriber(name: str):
+    """A fresh transcriber for one cloud provider. HTTP and SDK pools are shared."""
+    if name == "gemini":
+        return GeminiTranscriber()
+    if name in ("groq", "openrouter"):
+        return CloudTranscriber(name)
+    raise ValueError(f"unknown cloud speech provider: {name}")
+
+
+def transcribe_cloud_with_failover(
+    primary_transcriber,
+    audio: Union[str, np.ndarray],
+    *,
+    deadline_s: float = 20.0,
+    allow_failover: bool = True,
+    mode: Optional[str] = None,
+) -> Tuple[str, dict]:
+    """Transcribe with the primary cloud provider, then with other keyed providers.
+
+    Returns ``(text, route)``. ``route`` holds ``primary``, ``used``, ``error_kind`` (the
+    first failure's kind, or ``cooldown`` when the primary was skipped), ``failover`` and
+    ``attempts``. A primary in cooldown is skipped when another provider is ready. Only a
+    failover-eligible error moves on, and only with ``FAILOVER_MIN_REMAINING_S`` left of
+    ``deadline_s``. When every provider fails this raises ``CloudSttFailed`` (a
+    ``LocalFallbackDisabled``); local Whisper never runs here.
+    """
+    primary = cloud_transcriber_name(primary_transcriber)
+    route: dict = {"primary": primary, "used": None, "error_kind": None,
+                   "failover": False, "attempts": []}
+    if primary not in _CLOUD_STT_KEYS:
+        text = primary_transcriber.transcribe(audio)
+        route["used"] = primary or "whisper"
+        return text, route
+    health = provider_health()
+    started = time.monotonic()
+    fallbacks = configured_cloud_stt_fallbacks(primary) if allow_failover else []
+    plan: List[Tuple[str, object]] = [(primary, primary_transcriber)]
+    plan += [(name, None) for name in fallbacks]
+    if fallbacks and not health.is_available("stt", primary):
+        if any(health.is_available("stt", name) for name in fallbacks):
+            plan = plan[1:]
+            route["error_kind"] = "cooldown"
+            route["failover"] = True
+            route["attempts"].append({"provider": primary, "error_kind": "cooldown"})
+    last_error: Optional[BaseException] = None
+    last_kind: Optional[ProviderError] = None
+    last_name = primary
+    for name, engine in plan:
+        if name != primary and not health.is_available("stt", name):
+            route["attempts"].append({"provider": name, "error_kind": "cooldown"})
+            continue
+        if last_error is not None and deadline_s - (time.monotonic() - started) < FAILOVER_MIN_REMAINING_S:
+            break
+        try:
+            if engine is None:
+                engine = build_cloud_transcriber(name)
+            text = engine.transcribe(audio, mode=mode, allow_local_fallback=False)
+        except Exception as exc:
+            err = classify_provider_error(exc)
+            health.record_failure("stt", name, err)
+            route["attempts"].append({"provider": name, "error_kind": err.kind})
+            if route["error_kind"] is None:
+                route["error_kind"] = err.kind
+            last_error, last_kind, last_name = exc, err, name
+            print(f"{_display(name)} STT failed ({err.kind}: {error_summary(exc)})", flush=True)
+            if not err.is_failover_eligible:
+                break
+            continue
+        health.record_success("stt", name)
+        route["used"] = name
+        route["failover"] = name != primary
+        return text or "", route
+    error = last_kind or ProviderError(kind="other")
+    failed = CloudSttFailed(
+        f"{_display(last_name)} speech failed ({error.kind})",
+        provider_name=last_name, provider_error=error, route=route)
+    failed.log_summary = error_summary(last_error) if last_error is not None else error.kind
+    if last_error is not None:
+        raise failed from last_error
+    raise failed
+
+
+def _display(name: str) -> str:
+    from provider_health import provider_display_name
+
+    return provider_display_name(name)
+
+
 class GeminiLiveSession:
     """One tap-to-talk Live API session (Manual VAD).
 
@@ -1038,6 +1238,7 @@ class GeminiLiveSession:
         self._error_logged = False
         self._activity_ended = threading.Event()
         self._auth_rejected = threading.Event()
+        self._rate_limited = threading.Event()
         self._sdk_client = client
         self._chunks: queue.Queue = queue.Queue(maxsize=128)
         self._stop = threading.Event()
@@ -1054,7 +1255,14 @@ class GeminiLiveSession:
     @property
     def needs_batch_fallback(self) -> bool:
         """Whether a live draft/final may omit audio from the complete recording."""
-        return self._incomplete_audio.is_set() or bool(self._error)
+        return (self._incomplete_audio.is_set() or bool(self._error)
+                or self._rate_limited.is_set())
+
+    @property
+    def rate_limited(self) -> bool:
+        """Whether Gemini refused for rate limit or quota. A unary Gemini retry would waste
+        the wait, so F7 stop can go straight to the next speech provider."""
+        return self._rate_limited.is_set()
 
     @property
     def auth_rejected(self) -> bool:
@@ -1082,7 +1290,8 @@ class GeminiLiveSession:
 
     def _log_error(self) -> None:
         # Only the type, an HTTP status and our own note: provider text can echo the request.
-        note = " - API key rejected" if self.auth_rejected else ""
+        note = (" - API key rejected" if self.auth_rejected
+                else " - rate limited" if self.rate_limited else "")
         print(f"Gemini Live STT error: {self._error}{note}", flush=True)
         self._error_logged = True
 
@@ -1092,6 +1301,7 @@ class GeminiLiveSession:
         The first error stays the diagnostic. A later one can still show that the key
         was refused, and then the app is told again.
         """
+        self._note_rate_limit(error)
         rejected = self._is_auth_rejection(error)
         first = not self._error
         newly_rejected = rejected and not self._auth_rejected.is_set()
@@ -1102,6 +1312,17 @@ class GeminiLiveSession:
         if newly_rejected:
             self._auth_rejected.set()
         self._notify_error()
+
+    def _note_rate_limit(self, error: BaseException) -> None:
+        """Mark a rate-limit or quota refusal once and start Gemini's speech cooldown."""
+        try:
+            err = classify_provider_error(error)
+        except Exception:
+            return
+        if err.kind not in ("rate_limit", "quota") or self._rate_limited.is_set():
+            return
+        self._rate_limited.set()
+        provider_health().record_failure("stt", "gemini", err)
 
     def _notify_error(self) -> None:
         self._log_error()

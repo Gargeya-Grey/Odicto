@@ -16,6 +16,7 @@ os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
 if os.environ.pop("ODICTO_SET_MKL_DISABLE_FAST_MM", None) is not None:
     os.environ.pop("MKL_DISABLE_FAST_MM", None)
 
+import collections
 import json
 import queue
 from paths import ROOT, DATA_ROOT
@@ -189,11 +190,18 @@ from app_state import AppState
 from config import Config, parse_hold_hotkey, normalize_modifier_name
 from recorder import AudioRecorder, CUE_SECONDS, START_CUE_HZ, play_beep
 from transcriber import (
+    CLOUD_STT_PROVIDERS,
+    CloudSttFailed,
     CloudTranscriber,
     GeminiLiveSession,
     GeminiTranscriber,
     WhisperTranscriber,
+    build_cloud_transcriber,
+    cloud_transcriber_name,
+    configured_cloud_stt_fallbacks,
+    transcribe_cloud_with_failover,
 )
+from provider_health import provider_display_name
 from refiner import TextRefiner
 from typer import (
     delivery_callback,
@@ -215,6 +223,99 @@ _Thread = threading.Thread
 _SHUTDOWN_GUARD = threading.Lock()
 # Backoff between failed initialisation attempts; the last value repeats.
 _INIT_RETRY_DELAYS_S = (2.0, 5.0, 10.0, 30.0, 60.0)
+
+# Recent dictations live in memory only: never logged, never written to disk.
+RECENT_DICTATIONS_MAX = 10
+_RECENT_LOCK = threading.Lock()
+
+# Long audio gets a longer speech deadline: 15 s plus 0.25 s per second of audio, at most
+# 180 s. It applies only above LONG_AUDIO_S, where it first exceeds the 20 s default, so a
+# short STT_DEADLINE_SECONDS still governs short captures.
+STT_DEADLINE_BASE_S = 15.0
+STT_DEADLINE_PER_AUDIO_S = 0.25
+STT_DEADLINE_CAP_S = 180.0
+LONG_AUDIO_S = 20.0
+
+_LIMIT_KINDS = ("rate_limit", "quota")
+
+
+def audio_duration_seconds(audio) -> float:
+    """Seconds of audio in an in-memory capture; 0.0 for a file path or anything else."""
+    if isinstance(audio, (str, bytes)) or audio is None:
+        return 0.0
+    shape = getattr(audio, "shape", None)
+    try:
+        frames = int(shape[0]) if shape else len(audio)
+        rate = float(Config.SAMPLE_RATE) or 16000.0
+    except Exception:
+        return 0.0
+    return max(0.0, frames / rate)
+
+
+def effective_stt_deadline(audio) -> float:
+    """The speech stage deadline for this capture (see STT_DEADLINE_* above).
+
+    Never shorter than STT_DEADLINE_SECONDS; the audio-scaled part stops at 180 s.
+    """
+    try:
+        base = float(Config.STT_DEADLINE_SECONDS)
+    except Exception:
+        base = 20.0
+    duration = audio_duration_seconds(audio)
+    if duration <= LONG_AUDIO_S:
+        return base
+    scaled = STT_DEADLINE_BASE_S + STT_DEADLINE_PER_AUDIO_S * duration
+    return max(base, min(STT_DEADLINE_CAP_S, scaled))
+
+
+def _text_attr(obj, name: str) -> str:
+    """A string attribute, or "" (a test double's attribute is not a string)."""
+    value = getattr(obj, name, "")
+    return value if isinstance(value, str) else ""
+
+
+def stt_failover_detail(primary: str, used: str, error_kind: Optional[str]) -> str:
+    """HUD text for a capture another cloud speech provider served."""
+    reason = "limit" if error_kind in _LIMIT_KINDS + ("cooldown",) else "down"
+    return f"{provider_display_name(primary)} {reason} · used {provider_display_name(used)}"
+
+
+def cloud_stt_failure_notice(error: CloudSttFailed) -> tuple:
+    """(notice, detail) when every cloud speech provider failed and local Whisper serves.
+
+    A 5xx or other unclassified failure keeps the quiet fallback it always had.
+    """
+    err = getattr(error, "provider_error", None)
+    kind = getattr(err, "kind", "")
+    route = getattr(error, "route", None) or {}
+    if kind in _LIMIT_KINDS:
+        tried = {a.get("provider") for a in route.get("attempts", ())
+                 if isinstance(a, dict) and a.get("error_kind") != "cooldown"}
+        primary = route.get("primary") or getattr(error, "provider_name", "")
+        if len(tried) <= 1 and primary:
+            return "stt_rate_limited", f"{provider_display_name(primary)} limit · local speech"
+        return "stt_rate_limited", None
+    if kind == "auth":
+        return "stt_key_rejected", None
+    if kind == "transient" and getattr(err, "status_code", None) is None:
+        return "stt_fallback", None  # a timeout or a connection that never answered
+    return "", None
+
+
+def ai_failover_detail(primary: str, used: str, error_kind: str) -> str:
+    reason = "limit" if error_kind in _LIMIT_KINDS else "failed"
+    return f"{provider_display_name(primary)} {reason} · used {provider_display_name(used)}"
+
+
+def ai_failure_reason(kind: str) -> str:
+    """The first half of an AI-failure HUD label."""
+    if kind in _LIMIT_KINDS:
+        return "AI limit hit"
+    if kind == "auth":
+        return "AI key rejected"
+    if kind == "timeout":
+        return "AI timed out"
+    return "AI failed"
 
 
 class _Abort(Exception):
@@ -467,6 +568,11 @@ class DictationApp:
         self._early_probe: Optional[_Stage] = None
         # Init/preflight error code shown by the HUD (see indicator.INIT_REASON_LABELS).
         self.status_detail: Optional[str] = None
+        # Provider-specific HUD text for the current notice ("Groq limit · used Gemini").
+        self.last_notice_detail: Optional[str] = None
+        # The last RECENT_DICTATIONS_MAX insertions, newest first. RAM only (see _recent).
+        self._recent_dictations: collections.deque = collections.deque(
+            maxlen=RECENT_DICTATIONS_MAX)
         self._preflight_error: Optional[str] = None
         self._hooks_bound: bool = False
         # What start-up is doing now (mic|speech|ai|hotkeys) and why the last attempt
@@ -938,11 +1044,14 @@ class DictationApp:
             return "hotkeys"
         return None
 
-    def _prewarm_for_capture(self, use_llm: bool) -> None:
-        """Wake provider connections while the user speaks. Never blocks or raises."""
-        targets = [self.transcriber]
+    def _prewarm_for_capture(self, use_llm: bool, speech: bool = True) -> None:
+        """Wake provider connections while the user speaks. Never blocks or raises.
+
+        ``speech=False`` (F8 polish) warms only the AI connection.
+        """
+        targets = [self.transcriber] if speech else []
         if use_llm:
-            targets.append(self.refiner)
+            targets.append(getattr(self, "refiner", None))
         for target in targets:
             prewarm = getattr(target, "prewarm", None)
             if target is None or not callable(prewarm):
@@ -1340,6 +1449,7 @@ class DictationApp:
             pass
 
         self._cleanup_temp_file()
+        self.clear_recent_dictations()
 
         if self._runtime_enabled and platforms.lock_is_held():
             try:
@@ -1648,8 +1758,13 @@ class DictationApp:
             if incomplete:
                 print("Live audio delivery incomplete; transcribing the full recording.")
             rejected = session is not None and getattr(session, "auth_rejected", False) is True
-            self.process_and_paste(audio, False, "", False, transcript, live=True,
-                                   **({"live_key_rejected": True} if rejected else {}))
+            limited = session is not None and getattr(session, "rate_limited", False) is True
+            flags = {}
+            if rejected:
+                flags["live_key_rejected"] = True
+            elif limited:
+                flags["live_rate_limited"] = True
+            self.process_and_paste(audio, False, "", False, transcript, live=True, **flags)
         except Exception as e:
             from http_clients import error_summary
             print(f"!!! Live finish failed: {error_summary(e)}", file=sys.stderr)
@@ -1665,7 +1780,10 @@ class DictationApp:
             self._cycle = _Cycle(self._cycle_seq)
             self.paste_delivered = False
             self.last_status = "polishing"
+            self.last_notice_detail = None
             self._set_state(AppState.PROCESSING)
+        # The selection probe takes a moment: open the AI connection meanwhile.
+        self._prewarm_for_capture(True, speech=False)
         threading.Thread(target=self._polish_selection, daemon=True,
                          name="odicto-selection-polish").start()
 
@@ -1691,14 +1809,23 @@ class DictationApp:
             if self.refiner is None:
                 self.last_status = "polish_fallback"
                 return
-            outcome, stage = self._run_stage(lambda: self.refiner.polish(text),
-                Config.LLM_DEADLINE_SECONDS, cycle, "odicto-selection-edit")
+            refiner = self.refiner
+            identity = self._app_identity_now()
+            if identity:
+                ask = lambda: refiner.polish(text, app_identity=identity)  # noqa: E731
+            else:
+                ask = lambda: refiner.polish(text)  # noqa: E731
+            outcome, stage = self._run_stage(ask, Config.LLM_DEADLINE_SECONDS, cycle,
+                                             "odicto-selection-edit")
             if outcome == "timeout":
                 self.last_status = "polish_fallback"
                 return
             result = stage.result()
-            if not result or self.refiner.last_notice:
-                self.last_status = "polish_fallback"
+            if not result or refiner.last_notice:
+                kind = _text_attr(refiner, "last_error_kind")
+                self.last_status = ("polish_rate_limited" if kind in _LIMIT_KINDS else
+                                    "polish_key_rejected" if kind == "auth" else
+                                    "polish_fallback")
                 return
             if result == text:
                 self.last_status = "polish_unchanged"
@@ -1739,6 +1866,7 @@ class DictationApp:
                     else:
                         paste_text(result, before_inject=select_field)
                 restore_lost = self._paste_restore_failed()
+            self._remember_dictation(result, "polish")
             if restore_lost:
                 # The text was replaced, but the previous clipboard is gone: say so.
                 print("Warning: the previous clipboard could not be restored.", flush=True)
@@ -1773,7 +1901,71 @@ class DictationApp:
             context = ""
         if context and len(context) > 12000:
             context = context[:12000]
-        return context, image_bytes
+        # The app that owns the selection; app-aware AI styles the reply for it.
+        return context, image_bytes, self._app_identity_now()
+
+    def _app_identity_now(self) -> Optional[dict]:
+        """The foreground app's ``{"app", "category"}`` (never a window title), or None.
+
+        Only the runtime owner asks the platform. Never raises.
+        """
+        if not getattr(self, "_runtime_enabled", False):
+            return None
+        try:
+            identity = platforms.foreground_app_identity()
+        except Exception:
+            return None
+        return dict(identity) if isinstance(identity, dict) and identity else None
+
+    # ------------------------------------------------------- recent dictations
+    def _recent(self) -> collections.deque:
+        """The in-memory ring. Callers hold _RECENT_LOCK."""
+        store = getattr(self, "_recent_dictations", None)
+        if store is None:
+            store = self._recent_dictations = collections.deque(maxlen=RECENT_DICTATIONS_MAX)
+        return store
+
+    def _remember_dictation(self, text: str, mode: str) -> None:
+        """Keep an inserted text in RAM for the tray. Never logged or written to disk."""
+        if not isinstance(text, str) or not text.strip():
+            return
+        with _RECENT_LOCK:
+            self._recent().appendleft({"text": text, "mode": mode, "ts": time.time()})
+
+    def recent_dictations(self) -> list:
+        """Newest first; shallow copies, so a caller cannot edit the ring."""
+        with _RECENT_LOCK:
+            return [dict(entry) for entry in self._recent()]
+
+    def copy_recent_dictation(self, index: int = 0) -> bool:
+        """Put one recent text on the clipboard. True when it was written."""
+        entries = self.recent_dictations()
+        try:
+            text = entries[int(index)]["text"] if int(index) >= 0 else None
+        except (IndexError, KeyError, TypeError, ValueError):
+            text = None
+        if not text:
+            return False
+        try:
+            import typer as _typer
+            lock = getattr(_typer, "_CLIPBOARD_LOCK", None)
+        except Exception:
+            lock = None
+        # A paste in progress owns the clipboard; never wait on it for long.
+        if lock is not None and not lock.acquire(timeout=1.0):
+            return False
+        try:
+            return bool(platforms.clipboard_write(text))
+        except Exception as error:
+            print(f"Warning: could not copy a recent dictation: {type(error).__name__}", flush=True)
+            return False
+        finally:
+            if lock is not None:
+                lock.release()
+
+    def clear_recent_dictations(self) -> None:
+        with _RECENT_LOCK:
+            self._recent().clear()
 
     def process_and_paste(
         self,
@@ -1783,15 +1975,21 @@ class DictationApp:
         keep_history: bool = False,
         pre_transcript: str = "",
         *, live: bool = False, live_key_rejected: bool = False,
+        live_rate_limited: bool = False,
     ) -> None:
         """Worker: STT (and selection/image, in parallel for AI) → optional LLM → paste.
 
         STT and the LLM/polish step each run on a stage thread under a wall-clock
         deadline. The worker waits for done, deadline, cancel or shutdown, and
         only the worker that owns this cycle may insert text.
+
+        AI mode never pastes over a selection when the AI step fails: the spoken
+        text goes to the recent-dictations ring instead and the HUD says so.
         """
         self.last_status = None
+        self.last_notice_detail = None
         cycle = self._claim_cycle()
+        refined_text = ""
         restore_lost = False
         try:
             if self._closing.is_set():
@@ -1808,6 +2006,7 @@ class DictationApp:
             # in toggle mode the probe already started with the capture.
             context = (pre_context or "").strip()
             image_bytes: Optional[bytes] = None
+            app_identity: Optional[dict] = None
             sel_stage: Optional[_Stage] = None
             if use_llm and self.refiner is not None and not context:
                 sel_stage = cycle.probe or _Stage(self._capture_selection, "odicto-sel")
@@ -1819,13 +2018,15 @@ class DictationApp:
 
             stt_started = time.time()
             stt_notice = ""
+            stt_detail: Optional[str] = None
             raw_text: str = (pre_transcript or "").strip()
             if raw_text:
                 self._log_text("Live Transcript", raw_text,
                                f"committed in {time.time() - stt_started:.2f}s")
             else:
-                raw_text, stt_notice = self._run_stt(audio_source, use_llm, live, cycle,
-                                                     live_key_rejected)
+                raw_text, stt_notice, stt_detail = self._run_stt(
+                    audio_source, use_llm, live, cycle, live_key_rejected,
+                    live_rate_limited)
                 raw_text = raw_text or ""
                 self._log_text("Raw Transcript", raw_text, f"STT {time.time() - stt_started:.2f}s")
 
@@ -1841,7 +2042,9 @@ class DictationApp:
                     err_msg = f"{type(e).__name__}: {e}" if str(e) else type(e).__name__
                     print(f"Warning: selection capture failed: {err_msg}", flush=True)
                 elif isinstance(sel_stage.value, tuple):
-                    context, image_bytes = sel_stage.value
+                    context, image_bytes = sel_stage.value[:2]
+                    if len(sel_stage.value) > 2 and isinstance(sel_stage.value[2], dict):
+                        app_identity = sel_stage.value[2] or None
                 elif isinstance(sel_stage.value, str):
                     context = sel_stage.value
                 sel_elapsed = time.time() - sel_wait_started
@@ -1874,6 +2077,9 @@ class DictationApp:
                 return
 
             notice = "ai_fallback" if use_llm and self.refiner is None else ""
+            notice_detail: Optional[str] = None
+            # Text the probe read from the target app: a paste would overwrite it.
+            selection_in_target = bool(context) and sel_stage is not None
             if use_llm and self.refiner is not None:
                 if not keep_history and getattr(self.refiner, "conversation_history", None):
                     print(
@@ -1886,10 +2092,13 @@ class DictationApp:
                 # reaches refine() still makes that call stale.
                 pin = self._pin_ai_generation(refiner)
                 try:
+                    extra = {"app_identity": app_identity} if app_identity else {}
+
                     def ask():
                         with pin():
                             return refiner.refine(raw_text, context=context,
-                                                  image_bytes=image_bytes, keep_history=keep_history)
+                                                  image_bytes=image_bytes, keep_history=keep_history,
+                                                  **extra)
 
                     outcome, stage = self._run_stage(ask, Config.LLM_DEADLINE_SECONDS, cycle,
                                                      "odicto-llm")
@@ -1898,13 +2107,36 @@ class DictationApp:
                     raise
                 if outcome == "timeout":
                     self._abandon_ai(refiner)
-                    # Same as an AI failure: the user's words still arrive.
-                    print(f"!!! AI reply timed out after {Config.LLM_DEADLINE_SECONDS:g}s; "
-                          "inserting the raw transcript.", file=sys.stderr, flush=True)
+                    # Same as an AI failure: the user's words still arrive (or, over a
+                    # selection, go to the recent dictations).
+                    print(f"!!! AI reply timed out after {Config.LLM_DEADLINE_SECONDS:g}s.",
+                          file=sys.stderr, flush=True)
                     refined_text, notice = raw_text, "ai_timeout"
                 else:
                     refined_text = stage.result() or ""
                     notice = getattr(refiner, "last_notice", "")
+                if notice in ("ai_fallback", "ai_timeout"):
+                    kind = "timeout" if notice == "ai_timeout" else _text_attr(refiner, "last_error_kind")
+                    if selection_in_target:
+                        # Never replace the user's highlighted text with the raw instruction.
+                        self._remember_dictation(raw_text, "ai")
+                        print(f"!!! AI step failed ({kind or 'no reply'}); the selection is kept and "
+                              "the spoken text is in the tray's recent dictations.",
+                              file=sys.stderr, flush=True)
+                        self.last_notice_detail = f"{ai_failure_reason(kind)} · text kept"
+                        self.last_status = "ai_kept_selection"
+                        return
+                    if kind in _LIMIT_KINDS:
+                        notice = "ai_rate_limited"
+                    elif kind == "auth":
+                        notice = "ai_key_rejected"
+                else:
+                    moved_from = _text_attr(refiner, "last_failover_from")
+                    used = _text_attr(refiner, "last_provider_used")
+                    if moved_from and used and not notice:
+                        notice = "ai_failover"
+                        notice_detail = ai_failover_detail(
+                            moved_from, used, _text_attr(refiner, "last_error_kind"))
                 self._log_text("Refined Text (AI)", refined_text)
             else:
                 # Raw dictation: transcript only; no selection probe / no LLM.
@@ -1935,13 +2167,17 @@ class DictationApp:
 
             elapsed: float = time.time() - start_time
             print(f">>> Text pasted successfully in {elapsed:.2f} seconds!")
+            self._remember_dictation(refined_text, "live" if live else "ai" if use_llm else "dictation")
             if not (isinstance(notice, str) and notice):
                 notice = stt_notice or ("mic_gap" if cycle.gap else "")
+                notice_detail = stt_detail if stt_notice else None
             if not live and restore_lost:
                 # Text arrived, but the user's previous clipboard is gone: say so
                 # above any other caveat.
                 print("Warning: the previous clipboard could not be restored.", flush=True)
-                notice = "clipboard_not_restored"
+                notice, notice_detail = "clipboard_not_restored", None
+            # Detail first: the HUD reads the status, then its detail.
+            self.last_notice_detail = notice_detail
             self.last_status = notice or "success"
 
         except _Abort as stop:
@@ -1951,6 +2187,7 @@ class DictationApp:
                 self.last_status = stop.status
         except platforms.base.TextDeliveryUnavailable as error:
             if self.indicator is not None and not self._closing.is_set() and not cycle.cancel.is_set():
+                self._remember_dictation(refined_text, "live" if live else "ai" if use_llm else "dictation")
                 self.indicator.show_copy_result(refined_text, str(error))
                 self.last_status = "copy_ready"
             else:
@@ -2051,24 +2288,49 @@ class DictationApp:
         return outcome, stage
 
     def _run_stt(self, audio_source, use_llm: bool, live: bool, cycle: _Cycle,
-                 live_key_rejected: bool = False) -> tuple:
-        """Transcribe under STT_DEADLINE_SECONDS. Returns (text, notice).
+                 live_key_rejected: bool = False, live_rate_limited: bool = False) -> tuple:
+        """Transcribe under the speech deadline. Returns (text, notice, notice detail).
+
+        The deadline is effective_stt_deadline(): STT_DEADLINE_SECONDS, longer for long
+        audio. A cloud transcriber runs through transcribe_cloud_with_failover, so a
+        refused or failing provider hands the audio to another keyed cloud provider.
 
         The pipeline owns the one local-Whisper fallback: cloud transcribers are
         called with allow_local_fallback=False, so a cloud request that fails or
         is abandoned at the deadline never starts a second, competing Whisper
         run. A cloud failure or timeout gets one local retry under a second
-        deadline.
+        deadline, and the HUD says why.
         """
-        seconds = Config.STT_DEADLINE_SECONDS
+        seconds = effective_stt_deadline(audio_source)
         # Google refused the Live key. Config.live_key_rejected_stt_provider() names the
         # provider that serves the text (the HUD says the same); a different name than the
         # normal provider means a Gemini batch call, which the same key would fail.
         skip_cloud = False
+        skip_reason = ""
+        engine = self.transcriber
         if live and live_key_rejected:
             live = False
             skip_cloud = Config.live_key_rejected_stt_provider() != Config.effective_stt_provider()
-        if live:
+            skip_reason = "API key rejected"
+        elif live and live_rate_limited and Config.effective_live_stt_provider() == "gemini":
+            # Gemini refused the Live call for rate limit or quota: a unary Gemini call
+            # now would wait out the same limit. Go to the next keyed cloud provider, or
+            # local Whisper.
+            live = False
+            if Config.effective_stt_provider() == "gemini":
+                skip_reason = "rate limited"
+                try:
+                    fallbacks = configured_cloud_stt_fallbacks("gemini")
+                    engine = build_cloud_transcriber(fallbacks[0]) if fallbacks else None
+                except Exception as error:
+                    print(f"Backup speech provider unavailable: {type(error).__name__}", flush=True)
+                    engine = None
+                skip_cloud = engine is None
+        failover = not live and not skip_cloud and cloud_transcriber_name(engine) in CLOUD_STT_PROVIDERS
+        if failover:
+            primary = lambda: transcribe_cloud_with_failover(  # noqa: E731
+                engine, audio_source, deadline_s=seconds)
+        elif live:
             primary = lambda: self._live_transcribe(  # noqa: E731
                 audio_source, allow_local_fallback=False)
         else:
@@ -2079,7 +2341,17 @@ class DictationApp:
         else:
             outcome, stage = self._run_stage(primary, seconds, cycle, "odicto-stt")
             if outcome == "done" and stage.error is None:
-                return stage.value, ""
+                if not failover:
+                    return stage.value, "", None
+                text, route = stage.value
+                if engine is not self.transcriber:
+                    # The Live call hit Gemini's limit; another provider served the batch.
+                    used = route.get("used") or cloud_transcriber_name(engine)
+                    return text, "stt_failover", stt_failover_detail("gemini", used, "rate_limit")
+                if route.get("failover") and route.get("used"):
+                    return text, "stt_failover", stt_failover_detail(
+                        route.get("primary", ""), route["used"], route.get("error_kind"))
+                return text, "", None
         provider = (Config.effective_live_stt_provider() if live else
                     Config.effective_stt_provider())
         fallback = getattr(self._speech_backend(live), "local_fallback", None)
@@ -2088,15 +2360,21 @@ class DictationApp:
                 raise stage.error
             print(f"!!! Speech-to-text timed out after {seconds:g}s.", file=sys.stderr, flush=True)
             raise _Abort("stt_timeout")
+        detail: Optional[str] = None
         if outcome == "skipped":
-            print(f"{provider} STT skipped (API key rejected); using local Whisper", flush=True)
-            notice = ""
+            print(f"{provider} STT skipped ({skip_reason}); using local Whisper", flush=True)
+            if skip_reason == "rate limited":
+                notice, detail = "stt_rate_limited", "Gemini limit · local speech"
+            else:
+                notice = ""
         elif outcome == "done":
-            # Cloud error: same silent local fallback the transcriber used to run.
             error = stage.error
             from http_clients import error_summary
             print(f"{provider} STT fallback to Whisper ({error_summary(error)})", flush=True)
-            notice = ""
+            if isinstance(error, CloudSttFailed):
+                notice, detail = cloud_stt_failure_notice(error)
+            else:
+                notice = ""
         else:
             print(f"!!! {provider} speech timed out after {seconds:g}s; trying local Whisper.",
                   file=sys.stderr, flush=True)
@@ -2104,7 +2382,7 @@ class DictationApp:
         outcome, stage = self._run_stage(lambda: fallback(audio_source), seconds, cycle,
                                          "odicto-stt-local")
         if outcome == "done":
-            return stage.result(), notice
+            return stage.result(), notice, detail
         print(f"!!! Local Whisper also timed out after {seconds:g}s.", file=sys.stderr, flush=True)
         raise _Abort("stt_timeout")
 

@@ -1,0 +1,312 @@
+"""Provider error classification and per-provider cooldowns for failover.
+
+Stdlib only. ``classify_provider_error`` turns any SDK or transport exception
+into a ``ProviderError``; ``ProviderHealthTracker`` remembers which
+``(capability, provider)`` pairs should be skipped for a while.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import threading
+import time
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
+from typing import Any, Iterator, Optional, Sequence
+
+from http_clients import _http_status
+
+RATE_LIMIT = "rate_limit"
+QUOTA = "quota"
+AUTH = "auth"
+MODEL_NOT_FOUND = "model_not_found"
+TRANSIENT = "transient"
+OTHER = "other"
+
+ERROR_KINDS = (RATE_LIMIT, QUOTA, AUTH, MODEL_NOT_FOUND, TRANSIENT, OTHER)
+_FAILOVER_KINDS = frozenset({RATE_LIMIT, QUOTA, AUTH, MODEL_NOT_FOUND, TRANSIENT})
+
+DEFAULT_COOLDOWNS: dict[str, float] = {
+    RATE_LIMIT: 45.0,
+    QUOTA: 300.0,
+    AUTH: 300.0,
+    MODEL_NOT_FOUND: 120.0,
+    TRANSIENT: 15.0,
+    OTHER: 0.0,
+}
+
+RETRY_AFTER_MIN = 1.0
+RETRY_AFTER_MAX = 600.0
+_CAUSE_DEPTH = 4
+
+_RATE_LIMIT_MARKERS = ("resource_exhausted", "rate limit", "rate_limit", "too many requests")
+_QUOTA_MARKERS = (
+    "insufficient_quota",
+    "insufficient credits",
+    "payment required",
+    "billing",
+    "out of credits",
+)
+_AUTH_MARKERS = ("invalid_api_key", "api_key_invalid", "api key not valid", "unauthorized")
+_MODEL_MARKERS = ("model_not_found", "model not found")
+_TRANSIENT_STATUSES = frozenset({500, 502, 503, 504})
+_TRANSIENT_NAMES = frozenset(
+    {"TimeoutError", "TimeoutException", "ConnectError", "ConnectionError", "URLError"}
+)
+_RETRY_DELAY_RE = re.compile(r"retry_?delay['\"]?\s*[:=]\s*['\"]?(\d+(?:\.\d+)?)s", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class ProviderError:
+    kind: str
+    status_code: Optional[int] = None
+    retry_after_s: Optional[float] = None
+
+    @property
+    def is_failover_eligible(self) -> bool:
+        return self.kind in _FAILOVER_KINDS
+
+
+def _chain(exc: BaseException) -> Iterator[BaseException]:
+    link: Optional[BaseException] = exc
+    for _ in range(_CAUSE_DEPTH + 1):
+        if link is None:
+            return
+        yield link
+        link = link.__cause__
+
+
+def _safe_text(exc: BaseException) -> str:
+    parts: list[str] = []
+    try:
+        parts.append(str(exc))
+    except Exception:
+        pass
+    for attr in ("status", "message"):
+        value = getattr(exc, attr, None)
+        if isinstance(value, str):
+            parts.append(value)
+    return " ".join(parts)
+
+
+def _clamp_retry(seconds: float) -> Optional[float]:
+    if not math.isfinite(seconds):
+        return None
+    return min(RETRY_AFTER_MAX, max(RETRY_AFTER_MIN, seconds))
+
+
+def parse_retry_after(value: Any, *, now: Optional[datetime] = None) -> Optional[float]:
+    """Seconds from a Retry-After value (delta-seconds or HTTP-date), clamped 1..600."""
+    if value is None:
+        return None
+    text = str(value).strip()
+    if not text:
+        return None
+    try:
+        return _clamp_retry(float(text))
+    except ValueError:
+        pass
+    try:
+        when = parsedate_to_datetime(text)
+    except (TypeError, ValueError, IndexError):
+        return None
+    if when is None:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    current = now or datetime.now(timezone.utc)
+    return _clamp_retry((when - current).total_seconds())
+
+
+def _header(headers: Any, name: str) -> Any:
+    if headers is None:
+        return None
+    try:
+        items = headers.items()
+    except Exception:
+        return None
+    try:
+        for key, value in items:
+            if str(key).lower() == name:
+                return value
+    except Exception:
+        return None
+    return None
+
+
+def _retry_after(links: Sequence[BaseException], text: str) -> Optional[float]:
+    for link in links:
+        response = getattr(link, "response", None)
+        seconds = parse_retry_after(_header(getattr(response, "headers", None), "retry-after"))
+        if seconds is not None:
+            return seconds
+    match = _RETRY_DELAY_RE.search(text)
+    return _clamp_retry(float(match.group(1))) if match else None
+
+
+def _has(text: str, markers: Sequence[str]) -> bool:
+    return any(marker in text for marker in markers)
+
+
+def _is_transient_type(links: Sequence[BaseException]) -> bool:
+    for link in links:
+        if isinstance(link, (TimeoutError, OSError)):
+            return True
+        for cls in type(link).__mro__:
+            if cls.__name__ in _TRANSIENT_NAMES:
+                return True
+    return False
+
+
+def _kind(status: Optional[int], text: str, links: Sequence[BaseException]) -> str:
+    if status == 429:
+        return QUOTA if _has(text, _QUOTA_MARKERS) else RATE_LIMIT
+    if status == 402:
+        return QUOTA
+    if status in (401, 403):
+        return AUTH
+    if status == 404:
+        return MODEL_NOT_FOUND
+    if status in _TRANSIENT_STATUSES:
+        return TRANSIENT
+    if _has(text, _RATE_LIMIT_MARKERS):
+        return RATE_LIMIT
+    if _has(text, _QUOTA_MARKERS) or "quota exceeded" in text:
+        return QUOTA
+    if _has(text, _AUTH_MARKERS):
+        return AUTH
+    if _has(text, _MODEL_MARKERS):
+        return MODEL_NOT_FOUND
+    if status is None and _is_transient_type(links):
+        return TRANSIENT
+    return OTHER
+
+
+def classify_provider_error(exc: BaseException) -> ProviderError:
+    """Map a provider exception (or its ``__cause__`` chain) to a ``ProviderError``."""
+    links = list(_chain(exc))
+    status: Optional[int] = None
+    for link in links:
+        try:
+            status = _http_status(link)
+        except Exception:
+            status = None
+        if status is not None:
+            break
+    text = " ".join(_safe_text(link) for link in links).lower()
+    kind = _kind(status, text, links)
+    return ProviderError(kind=kind, status_code=status, retry_after_s=_retry_after(links, text))
+
+
+def _key(capability: str, provider: str) -> tuple[str, str]:
+    return (str(capability or "").strip().lower(), str(provider or "").strip().lower())
+
+
+class ProviderHealthTracker:
+    """Thread-safe cooldown table keyed by ``(capability, provider)``."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._until: dict[tuple[str, str], float] = {}
+
+    def record_failure(
+        self,
+        capability: str,
+        provider: str,
+        error: ProviderError,
+        *,
+        now: Optional[float] = None,
+    ) -> float:
+        seconds = error.retry_after_s
+        if seconds is None:
+            seconds = DEFAULT_COOLDOWNS.get(error.kind, 0.0)
+        if seconds <= 0:
+            return 0.0
+        moment = time.monotonic() if now is None else now
+        key = _key(capability, provider)
+        with self._lock:
+            self._until[key] = max(self._until.get(key, 0.0), moment + seconds)
+        return seconds
+
+    def record_success(self, capability: str, provider: str) -> None:
+        with self._lock:
+            self._until.pop(_key(capability, provider), None)
+
+    def cooldown_remaining(
+        self, capability: str, provider: str, *, now: Optional[float] = None
+    ) -> float:
+        moment = time.monotonic() if now is None else now
+        key = _key(capability, provider)
+        with self._lock:
+            until = self._until.get(key)
+            if until is None:
+                return 0.0
+            if until <= moment:
+                del self._until[key]
+                return 0.0
+            return until - moment
+
+    def is_available(
+        self, capability: str, provider: str, *, now: Optional[float] = None
+    ) -> bool:
+        return self.cooldown_remaining(capability, provider, now=now) <= 0.0
+
+    def order_candidates(
+        self, capability: str, candidates: Sequence[str], *, now: Optional[float] = None
+    ) -> list[str]:
+        """Available providers in their given order, then cooling ones by soonest recovery."""
+        moment = time.monotonic() if now is None else now
+        seen: set[str] = set()
+        ready: list[str] = []
+        cooling: list[tuple[float, str]] = []
+        for raw in candidates:
+            name = str(raw or "").strip().lower()
+            if not name or name in seen:
+                continue
+            seen.add(name)
+            remaining = self.cooldown_remaining(capability, name, now=moment)
+            if remaining > 0:
+                cooling.append((remaining, name))
+            else:
+                ready.append(name)
+        cooling.sort(key=lambda item: item[0])
+        return ready + [name for _, name in cooling]
+
+    def reset(self) -> None:
+        with self._lock:
+            self._until.clear()
+
+
+_singleton_lock = threading.Lock()
+_singleton: Optional[ProviderHealthTracker] = None
+
+
+def provider_health() -> ProviderHealthTracker:
+    global _singleton
+    with _singleton_lock:
+        if _singleton is None:
+            _singleton = ProviderHealthTracker()
+        return _singleton
+
+
+def reset_provider_health() -> None:
+    with _singleton_lock:
+        if _singleton is not None:
+            _singleton.reset()
+
+
+_DISPLAY_NAMES = {
+    "groq": "Groq",
+    "gemini": "Gemini",
+    "openrouter": "OpenRouter",
+    "meta": "Meta",
+    "ollama": "Ollama",
+    "whisper": "Local speech",
+}
+
+
+def provider_display_name(provider: str) -> str:
+    key = str(provider or "").strip().lower()
+    return _DISPLAY_NAMES.get(key, key.title())

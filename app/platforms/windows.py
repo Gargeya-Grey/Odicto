@@ -628,3 +628,18 @@ def foreground_window_id():
         return user32.GetForegroundWindow() or None
     except Exception:
         return None
+
+
+def foreground_app_identity() -> dict:
+    """Privacy-safe identity of the focused app: process name, then window class.
+
+    The window title is never read. Returns ``{}`` when the window cannot be
+    resolved or is unknown; this never raises.
+    """
+    try:
+        from platforms._keyboard import _win_foreground_window_info
+
+        window_class, process_name = _win_foreground_window_info()
+        return base.classify_app_identifiers((process_name, window_class))
+    except Exception:
+        return {}

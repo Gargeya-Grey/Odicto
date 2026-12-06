@@ -37,6 +37,7 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QAction,
     QColor,
+    QCursor,
     QFont,
     QFontDatabase,
     QGuiApplication,
@@ -308,6 +309,13 @@ SUCCESS_NOTICE_LABELS = {
     "stt_fallback": "Cloud slow · local speech",
     "mic_gap": "Mic gap · check text",
     "clipboard_not_restored": "Clipboard not restored",
+    # 1.9.0 provider notices. app.last_notice_detail may name the providers instead.
+    "stt_rate_limited": "Cloud limit · local speech",
+    "stt_key_rejected": "Speech key rejected · local",
+    "stt_failover": "Backup speech used",
+    "ai_rate_limited": "AI limit hit · raw text",
+    "ai_key_rejected": "AI key rejected · Setup",
+    "ai_failover": "Backup AI used",
 }
 SUCCESS_STATUSES = ("success",) + tuple(SUCCESS_NOTICE_LABELS)
 # Nothing was inserted. "init_error" stays up until init succeeds.
@@ -319,8 +327,29 @@ ERROR_STATUS_LABELS = {
     "empty": "No speech",
     "cancelled": "Cancelled",
     "stt_timeout": "Speech timed out",
+    # The AI step failed and a paste would have replaced the selection: nothing inserted.
+    "ai_kept_selection": "AI failed · text kept",
+    "polish_rate_limited": "Polish limit hit · try again",
+    "polish_key_rejected": "Polish key rejected · Setup",
 }
 ERROR_STATUSES = ("error", "init_error", "preflight") + tuple(ERROR_STATUS_LABELS)
+# Notices whose label app.last_notice_detail may replace with provider names.
+DETAIL_NOTICES = frozenset({
+    "stt_rate_limited", "stt_key_rejected", "stt_failover",
+    "ai_rate_limited", "ai_key_rejected", "ai_failover", "ai_kept_selection",
+    "polish_rate_limited", "polish_key_rejected",
+})
+_NOTICE_DETAIL_MAX = 40
+
+
+def notice_detail_label(last_status: Optional[str], detail: Any) -> Optional[str]:
+    """The provider-specific label for a detail notice, or None to use the fixed label."""
+    if last_status not in DETAIL_NOTICES or not isinstance(detail, str):
+        return None
+    text = " ".join(detail.split())
+    if not text:
+        return None
+    return text if len(text) <= _NOTICE_DETAIL_MAX else text[:_NOTICE_DETAIL_MAX - 1] + "…"
 # Shown while recording, when the F7 live captions cannot run. The leaf says only that the
 # captions are off; the caption card says why and that the text still arrives.
 LIVE_FAILURE_LABELS = {
@@ -384,8 +413,12 @@ _INIT_REASON_DEFAULT = "Not ready · see log"
 
 
 def status_label(state: GuiState, use_llm: bool = False, last_status: Optional[str] = None,
-                 detail: Optional[str] = None) -> str:
-    """Pure label map (unit-testable without Qt paint)."""
+                 detail: Optional[str] = None, notice_detail: Optional[str] = None) -> str:
+    """Pure label map (unit-testable without Qt paint).
+
+    ``detail`` is the init/preflight reason code; ``notice_detail`` is the
+    provider text for a DETAIL_NOTICES status (app.last_notice_detail).
+    """
     if state == GuiState.BOOTING:
         return "Starting"
     if state == GuiState.RECORDING:
@@ -396,8 +429,12 @@ def status_label(state: GuiState, use_llm: bool = False, last_status: Optional[s
             return last_status.capitalize()
         return "Thinking" if use_llm else "Transcribing"
     if state == GuiState.SUCCESS:
-        return SUCCESS_NOTICE_LABELS.get(last_status, "Done")
+        named = notice_detail_label(last_status, notice_detail) if last_status in SUCCESS_NOTICE_LABELS else None
+        return named or SUCCESS_NOTICE_LABELS.get(last_status, "Done")
     if state == GuiState.ERROR:
+        named = notice_detail_label(last_status, notice_detail) if last_status in ERROR_STATUS_LABELS else None
+        if named:
+            return named
         if last_status in ("init_error", "preflight"):
             return INIT_REASON_LABELS.get(detail, _INIT_REASON_DEFAULT) if isinstance(
                 detail, str) else _INIT_REASON_DEFAULT
@@ -420,6 +457,48 @@ def orb_kind(state: GuiState, last_status: Optional[str] = None) -> str:
     if state == GuiState.RESET:
         return "reset"
     return "wait"
+
+
+def hud_screen():
+    """The screen under the mouse pointer, else the primary screen (None headless)."""
+    try:
+        screen = QGuiApplication.screenAt(QCursor.pos())
+    except Exception:
+        screen = None
+    return screen or QGuiApplication.primaryScreen()
+
+
+_RECENT_PREVIEW_MAX = 48
+_RECENT_MODE_TAGS = {"dictation": "Dictation", "ai": "AI", "live": "Live", "polish": "Polish"}
+
+
+def recent_entry_label(entry: Any) -> str:
+    """One tray line for a recent dictation: a single-line preview and its mode."""
+    text = entry.get("text", "") if isinstance(entry, dict) else ""
+    line = " ".join(str(text or "").split())
+    if len(line) > _RECENT_PREVIEW_MAX:
+        line = line[:_RECENT_PREVIEW_MAX - 1].rstrip() + "…"
+    mode = entry.get("mode", "") if isinstance(entry, dict) else ""
+    tag = _RECENT_MODE_TAGS.get(mode, str(mode or "").title())
+    # A menu "&" marks a shortcut letter; "&&" shows one ampersand.
+    line = line.replace("&", "&&")
+    return f"{line}  ·  {tag}" if tag else line
+
+
+def tray_tooltip() -> str:
+    """'Odicto · Groq speech · Gemini AI' from the active providers. Never raises."""
+    try:
+        from provider_health import provider_display_name
+
+        speech = str(Config.effective_stt_provider() or "whisper").strip().lower()
+        ai = str(getattr(Config, "LLM_PROVIDER", "none") or "none").strip().lower()
+        parts = ["Odicto",
+                 "Local speech" if speech == "whisper" else f"{provider_display_name(speech)} speech"]
+        if ai not in ("", "none"):
+            parts.append(f"{provider_display_name(ai)} AI")
+        return " · ".join(parts)
+    except Exception:
+        return "Odicto"
 
 
 def _show_ai_chip(state: GuiState, use_llm: bool) -> bool:
@@ -560,19 +639,37 @@ class DictationIndicator(QWidget):
 
     # ------------------------------------------------------------------ window
     def _setup_tray(self) -> None:
-        """Minimal tray/status menu for macOS/Linux background control.
+        """Tray/status menu: recent dictations, the log, Setup and Quit.
 
-        Kept deliberately light and optional — if the system has no tray
-        (some Linux desktops), the HUD-only behavior is unchanged.
+        Optional: if the system has no tray (some Linux desktops), the HUD-only
+        behaviour is unchanged. Recent texts come from app memory only.
         """
         self._tray = None
+        self._tray_menu = None
         if not QSystemTrayIcon.isSystemTrayAvailable():
             return
         icon = self._make_tray_icon()
         if icon.isNull():
             return
         self._tray = QSystemTrayIcon(icon, self)
+        self._tray_menu = self._build_tray_menu()
+        self._tray.setContextMenu(self._tray_menu)
+        self._refresh_tray()
+        self._tray.show()
+
+    def _build_tray_menu(self) -> QMenu:
         menu = QMenu()
+        self._copy_last_action = QAction("Copy last dictation", self)
+        self._copy_last_action.triggered.connect(lambda _=False: self._copy_recent(0))
+        menu.addAction(self._copy_last_action)
+
+        self._recent_menu = QMenu("Recent dictations", menu)
+        menu.addMenu(self._recent_menu)
+
+        menu.addSeparator()
+        open_log = QAction("Open log", self)
+        open_log.triggered.connect(self._open_log)
+        menu.addAction(open_log)
 
         setup_action = QAction("Setup…", self)
         setup_action.triggered.connect(self._open_setup_page)
@@ -584,9 +681,67 @@ class DictationIndicator(QWidget):
         quit_action.triggered.connect(self._quit_app)
         menu.addAction(quit_action)
 
-        self._tray.setContextMenu(menu)
-        self._tray.setToolTip("Odicto")
-        self._tray.show()
+        menu.aboutToShow.connect(self._refresh_tray)
+        return menu
+
+    def _recent_entries(self) -> list:
+        read = getattr(self.app, "recent_dictations", None)
+        try:
+            entries = read() if callable(read) else []
+        except Exception:
+            return []
+        return [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
+
+    def _refresh_tray(self) -> None:
+        """Tooltip and recent list, read again each time the menu opens."""
+        if self._tray is not None:
+            self._tray.setToolTip(tray_tooltip())
+        menu = getattr(self, "_recent_menu", None)
+        if menu is None:
+            return
+        entries = self._recent_entries()
+        self._copy_last_action.setEnabled(bool(entries))
+        menu.clear()
+        menu.setEnabled(bool(entries))
+        for index, entry in enumerate(entries[:10]):
+            action = QAction(recent_entry_label(entry), menu)
+            action.triggered.connect(lambda _=False, i=index: self._copy_recent(i))
+            menu.addAction(action)
+        if entries:
+            menu.addSeparator()
+            clear = QAction("Clear history", menu)
+            clear.triggered.connect(self._clear_recent)
+            menu.addAction(clear)
+
+    def _copy_recent(self, index: int) -> bool:
+        copy = getattr(self.app, "copy_recent_dictation", None)
+        try:
+            return bool(copy(index)) if callable(copy) else False
+        except Exception as e:
+            print(f"Warning: could not copy a recent dictation: {type(e).__name__}", flush=True)
+            return False
+
+    def _clear_recent(self) -> None:
+        clear = getattr(self.app, "clear_recent_dictations", None)
+        try:
+            if callable(clear):
+                clear()
+        except Exception:
+            pass
+        self._refresh_tray()
+
+    def _open_log(self) -> None:
+        """Open dictation.log (or its folder) in the system viewer. Never raises."""
+        try:
+            from PySide6.QtCore import QUrl
+            from PySide6.QtGui import QDesktopServices
+            from paths import DATA_ROOT
+
+            log = Path(str(DATA_ROOT)) / "dictation.log"
+            target = log if log.exists() else Path(str(DATA_ROOT))
+            QDesktopServices.openUrl(QUrl.fromLocalFile(str(target)))
+        except Exception as e:
+            print(f"Warning: could not open the log: {type(e).__name__}", flush=True)
 
     def _make_tray_icon(self) -> QIcon:
         """The Odicto logo; a plain jade square only if no logo file loads."""
@@ -664,7 +819,8 @@ class DictationIndicator(QWidget):
         if self.gui_state == GuiState.HIDDEN:
             return self._label_cache
         label = status_label(state, use_llm, getattr(self.app, "last_status", None),
-                             getattr(self.app, "status_detail", None))
+                             getattr(self.app, "status_detail", None),
+                             getattr(self.app, "last_notice_detail", None))
         self._label_cache = label
         return label
 
@@ -798,6 +954,8 @@ class DictationIndicator(QWidget):
                 self._droop_from = self._droop_goal()
                 self._w_tw.snap(self._label_target)
                 self._h_tw.snap(self._pill_h)
+                # A fresh show picks the screen under the pointer again.
+                self._hud_screen_choice = None
                 self._fit_canvas(shrink=True)
             self._phase, self._phase_t0 = "entering", now
         self._appear_target = 1.0
@@ -836,8 +994,13 @@ class DictationIndicator(QWidget):
 
     def _reposition_bottom_center(self) -> None:
         """Bottom-centre of the work area. The leaf's bottom edge keeps its screen position
-        whatever the window height is, so the window grows upward for the caption card."""
-        screen = QGuiApplication.primaryScreen()
+        whatever the window height is, so the window grows upward for the caption card.
+        The screen is the one under the mouse pointer when the leaf appears (where the
+        user works); it stays for that show, so a resize never moves monitors."""
+        screen = getattr(self, "_hud_screen_choice", None)
+        if screen is None or screen not in QGuiApplication.screens():
+            screen = hud_screen()
+            self._hud_screen_choice = screen
         if screen is None:
             self.move(100, 100)
             return

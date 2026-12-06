@@ -138,7 +138,9 @@ def parse_openrouter_models(raw: Any) -> dict[str, Any]:
             created = int(row.get("created") or 0)
         except (TypeError, ValueError):
             created = 0
-        models.append({"id": mid, "name": name, "created": created})
+        models.append(
+            {"id": mid, "name": name, "created": created, "free": _is_free(mid, row.get("pricing"))}
+        )
         spec = _normalize_reasoning(row.get("reasoning"))
         if spec is not None:
             reasoning[mid] = spec
@@ -146,6 +148,25 @@ def parse_openrouter_models(raw: Any) -> dict[str, Any]:
             if lower != mid:
                 reasoning[lower] = spec
     return {"ok": True, "models": models, "reasoning": reasoning}
+
+
+def _is_free(mid: str, pricing: Any) -> bool:
+    if mid.lower().endswith(":free"):
+        return True
+    if not isinstance(pricing, dict):
+        return False
+    present = [pricing[k] for k in ("prompt", "completion") if pricing.get(k) is not None]
+    if not present:
+        return False
+    try:
+        return all(float(str(v).strip()) == 0.0 for v in present)
+    except ValueError:
+        return False
+
+
+def free_openrouter_models() -> list[dict[str, Any]]:
+    """Cached catalog models that cost nothing (``:free`` slug or zero pricing)."""
+    return [m for m in (peek_openrouter_catalog().get("models") or []) if m.get("free")]
 
 
 def _normalize_reasoning(raw: Any) -> Optional[dict[str, Any]]:

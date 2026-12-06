@@ -103,24 +103,28 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-11-29: Home reports missing permissions and startup waits and offers
 # a local dictation practice field. The previous template reproduced all prior hashes.
 # 2026-12-02: Setup includes the managed Updates view and its button handler.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '7250e9534b4c00fd267d8f3ac3ad72a16ba6d4c2e4f441f10ac0b90791c2914f',
- 'provider_meta': '36338f7088ed943898cd4a833d5d698e8b97c0ca69406641a81d2cdfb2332c86',
- 'provider_openrouter': 'd50a5c0d50abb5c659806748d4a2ad9249fd3e8e428fb5d90053999b204da218',
- 'provider_gemini': '3c174da47a58e12a8604904b6bfd3b70ff399c6d8fe81f37b629c5a08353de52',
- 'provider_ollama': 'fad612b3da3158c8f6528232a45c220992738d44c901d6c483249256ce96dee0',
- 'provider_none': '7250e9534b4c00fd267d8f3ac3ad72a16ba6d4c2e4f441f10ac0b90791c2914f',
- 'provider_groq': 'c48134b283e0217088a9dfa114aaa53977782caa239d9ad2542a4b3bd7a9e353',
- 'polish_enabled': 'd15632ddd78ac32458b2be1b3281f7a60302df089a72252340aa54961f431e35',
- 'history_and_custom': 'c6700bba3e07d6f1aefba2c439f118647b00bbfa70189f05f021aed8b5fe053b',
- 'hotkey_short': '9cad86c48b3ade4126d796d0c5fe81cc5178fc4ea05fcc74e9385627853ac317',
- 'stt_gemini': 'eae133e9e0ef397b8209b8f244c1d32d8fcaf0b564b295049127803e53731fd6',
- 'prompt_from_file': '54f772aafc7a8a520faf307c733fcbf1e32245bf95afb54a5f62aadde2edc96b',
- 'prompt_from_inline_env': '15d51bb57216f7f7937e948d81d8f16d0575888feea76371f243208da35c9ccb',
- 'msg_ok': '802814aa98a50183f5a7dc44f60522f010254a6cf22f9cb252bf6ed72f82c106',
- 'msg_err': 'a51382fd5ad75837d9798bcbd4cd6fea7adf45bbac7f82758d8fab0a46ed78ff',
- 'msg_neutral': 'b92d1eaf55f78d4c55fad864816694efc35f9244b73e6b2df1f026179b20be75',
- 'admin_on': '3577190175ed6c244561548b442c85886f731831f2978ee84d62e837cf8a3d94',
- 'admin_unavailable': 'a26bfd78f58eb0a0d4870b1261515e6f6c804a948c9077c260214e2a8b034735'}
+# 2026-12-06, v1.9.0 free tier: Connections tags Groq, Gemini and OpenRouter as "Free tier" and says that
+# several saved free keys fail over on a rate limit; the OpenRouter picker gained a "Free models only" filter
+# and a "Free" tag per model (catalog free flag or :free slug). The previous template reproduced every old
+# golden, and every state changed by the same 3 removed and 58 added lines and nothing else.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '562ec47314bfea229800a16eeead6719f42bdf6b3cac8d5d1b1b857012db80c4',
+ 'provider_meta': '37f59b64649131aa7712bc0c4a4ebbd9c2766d3b5d869b1a77b94d5d121f66b1',
+ 'provider_openrouter': '6c35a38090b0470f3347355f3f3cd9da89c925018494820f191dcec9501a0584',
+ 'provider_gemini': 'db3015b75854ca97b55ac5628005973d718dbf2bfe6b64e7252c860724db225e',
+ 'provider_ollama': 'b45fc3ad7052f308fdc7f878a1d06dbab25c60f94daf207224ac7aba3de6923f',
+ 'provider_none': '562ec47314bfea229800a16eeead6719f42bdf6b3cac8d5d1b1b857012db80c4',
+ 'provider_groq': 'a5a70cdb10c3d80f613827261c6c0ce9f9e02a8c170731421b9ca6048e5d7810',
+ 'polish_enabled': '874a0cb107acf955cbe59e5451a7e7d3338d43bb9181363e8426ecc03f11d403',
+ 'history_and_custom': '174d81e247014857fa51c074e12562359f85f1befe135db1d57b82b4f1d80e34',
+ 'hotkey_short': '1557b88aae177841841bdb4324e940d23dd39a44b8f2f62ec49bf3caf2e0280f',
+ 'stt_gemini': '2a7487eb6c880bb290c3f9d71a426ee6a72a574797130bc6a830d35448931e60',
+ 'prompt_from_file': '9b22d2aaec6aa9ab69ac5693c4886eed2498f17ebad8dad82bca4bcac814d424',
+ 'prompt_from_inline_env': 'f9669b576771f0a59d68d7b3a486b103b33f04682de282bc7297dc69f05b1772',
+ 'msg_ok': '801bceb97b4a2725449ba5bdebbf960654aec076a803668edb01a2aa325c853e',
+ 'msg_err': '03401a2b1f9c73e54925376d9f62316f72408cce8f1ca5e7ad09c969d142382c',
+ 'msg_neutral': '4ddeac151d0f4a1d1881db56ec000bebbc842ebe4486912e8c0b27bd7a1134ed',
+ 'admin_on': '6596389b980d00c6846efe5ad7c24da54347c192b2d78ed18482da76ddccce38',
+ 'admin_unavailable': 'd8ab62482802909a911f7f707c1526cde45bb952f94693d22a055207fd94de68'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

@@ -514,6 +514,16 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .key-name { font-size: 15px; line-height: 20px; font-weight: 500; }
 .key-uses { font-size: 12.5px; color: var(--muted); }
 .key-get { margin-left: auto; font-size: 12.5px; font-weight: 500; }
+/* A hairline tag, so it never reads as the filled "Saved" chip beside it */
+.tier-tag {
+  display: inline-flex; align-items: center; flex: none; height: 20px; padding: 0 8px; border-radius: var(--r-pill);
+  color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent);
+  font-size: 11px; line-height: 14px; font-weight: 500; white-space: nowrap;
+}
+.cselect-option .tier-tag { margin-left: auto; height: 18px; padding: 0 7px; }
+.free-filter { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; line-height: 18px; color: var(--muted); cursor: pointer; }
+.free-filter input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.free-filter .hint { color: var(--faint); }
 
 .provider-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; }
 .provider-card {
@@ -801,21 +811,21 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
             <div class="sect-label"><h2 id="h_keys">API keys</h2></div>
             <ul class="group">
               <li class="row block">
-                <div class="key-head"><span class="key-name">Groq</span><span class="chip muted" id="key_chip_GROQ_API_KEY">Not set</span><span class="key-uses">Speech, AI answers</span><a class="key-get" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get a key</a></div>
+                <div class="key-head"><span class="key-name">Groq</span><span class="tier-tag">Free tier</span><span class="chip muted" id="key_chip_GROQ_API_KEY">Not set</span><span class="key-uses">Speech, AI answers</span><a class="key-get" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get a key</a></div>
                 <div class="key-input">
                   <input type="password" name="GROQ_API_KEY" id="GROQ_API_KEY" value="__GROQ_KEY__" data-saved="__GROQ_KEY_SAVED__" placeholder="Paste your Groq API key" autocomplete="off" spellcheck="false" aria-label="Groq API key">
                   <button type="button" class="reveal-btn" data-reveal="GROQ_API_KEY">Show</button>
                 </div>
               </li>
               <li class="row block">
-                <div class="key-head"><span class="key-name">Google Gemini</span><span class="chip muted" id="key_chip_GEMINI_API_KEY">Not set</span><span class="key-uses">Speech, live captions, AI answers</span><a class="key-get" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get a key</a></div>
+                <div class="key-head"><span class="key-name">Google Gemini</span><span class="tier-tag">Free tier</span><span class="chip muted" id="key_chip_GEMINI_API_KEY">Not set</span><span class="key-uses">Speech, live captions, AI answers</span><a class="key-get" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get a key</a></div>
                 <div class="key-input">
                   <input type="password" name="GEMINI_API_KEY" id="GEMINI_API_KEY" value="__GEMINI_KEY__" data-saved="__GEMINI_KEY_SAVED__" placeholder="Paste your Gemini API key" autocomplete="off" spellcheck="false" aria-label="Gemini API key">
                   <button type="button" class="reveal-btn" data-reveal="GEMINI_API_KEY">Show</button>
                 </div>
               </li>
               <li class="row block">
-                <div class="key-head"><span class="key-name">OpenRouter</span><span class="chip muted" id="key_chip_OPENROUTER_API_KEY">Not set</span><span class="key-uses">AI answers, speech</span><a class="key-get" href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">Get a key</a></div>
+                <div class="key-head"><span class="key-name">OpenRouter</span><span class="tier-tag">Free tier</span><span class="chip muted" id="key_chip_OPENROUTER_API_KEY">Not set</span><span class="key-uses">AI answers, speech</span><a class="key-get" href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">Get a key</a></div>
                 <div class="key-input">
                   <input type="password" name="OPENROUTER_API_KEY" id="OPENROUTER_API_KEY" value="__OR_KEY__" data-saved="__OR_KEY_SAVED__" placeholder="Paste your OpenRouter key" autocomplete="off" spellcheck="false" aria-label="OpenRouter API key">
                   <button type="button" class="reveal-btn" data-reveal="OPENROUTER_API_KEY">Show</button>
@@ -829,6 +839,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
                 </div>
               </li>
             </ul>
+            <p class="sect-foot" id="free_tier_note">Groq, Gemini and OpenRouter each have a free tier. Save more than one of these keys and Odicto moves to another saved provider when one hits its rate limit, for speech and for AI answers.</p>
             <p class="sect-foot">Quotes around a pasted key are fine; Odicto removes them. Ollama runs on this computer and needs no key.</p>
           </section>
         </section>
@@ -922,6 +933,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
                     <label class="field-label" for="openrouter_model_select">Model <span class="hint">· search by name or id</span></label>
                     <div class="cselect"><select id="openrouter_model_select" onchange="syncModelSelect('openrouter')"></select></div>
                     <input type="text" class="custom-model" id="openrouter_model_custom" style="display:none;" placeholder="Custom slug, e.g. openai/gpt-4o-mini" spellcheck="false">
+                    <label class="free-filter"><input type="checkbox" id="openrouter_free_only" data-nodirty="true" onchange="toggleOpenrouterFreeOnly()"><span>Free models only</span><span class="hint" id="openrouter_free_count"></span></label>
                     <input type="hidden" name="OPENROUTER_MODEL" id="OPENROUTER_MODEL" value="__OR_MODEL_SEED__">
                     <input type="hidden" name="OPENROUTER_MODEL_HISTORY" id="OPENROUTER_MODEL_HISTORY" value="__OPENROUTER_HISTORY_CSV__">
                     <div id="openrouter_model_chips" class="model-chips" aria-label="Saved models"></div>
@@ -1649,6 +1661,12 @@ function initNav() {
 // -------------------------------------------------------- custom selects
 var CUSTOM_SELECTS = [];
 var OPENROUTER_CREATED = {};
+var OPENROUTER_FREE = {};
+var OPENROUTER_FREE_ONLY = false;
+// A model is free when the catalog says so (zero price) or its slug ends in :free.
+function openrouterIsFree(id) {
+  return OPENROUTER_FREE[id] === true || /:free$/i.test(String(id || ''));
+}
 function selectSearchable(entry) {
   return /_model_select$/.test(entry.sel.id) || entry.sel.options.length > 7;
 }
@@ -1727,6 +1745,11 @@ function renderCustomOptions(entry, keepActive) {
       }
       if (opt.title) item.title = opt.title;
       item.appendChild(label);
+      if (opt.dataset.free) {
+        var tag = document.createElement('span');
+        tag.className = 'tier-tag'; tag.textContent = 'Free';
+        item.appendChild(tag);
+      }
       item.appendChild(svgIcon('check', 'M20 6 9 17l-5-5', '2.2'));
       item.addEventListener('click', function () { chooseOption(entry, opt); });
       list.appendChild(item);
@@ -2079,6 +2102,7 @@ function refreshPolishModels() {
     var option = document.createElement('option'); option.value = id; option.title = id;
     option.textContent = provider === 'openrouter' ? (OPENROUTER_NAMES[id] || id) : id;
     if (option.textContent !== id) option.dataset.detail = id;
+    if (provider === 'openrouter' && openrouterIsFree(id)) option.dataset.free = '1';
     select.appendChild(option);
   });
   var custom = document.createElement('option'); custom.value = '__custom__';
@@ -2119,10 +2143,14 @@ function initModelSelects() {
     if (!sel) return;
     sel.innerHTML = '';
     var o0 = document.createElement('option'); o0.value = ''; o0.textContent = defaultLabels[p] || 'Backend default'; sel.appendChild(o0);
+    var keep = (el(p.toUpperCase() + '_MODEL') || {}).value || '';
     modelOptionOrder(p, MODEL_CATALOGS[p] || []).forEach(function(m) {
+      var free = p === 'openrouter' && openrouterIsFree(m);
+      if (p === 'openrouter' && OPENROUTER_FREE_ONLY && !free && m !== keep) return;
       var o = document.createElement('option'); o.value = m;
       o.textContent = (p === 'openrouter' && OPENROUTER_NAMES[m]) ? OPENROUTER_NAMES[m] : m;
       if (p === 'openrouter') o.title = m;
+      if (free) o.dataset.free = '1';
       sel.appendChild(o);
     });
     var oc = document.createElement('option'); oc.value = '__custom__'; oc.textContent = 'Custom...'; sel.appendChild(oc);
@@ -2134,6 +2162,30 @@ function initModelSelects() {
   });
   ['meta','openrouter','gemini','ollama'].forEach(function(p){ _renderChips(p); });
   refreshAllCustomSelects();
+}
+function openrouterFreeCount() {
+  var node = el('openrouter_free_count');
+  if (!node) return;
+  var n = (MODEL_CATALOGS.openrouter || []).filter(openrouterIsFree).length;
+  node.textContent = n ? ('\u00b7 ' + n + ' available') : '';
+}
+function initOpenrouterFreeOnly() {
+  var box = el('openrouter_free_only');
+  if (!box) return;
+  var saved = null;
+  try { saved = localStorage.getItem('odicto-setup-or-free-only'); } catch (e) {}
+  OPENROUTER_FREE_ONLY = saved === '1';
+  box.checked = OPENROUTER_FREE_ONLY;
+  openrouterFreeCount();
+}
+// Filtering the list changes no setting: the saved model stays in the list and stays selected.
+function toggleOpenrouterFreeOnly() {
+  var box = el('openrouter_free_only');
+  OPENROUTER_FREE_ONLY = !!(box && box.checked);
+  try { localStorage.setItem('odicto-setup-or-free-only', OPENROUTER_FREE_ONLY ? '1' : '0'); } catch (e) {}
+  initModelSelects();
+  var sel = el('openrouter_model_select'), cust = el('openrouter_model_custom');
+  if (sel && cust && sel.value !== '__custom__') cust.style.display = 'none';
 }
 function syncModelSelect(p) {
   var sel = el(p + '_model_select');
@@ -2252,11 +2304,13 @@ function loadOpenrouterCatalog() {
       if (!m || !m.id) return;
       OPENROUTER_NAMES[m.id] = m.name || m.id;
       OPENROUTER_CREATED[m.id] = m.created || 0;
+      OPENROUTER_FREE[m.id] = m.free === true;
     });
     var extra = (data.models || []).map(function(m){ return m.id; }).filter(Boolean);
     extra.forEach(function(id) {
       if (MODEL_CATALOGS.openrouter.indexOf(id) < 0) MODEL_CATALOGS.openrouter.push(id);
     });
+    openrouterFreeCount();
     initModelSelects();
     refreshPolishModels();
     initEffortSelects();
@@ -3705,6 +3759,7 @@ initMotion();
 initNav();
 initProviderCards();
 initCustomSelect();
+initOpenrouterFreeOnly();
 initModelSelects();
 initEffortSelects();
 loadOpenrouterCatalog();

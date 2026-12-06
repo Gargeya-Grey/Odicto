@@ -319,3 +319,138 @@ def is_ide_host_identifier(identifiers, extra=()) -> bool:
         if stem in extra_set or stem in IDE_HOST_NAMES:
             return True
     return False
+
+
+# --- Foreground app identity (privacy-safe) -----------------------------
+# AI mode and polish adapt their style to the focused app. Only a process image
+# name, a window class or a macOS bundle id is ever classified, never a window
+# title: a title can hold a document name, an email subject or a chat partner.
+# Web apps (Google Docs, Gmail) are not visible this way; they report the browser.
+
+APP_CATEGORIES: tuple = ("terminal", "ide", "chat", "email", "browser", "docs", "general")
+
+# identifier (lowercase) -> (friendly name, category)
+_APP_TABLE: dict = {}
+
+
+def _register(category: str, friendly: str, *identifiers: str) -> None:
+    for identifier in identifiers:
+        _APP_TABLE[identifier] = (friendly, category)
+
+
+_register("chat", "Slack", "slack.exe", "slack", "com.tinyspeck.slackmacgap")
+_register("chat", "Discord", "discord.exe", "discord", "com.hnc.discord")
+_register("chat", "Microsoft Teams", "teams.exe", "ms-teams.exe", "ms-teams", "teams",
+          "teams-for-linux", "microsoft teams", "com.microsoft.teams", "com.microsoft.teams2")
+_register("chat", "WhatsApp", "whatsapp.exe", "whatsapp", "whatsapp-for-linux",
+          "net.whatsapp.whatsapp", "desktop.whatsapp")
+_register("chat", "Telegram", "telegram.exe", "telegram", "telegram-desktop",
+          "ru.keepcoder.telegram", "org.telegram.desktop")
+_register("chat", "Messages", "messages", "com.apple.mobilesms", "com.apple.ichat")
+_register("chat", "Signal", "signal.exe", "signal", "signal-desktop",
+          "org.whispersystems.signal-desktop")
+
+_register("email", "Outlook", "outlook.exe", "olk.exe", "outlook", "microsoft outlook",
+          "com.microsoft.outlook")
+_register("email", "Mail", "mail", "com.apple.mail")
+_register("email", "Thunderbird", "thunderbird.exe", "thunderbird", "org.mozilla.thunderbird",
+          "net.thunderbird.thunderbird")
+_register("email", "Spark", "spark.exe", "spark", "spark desktop", "com.readdle.smartemail-mac",
+          "com.readdle.sparkdesktop")
+_register("email", "Superhuman", "superhuman.exe", "superhuman", "com.superhuman.electron")
+
+_register("docs", "Word", "winword.exe", "microsoft word", "com.microsoft.word")
+_register("docs", "Notion", "notion.exe", "notion", "notion-app", "notion.id")
+_register("docs", "Obsidian", "obsidian.exe", "obsidian", "md.obsidian")
+_register("docs", "Pages", "pages", "com.apple.iwork.pages")
+_register("docs", "Notes", "notes", "com.apple.notes")
+_register("docs", "LibreOffice Writer", "swriter.exe", "swriter", "soffice.bin", "soffice.exe",
+          "libreoffice-writer", "libreoffice", "org.libreoffice.script")
+_register("docs", "Google Docs", "google docs")
+
+_register("browser", "Chrome", "chrome.exe", "chrome", "google-chrome", "google chrome",
+          "chromium", "chromium-browser", "com.google.chrome")
+_register("browser", "Edge", "msedge.exe", "msedge", "microsoft-edge", "microsoft edge",
+          "com.microsoft.edgemac")
+_register("browser", "Firefox", "firefox.exe", "firefox", "firefox-esr", "org.mozilla.firefox")
+_register("browser", "Safari", "safari", "com.apple.safari")
+_register("browser", "Arc", "arc.exe", "arc", "company.thebrowser.browser")
+_register("browser", "Brave", "brave.exe", "brave", "brave-browser", "brave browser",
+          "com.brave.browser")
+_register("browser", "Opera", "opera.exe", "opera", "com.operasoftware.opera")
+
+# Friendly names for the terminal and IDE tables above; other members use their stem.
+_FRIENDLY_TOOL_NAMES: dict = {
+    "windowsterminal": "Windows Terminal", "wt": "Windows Terminal",
+    "cascadia_hosting_window_class": "Windows Terminal", "conhost": "Console",
+    "consolewindowclass": "Console", "openconsole": "Console", "mintty": "Git Bash",
+    "com.apple.terminal": "Terminal", "terminal": "Terminal", "iterm2": "iTerm2",
+    "iterm": "iTerm2", "com.googlecode.iterm2": "iTerm2", "warp": "Warp",
+    "dev.warp.warp-stable": "Warp", "dev.warp.warp": "Warp", "ghostty": "Ghostty",
+    "com.mitchellh.ghostty": "Ghostty", "gnome-terminal": "GNOME Terminal",
+    "gnome-terminal-server": "GNOME Terminal", "kgx": "Console", "konsole": "Konsole",
+    "code": "VS Code", "com.microsoft.vscode": "VS Code", "code - insiders": "VS Code Insiders",
+    "code-insiders": "VS Code Insiders", "com.microsoft.vscodeinsiders": "VS Code Insiders",
+    "cursor": "Cursor", "com.todesktop.230313mzl4w4u92": "Cursor", "windsurf": "Windsurf",
+    "com.exafunction.windsurf": "Windsurf", "vscodium": "VSCodium", "codium": "VSCodium",
+    "zed": "Zed", "dev.zed.zed": "Zed", "idea64": "IntelliJ IDEA", "idea": "IntelliJ IDEA",
+    "com.jetbrains.intellij": "IntelliJ IDEA", "pycharm64": "PyCharm", "pycharm": "PyCharm",
+    "com.jetbrains.pycharm": "PyCharm", "webstorm64": "WebStorm", "webstorm": "WebStorm",
+    "studio64": "Android Studio", "studio": "Android Studio", "rider64": "Rider",
+    "rider": "Rider", "clion64": "CLion", "clion": "CLion", "goland64": "GoLand",
+    "goland": "GoLand",
+}
+
+
+def _exe_stem(name: str) -> str:
+    return name[:-4] if name.endswith(".exe") else name
+
+
+def _friendly_tool_name(name: str) -> str:
+    stem = _exe_stem(name)
+    friendly = _FRIENDLY_TOOL_NAMES.get(name) or _FRIENDLY_TOOL_NAMES.get(stem)
+    if friendly:
+        return friendly
+    # Bundle ids: keep the last dotted part ("io.alacritty" -> "Alacritty").
+    tail = stem.rsplit(".", 1)[-1] if "." in stem and " " not in stem else stem
+    return tail[:1].upper() + tail[1:] if tail else ""
+
+
+def classify_app_identity(identifier: str) -> dict:
+    """Map one process name, window class or macOS bundle id to an app identity.
+
+    Returns ``{"app": <friendly name>, "category": <category>}`` with a category from
+    ``APP_CATEGORIES``, or ``{}`` for an empty or unknown identifier. Never pass a
+    window title: titles hold private document, email and chat names.
+    """
+    try:
+        name = str(identifier or "").strip().lower()
+    except Exception:
+        return {}
+    if not name or len(name) > 200:
+        return {}
+    if is_terminal_identifier((name,)):
+        return {"app": _friendly_tool_name(name), "category": "terminal"}
+    if is_ide_host_identifier((name,)):
+        return {"app": _friendly_tool_name(name), "category": "ide"}
+    entry = _APP_TABLE.get(name) or _APP_TABLE.get(_exe_stem(name))
+    if entry is None:
+        return {}
+    friendly, category = entry
+    return {"app": friendly, "category": category}
+
+
+def classify_app_identifiers(identifiers) -> dict:
+    """The identity of the first identifier that classifies; ``{}`` when none does.
+
+    Callers order the identifiers most specific first (process name before a generic
+    window class such as Electron's ``Chrome_WidgetWin_1``). Never raises.
+    """
+    try:
+        for raw in identifiers or ():
+            identity = classify_app_identity(raw)
+            if identity:
+                return identity
+    except Exception:
+        return {}
+    return {}
