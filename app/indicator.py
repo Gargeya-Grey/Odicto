@@ -540,6 +540,20 @@ def _opening_max(a: hl.Opening, b: hl.Opening) -> hl.Opening:
                          for f in dataclasses.fields(hl.Opening)})
 
 
+def _launch_setup_page() -> None:
+    """Start Setup outside this owner's process tree.
+
+    Setup's Save restarts Odicto, and the restart stops this owner with its tree. A plain
+    child would be inside that tree, so a Setup opened here would end its own Save.
+    """
+    try:
+        from platforms.base import spawn_independent
+
+        spawn_independent([sys.executable, os.path.join(str(ROOT), "odicto.py"), "setup"])
+    except Exception as e:
+        print(f"Warning: could not open setup page: {e}", flush=True)
+
+
 class DictationIndicator(QWidget):
     """Bottom-center always-on-top HUD for the dictation service."""
 
@@ -817,17 +831,8 @@ class DictationIndicator(QWidget):
         return fallback
 
     def _open_setup_page(self) -> None:
-        try:
-            import subprocess
-            import sys
-
-            subprocess.Popen(
-                [sys.executable, os.path.join(str(ROOT), "odicto.py"), "setup"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-        except Exception as e:
-            print(f"Warning: could not open setup page: {e}", flush=True)
+        # Off the GUI thread: the short-lived launcher takes a moment to start.
+        threading.Thread(target=_launch_setup_page, daemon=True, name="odicto-open-setup").start()
 
     def _quit_app(self) -> None:
         self._tray.hide() if self._tray is not None else None

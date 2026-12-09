@@ -53,7 +53,7 @@ def _self_and_parent_pids() -> set:
     return pids
 
 
-def enumerate_odicto_pids(exclude_pid: Optional[int] = None) -> set:
+def enumerate_odicto_pids(exclude_pid: Optional[int] = None, include_parent: bool = False) -> set:
     """PIDs running this install's ``main.py`` (best-effort via psutil).
 
     Matches both absolute command lines (``.../Odicto/main.py``) and relative
@@ -61,7 +61,8 @@ def enumerate_odicto_pids(exclude_pid: Optional[int] = None) -> set:
     working directory, which the start scripts set to the install root.
     """
     found = set()
-    protected = _self_and_parent_pids()
+    # include_parent: a caller that is no owner may find (and stop) an owner that is its parent.
+    protected = {os.getpid()} if include_parent else _self_and_parent_pids()
     if exclude_pid is not None:
         protected.add(exclude_pid)
     if psutil is None:
@@ -89,9 +90,13 @@ def enumerate_odicto_pids(exclude_pid: Optional[int] = None) -> set:
     return found
 
 
-def kill_process_tree(pid: int) -> None:
-    """Request termination, propagating any unconfirmed or denied operation."""
-    if pid in _self_and_parent_pids():
+def kill_process_tree(pid: int, lineage: Optional[list] = None) -> None:
+    """Request termination, propagating any unconfirmed or denied operation.
+
+    ``lineage`` is the caller's ancestry when ``pid`` is in it: the caller's branch
+    (``base.caller_branch``, read after this tree's descendants) then stays running."""
+    # The parent is a target only as an owner above the caller, and then the caller is kept.
+    if pid == os.getpid() or (lineage is None and pid in _self_and_parent_pids()):
         return
     if psutil is None:
         raise RuntimeError("Cannot verify process ownership without psutil")
@@ -103,6 +108,9 @@ def kill_process_tree(pid: int) -> None:
                 raise RuntimeError("Process identity changed because its PID was reused")
             return
         children = proc.children(recursive=True)
+        if lineage is not None:
+            keep = base.caller_branch(pid, lineage) or {os.getpid()}
+            children = [child for child in children if child.pid not in keep]
     except psutil.NoSuchProcess:
         return
     for child in children:
@@ -126,7 +134,12 @@ def kill_other_odicto_processes(pid_file: Optional[str] = None) -> list:
         raise RuntimeError("Cannot verify Odicto process ownership without psutil")
     protected = _self_and_parent_pids()
     pids = set()
-    verified_pids = enumerate_odicto_pids()
+    include_parent = base.caller_may_stop_parent()
+    verified_pids = enumerate_odicto_pids(include_parent=True) if include_parent else enumerate_odicto_pids()
+    parent = os.getppid()
+    if include_parent and parent in verified_pids:
+        # Setup started by an owner that is its direct parent must still stop that owner.
+        protected.discard(parent)
     saved_pid_text = None
     old_pid = None
     if pid_file and os.path.exists(pid_file):
@@ -152,10 +165,19 @@ def kill_other_odicto_processes(pid_file: Optional[str] = None) -> list:
     pids |= verified_pids
     pids -= protected
     killed = []
+    lineage: list = []
+    if pids:
+        try:
+            lineage = base.caller_lineage()
+        except Exception as error:
+            raise RuntimeError(f"Could not read this process's ancestry; restart cancelled: {error}") from error
     for pid in sorted(pids):
         print(f"Stopping Odicto process (PID {pid})...")
         try:
-            kill_process_tree(pid)
+            if pid in lineage:
+                kill_process_tree(pid, lineage=lineage)
+            else:
+                kill_process_tree(pid)
             killed.append(pid)
         except Exception as error:
             raise RuntimeError(f"Could not stop Odicto PID {pid}; restart cancelled: {error}") from error

@@ -58,8 +58,9 @@ def _self_and_parent_pids() -> set:
     return pids
 
 
-def _enumerate_odicto_pids(exclude_pid: Optional[int] = None) -> set:
-    protected = _self_and_parent_pids()
+def _enumerate_odicto_pids(exclude_pid: Optional[int] = None, include_parent: bool = False) -> set:
+    # include_parent: a caller that is no owner may find (and stop) an owner that is its parent.
+    protected = {os.getpid()} if include_parent else _self_and_parent_pids()
     if exclude_pid is not None:
         protected.add(exclude_pid)
     found: set = set()
@@ -76,11 +77,58 @@ def _enumerate_odicto_pids(exclude_pid: Optional[int] = None) -> set:
     return found
 
 
+def _taskkill(pid: int, tree: bool) -> None:
+    """End ``pid`` (and its tree when ``tree``); raise PermissionError when Windows refuses."""
+    command = ["taskkill", "/F", "/T", "/PID", str(pid)] if tree else ["taskkill", "/F", "/PID", str(pid)]
+    result = subprocess.run(
+        command,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=_CREATE_NO_WINDOW,
+        timeout=5,
+    )
+    if isinstance(result.returncode, int) and result.returncode != 0:
+        if psutil.pid_exists(pid):
+            raise PermissionError(f"Windows refused to stop Odicto PID {pid} (exit {result.returncode})")
+
+
+def _stop_owner(pid: int, lineage: list) -> None:
+    """End one owner with its tree, except the branch that leads back to this process.
+
+    Setup started from the owner's tray is inside that tree; ``taskkill /T`` on the owner
+    would end the Setup whose Save asked for this restart. The other descendants are ended
+    through their own process handles (psutil refuses a handle whose PID was reused), and a
+    refusal cancels the restart, as a refused owner does."""
+    if pid not in lineage:
+        _taskkill(pid, tree=True)
+        return
+    try:
+        descendants = psutil.Process(pid).children(recursive=True)
+    except psutil.NoSuchProcess:
+        return
+    keep = base.caller_branch(pid, lineage)
+    for child in descendants:
+        if child.pid in keep:
+            continue
+        try:
+            child.kill()
+        except psutil.NoSuchProcess:
+            pass
+        except psutil.AccessDenied as error:
+            raise PermissionError(f"Windows refused to stop PID {child.pid} under Odicto PID {pid}") from error
+    _taskkill(pid, tree=False)
+
+
 def kill_other_odicto_processes(pid_file: Optional[str] = None) -> list:
     """Stop verified install processes, retaining ownership metadata on failure."""
     protected = _self_and_parent_pids()
     pids_to_kill: set = set()
-    verified_pids = _enumerate_odicto_pids()
+    include_parent = base.caller_may_stop_parent()
+    verified_pids = _enumerate_odicto_pids(include_parent=True) if include_parent else _enumerate_odicto_pids()
+    parent = os.getppid()
+    if include_parent and parent in verified_pids:
+        # Setup started by an owner that is its direct parent must still stop that owner.
+        protected.discard(parent)
 
     old_pid = None
     if pid_file and os.path.exists(pid_file):
@@ -110,21 +158,18 @@ def kill_other_odicto_processes(pid_file: Optional[str] = None) -> list:
     pids_to_kill -= protected
 
     killed: list = []
+    lineage: list = []
+    if pids_to_kill:
+        try:
+            lineage = base.caller_lineage()
+        except Exception as e:
+            raise RuntimeError(f"Could not read this process's ancestry: {e}; restart cancelled") from e
     for pid in sorted(pids_to_kill):
         # A venv launcher and its interpreter are separate processes belonging
         # to one app instance; an explicit restart does not mean either is stale.
         print(f"Stopping Odicto process (PID {pid})...")
         try:
-            result = subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(pid)],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                creationflags=_CREATE_NO_WINDOW,
-                timeout=5,
-            )
-            if isinstance(result.returncode, int) and result.returncode != 0:
-                if psutil.pid_exists(pid):
-                    raise PermissionError(f"Windows refused to stop Odicto PID {pid} (exit {result.returncode})")
+            _stop_owner(pid, lineage)
             killed.append(pid)
         except PermissionError:
             raise  # preserve the PID file and cancel restart instead of claiming success

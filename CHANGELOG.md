@@ -4,6 +4,10 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.11.1] - 2026-12-09
+
+- **Setup stays open after Save.** When you opened Setup from the tray icon's **Setup…** item, saving (for example a new API key) closed the Setup page, and Odicto could stay stopped. Your settings were saved. Now Setup stays open, and Odicto restarts with the new settings. This works even when the Odicto that opened Setup is an older version.
+
 ## [1.11.0] - 2026-12-09
 
 - **Your words are never lost (`F9` recovery & opt-in local backup):**

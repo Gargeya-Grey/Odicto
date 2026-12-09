@@ -466,8 +466,10 @@ class RestartMessage(str):
 def restart_odicto() -> RestartMessage:
     """Stop any running Odicto for this install, then start a fresh instance.
 
-    Setup itself is ``odicto.py setup`` and is not matched by the main.py killer,
-    so this page stays up. Returns a short status line for the save banner.
+    Setup itself is ``odicto.py setup`` and is never a stop target. A Setup started by an
+    older owner's tray runs inside that owner's process tree; the stop spares the branch
+    that leads back to Setup (``platforms.base.caller_branch``), so this page stays up.
+    Returns a short status line for the save banner.
     """
     if sys.platform.startswith("linux") or sys.platform == "darwin":
         from platforms.preflight import environment_problems

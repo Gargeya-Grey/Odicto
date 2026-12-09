@@ -1296,3 +1296,40 @@ Built on top of the verified backend without weakening any privacy, ownership, o
   reads the running owner's fresh `dictation-health.json` (zero extra audio streams) to display
   the live microphone and warn when `input_peak < DEAD_PEAK` or when fallback is active.
   `RECOVER_HOTKEY` is now editable and validated on Setup's Shortcuts page alongside `POLISH_HOTKEY`.
+
+## Setup survives its own Save (December, v1.11.1)
+
+A user on Windows saved an API key and the Setup page went away; the key was saved. The tray's
+**Setup…** item started Setup as a plain child of the running owner. Save writes `.env`, then
+restarts Odicto, and the stop ended the owner with its process tree: `taskkill /F /T` on Windows,
+`children(recursive=True)` on macOS and Linux. Setup was in that tree, so it ended its own Save
+(and, on the source path, before it started the new owner). On macOS and Linux the same Setup is
+the owner's direct child, and the stop always spared the caller's parent (it exists for the
+Windows venv launcher stub), so there the owner was never stopped and the new one could not take
+the lock.
+
+Two changes, each enough for its own case:
+
+- The tray starts Setup through `platforms.base.spawn_independent`: a short-lived Python starts
+  Setup and exits, so Setup's parent is gone and no tree stop of the owner reaches it (on macOS
+  and Linux it also gets its own session).
+- The stop spares its caller's branch (`base.caller_branch`): when an owner it stops is an
+  ancestor of the caller, it stops that owner alone plus its other descendants, and leaves running
+  the caller, every process between the caller and that owner (named from the ancestry read at the
+  start, so one that exits meanwhile cannot drop the caller out of the kept set), and their
+  descendants, read after the owner's descendants. This covers a Setup that an
+  owner older than 1.11.1 started from its tray, and any other caller inside an owner's tree.
+  On Windows those other descendants end through their own psutil handles (a reused PID is
+  refused), and any refusal cancels the restart and keeps the PID file, as a refused owner does.
+  When the caller's ancestry cannot be read, the restart is cancelled too: an unknown answer is
+  never taken to mean "unrelated".
+  `base.caller_may_stop_parent` lets a caller that is no owner (read from its own `sys.argv`,
+  so no other process is asked) find and stop an owner that is its direct parent; an owner's own
+  parent (the venv stub) stays spared. The lookup of the real process table reads the PID through
+  a reference taken at import, because tests patch `os.getpid` to stand in for other processes.
+
+`DETACHED_PROCESS` or a new session alone would not help on Windows: `taskkill /T` follows parent
+PIDs, not consoles or groups. `tests/test_setup_survives_restart.py` proves it with real processes
+in a private fixture root: a fake owner, one ordinary child (stopped) and one child that calls the
+real stop (survives and reports the owner stopped). Before the fix it failed on macOS with the
+owner left running.
