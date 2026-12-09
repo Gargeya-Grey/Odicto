@@ -366,6 +366,86 @@ class FasterWhisperFamily:
         return TranscribeResult(timed, " ".join(t.text.strip() for t in timed), "word", detected)
 
 
+class CohereOnnxFamily(FasterWhisperFamily):
+    """Cohere Transcribe 2 Nano via ONNX Runtime (zero PyTorch / transformers)."""
+
+    id = "cohere-onnx"
+    label = "Cohere"
+    supports_prompt = False
+
+    def available(self) -> Tuple[bool, str]:
+        try:
+            found = importlib.util.find_spec("onnxruntime") is not None
+        except (ValueError, ImportError):
+            found = "onnxruntime" in sys.modules
+        return (True, "") if found else (False, "ONNX Runtime is not installed.")
+
+    @staticmethod
+    def _repo_id(spec: str) -> str:
+        return spec if "/" in spec else ""
+
+    def inspect(self, model: LocalModel) -> DiskState:
+        try:
+            from cohere_onnx import cohere_weights_cached
+
+            downloaded = cohere_weights_cached(model.spec)
+        except Exception:
+            downloaded = False
+        folder = self._repo_folder(model.spec)
+        size = _tree_bytes(folder / "blobs", folder / "snapshots") if folder and folder.is_dir() else 0
+        return DiskState(downloaded, size)
+
+    def download(self, model: LocalModel, on_progress: Callable[[int], None], cancel: threading.Event) -> None:
+        from cohere_onnx import download_cohere_weights
+
+        if cancel.is_set():
+            return
+        download_cohere_weights(model.spec)
+        on_progress(self.inspect(model).bytes_on_disk)
+
+    def languages(self, model: LocalModel) -> Optional[Tuple[str, ...]]:
+        from cohere_onnx import COHERE_LANGUAGES
+
+        return COHERE_LANGUAGES
+
+    def used_by_dictation(self, model: LocalModel, env: dict) -> bool:
+        stt = _env_text(env, "STT_PROVIDER").lower()
+        live = _env_text(env, "LIVE_STT_PROVIDER").lower()
+        return stt == "cohere" or live == "cohere"
+
+    def memory_note(self, model: LocalModel, env: dict) -> str:
+        if self.used_by_dictation(model, env):
+            return "About 0.9 GB of memory on the processor; released after 10 idle minutes."
+        return "Loaded only while transcribing a file."
+
+    def delete_warning(self, model: LocalModel, env: dict) -> str:
+        if self.used_by_dictation(model, env):
+            return "Dictation is using Cohere Transcribe 2 Nano. Odicto will download it again on your next capture."
+        return ""
+
+    def transcribe(self, model: LocalModel, samples, language: str,
+                   on_progress: Callable[..., None], *, initial_prompt: str = "") -> TranscribeResult:
+        del initial_prompt  # Cohere Transcribe 2 does not support free-form prompts.
+        from cohere_onnx import CohereOnnxModel, cohere_weights_cached, download_cohere_weights
+
+        cached = cohere_weights_cached(model.spec)
+        on_progress("loading" if cached else "downloading", 0.0)
+        try:
+            repo_dir = download_cohere_weights(model.spec)
+            engine = CohereOnnxModel(repo_dir, cpu_threads=max(1, (os.cpu_count() or 2) // 2))
+        except Exception:
+            raise EngineError("model_load" if cached else "model_download") from None
+        try:
+            duration = len(samples) / SAMPLE_RATE
+            on_progress("transcribing", 0.0, language or "")
+            text = engine.transcribe(samples, language=language, clean=True)
+            on_progress("transcribing", 1.0, language or "")
+            segs = [Segment(0.0, max(0.0, duration), text)] if text else []
+            return TranscribeResult(segs, text, "segment" if segs else "none", language or "")
+        finally:
+            engine.close()
+
+
 # --------------------------------------------------------------------------------------------------
 # The registry. Add a row for a model of an existing family; add a class to FAMILIES for a new family.
 # --------------------------------------------------------------------------------------------------
@@ -379,8 +459,14 @@ LOCAL_MODELS: Tuple[LocalModel, ...] = (
     LocalModel("small.en", "faster-whisper", "Higher (English)", "small.en", 484 * MB, "English only."),
     LocalModel("large-v3-turbo", "faster-whisper", "Best", "large-v3-turbo", 1600 * MB,
                "Best local accuracy. Slow on the processor."),
+    LocalModel("cohere-nano", "cohere-onnx", "Cohere Transcribe 2 Nano",
+               "AugmentedHearing/cohere-transcribe-2.0-nano-onnx", 722 * MB,
+               "Fast local ONNX (14 languages; no Hindi/Tamil)."),
 )
-FAMILIES: Dict[str, object] = {"faster-whisper": FasterWhisperFamily()}
+FAMILIES: Dict[str, object] = {
+    "faster-whisper": FasterWhisperFamily(),
+    "cohere-onnx": CohereOnnxFamily(),
+}
 DEFAULT_MODEL_ID = "base"
 
 

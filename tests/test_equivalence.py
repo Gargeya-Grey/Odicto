@@ -121,6 +121,7 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09: v1.11.0 adds the Microphone picker section on Speech (loaded from /audio/devices), updates the
 # Speech subtitle for F9 recovery + opt-in local backup, and adds the Bring back speech (RECOVER_HOTKEY) row
 # on Shortcuts. Every state changed only on those lines and the VERSION badge.
+# 2026-12-09: Added Cohere Transcribe 2 Nano (local ONNX) to Speech engine radio/select and Live engine select.
 # 2026-12-09, setup clarity: Shortcuts lists all eight keys in three groups (Polish and Bring back move to it, Cancel,
 # Keep and Clear AI memory are shown from the config), Polish keeps a pointer row, Home gains Polish and Bring back cards
 # and a strip for the other keys, Try dictation is numbered steps, Personal vocabulary is chips over the same hidden field,
@@ -137,24 +138,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # text. Every state changed by those lines only.
 # 2026-12-09, setup clarity review 4: vocabulary strips Python's white space and does not normalise in the browser.
 # Every state changed by those script lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'ca94d53eaaa3f9597a6c675f9e0495d2f58e52339e9324e517ae40fcb7aa6dc6',
- 'admin_unavailable': 'd3e6c52c5b79849742c17af03f5061a1ee4ed7f88be5c1cf7cfdbbbecc66de6a',
- 'fresh_empty_env': '7ee501e8317f35138d514d7087796e6040cd8f1502e85f2e8bec50215d45422c',
- 'history_and_custom': '1b2764807047a402acd6cc379284beb6f70e50f54eed2043290a6d3b36e98e8b',
- 'hotkey_short': '80a8f45b9cf79e743d409f52d08ec5b604e9d58f41c371a1274c976f7295a582',
- 'msg_err': 'e761a09835f7ab661caa86664db11f5e24439c41eb8f8388f48071b05eb0ecd6',
- 'msg_neutral': '0417cbdd8049761fe4ce2c482a0eceb9e0ebaf970f61f9cf500a0b720c081f16',
- 'msg_ok': 'aa8dac8ca5db046d1915c985f20cd0cf655c08bfb1f158b3961734d4f9b03aaf',
- 'polish_enabled': '003476dc2feb23b5b6087b415c8c9637c96fc2f26c2287990914bee1c6bdf646',
- 'prompt_from_file': 'f74df968c5b480f580672e74be86cf1cc34665e96524367015bf27e25992ecfb',
- 'prompt_from_inline_env': '0fe508e95ecbdb827877d8abd54ae0268c13ac6bdd52cceda95be1d365f35919',
- 'provider_gemini': 'bbf528e3211c78130ccb0783ecf2f5862a9d95ca4325257980d6530827974aa9',
- 'provider_groq': '73c7eb1036501c255c4038377533a46b3f1493979ce7cfabd9a6fd9dd285a5f9',
- 'provider_meta': '792aed40a57f23dd9b9e8bdc56f0755e346aef875e528ff1fe0ea829581b1895',
- 'provider_none': '7ee501e8317f35138d514d7087796e6040cd8f1502e85f2e8bec50215d45422c',
- 'provider_ollama': '465e82dcd69be5cb780e7a6cce4c3b8726f14e07df9a9bd0fc0654bb44b8b4e6',
- 'provider_openrouter': '5f3c2fff59f467096081a42a57a6ba66a139b1449d1f2a9662ef0b62652c9d74',
- 'stt_gemini': '5e2fc344dea83fd992741a6305e725d5b36adb7e210491e5a38731b511bddccc'}
+# 2026-12-10: merged with v1.12.0 (Cohere engine rows); every state is the union of both changes.
+_GOLDEN_PAGE_HASHES = {'admin_on': '5b0c26befaee592a8390083bd62134fc4160e50e67a71875be7495bba8c09180',
+ 'admin_unavailable': 'e858cd07c0c2fabe0f09fe404a7b8bebaa0cc1e7b5b09979eae4331dfbd7888d',
+ 'fresh_empty_env': '89da6f32fe46197b61e0df9808b59d9afb80214c1a1035b7ec9cefc1aabb6525',
+ 'history_and_custom': 'a2f893b338e902e3880541a2c10d355ea51fa4fb6e8886ddcbdc040edcf91e5a',
+ 'hotkey_short': 'a05c765b024c14d74588f93f50e56ff7dde51b01e1173b26dfed10c761682147',
+ 'msg_err': '51ec32bbcfa61eca702ff1d576c033e9a92e704c005a3e75f6074f9a5319b954',
+ 'msg_neutral': 'be04f746899a9556d1e45489c8b6aa46844397fc0c2d547b3dad16910719c838',
+ 'msg_ok': '10ca64b027815db773e722b76d53a568d38f42236929f8517b67fea00e4c37fd',
+ 'polish_enabled': '0e49acef105d5f00335e626973788555aacac060e075c8ca75dc53c77c373902',
+ 'prompt_from_file': 'e0094a74273db932466e38412fa9710aab2f76013cf0bd4c98a4bab70e8f5467',
+ 'prompt_from_inline_env': '2ffdd2bf0c5915999ec8b3ebc0ff96b16cc305fc1b9826b33efa142c678a079d',
+ 'provider_gemini': 'ee954e31682b355302ca83737603533e9cabcb217b91a34b953186df274fe329',
+ 'provider_groq': 'af69291e50768b7b4fe0c6b5d27762a36d6c6f941a96311ec946cbe8673fa64c',
+ 'provider_meta': '8068b9b149b2951a968d842909248da049b019f02575e57e0486ce0dc9739903',
+ 'provider_none': '89da6f32fe46197b61e0df9808b59d9afb80214c1a1035b7ec9cefc1aabb6525',
+ 'provider_ollama': '9002f7a60673e36e68ba5d3d2987852af125751bd0b65098ed1e287dbf2d8f56',
+ 'provider_openrouter': '72ea0c14cdbcb2121275e90917c354ca5d1f8ade8e125d12c25720bb5b4f163f',
+ 'stt_gemini': 'c60022076d636f07fdab3545aca0b85c293c2a9b8591dfba06c45b2d27f97efb'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

@@ -4,12 +4,21 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
-## [1.11.2] - 2026-12-09
+## [1.12.1] - 2026-12-10
 
 - **Setup from the tray can manage models again in admin mode.** With admin mode on, Setup opened from the tray icon ran as administrator, so deleting or downloading a local model and Subtitles said "Setup is running as administrator". Setup now opens with your normal rights. If that ever fails, Setup says why and closes, and the Start menu's **Odicto Setup** opens a fresh one.
 - **Every shortcut in one place.** The **Shortcuts** page lists all eight keys in three groups: Speak (Dictate, Ask AI, Live `F7`), Edit and recover (Polish `F8`, Bring back speech `F9`, Cancel `Esc`) and AI memory (Keep `F6`, Clear `F5`). The Polish key moved here from the Polish page. **Home → How to use** adds Polish and Bring back speech cards and a line for `Esc`, `F6` and `F5`.
 - **Personal vocabulary as chips.** Each word is a chip with an ×, sorted A to Z. Enter, a comma or a pasted list adds words. Odicto still uses them in the order you added them, and a word past the Groq and Whisper limit is tagged "not for Groq or Whisper".
 - **Easier to read.** Try dictation is numbered steps with key caps (Click the box → press the keys → speak → press again). Long notes start with a bold phrase and short bullets. On Windows the Windows key shows as **Win**, not Cmd. The default microphone reads "· system default".
+
+## [1.12.0] - 2026-12-10
+
+- **Cohere Transcribe 2 Nano (fast offline ONNX speech engine):**
+  - Run **Cohere Transcribe 2 Nano** locally on CPU via ONNX Runtime (`AugmentedHearing/cohere-transcribe-2.0-nano-onnx`, Apache 2.0, ~722 MB) with zero new dependencies. Select it under Setup → **Speech** → **Speech engine** (Whisper stays the default; Cohere Nano supports 14 languages, excluding Hindi and Tamil).
+  - Lazy-loads on first use and unloads automatically after 10 minutes idle to keep resting RAM low.
+  - Managed directly in Setup's **Local models** section (download, cancel, delete, disk meter) and available in **Subtitle Studio**.
+- **Offline real-time live captions (`F7`):**
+  - Set **Live engine** to `cohere` (or `auto` with Cohere selected) to get real-time local captions in the Odicto pill while you speak, powered by built-in energy VAD and rolling partial transcription, with final text inserted once on release.
 
 ## [1.11.1] - 2026-12-09
 

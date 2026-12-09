@@ -102,8 +102,10 @@ GATE = {
     # tray tooltip mic, and Setup F9 editor (tests/test_microphone_control.py): 2578.
     # Plus 12 portable checks that Setup survives the restart its own Save asks for
     # (tests/test_setup_survives_restart.py): 2590.
-    # Plus 12 for setup clarity: all eight shortcuts, the vocabulary chips, Win for Cmd, the mic picker script: 2602.
-    "floor": 2602,
+    # Plus 9 portable checks for Cohere Transcribe 2 Nano (ONNX) and local live captions
+    # (tests/test_cohere_transcribe.py): 2599.
+    # Plus 12 for setup clarity: all eight shortcuts, the vocabulary chips, Win for Cmd, the mic picker script: 2611.
+    "floor": 2611,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.
