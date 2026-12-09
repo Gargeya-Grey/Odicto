@@ -496,6 +496,19 @@ class WatchLifetimeTests(unittest.TestCase):
         stop.set()
         thread.join(timeout=2)
 
+    def test_an_elevated_refusal_closes_the_server_even_while_pages_poll(self) -> None:
+        # A Start menu Setup must not reuse a server that refuses model files and uploads.
+        server = self._server(last_ago=0.0, clients_ago=(0.0,))
+        server.odicto_elevated_refused_at = time.monotonic() - setup_web.ELEVATED_CLOSE_S
+        self._watch(server)
+        server.shutdown.assert_called_once()
+
+    def test_a_recent_elevated_refusal_waits_for_its_reply_to_arrive(self) -> None:
+        server = self._server(last_ago=0.0, clients_ago=(0.0,))
+        server.odicto_elevated_refused_at = time.monotonic()
+        self._watch(server, wait_s=0.2)
+        server.shutdown.assert_not_called()
+
     def test_every_tick_runs_the_maintenance_and_one_that_fails_does_not_end_the_watch(self) -> None:
         enough = threading.Event()
         calls = 0

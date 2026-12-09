@@ -129,24 +129,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09, setup clarity review: mic refresh keeps an unsaved choice and redraws the picker, vocabulary keys
 # fold case like Python, paste lands at the caret, Safari IME Enter is ignored, refusal says to wait 10 s.
 # Every state changed by those script lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'e8d3c8633371f1e85a35e62c600a0f0e12fe81ada22b82f1fc6a4fe5de44c024',
- 'admin_unavailable': 'e6184fe8350f8696ec600af326b309cc99b2cfe20ea40edf2ad1fec6df884169',
- 'fresh_empty_env': '9cc4a5ea17d03d1712e8cfde55b4ca2af8c8ab386029f0356300201e615e598e',
- 'history_and_custom': '427651261a569bb5e4aab25846783ac46cc024f3d6a8c6693e84d6aba0d2dae0',
- 'hotkey_short': 'ef0296295b85391cac3f1d8154abcd9c7d1c3a8b49a251346460c1279c208c73',
- 'msg_err': 'f0bfaee780fe606a05458139d412ec949674c5334278e871eaf214692bd2e8e1',
- 'msg_neutral': '736f07514db330093b4e77564cc341656fdad7fb192b910d028bd1ab58f09e99',
- 'msg_ok': '13ecf0ab430472d8e4f9d8e66a38dc351a9b83cb77169c4ebc0e6aab8dbc39e7',
- 'polish_enabled': '5d533b6080b71936a7df04ac49912f302605af229e48b5090ba1f469d9048c1d',
- 'prompt_from_file': '92af68dc346670430755709ce0a8b5a07d0a9fedfc3911d3bd272ead1f9c9e73',
- 'prompt_from_inline_env': '25bafa121d90affbce772d04ac1da07781b0863e18ca7cd9390f533a08a0fc60',
- 'provider_gemini': '4f89c38d5c38a7819a14f3ef20f906292f05f5fc950065343b08d29fed53cec9',
- 'provider_groq': 'c3eede53f6c55bf16ae286a1ec9f2d1dd191114295e5d54162732afe4538b8ae',
- 'provider_meta': '2a66d3eb2f70ff56f81740c8e7ebf54eb100d3b501de01fa2068ba82fc6fb8fd',
- 'provider_none': '9cc4a5ea17d03d1712e8cfde55b4ca2af8c8ab386029f0356300201e615e598e',
- 'provider_ollama': 'a6f45ab095a35a20f7c953a5c49e3e92da70006336222eb89b10c19536e6d186',
- 'provider_openrouter': '7c024958f4aad32b02e8c2691423bad3704e45dfce31e69e3dc853cd0f257634',
- 'stt_gemini': 'dbbcf8d19e78dc09e609cf123f504c94d571c3f4aecf12a3e644cd6e8d81c0f1'}
+# 2026-12-09, setup clarity review 2: the mic picker shows each device's label and saves its name (no
+# selected_match), vocabulary keys use Python's casefold table, the elevated refusal says Setup closes now.
+# Every state changed by those script lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '21244d1a335e77a6cd546b860e5a5de60220dc0a232f1695e13982d82b917330',
+ 'admin_unavailable': 'e858cc2874e16c625fad51c5cb1b0521baaae781eaeb7f65624f359a0b048a49',
+ 'fresh_empty_env': 'a73fe4a04ba09e63f3ac085fbc352e09251bacdb37d7d0949da96e65adc736f0',
+ 'history_and_custom': '17f148ddce21c39920244e73934eb4127ec4efd77393b8b3db72ed2bbff75bbe',
+ 'hotkey_short': '9752f823252baa4f2c01def6647a9738c991568dd46fc02dbe2992d5a50c97e6',
+ 'msg_err': '830e723df2092613415be03c29af1c7eef28b5ecda3917169a19a411e7349836',
+ 'msg_neutral': 'd5a82d5ffad01ad65c78c7c336b40808862af3d8ed5a163f7d921a231f0ea628',
+ 'msg_ok': '74e0ce6a164a18ed40dd26e4ff0e963e40a9905ea887ee623711bc2e070c61da',
+ 'polish_enabled': '1f7902a603a978d00c5e358d1d881cd89605c43abd0103de875181b26b8fbb87',
+ 'prompt_from_file': 'af8110e9f7611dbd18d2daa78d6b6025d2ee07d9fa68fff335fa6cf9468d90d4',
+ 'prompt_from_inline_env': '25974a29c95aa3b8916807d23206d1b939622e9e2a7b272699eec0be21eb50c0',
+ 'provider_gemini': '48a1991321ddf00582ca96e829b8a0ab3c5df013313ce4add02fbad6cb08f5f2',
+ 'provider_groq': '69e8cc42f695bb950d069070a51a58c05c3f0fed2cd573d6a5dc00b1fafeab06',
+ 'provider_meta': 'e9492d8e132b5e361136a6382c1e3ed579a55b5901aaae4959cd6467073cfb66',
+ 'provider_none': 'a73fe4a04ba09e63f3ac085fbc352e09251bacdb37d7d0949da96e65adc736f0',
+ 'provider_ollama': '5412286722c314472eaeedf2592626ee07c80d074a8b12f47efb611a27a89118',
+ 'provider_openrouter': '237397ff6e864d2cbaea344c8f771c4be320cde3f3089db485cb7f4d100c70fe',
+ 'stt_gemini': 'daa9934c840f095ba26655e8bbdf0a2258bd5ada0a6d7b06ab6c0db8a0189f3b'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

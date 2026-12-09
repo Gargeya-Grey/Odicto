@@ -1349,10 +1349,28 @@ into system folders, and an elevated worker would parse an untrusted upload with
 Chosen: fix the launch, not the guard. `windows_admin.spawn_independent_as_shell_user` copies
 the desktop shell's (Explorer's) primary token, checks it is the same user and not elevated,
 and starts the usual short-lived launcher with `CreateProcessWithTokenW` and this environment.
-On any failure the tray falls back to the old elevated launch and logs why; the page then shows
-`ELEVATED_SETUP_MESSAGE`.
+When `CreateProcessWithTokenW` fails the tray falls back to the old elevated launch and logs why.
+Once the launcher exists, only its own non-zero exit code counts as failure; a timeout or an unreadable
+exit code is `ShellLaunchUncertain` and starts no elevated twin. An elevated Setup that refuses
+(model files or an upload) shows `ELEVATED_SETUP_MESSAGE` and its lifetime watcher closes it
+`ELEVATED_CLOSE_S` later, whatever the pages do, so a Start menu Setup never reuses it.
 
 Rejected: allowing deletes when elevated (reopens the junction risk); a second "Odicto Setup"
 logon task at limited rights (needs `admin_mode.ps1` changes and a switch re-toggle on every
 install); `IShellDispatch2::ShellExecute` through the shell's COM view (more moving parts, same
 result). Proof on Windows is by hand: admin mode on, tray → Setup, delete a model.
+
+## Microphone labels, not microphone names (December, v1.11.x)
+
+Owner report: the picker showed `Microphone (Yeti Stereo Microph`. Windows MME cuts device names
+to 31 characters, and Setup lists the default input's host API, which is MME. The first fix made
+the full name the saved value and taught the resolver and the page to map it back. Two review
+rounds then found the same class each time: a complete 31-character name taken for a cut, a short
+name winning a prefix match, two PortAudio snapshots joined by index, a resolver hit on an unlisted
+API. Every one came from one premise: that a guessed full name can be an identity.
+
+Chosen: the saved value and the device that opens never change; they stay PortAudio's MME name,
+resolved exactly as before. `recorder.device_label` only gives the text to show: the one longer
+name on WASAPI, WDM-KS or DirectSound (in that order) that starts with a 31-character MME name,
+when no device has exactly that name and no other row would show the same text. Any doubt shows
+the MME name. A wrong label can mislabel; it can never open another microphone.

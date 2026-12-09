@@ -152,7 +152,8 @@ class TestPageScriptRunsInNode(unittest.TestCase):
             "Odicto, odicto, Café, Café",
         ]
         samples += ["Straße, STRASSE, Example", "ΣΊΣΥΦΟΣ, σίσυφος, Odicto"]  # Python folds case further than lower()
-        helpers = self.functions("vocabKey", "vocabHas", "vocabSplit", "vocabBytes", "vocabStatus")
+        helpers = (re.search(r"^var VOCAB_FOLD = .*;$", TEMPLATE, re.M).group(0) + "\n"
+                   + self.functions("vocabKey", "vocabHas", "vocabSplit", "vocabBytes", "vocabStatus"))
         for text in samples:
             terms = vocabulary_terms({"GEMINI_TRANSCRIBE_VOCABULARY": text})
             fit = vocabulary_prompt({"GEMINI_TRANSCRIBE_VOCABULARY": text})
@@ -166,6 +167,26 @@ class TestPageScriptRunsInNode(unittest.TestCase):
             self.assertEqual(", ".join(result["all"]), fit, text[:30])
             self.assertEqual(result["gemini"], len(terms), text[:30])
 
+    def test_vocabulary_key_is_python_casefold(self):
+        # The page must merge exactly the terms the engines merge: no more (Turkish dotless i), no fewer (ẞ, ß).
+        import sys as _sys
+        import unicodedata
+
+        table = re.search(r"^var VOCAB_FOLD = .*;$", TEMPLATE, re.M).group(0)
+        chars = [chr(c) for c in range(_sys.maxunicode + 1)
+                 if chr(c).casefold() != chr(c) and unicodedata.category(chr(c)) != "Cn"]
+        words = ["Diyarbakır", "Diyarbakir", "Straße", "STRAẞE", "STRASSE", "ΣΊΣΥΦΟΣ", "σίσυφος", "ﬁle", "İstanbul"]
+        body = (table + "\n" + self.functions("vocabKey")
+                + "\nvar chars = %s, words = %s;" % (json.dumps(chars), json.dumps(words))
+                + "\nconsole.log(JSON.stringify({chars: chars.map(vocabKey), words: words.map(vocabKey)}));")
+        out = self.node(body)
+        # The engines normalise to NFC before casefold(), and so does the page.
+        expected = [unicodedata.normalize("NFC", c).casefold() for c in chars]
+        wrong = [(c, got, want) for c, got, want in zip(chars, out["chars"], expected) if got != want]
+        self.assertEqual(wrong[:10], [], "%d characters fold differently from Python" % len(wrong))
+        self.assertEqual(out["words"], [unicodedata.normalize("NFC", w).casefold() for w in words])
+        self.assertNotEqual(out["words"][0], out["words"][1], "Diyarbakır and Diyarbakir are different terms")
+
     def test_chips_sort_a_to_z_ignoring_case_but_keep_entry_order_for_status(self):
         helpers = self.functions("vocabBytes", "vocabStatus", "vocabSorted")
         out = self.node(helpers + "\nconsole.log(JSON.stringify(vocabSorted(['zeta','Odicto','alpha','Beta']).map(function (r) { return [r.term, r.index]; })));")
@@ -173,12 +194,14 @@ class TestPageScriptRunsInNode(unittest.TestCase):
 
 
 class TestMicrophonePickerScript(unittest.TestCase):
-    def test_default_label_and_selected_match(self):
+    def test_options_show_the_label_and_save_the_name(self):
         self.assertIn("' \\u00b7 system default'", TEMPLATE)
         self.assertNotIn("(system default)", TEMPLATE)
         body = TEMPLATE[TEMPLATE.index("function loadAudioDevices"):TEMPLATE.index("function loadLocalModels")]
-        self.assertIn("reply.selected_match", body)
-        self.assertIn("typeof reply.selected_match === 'string'", body)
+        self.assertIn("opt.value = d.name;", body)
+        self.assertIn("var label = typeof d.label === 'string' && d.label ? d.label : d.name;", body)
+        self.assertIn("var seen = Object.create(null);", body)
+        self.assertNotIn("selected_match", body)
 
 
 if __name__ == "__main__":

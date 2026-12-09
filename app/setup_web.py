@@ -996,33 +996,17 @@ def audio_devices_payload() -> dict:
     """Clean microphone list + live status from the running owner's heartbeat. Never opens a stream."""
     selected = (read_env_raw().get("AUDIO_INPUT_DEVICE") or "").strip()
     devices: list = []
-    listed: list = []
     dead_peak = 1e-3
     try:
         import recorder
-        listed = recorder.list_input_devices()
         devices = [
-            {"name": d["name"], "host_api": d.get("host_api", ""), "default": bool(d.get("default"))}
-            for d in listed
+            {"name": d["name"], "label": d.get("label") or d["name"], "host_api": d.get("host_api", ""),
+             "default": bool(d.get("default"))}
+            for d in recorder.list_input_devices()
         ]
         dead_peak = float(getattr(recorder.AudioRecorder, "DEAD_PEAK", 1e-3))
     except Exception:
         devices = []
-    # The picker lists full names, so a saved MME cut or an older name may not be listed as written.
-    # The display match comes from the resolver the recorder uses, so the page and dictation agree.
-    selected_match = ""
-    if selected:
-        try:
-            import recorder
-            hit = recorder.resolve_input_device(selected)
-            if hit is not None:
-                index = int(hit[0])
-                for row in listed:
-                    if int(row.get("index", -1)) == index:
-                        selected_match = str(row["name"])
-                        break
-        except Exception:
-            selected_match = ""
     active_device = ""
     device_fallback = False
     signal_low = False
@@ -1034,7 +1018,7 @@ def audio_devices_payload() -> dict:
         mic = health.get("microphone") if isinstance(health, dict) else None
         if (time.time() - updated_at) < 15.0 and isinstance(mic, dict) and not mic.get("closed"):
             dev = mic.get("device") if isinstance(mic.get("device"), dict) else {}
-            active_device = str(dev.get("name") or "").strip()
+            active_device = str(dev.get("label") or dev.get("name") or "").strip()
             device_fallback = bool(mic.get("device_fallback"))
             callbacks = int(mic.get("callback_count") or 0)
             peak = float(mic.get("input_peak") if mic.get("input_peak") is not None else 1.0)
@@ -1044,7 +1028,6 @@ def audio_devices_payload() -> dict:
     return {
         "ok": True,
         "selected": selected,
-        "selected_match": selected_match,
         "devices": devices,
         "active_device": active_device,
         "device_fallback": device_fallback,
@@ -1113,9 +1096,11 @@ _CLIENTS_LOCK = threading.Lock()
 _SPAWN_BLOCKED = threading.Event()
 # An administrator process that deletes or downloads folders can be steered by a planted link
 # into system folders, so an elevated Setup leaves model files and recordings alone.
-ELEVATED_SETUP_MESSAGE = ("Setup has administrator rights here, so it leaves model files alone for safety. "
-                          "Close every Setup tab, wait 10 seconds, open Odicto Setup from the Start menu, "
-                          "then try again.")
+ELEVATED_SETUP_MESSAGE = ("Setup had administrator rights, so it changed nothing and closes now for safety. "
+                          "Open Odicto Setup from the Start menu, then try again.")
+# After an elevated refusal the server closes this long after it, whatever the pages do: a fresh
+# Setup from the Start menu must not reuse it.
+ELEVATED_CLOSE_S = 3.0
 _SPAWN_BLOCKED_MESSAGE = "This setup page runs as administrator. Start Odicto with start_dictation.bat."
 
 
@@ -1802,6 +1787,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         # Download and delete change files, and the family reads and writes them as this account.
         if caller_is_elevated():
+            self.server.odicto_elevated_refused_at = time.monotonic()
             refuse("elevated", ELEVATED_SETUP_MESSAGE)
             return
         model = local_models.get_model((form.get("model") or [""])[0])
@@ -1918,6 +1904,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         if caller_is_elevated():
             # The worker would inherit the administrator token while it parses an untrusted file.
+            self.server.odicto_elevated_refused_at = time.monotonic()
             self._send_json_status(403, {"ok": False, "error": "elevated"})
             return
         self._touch()
@@ -2290,6 +2277,9 @@ def _watch_lifetime(
         now = time.monotonic()
         last = server.odicto_last_request
         bye = server.odicto_bye_at
+        refused = getattr(server, "odicto_elevated_refused_at", None)
+        if refused is not None and now - refused >= ELEVATED_CLOSE_S:
+            break
         if bye is not None and last <= bye and now - bye >= grace_s and not _live_clients(server, now, live_s):
             break
         if now - last >= idle_s:

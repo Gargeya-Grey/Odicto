@@ -19,64 +19,47 @@ _SYNTHETIC_INPUT_NAMES = frozenset({
 })
 
 
-# Windows MME truncates device names to 31 characters; the same physical
-# microphone appears with its full name on the other Windows host APIs, so a
-# cut MME name can be expanded back.
+# Windows MME cuts device names to 31 characters. The same microphone keeps its full name on the
+# other Windows host APIs, so the picker and the status line can show that name. It is a label only:
+# the saved value and the device that opens stay the MME name, so a wrong label never opens another mic.
 _MME_NAME_LIMIT = 31
 _FULL_NAME_HOST_APIS = ("Windows WASAPI", "Windows WDM-KS", "Windows DirectSound")
 
 
-def _full_device_name(name: str, host_api_name: str, devices, hostapis=None) -> str:
-    """Full device name for a name MME cut at 31 characters, or ``name`` stripped.
+def device_label(raw_name: str, host_api_name: str, devices, hostapis) -> str:
+    """The name to show for a device: its full name when MME cut it, else the name itself.
 
-    Pass the raw PortAudio name: a cut that ends in a space is still 31 characters there.
-
-    ``name`` is the MME device name, ``host_api_name`` its host API name, and
-    ``devices`` the PortAudio device list (``hostapis`` optional: a
-    ``query_hostapis()`` list). When the name is a 31-character MME cut, input
-    devices on other host APIs whose name starts with it (case-insensitively)
-    and is longer are matched: the first preferred API that has matches decides,
-    and exactly one distinct full name replaces the cut. Ambiguous or missing
-    matches keep the original name. Metadata only; never raises.
+    ``raw_name`` is PortAudio's unstripped name. A 31-character MME name is a cut only when no
+    other input device has exactly that name; it then takes the one longer name that starts with
+    it on the first of WASAPI, WDM-KS or DirectSound that has any. Anything else, or any doubt,
+    keeps the name. Never raises.
     """
     try:
-        if not isinstance(name, str):
-            return name
-        if host_api_name != "MME" or len(name) != _MME_NAME_LIMIT:
-            return name.strip()
-        prefix = name.lower()
-        if not prefix.strip():
-            return name.strip()
-        if hostapis is None:
-            hostapis = list(sd.query_hostapis())
-        api_names = []
-        for api in hostapis:
-            try:
-                api_names.append(str(api.get("name", "")))
-            except Exception:
-                api_names.append("")
-        found = {}
+        shown = str(raw_name).strip()
+        if host_api_name != "MME" or len(str(raw_name)) != _MME_NAME_LIMIT:
+            return shown
+        prefix = str(raw_name).lower()
+        api_names = [str(api.get("name", "")) if isinstance(api, dict) else "" for api in hostapis]
+        longer: dict = {}
         for info in devices:
-            try:
-                if int(info.get("max_input_channels", 0)) <= 0:
-                    continue
-                other = str(info.get("name", "")).strip()
-                if len(other) <= len(name) or not other.lower().startswith(prefix):
-                    continue
-                api_idx = int(info.get("hostapi", -1))
-                api_name = api_names[api_idx] if 0 <= api_idx < len(api_names) else ""
-                if not api_name or api_name == host_api_name:
-                    continue
-                found.setdefault(api_name, set()).add(other)
-            except Exception:
+            if int(info.get("max_input_channels", 0)) <= 0:
                 continue
+            idx = int(info.get("hostapi", -1))
+            api = api_names[idx] if 0 <= idx < len(api_names) else ""
+            other = str(info.get("name", ""))
+            if api == "MME" or not api:
+                continue
+            if other.strip().lower() == shown.lower():
+                return shown  # a complete 31-character name, not a cut
+            if len(other.strip()) > _MME_NAME_LIMIT and other.lower().startswith(prefix):
+                longer.setdefault(api, set()).add(other.strip())
         for api in _FULL_NAME_HOST_APIS:
-            matches = found.get(api)
-            if matches:
-                return next(iter(matches)) if len(matches) == 1 else name.strip()
-        return name.strip()
+            names = longer.get(api)
+            if names:
+                return next(iter(names)) if len(names) == 1 else shown
+        return shown
     except Exception:
-        return name.strip() if isinstance(name, str) else name
+        return str(raw_name).strip() if isinstance(raw_name, str) else ""
 
 
 def _preferred_host_api_index() -> Optional[int]:
@@ -111,10 +94,9 @@ def _default_input_index() -> Optional[int]:
 def list_input_devices() -> List[dict]:
     """Clean, deduplicated list of available microphones on the OS default host API.
 
-    MME names cut at 31 characters are expanded to the device's full name (see
-    ``_full_device_name``); ``index`` stays the MME index. Metadata queries
-    only: never opens a stream and never raises. Each row has ``index``,
-    ``name``, ``host_api``, and ``default``.
+    Metadata queries only: never opens a stream and never raises. Each row has
+    ``index``, ``name`` (the value to save), ``label`` (the name to show: the full name of an
+    MME cut, see ``device_label``), ``host_api``, and ``default``.
     """
     try:
         devices = list(sd.query_devices())
@@ -139,8 +121,6 @@ def list_input_devices() -> List[dict]:
     def _collect(api_filter: Optional[int]) -> List[dict]:
         rows: List[dict] = []
         seen: set = set()
-        pending: list = []
-        expanded_by: dict = {}
         for index, info in enumerate(devices):
             try:
                 if int(info.get("max_input_channels", 0)) <= 0:
@@ -150,38 +130,28 @@ def list_input_devices() -> List[dict]:
                     continue
                 name = str(info.get("name", "")).strip()
                 norm = name.lower()
-                if not name or norm in _SYNTHETIC_INPUT_NAMES:
+                if not name or norm in _SYNTHETIC_INPUT_NAMES or norm in seen:
                     continue
-                api_name = _host_name(api_idx)
-                full = _full_device_name(str(info.get("name", "")), api_name, devices, hostapis)
-                full_norm = full.lower()
-                if full_norm != norm and full_norm in expanded_by:
-                    # Two devices would show the same full name: neither is expanded.
-                    expanded_by[full_norm].add(index)
-                elif full_norm != norm:
-                    expanded_by[full_norm] = {index}
+                seen.add(norm)
                 is_default = (index == default_idx) or (
                     bool(default_name) and norm == default_name and api_idx == preferred_api
                 )
-                pending.append((index, name, norm, full, full_norm, api_name, is_default))
-            except Exception:
-                continue
-        for index, name, norm, full, full_norm, api_name, is_default in pending:
-            try:
-                if full_norm != norm and (len(expanded_by.get(full_norm, ())) > 1
-                                          or any(other == full_norm for _, _, other, *_ in pending)):
-                    full, full_norm = name, norm
-                if full_norm in seen:
-                    continue
-                seen.add(full_norm)
                 rows.append({
                     "index": index,
-                    "name": full,
-                    "host_api": api_name,
+                    "name": name,
+                    "label": device_label(str(info.get("name", "")), _host_name(api_idx), devices, hostapis),
+                    "host_api": _host_name(api_idx),
                     "default": bool(is_default),
                 })
             except Exception:
                 continue
+        # Two rows that would show the same label show their own names instead.
+        counts: dict = {}
+        for row in rows:
+            counts[row["label"].lower()] = counts.get(row["label"].lower(), 0) + 1
+        for row in rows:
+            if counts[row["label"].lower()] > 1:
+                row["label"] = row["name"]
         return rows
 
     rows = _collect(preferred_api)
@@ -232,12 +202,9 @@ def resolve_input_device(wanted: str) -> Optional[tuple]:
         for index, name, norm, _ in pool:
             if norm == target:
                 return index, name
-        prefixed = [(len(norm), index, name) for index, name, norm, _ in pool if _prefix_match(norm, target)]
-        if prefixed:
-            # The longest name that shares the prefix is the closest device: a short complete name
-            # that happens to start a longer saved name is another microphone.
-            _, index, name = max(prefixed, key=lambda hit: hit[0])
-            return index, name
+        for index, name, norm, _ in pool:
+            if _prefix_match(norm, target):
+                return index, name
     for pool in pools:
         hits = [(index, name) for index, name, norm, _ in pool if target in norm]
         if len(hits) == 1:
@@ -480,8 +447,10 @@ class AudioRecorder:
                                 self._device_index = int(index)
                                 info = sd.query_devices(int(index))
                                 api_name = str(sd.query_hostapis(info["hostapi"])["name"])
-                                name = _full_device_name(str(info["name"]), api_name, list(sd.query_devices()))
-                                self._device_info = {"index": int(index), "name": name,
+                                self._device_info = {"index": int(index), "name": str(info["name"]),
+                                                     "label": device_label(str(info["name"]), api_name,
+                                                                           list(sd.query_devices()),
+                                                                           list(sd.query_hostapis())),
                                                      "host_api": api_name,
                                                      "sample_rate": self.sample_rate, "channels": self.channels}
                         except Exception:
@@ -573,9 +542,11 @@ class AudioRecorder:
             pass
 
     def active_device_name(self) -> str:
-        """Cached name of the currently open microphone, or '' if unknown. Never queries PortAudio."""
+        """Cached display name of the open microphone (its full name when MME cut it), or ''. Never queries PortAudio."""
         info = getattr(self, "_device_info", None)
-        return str(info.get("name", "")).strip() if isinstance(info, dict) else ""
+        if not isinstance(info, dict):
+            return ""
+        return str(info.get("label") or info.get("name", "")).strip()
 
     def health_snapshot(self) -> dict:
         """Observe the existing stream; never reopen or alter the microphone."""

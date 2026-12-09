@@ -195,11 +195,13 @@ def spawn_independent_as_shell_user(args, timeout: float = 30.0) -> None:
                                            ct.byref(startup), ct.byref(info)):
             raise ct.WinError(ct.get_last_error())
         handles.extend([info.hProcess, info.hThread])
+        # From here the launcher exists. Only its own non-zero exit code proves it started nothing;
+        # every other outcome may still end with a Setup running, so it is uncertain, never a failure.
         if w.k32.WaitForSingleObject(info.hProcess, int(timeout * 1000)) != _WAIT_OBJECT_0:
             raise ShellLaunchUncertain("the launcher did not finish in time")
         code = wintypes.DWORD(0)
         if not w.k32.GetExitCodeProcess(info.hProcess, ct.byref(code)):
-            raise ct.WinError(ct.get_last_error())
+            raise ShellLaunchUncertain(f"the launcher's exit code is unreadable ({ct.get_last_error()})")
         if code.value:
             raise RuntimeError(f"the launcher exited with code {code.value}")
     finally:
