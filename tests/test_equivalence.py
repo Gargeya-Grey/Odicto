@@ -118,24 +118,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09: Speech > Whisper gained the "Use Whisper when the cloud fails" switch (LOCAL_SPEECH_BACKUP,
 # hidden while Whisper is the engine), the section note says "Optional backup", and its help text says audio
 # stays in memory to retry later (no background auto-retry). Every state changed only on those lines.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': 'b9d86463422f5aacfe62dbe22f5a8ae1064f9a902566702925c404bbd2add142',
- 'provider_meta': '49e2e890c9422f61725775e9a74ba71bfe981663250b1649bfdea1b9a1f4e21c',
- 'provider_openrouter': '86b78eacc5a865dba228aa65690661c35d9a51d70cd9825e9054004ec1b3907d',
- 'provider_gemini': 'ef87f1e74422ede064f60bbb6f1154334f0f17f639c9e025f8d73a1b1a26516b',
- 'provider_ollama': 'ae93930b5daf64f5cec68effe44bedce03a19b900ce8013c4fad3ca49623dcfd',
- 'provider_none': 'b9d86463422f5aacfe62dbe22f5a8ae1064f9a902566702925c404bbd2add142',
- 'provider_groq': '199f8086e285e64f64a7e48e44dfc744ce3f86c3816040303302671b23e59de1',
- 'polish_enabled': '02f8b2c30aba0b99e6c6ef6073ad6cee6975fd34d6863b114cec8bf626e156f7',
- 'history_and_custom': '13f12135dca4a6fa1d7df3c45fb9c9cdc536bef0b2a06c399abc8dca0b4566f3',
- 'hotkey_short': '7ae67e8a9ff3ca27a573ce6507e25d31fea350d96d201cc7b8e407448de1d45d',
- 'stt_gemini': '66651482d1e59ac535dd26eef9de9d82ffef565cf0ac12142966c0a475210f84',
- 'prompt_from_file': 'a927cad0cc309efa0268d24d91bd67dcd633de3955b3f9c98b391acbaee81c4f',
- 'prompt_from_inline_env': '5848e3f338f5c8dc4cebb2e9505038ffa642b0078b97038e71b2c7aaa005ca13',
- 'msg_ok': 'c2a63ff8d3b5c0b06443c461db327f2830db6f07e1b5e9a10a5e72bd40b22f37',
- 'msg_err': '5098e80e6d7f1d0ad042945a27bf5ebba98e251811fc1bc0232d4fdf3137ab6a',
- 'msg_neutral': '991dac2926aac6f1a839f09b4ceb410b10275f0df40fc712a434c790eb528634',
- 'admin_on': 'b61c3c660516870fe155138566a059c6dcfa77cf3b2294e67c1be4f974c45a43',
- 'admin_unavailable': '39beff80b7a553da6cbba10812a198bf8c84209025da7365d720a184892f5ffa'}
+# 2026-12-09: v1.11.0 adds the Microphone picker section on Speech (loaded from /audio/devices), updates the
+# Speech subtitle for F9 recovery + opt-in local backup, and adds the Bring back speech (RECOVER_HOTKEY) row
+# on Shortcuts. Every state changed only on those lines and the VERSION badge.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '36cb6e608a315f7bffc7a5f9a14fe64f71488ffe3bce5f152aa371578f1664ee',
+ 'provider_meta': '533bf59650524dcd9b99522998c926374a7a9f222cd276e18551d88b702b07c0',
+ 'provider_openrouter': 'c9a5e61d0091ce2da4a4126a2255c56c5dee81bf856c619d2106bb1c89bff158',
+ 'provider_gemini': 'b12fa2aebfe878734d9f58767053b35c0cf3c8865bb094bfe36f2b50c3ce08cf',
+ 'provider_ollama': '9a64dfe775c1e286b9047a37bd26ef1b83953230b52b7623ebf1b1ba260039b9',
+ 'provider_none': '36cb6e608a315f7bffc7a5f9a14fe64f71488ffe3bce5f152aa371578f1664ee',
+ 'provider_groq': 'd371f3f8316037d6b3fe6858c8ea4ab08366fe76f601924da789a2d6bcbe3c6e',
+ 'polish_enabled': 'eed7d95a1e0846d574c1bbed41a5ea6f528d7344a6d70e0eab12c100296eb9ac',
+ 'history_and_custom': '482719687c6decba7d164f2629d9fc29284b6d6a3d4bfcedf609e2255294eba9',
+ 'hotkey_short': '9d08eaf2b51ec387168e46f7302f5b8522a7ad4aa5d8c3c468ff8e3335a587d1',
+ 'stt_gemini': 'ffab38a5a112f7458eee88bbaaf1799106ad3aa0a88050d76cc1c0f143e61d5c',
+ 'prompt_from_file': 'e6addd42156c29802a0be4d627c81fd8333c8d7240b4a453ef5ec72873d88f3f',
+ 'prompt_from_inline_env': 'c659eb558418c32313aaad75d279b83967971d9cf11268c33811adc1dc0c1d83',
+ 'msg_ok': '5570878a5555697419ea7e5c32defeeb699399d7d34de278cd695841d18ee8ea',
+ 'msg_err': '29e31ae9442f297ed99378ec7e39e3e40debcd81266b54656d638293f43ea9cb',
+ 'msg_neutral': '1bcbb9efbae5ab1ed7f95ca94ccda0e283c582b6949431ea71d6eb5ba752e16a',
+ 'admin_on': 'ea3849ceec37af540c1323e5867833cf391ca6dd7e89f9221dd6c0df05dd87a9',
+ 'admin_unavailable': 'c1f59de5c09f2d8886d69f2e450e4fda08017977c5c886c3ec473fdbadbfc8a7'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

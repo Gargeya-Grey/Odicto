@@ -11,6 +11,150 @@ import soundfile as sf
 START_CUE_HZ = 880.0
 CUE_SECONDS = 0.08
 
+# Synthetic Windows capture wrappers that mirror whichever device is currently default;
+# hiding them from the microphone picker prevents duplicate/confusing choices.
+_SYNTHETIC_INPUT_NAMES = frozenset({
+    "microsoft sound mapper - input",
+    "primary sound capture driver",
+})
+
+
+def _preferred_host_api_index() -> Optional[int]:
+    """Host API index of PortAudio's default input device, or None if unavailable."""
+    try:
+        info = sd.query_devices(kind="input")
+        if isinstance(info, dict) and "hostapi" in info:
+            return int(info["hostapi"])
+    except Exception:
+        pass
+    return None
+
+
+def _default_input_index() -> Optional[int]:
+    """PortAudio index of the system default input device, or None."""
+    try:
+        default = getattr(sd.default, "device", None)
+        idx = default[0] if isinstance(default, (list, tuple)) and len(default) >= 1 else default
+        if isinstance(idx, (int, np.integer)) and int(idx) >= 0:
+            return int(idx)
+    except Exception:
+        pass
+    try:
+        info = sd.query_devices(kind="input")
+        if isinstance(info, dict) and "index" in info and int(info["index"]) >= 0:
+            return int(info["index"])
+    except Exception:
+        pass
+    return None
+
+
+def list_input_devices() -> List[dict]:
+    """Clean, deduplicated list of available microphones on the OS default host API.
+
+    Metadata queries only: never opens a stream and never raises. Each row has
+    ``index``, ``name``, ``host_api``, and ``default``.
+    """
+    try:
+        devices = list(sd.query_devices())
+    except Exception:
+        return []
+    preferred_api = _preferred_host_api_index()
+    default_idx = _default_input_index()
+    default_name = ""
+    if default_idx is not None and 0 <= default_idx < len(devices):
+        default_name = str(devices[default_idx].get("name", "")).strip().lower()
+
+    def _host_name(api_index: int) -> str:
+        try:
+            return str(sd.query_hostapis(api_index)["name"])
+        except Exception:
+            return ""
+
+    def _collect(api_filter: Optional[int]) -> List[dict]:
+        rows: List[dict] = []
+        seen: set = set()
+        for index, info in enumerate(devices):
+            try:
+                if int(info.get("max_input_channels", 0)) <= 0:
+                    continue
+                api_idx = int(info.get("hostapi", -1))
+                if api_filter is not None and api_idx != api_filter:
+                    continue
+                name = str(info.get("name", "")).strip()
+                norm = name.lower()
+                if not name or norm in _SYNTHETIC_INPUT_NAMES or norm in seen:
+                    continue
+                seen.add(norm)
+                is_default = (index == default_idx) or (
+                    bool(default_name) and norm == default_name and api_idx == preferred_api
+                )
+                rows.append({
+                    "index": index,
+                    "name": name,
+                    "host_api": _host_name(api_idx),
+                    "default": bool(is_default),
+                })
+            except Exception:
+                continue
+        return rows
+
+    rows = _collect(preferred_api)
+    if not rows and preferred_api is not None:
+        rows = _collect(None)
+    return rows
+
+
+def resolve_input_device(wanted: str) -> Optional[tuple]:
+    """Resolve a saved microphone name to ``(index, name)``, or None if not connected.
+
+    Prefers the OS default host API, matches exact names first, then handles Windows
+    MME's 31-character truncation via prefix matching, then unambiguous substring match.
+    Metadata queries only: never opens a stream and never raises.
+    """
+    target = (wanted or "").strip().lower()
+    if not target:
+        return None
+    try:
+        devices = list(sd.query_devices())
+    except Exception:
+        return None
+    preferred_api = _preferred_host_api_index()
+    candidates = []
+    for index, info in enumerate(devices):
+        try:
+            if int(info.get("max_input_channels", 0)) <= 0:
+                continue
+            name = str(info.get("name", "")).strip()
+            norm = name.lower()
+            if not name or norm in _SYNTHETIC_INPUT_NAMES:
+                continue
+            api_idx = int(info.get("hostapi", -1))
+            candidates.append((index, name, norm, api_idx))
+        except Exception:
+            continue
+    if not candidates:
+        return None
+
+    def _prefix_match(a: str, b: str) -> bool:
+        return min(len(a), len(b)) >= 20 and (a.startswith(b) or b.startswith(a))
+
+    pools = (
+        [c for c in candidates if preferred_api is not None and c[3] == preferred_api],
+        candidates,
+    )
+    for pool in pools:
+        for index, name, norm, _ in pool:
+            if norm == target:
+                return index, name
+        for index, name, norm, _ in pool:
+            if _prefix_match(norm, target):
+                return index, name
+    for pool in pools:
+        hits = [(index, name) for index, name, norm, _ in pool if target in norm]
+        if len(hits) == 1:
+            return hits[0]
+    return None
+
 
 class _MicrophoneOpenFailed(RuntimeError):
     """Every open attempt failed and no stream was left half-open."""
@@ -51,17 +195,21 @@ class AudioRecorder:
     MME_LATENCY_SECONDS: float = 1.0
 
     def __init__(self, sample_rate: int = 16000, channels: int = 1, max_seconds: float = 0,
-                 *, start_cue_enabled: bool = False) -> None:
+                 *, start_cue_enabled: bool = False, input_device: str = "") -> None:
         """Initializes the audio recorder and opens the persistent input stream.
 
         Args:
             sample_rate: The sample rate for recording, default 16000 (Whisper optimized).
             channels: The number of audio channels, default 1 (mono).
             max_seconds: Longest session kept, in seconds; 0 means no limit.
+            start_cue_enabled: Play a soft beep when recording starts.
+            input_device: Preferred microphone name; blank uses the system default.
         """
         self.sample_rate: int = sample_rate
         self.start_cue_enabled = start_cue_enabled
         self.channels: int = channels
+        self._preferred_device: str = (input_device or "").strip()
+        self._device_fallback: bool = False
         self.recording: bool = False
         self.audio_data: List[np.ndarray] = []
         self.last_audio_array: Optional[np.ndarray] = None
@@ -181,62 +329,93 @@ class AudioRecorder:
                 self._callback(indata, frames, time_info, status, _generation=_gen)
 
             device = self._device_index
+            using_preferred = False
+            if device is None and self._preferred_device:
+                resolved = resolve_input_device(self._preferred_device)
+                if resolved is not None:
+                    device = resolved[0]
+                    using_preferred = True
+                    self._device_fallback = False
+                    if attempt == 0:
+                        print(f"Using preferred microphone '{resolved[1]}' (device {device}).", flush=True)
+                else:
+                    self._device_fallback = True
+                    if attempt == 0:
+                        print(
+                            f"Preferred microphone '{self._preferred_device}' not connected; "
+                            "using system default.",
+                            flush=True,
+                        )
+            elif device is None:
+                self._device_fallback = False
             if device is None:
                 fallback = self._fallback_input_device()
                 if fallback is not None:
                     device = fallback[0]
                     print(f"No default microphone; using '{fallback[1]}' (device {device}).", flush=True)
-            preferred = self._input_latency(device)
-            # A driver may refuse the deep buffer; the same attempt then tries "low".
-            for latency in ((preferred, "low") if preferred != "low" else ("low",)):
-                stream = None
-                try:
-                    stream = sd.InputStream(
-                        device=device,
-                        samplerate=self.sample_rate,
-                        channels=self.channels,
-                        callback=bound_callback,
-                        dtype="float32",
-                        blocksize=1024,
-                        latency=latency,
+            device_choices = (device, None) if using_preferred else (device,)
+            for chosen in device_choices:
+                if chosen is None and using_preferred:
+                    self._device_fallback = True
+                    print(
+                        f"Preferred microphone '{self._preferred_device}' could not open; "
+                        "falling back to system default.",
+                        flush=True,
                     )
-                    if self._closed.is_set():
-                        stream.close()
-                        return
-                    stream.start()
-                    self._stream = stream
-                    # Metadata only, off the audio callback; no second capture stream.
+                    fallback = self._fallback_input_device()
+                    if fallback is not None:
+                        chosen = fallback[0]
+                preferred = self._input_latency(chosen)
+                # A driver may refuse the deep buffer; the same attempt then tries "low".
+                for latency in ((preferred, "low") if preferred != "low" else ("low",)):
+                    stream = None
                     try:
-                        index = stream.device
-                        if isinstance(index, (int, np.integer)):
-                            self._device_index = int(index)
-                            info = sd.query_devices(int(index))
-                            self._device_info = {"index": int(index), "name": str(info["name"]),
-                                                 "host_api": str(sd.query_hostapis(info["hostapi"])["name"]),
-                                                 "sample_rate": self.sample_rate, "channels": self.channels}
-                    except Exception:
-                        self._device_info = {}
-                    if attempt:
-                        print(
-                            f"Microphone ready after {attempt + 1} attempts.",
-                            flush=True,
+                        stream = sd.InputStream(
+                            device=chosen,
+                            samplerate=self.sample_rate,
+                            channels=self.channels,
+                            callback=bound_callback,
+                            dtype="float32",
+                            blocksize=1024,
+                            latency=latency,
                         )
-                    return
-                except Exception as e:
-                    last_error = e
-                    print(f"Microphone not ready ({e}); retrying...", flush=True)
-                    if stream is not None:
+                        if self._closed.is_set():
+                            stream.close()
+                            return
+                        stream.start()
+                        self._stream = stream
+                        # Metadata only, off the audio callback; no second capture stream.
                         try:
-                            stream.abort()
+                            index = stream.device
+                            if isinstance(index, (int, np.integer)):
+                                self._device_index = int(index)
+                                info = sd.query_devices(int(index))
+                                self._device_info = {"index": int(index), "name": str(info["name"]),
+                                                     "host_api": str(sd.query_hostapis(info["hostapi"])["name"]),
+                                                     "sample_rate": self.sample_rate, "channels": self.channels}
                         except Exception:
-                            pass
-                        # A failed close propagates unchanged: it must never
-                        # authorize another open (see _MicrophoneOpenFailed).
-                        try:
-                            stream.close(ignore_errors=False)
-                        except Exception:
-                            self._stale_streams.append(stream)
-                            raise
+                            self._device_info = {}
+                        if attempt:
+                            print(
+                                f"Microphone ready after {attempt + 1} attempts.",
+                                flush=True,
+                            )
+                        return
+                    except Exception as e:
+                        last_error = e
+                        print(f"Microphone not ready ({e}); retrying...", flush=True)
+                        if stream is not None:
+                            try:
+                                stream.abort()
+                            except Exception:
+                                pass
+                            # A failed close propagates unchanged: it must never
+                            # authorize another open (see _MicrophoneOpenFailed).
+                            try:
+                                stream.close(ignore_errors=False)
+                            except Exception:
+                                self._stale_streams.append(stream)
+                                raise
         raise _MicrophoneOpenFailed(
             f"Could not open microphone after {len(delays)} attempts: {last_error}"
         ) from last_error
@@ -302,6 +481,11 @@ class AudioRecorder:
         except Exception:
             pass
 
+    def active_device_name(self) -> str:
+        """Cached name of the currently open microphone, or '' if unknown. Never queries PortAudio."""
+        info = getattr(self, "_device_info", None)
+        return str(info.get("name", "")).strip() if isinstance(info, dict) else ""
+
     def health_snapshot(self) -> dict:
         """Observe the existing stream; never reopen or alter the microphone."""
         with self._lock:
@@ -317,6 +501,8 @@ class AudioRecorder:
         return {"callback_age_s": round(time.monotonic() - self._last_callback, 2),
                 "callback_count": callback_count,
                 "closed": self._closed.is_set(), "device": dict(self._device_info),
+                "preferred_device": getattr(self, "_preferred_device", ""),
+                "device_fallback": bool(getattr(self, "_device_fallback", False)),
                 "input_peak": round(peak, 6), "input_rms": round(rms, 6),
                 "last_capture": dict(self._last_capture_signal) if self._last_capture_signal else None}
 

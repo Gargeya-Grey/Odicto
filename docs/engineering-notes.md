@@ -1277,3 +1277,22 @@ Built on top of the verified backend without weakening any privacy, ownership, o
   key cannot be fixed without losing kept words (the card says so). A cloud choice with no saved
   key still resolves to local Whisper (a setup gap, not a failure). AI mode is not rerun on
   recovered speech: the user gets their words, not a late reply.
+
+## Preferred microphone control (December, v1.11.0)
+
+- **Field cause.** Plugging in a camera (Sony ZV-E10) moved the Windows default input device to a
+  near-silent camera mic (`input_peak = 3.1e-05`), starving dictation and degrading transcriptions
+  with no visible indicator in the tray or Setup.
+- **Design.** `AUDIO_INPUT_DEVICE` (blank = system default) stores a microphone name rather than a
+  fragile PortAudio index. `recorder.list_input_devices()` filters to the OS default host API,
+  hides Windows synthetic mapper/capture wrappers, and deduplicates names without opening a stream.
+  `recorder.resolve_input_device()` matches exact names first, then handles Windows MME's 31-char
+  truncation via bidirectional prefix match, then cross-API and unambiguous substring fallbacks.
+  If the preferred mic is unplugged or refuses to open, `AudioRecorder` falls back gracefully to
+  the system default (`device_fallback=True` in `health_snapshot()`) and re-resolves the preferred
+  mic on the next reconnect/restart.
+- **Visibility.** `indicator.tray_tooltip(mic_name)` shows the active microphone on a second line
+  when known. Setup's Speech page queries `POST /audio/devices` (CSRF-protected, `no-store`) and
+  reads the running owner's fresh `dictation-health.json` (zero extra audio streams) to display
+  the live microphone and warn when `input_peak < DEAD_PEAK` or when fallback is active.
+  `RECOVER_HOTKEY` is now editable and validated on Setup's Shortcuts page alongside `POLISH_HOTKEY`.
