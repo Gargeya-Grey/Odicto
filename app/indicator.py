@@ -545,11 +545,29 @@ def _launch_setup_page() -> None:
 
     Setup's Save restarts Odicto, and the restart stops this owner with its tree. A plain
     child would be inside that tree, so a Setup opened here would end its own Save.
+
+    An elevated owner (Windows admin mode) starts Setup with the desktop shell's normal-rights
+    token: an elevated Setup refuses model downloads, deletes and recordings. If that fails,
+    Setup still opens, elevated, and says what it cannot do there.
     """
+    args = [sys.executable, os.path.join(str(ROOT), "odicto.py"), "setup"]
     try:
+        from windows_admin import ShellLaunchUncertain, caller_is_elevated, spawn_independent_as_shell_user
+
+        if caller_is_elevated():
+            try:
+                spawn_independent_as_shell_user(args)
+                return
+            except ShellLaunchUncertain as e:
+                # The normal-rights launcher may still start Setup; a second, elevated one would race it.
+                print(f"Warning: Setup is slow to open ({e}); not starting another copy.", flush=True)
+                return
+            except Exception as e:
+                print(f"Warning: Setup opens as administrator ({type(e).__name__}: {e}); "
+                      "model files and Subtitles stay locked there.", flush=True)
         from platforms.base import spawn_independent
 
-        spawn_independent([sys.executable, os.path.join(str(ROOT), "odicto.py"), "setup"])
+        spawn_independent(args)
     except Exception as e:
         print(f"Warning: could not open setup page: {e}", flush=True)
 

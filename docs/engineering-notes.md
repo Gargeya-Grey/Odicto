@@ -1337,3 +1337,65 @@ PIDs, not consoles or groups. `tests/test_setup_survives_restart.py` proves it w
 in a private fixture root: a fake owner, one ordinary child (stopped) and one child that calls the
 real stop (survives and reports the owner stopped). Before the fix it failed on macOS with the
 owner left running.
+
+## Setup from an admin-mode tray opens with normal rights (December, v1.11.x)
+
+Owner report: deleting a local model from Setup said "Setup is running as administrator".
+Cause: with admin mode on, the owner runs elevated, and the tray started Setup as its own
+(independent) child, so Setup inherited the administrator token. The refusal itself stays:
+an administrator process that deletes or writes folders can be steered by a planted junction
+into system folders, and an elevated worker would parse an untrusted upload with full rights.
+
+Chosen: fix the launch, not the guard. `windows_admin.spawn_independent_as_shell_user` copies
+the desktop shell's (Explorer's) primary token, checks it is the same user and not elevated,
+and starts the usual short-lived launcher with `CreateProcessWithTokenW` and this environment.
+When `CreateProcessWithTokenW` fails the tray falls back to the old elevated launch and logs why.
+Once the launcher exists, only its own non-zero exit code counts as failure; a timeout or an unreadable
+exit code is `ShellLaunchUncertain` and starts no elevated twin. An elevated Setup that refuses
+(model files or an upload) shows `ELEVATED_SETUP_MESSAGE` and its lifetime watcher closes it
+`ELEVATED_CLOSE_S` later, whatever the pages do. Until then `/status` says `retiring`, and a new
+Setup (`setup_web.take_setup_lease`, used by the source and the managed launch) waits for it to
+let go of the lease instead of reusing it.
+
+Rejected: allowing deletes when elevated (reopens the junction risk); a second "Odicto Setup"
+logon task at limited rights (needs `admin_mode.ps1` changes and a switch re-toggle on every
+install); `IShellDispatch2::ShellExecute` through the shell's COM view (more moving parts, same
+result). Proof on Windows is by hand: admin mode on, tray → Setup, delete a model.
+
+## Full microphone names wait for WASAPI (December, v1.11.x)
+
+Owner report: the picker showed `Microphone (Yeti Stereo Microph`. Windows MME cuts device names
+to 31 characters, and Setup lists the default input's host API, which is MME.
+
+Tried and withdrawn on the same branch, after three review rounds found the same fault class:
+(1) save the full name and map it back to the MME device; (2) keep the MME name as the value and
+show a guessed full name as a label. Both join an MME device to a WASAPI or DirectSound device by
+name prefix, and PortAudio gives no identity that proves the two are one endpoint: a complete
+31-character name, an MME-only device and two devices with one prefix each defeat it. A label
+that can name another microphone is not acceptable in a picker that exists to stop hijacks.
+
+Chosen: no guessing. The picker and status line show PortAudio's names as before. The real fix
+is to list and open Windows microphones through WASAPI, where names are whole and are the
+identity. It changes the stream layer (MME's `MME_LATENCY_SECONDS` tuning, the login-time
+endpoint retry, `resolve_input_device`'s truncation matching for saved names), so it is its own
+change with a live check on Windows. Kept from the branch: the picker's " · system default"
+suffix, a redraw of the custom picker after refresh, and a prototype-free map of listed names.
+
+The tray launcher keeps one deliberate line: a non-zero exit of the short-lived launcher is a
+failure that allows the elevated fallback. That launcher only exits non-zero when Python raised
+before `Popen` returned, so no Setup exists; treating it as uncertain would leave a user with no
+Setup at all after a real failure.
+
+## Vocabulary chips never drop a term the engines keep (December, v1.11.x)
+
+The engines split terms, `strip()` them, normalise to NFC and dedupe by `casefold()`
+(`speech_engines.vocabulary_terms`). The page cannot run Python's Unicode 15 tables, and the
+browser's own NFC and case mapping are newer, so they merge spellings Python keeps apart (review
+found `x\u0315\u0897` against `x\u0897\u0315`). The page therefore strips exactly Python's white
+space, folds with a casefold table generated from Python (every code point is tested), and does
+not normalise. It may show two chips the engines treat as one (composed and decomposed "Café");
+it never drops one they keep.
+
+Accepted with the review cap reached (round 4): an elevated Setup that refuses closes after
+`ELEVATED_CLOSE_S` even if another of its tabs holds unsaved edits. It only exists when the
+normal-rights launch failed, and its page says why it closes.

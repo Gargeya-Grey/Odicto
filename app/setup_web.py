@@ -709,6 +709,11 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         except ValueError:
             recover_hotkey = ""
 
+    def env_shown(key: str) -> str:
+        """A key the page only shows, as the app resolves it: the saved value (a blank means off),
+        else this process's environment, else the built-in default."""
+        return env_raw(key) if key in current else os.environ.get(key, ENV_DEFAULTS[key]).strip()
+
     audio_input_device = env_raw("AUDIO_INPUT_DEVICE")
     audio_device_extra = (
         f'<option value="{html.escape(audio_input_device)}" selected>'
@@ -915,6 +920,9 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__OPENROUTER_STT_MODEL__": html.escape(env_or("OPENROUTER_STT_MODEL")),
         "__AUDIO_INPUT_DEVICE_EXTRA__": audio_device_extra,
         "__RECOVER_HOTKEY__": html.escape(recover_hotkey),
+        "__CANCEL_HOTKEY__": html.escape(env_shown("CANCEL_HOTKEY")),
+        "__RESET_CONTEXT_HOTKEY__": html.escape(env_shown("RESET_CONTEXT_HOTKEY")),
+        "__KEEP_CONTEXT_KEYS__": html.escape(env_shown("CTRL_KEEP_CONTEXT_KEYS")),
         "__HOTKEY__": html.escape(hotkey),
         "__AI_HOTKEY__": html.escape(ai_hotkey),
         "__LIVE_HOTKEY__": html.escape(live_hotkey),
@@ -1088,6 +1096,15 @@ _CLIENTS_LOCK = threading.Lock()
 # the page from the elevated owner). An Odicto it started now would run elevated with
 # no logon task and no quit event, and a normal stop could not end it.
 _SPAWN_BLOCKED = threading.Event()
+# An administrator process that deletes or downloads folders can be steered by a planted link
+# into system folders, so an elevated Setup leaves model files and recordings alone.
+ELEVATED_SETUP_MESSAGE = ("Setup had administrator rights, so it changed nothing and closes now for safety. "
+                          "Open Odicto Setup from the Start menu, then try again.")
+# After an elevated refusal the server closes this long after it, whatever the pages do: a fresh
+# Setup from the Start menu must not reuse it.
+ELEVATED_CLOSE_S = 3.0
+# How long a new Setup waits for a closing (retiring) one to let go of the lease.
+SETUP_RETIRING_WAIT_S = 15.0
 _SPAWN_BLOCKED_MESSAGE = "This setup page runs as administrator. Start Odicto with start_dictation.bat."
 
 
@@ -1501,7 +1518,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json(pull_status())
             return
         if path == "/status":
-            self._send_json(runtime_status(), no_store=True)
+            status = runtime_status()
+            # A refusing elevated Setup is closing: a new Setup must wait for it, not reuse it.
+            status["retiring"] = getattr(self.server, "odicto_elevated_refused_at", None) is not None
+            self._send_json(status, no_store=True)
             return
         if path == "/openrouter-models":
             from openrouter_catalog import ensure_openrouter_catalog
@@ -1774,7 +1794,8 @@ class _Handler(BaseHTTPRequestHandler):
             return
         # Download and delete change files, and the family reads and writes them as this account.
         if caller_is_elevated():
-            refuse("elevated", "Setup is running as administrator. Close it, open Setup normally, then try again.")
+            self.server.odicto_elevated_refused_at = time.monotonic()
+            refuse("elevated", ELEVATED_SETUP_MESSAGE)
             return
         model = local_models.get_model((form.get("model") or [""])[0])
         family = local_models.family_of(model) if model else None
@@ -1890,6 +1911,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         if caller_is_elevated():
             # The worker would inherit the administrator token while it parses an untrusted file.
+            self.server.odicto_elevated_refused_at = time.monotonic()
             self._send_json_status(403, {"ok": False, "error": "elevated"})
             return
         self._touch()
@@ -2213,7 +2235,13 @@ class _SetupServer(ThreadingHTTPServer):
 
 
 def _existing_setup_url(port: int) -> str:
-    """The URL of a setup page already serving on ``port``, or ""."""
+    """The URL of a setup page already serving on ``port`` that a new Setup may reuse, or ""."""
+    url, retiring = _existing_setup(port)
+    return "" if retiring else url
+
+
+def _existing_setup(port: int) -> tuple:
+    """(URL, retiring) of this install's setup page on ``port``; ("", False) when there is none."""
     import http.client
 
     try:
@@ -2225,11 +2253,33 @@ def _existing_setup_url(port: int) -> str:
         finally:
             conn.close()
     except (OSError, ValueError):
-        return ""
+        return "", False
     if (isinstance(payload, dict) and payload.get("service") == _SERVICE_NAME
             and payload.get("install_id") == _install_id()):
-        return f"http://127.0.0.1:{port}"
-    return ""
+        return f"http://127.0.0.1:{port}", bool(payload.get("retiring"))
+    return "", False
+
+
+def take_setup_lease(lease, first_port: int, wait_s: float = None, poll_s: float = 0.25):
+    """Enter ``lease`` (None), or name the Setup page to reuse: ``(url, port)``, ``("", 0)`` when busy.
+
+    A page that is retiring (an elevated Setup that refused and is closing) is never reused: this
+    waits up to ``wait_s`` for it to let go of the lease and then owns it."""
+    deadline = time.monotonic() + (SETUP_RETIRING_WAIT_S if wait_s is None else wait_s)
+    retiring = False  # once seen, kept: a closing server stops answering /status before it frees the lease
+    while True:
+        try:
+            lease.__enter__()
+            return None
+        except OSError:
+            for candidate in range(first_port, first_port + 10):
+                url, closing = _existing_setup(candidate)
+                if url and not closing:
+                    return url, candidate
+                retiring = retiring or closing
+            if not retiring or time.monotonic() >= deadline:
+                return "", 0
+            time.sleep(poll_s)
 
 
 def _live_clients(server, now: float, live_s: float) -> int:
@@ -2262,6 +2312,9 @@ def _watch_lifetime(
         now = time.monotonic()
         last = server.odicto_last_request
         bye = server.odicto_bye_at
+        refused = getattr(server, "odicto_elevated_refused_at", None)
+        if refused is not None and now - refused >= ELEVATED_CLOSE_S:
+            break
         if bye is not None and last <= bye and now - bye >= grace_s and not _live_clients(server, now, live_s):
             break
         if now - last >= idle_s:
@@ -2282,17 +2335,13 @@ def _lifetime_thread(server, stop: threading.Event, poll_s: float = 1.0) -> thre
 def run_server(port: int = 8765, open_browser: bool = True) -> None:
     from state_lock import StateLease
     lease = StateLease(DATA_ROOT / "setup.lock")
-    try:
-        lease.__enter__()
-    except OSError:
-        first = int(os.getenv("SETUP_PORT", str(port)))
-        for candidate in range(first, first + 10):
-            existing = _existing_setup_url(candidate)
-            if existing:
-                if open_browser:
-                    webbrowser.open(existing)
-                return
-        raise RuntimeError("This installation's Setup is busy; close its existing page before trying again")
+    reuse = take_setup_lease(lease, int(os.getenv("SETUP_PORT", str(port))))
+    if reuse is not None:
+        if not reuse[0]:
+            raise RuntimeError("This installation's Setup is busy; close its existing page before trying again")
+        if open_browser:
+            webbrowser.open(reuse[0])
+        return
     try:
         if not os.environ.get("ODICTO_MANAGED_HOME"):
             from migration_guard import check_source

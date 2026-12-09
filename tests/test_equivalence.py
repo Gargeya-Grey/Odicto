@@ -122,26 +122,41 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # Speech subtitle for F9 recovery + opt-in local backup, and adds the Bring back speech (RECOVER_HOTKEY) row
 # on Shortcuts. Every state changed only on those lines and the VERSION badge.
 # 2026-12-09: Added Cohere Transcribe 2 Nano (local ONNX) to Speech engine radio/select and Live engine select.
-_GOLDEN_PAGE_HASHES = {
-    "fresh_empty_env": "5cf636b20dba3ee70c22c66c1039d6a3b3a28ec3c95b178b2d4bd62355a466f8",
-    "provider_meta": "a327a941425199b27d67dd7bf58ed6d30cbff58c614f86229f24d957a53d5fec",
-    "provider_openrouter": "297008032784f08564f8765499df8e998834fcad5015f34476284c2a189b9f68",
-    "provider_gemini": "080f23ad88f9e1c48c35fd3c2b3804712ce3faaf73ff9fed20731be3859a9082",
-    "provider_ollama": "67b5fd04a3feb8318fee477ba63f2a646dd02915ff7062bf1e8e984418b79f0b",
-    "provider_none": "5cf636b20dba3ee70c22c66c1039d6a3b3a28ec3c95b178b2d4bd62355a466f8",
-    "provider_groq": "6509f45ecd7b689b76687d9937c032b14049f933d54e09e551f0b85ba009e61b",
-    "polish_enabled": "ae26a53555941893d9d927214db81d906207470528c074b4905d46bfa07b3266",
-    "history_and_custom": "06305cf52f3619a5c1182f80718c1c0e09b1e9489e91600eca8a100f6d195414",
-    "hotkey_short": "04e6c8dff4f787cb28b317f938e7040fd52324e00b6185e3bb48fd703bd03dae",
-    "stt_gemini": "681f28223cce84367e0b71e07974fe2a357d620abd279224f53398b37ae36b3b",
-    "prompt_from_file": "4d08ab467b158749b53076e565bc6364a9acfa1164b8ab5ff427d87f956d0b8b",
-    "prompt_from_inline_env": "31b0dd0e12bf87594adf54967efe456e9ff3d355bee0192757831fa7377a1979",
-    "msg_ok": "d8fbb09a5abbabe765ca380995af429d690ccf285058905afb754a1d3e714afb",
-    "msg_err": "652922267fec739d404e60e964b252f910883bd7dbab10c4b71c3c82353cef16",
-    "msg_neutral": "8e34749d1ce4ac935e446c0560643f60dc8dfd1d4a662926cd47ff75410bc97b",
-    "admin_on": "4baf73e6e06cf8e0f724a14edb674737a35d28b5de986c8419dce94719b3a248",
-    "admin_unavailable": "26c77056accc4b06f78db98f54d98c102cd7a9bef888c12d38b2c888a1a56619",
-}
+# 2026-12-09, setup clarity: Shortcuts lists all eight keys in three groups (Polish and Bring back move to it, Cancel,
+# Keep and Clear AI memory are shown from the config), Polish keeps a pointer row, Home gains Polish and Bring back cards
+# and a strip for the other keys, Try dictation is numbered steps, Personal vocabulary is chips over the same hidden field,
+# and long notes became a bold lead plus short bullets. Every state changed by the same lines and nothing else.
+# 2026-12-09, setup clarity: the elevated-Setup refusal text names the Start menu Setup. Only that line changed.
+# 2026-12-09, setup clarity review: mic refresh keeps an unsaved choice and redraws the picker, vocabulary keys
+# fold case like Python, paste lands at the caret, Safari IME Enter is ignored, refusal says to wait 10 s.
+# Every state changed by those script lines only.
+# 2026-12-09, setup clarity review 2: the mic picker shows each device's label and saves its name (no
+# selected_match), vocabulary keys use Python's casefold table, the elevated refusal says Setup closes now.
+# Every state changed by those script lines only.
+# 2026-12-09, setup clarity review 3: the mic picker shows PortAudio names again (no labels), vocabulary keys use
+# a full generated casefold table, the over-budget tag says "not for Groq or Whisper", step arrows have empty alt
+# text. Every state changed by those lines only.
+# 2026-12-09, setup clarity review 4: vocabulary strips Python's white space and does not normalise in the browser.
+# Every state changed by those script lines only.
+# 2026-12-10: merged with v1.12.0 (Cohere engine rows); every state is the union of both changes.
+_GOLDEN_PAGE_HASHES = {'admin_on': '5b0c26befaee592a8390083bd62134fc4160e50e67a71875be7495bba8c09180',
+ 'admin_unavailable': 'e858cd07c0c2fabe0f09fe404a7b8bebaa0cc1e7b5b09979eae4331dfbd7888d',
+ 'fresh_empty_env': '89da6f32fe46197b61e0df9808b59d9afb80214c1a1035b7ec9cefc1aabb6525',
+ 'history_and_custom': 'a2f893b338e902e3880541a2c10d355ea51fa4fb6e8886ddcbdc040edcf91e5a',
+ 'hotkey_short': 'a05c765b024c14d74588f93f50e56ff7dde51b01e1173b26dfed10c761682147',
+ 'msg_err': '51ec32bbcfa61eca702ff1d576c033e9a92e704c005a3e75f6074f9a5319b954',
+ 'msg_neutral': 'be04f746899a9556d1e45489c8b6aa46844397fc0c2d547b3dad16910719c838',
+ 'msg_ok': '10ca64b027815db773e722b76d53a568d38f42236929f8517b67fea00e4c37fd',
+ 'polish_enabled': '0e49acef105d5f00335e626973788555aacac060e075c8ca75dc53c77c373902',
+ 'prompt_from_file': 'e0094a74273db932466e38412fa9710aab2f76013cf0bd4c98a4bab70e8f5467',
+ 'prompt_from_inline_env': '2ffdd2bf0c5915999ec8b3ebc0ff96b16cc305fc1b9826b33efa142c678a079d',
+ 'provider_gemini': 'ee954e31682b355302ca83737603533e9cabcb217b91a34b953186df274fe329',
+ 'provider_groq': 'af69291e50768b7b4fe0c6b5d27762a36d6c6f941a96311ec946cbe8673fa64c',
+ 'provider_meta': '8068b9b149b2951a968d842909248da049b019f02575e57e0486ce0dc9739903',
+ 'provider_none': '89da6f32fe46197b61e0df9808b59d9afb80214c1a1035b7ec9cefc1aabb6525',
+ 'provider_ollama': '9002f7a60673e36e68ba5d3d2987852af125751bd0b65098ed1e287dbf2d8f56',
+ 'provider_openrouter': '72ea0c14cdbcb2121275e90917c354ca5d1f8ade8e125d12c25720bb5b4f163f',
+ 'stt_gemini': 'c60022076d636f07fdab3545aca0b85c293c2a9b8591dfba06c45b2d27f97efb'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

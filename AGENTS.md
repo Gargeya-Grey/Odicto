@@ -282,7 +282,9 @@ supplied it) with:
   the rest. The page sends its own upload id, so Cancel reaches a job whose id it never received.
   One job at a time runs in its own process (`app/file_transcription.py`), which exits when Setup's pipe
   closes. PyAV opens only an allow-list of demuxers, so playlist and concat scripts cannot read other files.
-  An elevated Setup refuses uploads, downloads and deletes. Transcripts live in memory only and are never logged.
+  An elevated Setup refuses uploads, downloads and deletes. So the tray of an elevated (admin-mode)
+  owner opens Setup with the desktop shell's normal-rights token
+  (`windows_admin.spawn_independent_as_shell_user`); only when that fails does Setup open elevated. Transcripts live in memory only and are never logged.
 - First Ollama pull downloads the LLM (size depends on model). Odicto only
   starts/calls Ollama when `LLM_PROVIDER=ollama`.
 - **Config cascade:** generic `LLM_*` keys (`LLM_MODEL`, `LLM_MAX_TOKENS`,

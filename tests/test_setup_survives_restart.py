@@ -263,11 +263,34 @@ import json, sys
 from unittest.mock import patch
 sys.path.insert(0, sys.argv[1])
 import indicator
+import windows_admin
 from platforms import base
-with patch.object(base, "spawn_independent") as spawn:
+with patch.object(windows_admin, "caller_is_elevated", return_value=False), \
+     patch.object(base, "spawn_independent") as spawn:
     indicator._launch_setup_page()
 print(json.dumps({"calls": [list(call.args[0]) for call in spawn.call_args_list],
                   "expected": [sys.executable, indicator.os.path.join(str(indicator.ROOT), "odicto.py"), "setup"]}))
+"""
+
+
+_ELEVATED_TRAY_PROBE = r"""
+import json, sys
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+import indicator
+import windows_admin
+from platforms import base
+results = {}
+effects = {"elevated_shell_fails": RuntimeError("no desktop shell window"),
+           "elevated_shell_slow": windows_admin.ShellLaunchUncertain("the launcher did not finish in time")}
+for case in ("normal", "elevated", "elevated_shell_fails", "elevated_shell_slow"):
+    shell_effect = effects.get(case)
+    with patch.object(windows_admin, "caller_is_elevated", return_value=case != "normal"), \
+         patch.object(windows_admin, "spawn_independent_as_shell_user", side_effect=shell_effect) as shell, \
+         patch.object(base, "spawn_independent") as plain:
+        indicator._launch_setup_page()
+    results[case] = {"shell": shell.call_count, "plain": plain.call_count}
+print(json.dumps(results))
 """
 
 
@@ -284,6 +307,47 @@ class TestTraySetupLaunch(unittest.TestCase):
         report = json.loads(done.stdout.strip().splitlines()[-1])
         self.assertEqual(report["calls"], [report["expected"]])
 
+
+    def test_elevated_owner_opens_setup_with_normal_rights(self):
+        # Admin mode: an elevated Setup refuses model files, so the tray hands Setup the shell's token.
+        data = tempfile.mkdtemp(prefix="odicto-tray-")
+        self.addCleanup(lambda: __import__("shutil").rmtree(data, ignore_errors=True))
+        env = _child_env(data)
+        env["QT_QPA_PLATFORM"] = "offscreen"
+        done = subprocess.run([sys.executable, "-c", _ELEVATED_TRAY_PROBE, APP_DIR], env=env, cwd=data,
+                              capture_output=True, text=True, timeout=120)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        report = json.loads(done.stdout.strip().splitlines()[-1])
+        self.assertEqual(report["normal"], {"shell": 0, "plain": 1})
+        self.assertEqual(report["elevated"], {"shell": 1, "plain": 0})
+        self.assertEqual(report["elevated_shell_fails"], {"shell": 1, "plain": 1}, "Setup must still open")
+        self.assertEqual(report["elevated_shell_slow"], {"shell": 1, "plain": 0},
+                         "a launcher that may still start Setup must not get an elevated twin")
+
+
+class TestShellLaunchParts(unittest.TestCase):
+    def test_environment_block_is_nul_separated_and_skips_drive_entries(self):
+        import windows_admin
+
+        block = windows_admin.environment_block({"PATH": "C:\\bin", "=C:": "C:\\x", "A": "1", "BAD": "x\0y"})
+        self.assertTrue(block.endswith("\0\0"))
+        self.assertEqual(block[:-1].split("\0")[:-1], ["A=1", "PATH=C:\\bin"])
+
+    def test_launch_command_runs_the_independent_launcher(self):
+        import windows_admin
+        from platforms import base
+
+        line = windows_admin.shell_launch_command(["C:\\Program Files\\py.exe", "odicto.py", "setup"])
+        self.assertIn('"' + base._INDEPENDENT_LAUNCH + '"', line)
+        self.assertIn('"C:\\Program Files\\py.exe" odicto.py setup', line)
+
+    def test_shell_launch_refuses_off_windows(self):
+        import windows_admin
+
+        if sys.platform == "win32":
+            return
+        with self.assertRaises(RuntimeError):
+            windows_admin.spawn_independent_as_shell_user(["x"])
 
 if __name__ == "__main__":
     unittest.main()
