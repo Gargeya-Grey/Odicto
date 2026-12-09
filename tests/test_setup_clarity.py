@@ -7,6 +7,8 @@ functions in Node and are compared with the Python rule in app/speech_engines.py
 from __future__ import annotations
 
 import json
+import unicodedata
+import os
 import re
 import shutil
 import subprocess
@@ -90,6 +92,14 @@ class TestEveryShortcutIsListed(unittest.TestCase):
         self.assertIn('id="keycaps_row_keep" data-chords="f6,f7"', page)
         self.assertIn('id="keycaps_row_reset" data-chords=""', page)
 
+    def test_shown_keys_follow_a_process_override_when_nothing_is_saved(self):
+        from unittest import mock
+
+        with mock.patch.dict(os.environ, {"CANCEL_HOTKEY": "ctrl+q", "RESET_CONTEXT_HOTKEY": "f10"}):
+            page, _ = parse()
+        self.assertIn('id="keycaps_row_cancel" data-chords="ctrl+q"', page)
+        self.assertIn('id="keycaps_row_reset" data-chords="f10"', page)
+
     def test_no_placeholder_is_left_behind(self):
         page, _ = parse()
         self.assertNotRegex(page, r"__[A-Z_]+__")
@@ -149,10 +159,10 @@ class TestPageScriptRunsInNode(unittest.TestCase):
             "A" * 100 + ", " + "B" * 100 + ", short, " + "C" * 40,
             ", ".join("Term%d" % i for i in range(120)),
             "語" * 74 + ", x, " + "語" * 5,
-            "Odicto, odicto, Café, Café",
+            "Odicto, odicto, Café, CAFÉ",
         ]
         samples += ["Straße, STRASSE, Example", "ΣΊΣΥΦΟΣ, σίσυφος, Odicto"]  # Python folds case further than lower()
-        helpers = ("\n".join(re.findall(r"^var VOCAB_FOLD.*;$", TEMPLATE, re.M)) + "\n"
+        helpers = ("\n".join(re.findall(r"^var VOCAB_(?:FOLD|EDGE_SPACE).*;$", TEMPLATE, re.M)) + "\n"
                    + self.functions("vocabKey", "vocabHas", "vocabSplit", "vocabBytes", "vocabStatus"))
         for text in samples:
             terms = vocabulary_terms({"GEMINI_TRANSCRIBE_VOCABULARY": text})
@@ -169,30 +179,46 @@ class TestPageScriptRunsInNode(unittest.TestCase):
 
     def test_vocabulary_key_is_python_casefold(self):
         # The page must merge exactly the terms the engines merge: no more (Turkish dotless i, characters only a
-        # newer Unicode knows), no fewer (ẞ, ß). Every code point, NFC first as the engines do.
+        # newer Unicode knows), no fewer (ẞ, ß). Every code point; the page does not normalise (see vocabSplit).
         import sys as _sys
         import unicodedata
 
-        tables = "\n".join(re.findall(r"^var VOCAB_FOLD.*;$", TEMPLATE, re.M))
+        tables = "\n".join(re.findall(r"^var VOCAB_(?:FOLD|EDGE_SPACE).*;$", TEMPLATE, re.M))
         words = ["Diyarbakır", "Diyarbakir", "Straße", "STRAẞE", "STRASSE", "ΣΊΣΥΦΟΣ", "σίσυφος", "ﬁle", "İstanbul"]
         body = (tables + "\n" + self.functions("vocabKey")
                 + "\nvar changed = [];"
                 "\nfor (var c = 0; c <= 0x10FFFF; c++) { if (c >= 0xD800 && c <= 0xDFFF) continue;"
-                " var ch = String.fromCodePoint(c), k = vocabKey(ch); if (k !== ch.normalize('NFC')) changed.push([c, k]); }"
+                " var ch = String.fromCodePoint(c), k = vocabKey(ch); if (k !== ch) changed.push([c, k]); }"
                 "\nconsole.log(JSON.stringify({changed: changed, words: %s.map(vocabKey)}));" % json.dumps(words))
         out = self.node(body)
         want = {}
         for c in range(_sys.maxunicode + 1):
             if 0xD800 <= c <= 0xDFFF:
                 continue
-            nfc = unicodedata.normalize("NFC", chr(c))
-            if nfc.casefold() != nfc:
-                want[c] = nfc.casefold()
+            if chr(c).casefold() != chr(c):
+                want[c] = chr(c).casefold()
         got = {c: k for c, k in out["changed"]}
         self.assertEqual(sorted(set(got) ^ set(want))[:10], [], "code points folded on one side only")
         self.assertEqual([c for c in want if got[c] != want[c]][:10], [], "code points folded differently")
-        self.assertEqual(out["words"], [unicodedata.normalize("NFC", w).casefold() for w in words])
+        self.assertEqual(out["words"], [w.casefold() for w in words])
         self.assertNotEqual(out["words"][0], out["words"][1], "Diyarbakır and Diyarbakir are different terms")
+
+    def test_the_page_never_merges_terms_the_engines_keep(self):
+        # Browser NFC (newer Unicode) and trim() differ from Python's; the page uses neither, so it can only
+        # keep more spellings than the engines, never fewer.
+        samples = ["x\u0315\u0897, x\u0897\u0315", "\ufeffOdicto, Odicto", "Caf\u00e9, Cafe\u0301", "A\u001c, A",
+                   "Straße, STRASSE"]
+        tables = "\n".join(re.findall(r"^var VOCAB_(?:FOLD|EDGE_SPACE).*;$", TEMPLATE, re.M))
+        helpers = tables + "\n" + \
+            self.functions("vocabKey", "vocabHas", "vocabSplit")
+        for text in samples:
+            out = self.node("var VOCAB = {terms: []};\n" + helpers
+                            + "\nvocabSplit(%s).forEach(function (t) { if (!vocabHas(t)) VOCAB.terms.push(t); });"
+                            "\nconsole.log(JSON.stringify(VOCAB.terms));" % json.dumps(text))
+            engines = vocabulary_terms({"GEMINI_TRANSCRIBE_VOCABULARY": text})
+            self.assertGreaterEqual(len(out), len(engines), text)
+            kept = {unicodedata.normalize("NFC", t.strip()).casefold() for t in out}
+            self.assertTrue({t.casefold() for t in engines} <= kept, text)
 
     def test_chips_sort_a_to_z_ignoring_case_but_keep_entry_order_for_status(self):
         helpers = self.functions("vocabBytes", "vocabStatus", "vocabSorted")

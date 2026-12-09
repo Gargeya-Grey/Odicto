@@ -671,6 +671,15 @@ class TakeSetupLeaseTests(unittest.TestCase):
             self.assertIsNone(setup_web.take_setup_lease(lease, 8765, wait_s=5.0, poll_s=0.01))
         self.assertEqual(lease.tries, 4)
 
+    def test_a_retiring_page_that_stops_answering_is_still_waited_out(self) -> None:
+        # The closing server answers /status once, then goes quiet while its cleanup still holds the lease.
+        answers = iter([("http://x", True)])
+        lease = self._Lease(free_after=4)
+        with mock.patch.object(setup_web, "_existing_setup",
+                               side_effect=lambda p: next(answers, ("", False)) if p == 8765 else ("", False)):
+            self.assertIsNone(setup_web.take_setup_lease(lease, 8765, wait_s=5.0, poll_s=0.01))
+        self.assertEqual(lease.tries, 5)
+
     def test_busy_with_no_page_gives_up_at_once(self) -> None:
         lease = self._Lease(99)
         with mock.patch.object(setup_web, "_existing_setup", return_value=("", False)):

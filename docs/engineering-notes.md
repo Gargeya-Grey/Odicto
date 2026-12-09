@@ -1385,3 +1385,17 @@ The tray launcher keeps one deliberate line: a non-zero exit of the short-lived 
 failure that allows the elevated fallback. That launcher only exits non-zero when Python raised
 before `Popen` returned, so no Setup exists; treating it as uncertain would leave a user with no
 Setup at all after a real failure.
+
+## Vocabulary chips never drop a term the engines keep (December, v1.11.x)
+
+The engines split terms, `strip()` them, normalise to NFC and dedupe by `casefold()`
+(`speech_engines.vocabulary_terms`). The page cannot run Python's Unicode 15 tables, and the
+browser's own NFC and case mapping are newer, so they merge spellings Python keeps apart (review
+found `x\u0315\u0897` against `x\u0897\u0315`). The page therefore strips exactly Python's white
+space, folds with a casefold table generated from Python (every code point is tested), and does
+not normalise. It may show two chips the engines treat as one (composed and decomposed "Café");
+it never drops one they keep.
+
+Accepted with the review cap reached (round 4): an elevated Setup that refuses closes after
+`ELEVATED_CLOSE_S` even if another of its tabs holds unsaved edits. It only exists when the
+normal-rights launch failed, and its page says why it closes.

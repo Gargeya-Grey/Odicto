@@ -4576,8 +4576,13 @@ function initLeafPreview() {
 // Chips edit GEMINI_TRANSCRIBE_VOCABULARY, the hidden field that is saved. Chips show A to Z; the saved order is
 // the order the terms were added, because the engines use it (see vocabStatus).
 var VOCAB = { terms: [] };
+// Python's str.strip() white space, not the browser's trim() (which also strips U+FEFF and keeps U+001C-U+001F).
+var VOCAB_EDGE_SPACE = /^[\u0009\u000a\u000b\u000c\u000d\u001c\u001d\u001e\u001f\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+|[\u0009\u000a\u000b\u000c\u000d\u001c\u001d\u001e\u001f\u0020\u0085\u00a0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]+$/g;
+// The engines split, strip, NFC-normalise and casefold. The page splits and strips the same way but does not
+// normalise: the browser's Unicode can be newer than Python's and would merge terms Python keeps apart. So the
+// page may keep two spellings that the engines merge, and never drops one they keep.
 function vocabSplit(text) {
-  return String(text || '').split(/[,\uff0c\r\n]+/).map(function (t) { return t.trim().normalize('NFC'); }).filter(Boolean);
+  return String(text || '').split(/[,\uff0c\r\n]+/).map(function (t) { return t.replace(VOCAB_EDGE_SPACE, ''); }).filter(Boolean);
 }
 // Python's str.casefold() (Unicode 15.0.0), as the engines dedupe terms, from a table generated with Python and
 // checked by tests/test_setup_clarity.py. The browser's own case mapping is never used: a newer Unicode in the
@@ -4591,7 +4596,7 @@ function vocabKey(term) {
     Object.keys(VOCAB_FOLD.multi).forEach(function (k) { VOCAB_FOLD_MAP.set(k, VOCAB_FOLD.multi[k]); });
   }
   var out = '';
-  for (var ch of term.normalize('NFC')) out += VOCAB_FOLD_MAP.has(ch) ? VOCAB_FOLD_MAP.get(ch) : ch;
+  for (var ch of term) out += VOCAB_FOLD_MAP.has(ch) ? VOCAB_FOLD_MAP.get(ch) : ch;
   return out;
 }
 function vocabHas(term) {

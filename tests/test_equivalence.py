@@ -135,24 +135,26 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09, setup clarity review 3: the mic picker shows PortAudio names again (no labels), vocabulary keys use
 # a full generated casefold table, the over-budget tag says "not for Groq or Whisper", step arrows have empty alt
 # text. Every state changed by those lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'a85f97b4c90b6e2528e39eda2114800f4e4729140a30f49d33542ea55eda5f22',
- 'admin_unavailable': 'e947e996a17519dfa91e47509ae7f6be02a734d2102b6edec046faeb4945b6a2',
- 'fresh_empty_env': 'dfde2b3c7a162fdf9f6889ee5060913a60d00a495d7bc7200fe44c9c5081aeaf',
- 'history_and_custom': '958041ce6eed5cad21a8691cfd9e6933374ee40cd0a38feb36d72a02c58b4d15',
- 'hotkey_short': '361f78179a8a5260f8893ca3cf1b7dadf11edfb0ef595ea8225c2753dd3e5d6f',
- 'msg_err': '0516ea5217e6a5fe1749fac3bf6ea52ed8ac2188c45516c53eef07b776b657a7',
- 'msg_neutral': 'fce107774425e76687ff036bc495ab9bd829bacfb5ef3ff3daa59508f5a4e21f',
- 'msg_ok': '0a1254e1484b2b5d4cab8b6b37aa079514b0a855eb3a12a6a9be91b7c5fe6840',
- 'polish_enabled': 'cb6504e2423b4a4e51fb685746e198dd220cce6c7617208093c3a724249811c9',
- 'prompt_from_file': '86e94a3caea7fdf2d9f65a9b6045fe490899397003a41c46d3ed44dc96f9ade8',
- 'prompt_from_inline_env': 'c5cfdb61f077d528189364c23b758c810a5b3de14cbced83e4201dd663abcba6',
- 'provider_gemini': 'c3ed78434d31100586188727a4797fea4f47575025318421a4632629e7a7b2a8',
- 'provider_groq': '5b6773f2e25aaf281ba0b3eddd642d56de8dbc9b0d577bedbaeed039e4897a3b',
- 'provider_meta': '135c7bcaeb94af200d43d4c6098d4254dfab8814b1bca6d0216e3ec61213e86f',
- 'provider_none': 'dfde2b3c7a162fdf9f6889ee5060913a60d00a495d7bc7200fe44c9c5081aeaf',
- 'provider_ollama': '2c28c4e4501e4564397ec9d53b7461b98135a1385478f2a365b2873c8e394c04',
- 'provider_openrouter': '91b7adf3e5ab15fdced05c9e69b5dbaf73e19241055c4f74abaf907c6f8bd144',
- 'stt_gemini': '4378289ef82c9d3cb4ce5f48b7a884eb526a27c645f8cc4877aa058ad7449d0d'}
+# 2026-12-09, setup clarity review 4: vocabulary strips Python's white space and does not normalise in the browser.
+# Every state changed by those script lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'ca94d53eaaa3f9597a6c675f9e0495d2f58e52339e9324e517ae40fcb7aa6dc6',
+ 'admin_unavailable': 'd3e6c52c5b79849742c17af03f5061a1ee4ed7f88be5c1cf7cfdbbbecc66de6a',
+ 'fresh_empty_env': '7ee501e8317f35138d514d7087796e6040cd8f1502e85f2e8bec50215d45422c',
+ 'history_and_custom': '1b2764807047a402acd6cc379284beb6f70e50f54eed2043290a6d3b36e98e8b',
+ 'hotkey_short': '80a8f45b9cf79e743d409f52d08ec5b604e9d58f41c371a1274c976f7295a582',
+ 'msg_err': 'e761a09835f7ab661caa86664db11f5e24439c41eb8f8388f48071b05eb0ecd6',
+ 'msg_neutral': '0417cbdd8049761fe4ce2c482a0eceb9e0ebaf970f61f9cf500a0b720c081f16',
+ 'msg_ok': 'aa8dac8ca5db046d1915c985f20cd0cf655c08bfb1f158b3961734d4f9b03aaf',
+ 'polish_enabled': '003476dc2feb23b5b6087b415c8c9637c96fc2f26c2287990914bee1c6bdf646',
+ 'prompt_from_file': 'f74df968c5b480f580672e74be86cf1cc34665e96524367015bf27e25992ecfb',
+ 'prompt_from_inline_env': '0fe508e95ecbdb827877d8abd54ae0268c13ac6bdd52cceda95be1d365f35919',
+ 'provider_gemini': 'bbf528e3211c78130ccb0783ecf2f5862a9d95ca4325257980d6530827974aa9',
+ 'provider_groq': '73c7eb1036501c255c4038377533a46b3f1493979ce7cfabd9a6fd9dd285a5f9',
+ 'provider_meta': '792aed40a57f23dd9b9e8bdc56f0755e346aef875e528ff1fe0ea829581b1895',
+ 'provider_none': '7ee501e8317f35138d514d7087796e6040cd8f1502e85f2e8bec50215d45422c',
+ 'provider_ollama': '465e82dcd69be5cb780e7a6cce4c3b8726f14e07df9a9bd0fc0654bb44b8b4e6',
+ 'provider_openrouter': '5f3c2fff59f467096081a42a57a6ba66a139b1449d1f2a9662ef0b62652c9d74',
+ 'stt_gemini': '5e2fc344dea83fd992741a6305e725d5b36adb7e210491e5a38731b511bddccc'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

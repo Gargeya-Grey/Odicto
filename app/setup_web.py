@@ -710,8 +710,9 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
             recover_hotkey = ""
 
     def env_shown(key: str) -> str:
-        """A key the page only shows: a saved blank means off, an unset key shows its default."""
-        return env_raw(key) if key in current else ENV_DEFAULTS[key]
+        """A key the page only shows, as the app resolves it: the saved value (a blank means off),
+        else this process's environment, else the built-in default."""
+        return env_raw(key) if key in current else os.environ.get(key, ENV_DEFAULTS[key]).strip()
 
     audio_input_device = env_raw("AUDIO_INPUT_DEVICE")
     audio_device_extra = (
@@ -2263,12 +2264,12 @@ def take_setup_lease(lease, first_port: int, wait_s: float = None, poll_s: float
     A page that is retiring (an elevated Setup that refused and is closing) is never reused: this
     waits up to ``wait_s`` for it to let go of the lease and then owns it."""
     deadline = time.monotonic() + (SETUP_RETIRING_WAIT_S if wait_s is None else wait_s)
+    retiring = False  # once seen, kept: a closing server stops answering /status before it frees the lease
     while True:
         try:
             lease.__enter__()
             return None
         except OSError:
-            retiring = False
             for candidate in range(first_port, first_port + 10):
                 url, closing = _existing_setup(candidate)
                 if url and not closing:
