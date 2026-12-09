@@ -6,7 +6,7 @@ annotation "The job was not acquired by Runner of type hosted even after multipl
 It never ran, so it says nothing about the code.
 
 Rules:
-- Only runs of `.github/workflows/ci.yml` are touched (never Release or any other workflow).
+- Only runs of `.github/workflows/ci.yml` and `.github/workflows/ci-nightly.yml` are touched (never Release or any other workflow).
 - A job counts as unacquired only when all three hold: conclusion `cancelled`, no runner and
   no steps, and GitHub's "not acquired by Runner" annotation.
 - Only `success` counts as passed. If any other job did not pass (a real failure, a timeout,
