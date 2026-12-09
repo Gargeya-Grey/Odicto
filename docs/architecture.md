@@ -313,7 +313,7 @@ The Home hero and the Appearance preview draw the leaf with one painter (the `le
 | `app/speech_pieces.py` | Pause cuts for Groq speech, so a language switch keeps each language. Numpy only, no VAD model | `split_at_pauses`, `join_pieces` |
 | `app/transcriber.py` | Whisper, Gemini Live, and batch Groq / OpenRouter speech | `WhisperTranscriber`, `CloudTranscriber`, `GeminiTranscriber`, `GeminiLiveSession`, `float32_to_wav_bytes` |
 | `app/typer.py` | Clipboard snapshot/restore, paste chords, terminal typing, selection probe | `paste_text`, `get_selected_text`, `get_clipboard_image` |
-| `app/recorder.py` | Persistent capture stream, pre-roll, level/waveform, beeps | `AudioRecorder`, `play_beep` |
+| `app/recorder.py` | Persistent capture stream, pre-roll, preferred microphone resolution (`AUDIO_INPUT_DEVICE`), deduplicated device listing (`list_input_devices`), level/waveform, beeps | `AudioRecorder`, `list_input_devices`, `resolve_input_device`, `play_beep` |
 | `app/openrouter_catalog.py` | Cached OpenRouter model catalog; reasoning-effort clamping | `ensure_openrouter_catalog`, `clamp_openrouter_effort`, `lightest_openrouter_effort` |
 | `app/odicto.py` | Lifecycle CLI (`setup`/`start`/`stop`/`status`/`config`/`autostart`) | `main()` |
 | `app/app_state.py` | The shared `AppState` enum, in its own module so `main` and `indicator` compare the *same* class | `AppState` |
@@ -404,6 +404,7 @@ graph LR
     setup_web --> openrouter_catalog
     setup_web --> paths
     setup_web --> platforms
+    setup_web --> recorder
     setup_web --> refiner
     setup_web --> speech_engines
     setup_web --> theme

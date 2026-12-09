@@ -4,6 +4,17 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.11.0] - 2026-12-09
+
+- **Your words are never lost (`F9` recovery & opt-in local backup):**
+  - Cloud speech users no longer download or load local Whisper behind their back. `LOCAL_SPEECH_BACKUP=false` is now the default, with a **"Use Whisper when the cloud fails"** toggle on Setup's Speech page for users who want local fallback.
+  - When every cloud speech service fails (after automatic cloud failover on both ordinary and F7 captures), Odicto keeps up to 5 recordings in RAM for 10 minutes (never written to disk or logged) and shows `"Speech failed · F9 to retry"`.
+  - Press **F9** (`RECOVER_HOTKEY`, now configurable on Setup's Shortcuts page) to retry kept audio on demand and paste at your cursor (`Esc` cancels), or paste your last spoken words from the last 10 minutes. Raw dictation, F7, and AI mode all preserve your spoken words in RAM before paste, so a paste failure or a bad AI answer never wastes what you said. The tray also offers **Retry kept speech** without pasting.
+- **Preferred microphone control & hijack protection:**
+  - Setup's Speech page now includes a **Microphone** selector (`AUDIO_INPUT_DEVICE`) populated from your connected input devices (deduplicated on your OS default audio host API), so plugging in a camera or headset can never silently hijack dictation.
+  - Shows which microphone Odicto is actively listening on and surfaces a live warning if the active microphone's signal is near silent or if Odicto fell back to the system default while your preferred microphone is unplugged.
+  - Hovering over the Odicto tray icon now shows the active microphone alongside your speech and AI providers.
+
 ## [1.10.0] - 2026-12-09
 
 - **Subtitle Studio from a recording:** Setup has a new **Subtitles** page. Drop an audio or video file (up to 2 hours and 2 GB), or choose one. Watch live 4-step progress, preview and play your recording right in the browser with a synced audio/video player and live video caption overlay, click any timestamp to jump straight to that moment, edit any line inline, search and replace across all lines with undo, nudge timing globally, and download **SRT**, **VTT**, **Text**, or **Timed** (`[00:04]`) files or copy them in one click. Choose the spoken language, or let Odicto detect it.

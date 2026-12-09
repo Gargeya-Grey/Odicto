@@ -139,6 +139,8 @@ ENV_DEFAULTS: dict[str, str] = {
     # Audio
     "SAMPLE_RATE": "16000",
     "CHANNELS": "1",
+    # Preferred microphone name. Blank uses the system default input device.
+    "AUDIO_INPUT_DEVICE": "",
     # Whisper
     "WHISPER_MODEL_SIZE": "tiny.en",
     "WHISPER_DEVICE": "auto",
@@ -545,6 +547,8 @@ class Config:
     # Audio config
     SAMPLE_RATE: int = _env_int("SAMPLE_RATE")
     CHANNELS: int = _env_int("CHANNELS")
+    # Preferred microphone name; blank uses the system default input device.
+    AUDIO_INPUT_DEVICE: str = _default_env("AUDIO_INPUT_DEVICE").strip()
 
     # Whisper config
     WHISPER_MODEL_SIZE: str = _default_env("WHISPER_MODEL_SIZE")
@@ -1050,6 +1054,27 @@ class Config:
             return ""
         return value
 
+    @staticmethod
+    def validate_recover_hotkey(value: str, *reserved: str) -> None:
+        """Raise ValueError when a recovery shortcut is invalid, a bare typing key, or conflicts."""
+        value = (value or "").strip().lower()
+        if not value:
+            return
+        modifiers, primary = parse_hold_hotkey(value)
+        for modifier in modifiers:
+            normalize_modifier_name(modifier)  # raises for an unknown modifier
+        # Without a modifier only a function key: any other key (a letter, space, enter, an
+        # arrow) is part of normal typing, and the hook would swallow it.
+        if not modifiers and not re.fullmatch(r"f([1-9]|1[0-9]|2[0-4])", primary):
+            raise ValueError(
+                f"Recovery shortcut '{value}' needs a modifier or a function key (F1-F24)."
+            )
+        taken = {parse_hold_hotkey(key)[1] for key in reserved if key}
+        if primary in taken:
+            raise ValueError(
+                f"Recovery shortcut '{value}' shares its key with another Odicto shortcut."
+            )
+
     @classmethod
     def effective_recover_hotkey(cls) -> str:
         """RECOVER_HOTKEY, or "" when it is blank, invalid or shares a primary key with another shortcut."""
@@ -1061,17 +1086,10 @@ class Config:
         if not cls.AI_HOTKEY and cls.AI_MODIFIER:
             others.append(cls.AI_MODIFIER)
         try:
-            modifiers, primary = parse_hold_hotkey(value)
-            for modifier in modifiers:
-                normalize_modifier_name(modifier)  # raises for an unknown modifier
-            taken = {parse_hold_hotkey(key)[1] for key in others if key}
-        except ValueError:
-            modifiers, primary, taken = (), "", set()
-        # Without a modifier only a function key: any other key (a letter, space, enter, an
-        # arrow) is part of normal typing, and the hook would swallow it.
-        typing_key = not modifiers and not re.fullmatch(r"f([1-9]|1[0-9]|2[0-4])", primary)
-        if primary and primary not in taken and not typing_key:
+            cls.validate_recover_hotkey(value, *others)
             return value
+        except ValueError:
+            pass
         warning = f"RECOVER_HOTKEY '{value}' is invalid or already bound; the recovery key is disabled."
         if warning not in cls.CONFIG_WARNINGS:
             _warn_config(warning)
@@ -1335,6 +1353,12 @@ class Config:
             _source_of("LIVE_HOTKEY"),
         )
 
+        add(
+            "Audio & Whisper",
+            "Microphone",
+            cls.AUDIO_INPUT_DEVICE or "(system default)",
+            _source_of("AUDIO_INPUT_DEVICE"),
+        )
         add("Audio & Whisper", "Sample rate", cls.SAMPLE_RATE, _source_of("SAMPLE_RATE"))
         add("Audio & Whisper", "Channels", cls.CHANNELS, _source_of("CHANNELS"))
         add("Audio & Whisper", "Whisper model", cls.WHISPER_MODEL_SIZE, _source_of("WHISPER_MODEL_SIZE"))

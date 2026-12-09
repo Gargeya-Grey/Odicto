@@ -1009,6 +1009,7 @@ class DictationApp:
                     channels=Config.CHANNELS,
                     max_seconds=Config.MAX_RECORDING_SECONDS,
                     start_cue_enabled=Config.PLAY_AUDIO_CUES,
+                    input_device=Config.AUDIO_INPUT_DEVICE,
                 )
                 recorder.set_limit_callback(self._on_recording_limit)
             except Exception as e:
@@ -2035,6 +2036,15 @@ class DictationApp:
             cycle = getattr(self, "_cycle", None)
             if cycle is not None and cycle.recovering:
                 cycle.cancel.set()
+
+    def active_mic_name(self) -> str:
+        """Cached name of the currently open microphone, or '' if unavailable."""
+        recorder = getattr(self, "recorder", None)
+        reader = getattr(recorder, "active_device_name", None)
+        try:
+            return str(reader() or "").strip() if callable(reader) else ""
+        except Exception:
+            return ""
 
     def kept_speech_count(self) -> int:
         """Non-expired captures whose audio is kept in RAM (tray)."""

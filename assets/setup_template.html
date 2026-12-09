@@ -1413,8 +1413,26 @@ button.cue-time:active { transform: scale(0.97); }
         <section class="view" id="view-speech" aria-labelledby="h_speech">
           <header class="page-head">
             <h1 id="h_speech">Speech</h1>
-            <p>One speech engine turns your voice into text for dictation, AI answers and live captions. If a cloud engine fails, Odicto falls back to Whisper on this computer, so dictation never stops.</p>
+            <p>Choose your microphone and speech engine for dictation, AI answers and live captions. Cloud speech keeps failed audio in memory for F9 recovery unless you opt into local Whisper backup.</p>
           </header>
+
+          <section class="sect" id="mic_sect" aria-labelledby="h_mic">
+            <div class="sect-label"><h2 id="h_mic">Microphone</h2><button type="button" class="btn tertiary small" id="mic_refresh_btn" onclick="loadAudioDevices()">Refresh</button></div>
+            <ul class="group">
+              <li class="row block">
+                <div>
+                  <label class="field-label" for="AUDIO_INPUT_DEVICE">Input device</label>
+                  <div class="cselect">
+                    <select name="AUDIO_INPUT_DEVICE" id="AUDIO_INPUT_DEVICE">
+                      <option value="">System default microphone</option>
+                      __AUDIO_INPUT_DEVICE_EXTRA__
+                    </select>
+                  </div>
+                </div>
+                <p class="note" id="mic_live_status" aria-live="polite">Pick a specific microphone so newly plugged cameras or headsets never hijack dictation.</p>
+              </li>
+            </ul>
+          </section>
 
           <section class="sect" aria-labelledby="h_engine">
             <div class="sect-label"><h2 id="h_engine">Speech engine</h2></div>
@@ -1828,6 +1846,15 @@ button.cue-time:active { transform: scale(0.97); }
                   <button type="button" class="btn secondary small" data-record-for="LIVE_HOTKEY" onclick="recordHotkey(this)">Change</button>
                 </div>
               </li>
+              <li class="row">
+                <div class="row-text"><h3><label for="RECOVER_HOTKEY">Bring back speech</label></h3><p>Retries failed cloud speech or pastes your last spoken words. Default F9.</p></div>
+                <div class="row-ctl">
+                  <span class="keycaps" id="keycaps_row_recover"></span>
+                  <input type="text" name="RECOVER_HOTKEY" id="RECOVER_HOTKEY" value="__RECOVER_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
+                  <button type="button" class="btn secondary small" data-record-for="RECOVER_HOTKEY" onclick="recordHotkey(this)" aria-label="Change Bring back speech shortcut">Change</button>
+                  <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('RECOVER_HOTKEY').value = ''; updateKeycaps(); markDirty();" aria-label="Disable Bring back speech shortcut">Disable</button>
+                </div>
+              </li>
             </ul>
             <p class="sect-foot" id="hotkey_foot_note">Avoid Alt shortcuts: browsers move focus when Alt is released.</p>
           </section>
@@ -2152,7 +2179,7 @@ function showView(name) {
   CURRENT_VIEW = name;
   if (name === "polish") refreshPolishModels();
   if (name === "subtitles") loadSubEngines();
-  if (name === "speech") loadLocalModels();
+  if (name === "speech") { loadLocalModels(); loadAudioDevices(); }
   var views = document.querySelectorAll('.view');
   for (var i = 0; i < views.length; i++) {
     views[i].classList.toggle('active', views[i].id === 'view-' + name);
@@ -3162,7 +3189,7 @@ function renderKeycaps(targetId, chord) {
   });
 }
 function updateKeycaps() {
-  var pairs = [['HOTKEY', 'hotkey'], ['AI_HOTKEY', 'ai'], ['LIVE_HOTKEY', 'live'], ['POLISH_HOTKEY', 'polish']];
+  var pairs = [['HOTKEY', 'hotkey'], ['AI_HOTKEY', 'ai'], ['LIVE_HOTKEY', 'live'], ['POLISH_HOTKEY', 'polish'], ['RECOVER_HOTKEY', 'recover']];
   pairs.forEach(function (pair) {
     var chord = (el(pair[0]) || {}).value || '';
     renderKeycaps('keycaps_' + pair[1], chord);
@@ -5748,6 +5775,59 @@ function initSubtitles() {
 
 // ------------------------------------------------------------ local models (Speech page)
 var LM = { data: null, timer: 0, confirm: '', busy: false };
+function loadAudioDevices() {
+  var sel = el('AUDIO_INPUT_DEVICE');
+  var status = el('mic_live_status');
+  if (!sel) return;
+  postJson('/audio/devices').then(function (reply) {
+    if (!reply || !reply.ok) return;
+    var current = sel.value || '';
+    var devices = Array.isArray(reply.devices) ? reply.devices : [];
+    var seen = {};
+    while (sel.firstChild) sel.removeChild(sel.firstChild);
+    var defOpt = document.createElement('option');
+    defOpt.value = '';
+    defOpt.textContent = 'System default microphone';
+    sel.appendChild(defOpt);
+    devices.forEach(function (d) {
+      if (!d || !d.name) return;
+      seen[d.name] = true;
+      var opt = document.createElement('option');
+      opt.value = d.name;
+      opt.textContent = d.default ? (d.name + ' (system default)') : d.name;
+      sel.appendChild(opt);
+    });
+    if (current && !seen[current]) {
+      var missing = document.createElement('option');
+      missing.value = current;
+      missing.textContent = current + ' (not connected)';
+      sel.appendChild(missing);
+    }
+    sel.value = current;
+    if (!status) return;
+    while (status.firstChild) status.removeChild(status.firstChild);
+    var active = reply.active_device || '';
+    if (active && reply.signal_low) {
+      var warnDot = document.createElement('span');
+      warnDot.className = 'dot warn';
+      status.appendChild(warnDot);
+      status.appendChild(document.createTextNode(' Listening on ' + active + ' — signal is near silent. Check mute or pick another microphone.'));
+    } else if (active && reply.device_fallback) {
+      var fbDot = document.createElement('span');
+      fbDot.className = 'dot warn';
+      status.appendChild(fbDot);
+      status.appendChild(document.createTextNode(' Saved microphone is not connected · currently using ' + active + '.'));
+    } else if (active) {
+      var okDot = document.createElement('span');
+      okDot.className = 'dot ok';
+      status.appendChild(okDot);
+      status.appendChild(document.createTextNode(' Currently listening on ' + active + '.'));
+    } else {
+      status.textContent = 'Pick a specific microphone so newly plugged cameras or headsets never hijack dictation.';
+    }
+  }).catch(function () {});
+}
+
 function loadLocalModels() {
   clearTimeout(LM.timer);
   postJson('/local-models').then(function (reply) {

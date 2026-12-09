@@ -96,6 +96,7 @@ EDITABLE_KEYS = {
     "GEMINI_THINKING_LEVEL",
     "WHISPER_MODEL_SIZE",
     "WHISPER_DEVICE",
+    "AUDIO_INPUT_DEVICE",
     "STT_PROVIDER",
     "LIVE_STT_PROVIDER",
     "GROQ_API_KEY",
@@ -115,6 +116,7 @@ EDITABLE_KEYS = {
     "GEMINI_TRANSCRIBE_LANGUAGE",
     "GEMINI_TRANSCRIBE_VOCABULARY",
     "LIVE_HOTKEY",
+    "RECOVER_HOTKEY",
     "HOTKEY",
     "AI_HOTKEY",
     "HOTKEY_TOGGLE",
@@ -163,8 +165,9 @@ _SECRET_KEYS = frozenset({
 
 # A blank effort is the automatic option shown in the selector, and a blank shortcut is a
 # disabled one. Retain them across partial form saves, even when .env.example ships a value.
-_EMPTY_SETTINGS = {"POLISH_HOTKEY", "RECOVER_HOTKEY", "CANCEL_HOTKEY", "META_REASONING_EFFORT",
-                   "GEMINI_THINKING_LEVEL", "OPENROUTER_REASONING_EFFORT", "OPENROUTER_PROVIDER_SORT"}
+_EMPTY_SETTINGS = {"POLISH_HOTKEY", "RECOVER_HOTKEY", "CANCEL_HOTKEY", "AUDIO_INPUT_DEVICE",
+                   "META_REASONING_EFFORT", "GEMINI_THINKING_LEVEL",
+                   "OPENROUTER_REASONING_EFFORT", "OPENROUTER_PROVIDER_SORT"}
 
 # faster-whisper size ids. GPU figures are approximate peak memory for this
 # app's float16 GPU load, including the ~1 GB CUDA runtime. On device=auto,
@@ -690,6 +693,28 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
             *(part.strip() for part in env_or("CTRL_KEEP_CONTEXT_KEYS").split(",") if part.strip()),
             explicit=False)
 
+    recover_hotkey = env_raw("RECOVER_HOTKEY") if "RECOVER_HOTKEY" in current else ENV_DEFAULTS["RECOVER_HOTKEY"]
+    if "RECOVER_HOTKEY" not in current and recover_hotkey:
+        recover_reserved = [
+            env_or("HOTKEY"), env_or("AI_HOTKEY"), env_or("LIVE_HOTKEY"),
+            env_or("RESET_CONTEXT_HOTKEY"), env_or("CANCEL_HOTKEY"), polish_hotkey,
+            *(part.strip() for part in env_or("CTRL_KEEP_CONTEXT_KEYS").split(",") if part.strip()),
+        ]
+        if not env_raw("AI_HOTKEY") and env_raw("AI_MODIFIER"):
+            recover_reserved.append(env_raw("AI_MODIFIER"))
+        try:
+            Config.validate_recover_hotkey(recover_hotkey, *recover_reserved)
+        except ValueError:
+            recover_hotkey = ""
+
+    audio_input_device = env_raw("AUDIO_INPUT_DEVICE")
+    audio_device_extra = (
+        f'<option value="{html.escape(audio_input_device)}" selected>'
+        f'{html.escape(audio_input_device)}</option>'
+        if audio_input_device
+        else ""
+    )
+
     provider = env_or("LLM_PROVIDER")
     meta_key = current.get("META_API_KEY", "")
     or_key = current.get("OPENROUTER_API_KEY", "")
@@ -885,6 +910,8 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__BACKUP_OFF__": "" if env_true("LOCAL_SPEECH_BACKUP") else " selected",
         "__GROQ_STT_MODEL__": html.escape(env_or("GROQ_STT_MODEL")),
         "__OPENROUTER_STT_MODEL__": html.escape(env_or("OPENROUTER_STT_MODEL")),
+        "__AUDIO_INPUT_DEVICE_EXTRA__": audio_device_extra,
+        "__RECOVER_HOTKEY__": html.escape(recover_hotkey),
         "__HOTKEY__": html.escape(hotkey),
         "__AI_HOTKEY__": html.escape(ai_hotkey),
         "__LIVE_HOTKEY__": html.escape(live_hotkey),
@@ -954,6 +981,48 @@ def speech_env() -> dict:
     from speech_engines import merge_env
 
     return merge_env(read_env_raw())
+
+
+def audio_devices_payload() -> dict:
+    """Clean microphone list + live status from the running owner's heartbeat. Never opens a stream."""
+    selected = (read_env_raw().get("AUDIO_INPUT_DEVICE") or "").strip()
+    devices: list = []
+    dead_peak = 1e-3
+    try:
+        import recorder
+        devices = [
+            {"name": d["name"], "host_api": d.get("host_api", ""), "default": bool(d.get("default"))}
+            for d in recorder.list_input_devices()
+        ]
+        dead_peak = float(getattr(recorder.AudioRecorder, "DEAD_PEAK", 1e-3))
+    except Exception:
+        devices = []
+    active_device = ""
+    device_fallback = False
+    signal_low = False
+    health_path = os.path.join(os.path.dirname(ENV_PATH), "dictation-health.json")
+    try:
+        with open(health_path, "r", encoding="utf-8") as handle:
+            health = json.load(handle)
+        updated_at = float(health.get("updated_at") or 0.0)
+        mic = health.get("microphone") if isinstance(health, dict) else None
+        if (time.time() - updated_at) < 15.0 and isinstance(mic, dict) and not mic.get("closed"):
+            dev = mic.get("device") if isinstance(mic.get("device"), dict) else {}
+            active_device = str(dev.get("name") or "").strip()
+            device_fallback = bool(mic.get("device_fallback"))
+            callbacks = int(mic.get("callback_count") or 0)
+            peak = float(mic.get("input_peak") if mic.get("input_peak") is not None else 1.0)
+            signal_low = bool(active_device and callbacks >= 16 and peak < dead_peak)
+    except Exception:
+        pass
+    return {
+        "ok": True,
+        "selected": selected,
+        "devices": devices,
+        "active_device": active_device,
+        "device_fallback": device_fallback,
+        "signal_low": signal_low,
+    }
 
 
 def _disk_full(error: OSError) -> bool:
@@ -1645,6 +1714,10 @@ class _Handler(BaseHTTPRequestHandler):
                             no_store=True)
             return
 
+        if self.path == "/audio/devices":
+            self._handle_audio_devices()
+            return
+
         if self.path in ("/subtitles/engines", "/local-models", "/local-models/download",
                          "/local-models/cancel", "/local-models/delete"):
             self._handle_speech_models(form)
@@ -1659,6 +1732,10 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         self.send_error(404)
+
+    def _handle_audio_devices(self) -> None:
+        """Available input microphones plus live status from the running owner's heartbeat."""
+        self._send_json(audio_devices_payload(), no_store=True)
 
     def _handle_speech_models(self, form: dict) -> None:
         """Subtitles engines and the local model library. Answers carry labels and booleans, never a key."""
@@ -2022,6 +2099,22 @@ class _Handler(BaseHTTPRequestHandler):
                 explicit="POLISH_HOTKEY" in updates or "POLISH_HOTKEY" in current)
             if polish != resolved:
                 updates["POLISH_HOTKEY"] = resolved
+            recover = updates.get("RECOVER_HOTKEY", current.get("RECOVER_HOTKEY", ENV_DEFAULTS["RECOVER_HOTKEY"]))
+            recover_explicit = "RECOVER_HOTKEY" in updates or "RECOVER_HOTKEY" in current
+            recover_reserved = [
+                hotkey, ai_hotkey, live_hotkey,
+                Config.RESET_CONTEXT_HOTKEY, Config.CANCEL_HOTKEY, resolved,
+                *Config.CTRL_KEEP_CONTEXT_KEYS,
+            ]
+            if not ai_hotkey and Config.AI_MODIFIER:
+                recover_reserved.append(Config.AI_MODIFIER)
+            if recover:
+                try:
+                    Config.validate_recover_hotkey(recover, *recover_reserved)
+                except ValueError:
+                    if recover_explicit:
+                        raise
+                    updates["RECOVER_HOTKEY"] = ""
         except Exception as e:
             body = self._inject_token(_page(f"Hotkey invalid: {e}", "err"))
             self._send(body)

@@ -507,8 +507,8 @@ def recent_entry_label(entry: Any) -> str:
     return f"{line}  ·  {tag}" if tag else line
 
 
-def tray_tooltip() -> str:
-    """'Odicto · Groq speech · Gemini AI' from the active providers. Never raises."""
+def tray_tooltip(mic_name: str = "") -> str:
+    """'Odicto · Groq speech · Gemini AI' (plus active mic when known). Never raises."""
     try:
         from provider_health import provider_display_name
 
@@ -518,7 +518,13 @@ def tray_tooltip() -> str:
                  "Local speech" if speech == "whisper" else f"{provider_display_name(speech)} speech"]
         if ai not in ("", "none"):
             parts.append(f"{provider_display_name(ai)} AI")
-        return " · ".join(parts)
+        line = " · ".join(parts)
+        mic = " ".join(str(mic_name or "").split())
+        if mic:
+            if len(mic) > 48:
+                mic = mic[:47].rstrip() + "…"
+            return f"{line}\nMic: {mic}"
+        return line
     except Exception:
         return "Odicto"
 
@@ -714,10 +720,17 @@ class DictationIndicator(QWidget):
             return []
         return [e for e in entries if isinstance(e, dict)] if isinstance(entries, list) else []
 
+    def _active_mic_name(self) -> str:
+        reader = getattr(self.app, "active_mic_name", None)
+        try:
+            return str(reader() or "").strip() if callable(reader) else ""
+        except Exception:
+            return ""
+
     def _refresh_tray(self) -> None:
         """Tooltip and recent list, read again each time the menu opens."""
         if self._tray is not None:
-            self._tray.setToolTip(tray_tooltip())
+            self._tray.setToolTip(tray_tooltip(self._active_mic_name()))
         menu = getattr(self, "_recent_menu", None)
         if menu is None:
             return

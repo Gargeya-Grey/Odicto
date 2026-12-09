@@ -98,7 +98,9 @@ GATE = {
     # paste-error preservation, F7 cloud failover, clear-before-paste, 10-min expiry on claims,
     # and legacy AI_MODIFIER conflict (tests/test_speech_recovery.py, tests/test_words_never_lost.py,
     # and rejected-key / tray cases): 2566.
-    "floor": 2566,
+    # Plus 12 portable checks for preferred microphone control, hijack immunity, live mic health,
+    # tray tooltip mic, and Setup F9 editor (tests/test_microphone_control.py): 2578.
+    "floor": 2578,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

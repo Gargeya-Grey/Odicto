@@ -19,6 +19,7 @@ import io
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -253,7 +254,7 @@ class TestLeasesAreNotReentrant(unittest.TestCase):
         procs = []
 
         def launch(model_id):
-            proc = subprocess.Popen(["sleep", "30"], stdin=subprocess.PIPE)
+            proc = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"], stdin=subprocess.PIPE)
             procs.append(proc)
             return proc
 
@@ -270,7 +271,11 @@ class TestLeasesAreNotReentrant(unittest.TestCase):
         registry.__enter__()
         self.addCleanup(registry.__exit__, None, None, None)
         leases = lm.ModelLeases()
-        jobs = mj.ModelJobs(lambda model_id: subprocess.Popen(["sleep", "30"], stdin=subprocess.PIPE), leases=leases)
+        jobs = mj.ModelJobs(
+            lambda model_id: subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"],
+                                              stdin=subprocess.PIPE),
+            leases=leases,
+        )
         self.addCleanup(jobs.shutdown)
         self.assertEqual(jobs.start(lm.get_model("fake-1")), "started")
         holder = leases.holder(("local", "fake-1"))
