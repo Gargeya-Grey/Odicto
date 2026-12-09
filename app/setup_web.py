@@ -999,6 +999,20 @@ def audio_devices_payload() -> dict:
         dead_peak = float(getattr(recorder.AudioRecorder, "DEAD_PEAK", 1e-3))
     except Exception:
         devices = []
+    # The picker lists expanded (full) names, so a saved older/truncated value
+    # still resolves: exact match first, else the one device whose name starts
+    # with the saved value (only when the saved value is long enough to be safe).
+    selected_match = ""
+    if selected:
+        sel_norm = selected.lower()
+        exact = [d["name"] for d in devices if str(d.get("name", "")).lower() == sel_norm]
+        if exact:
+            selected_match = exact[0]
+        elif len(selected) >= 20:
+            prefixed = [d["name"] for d in devices
+                        if str(d.get("name", "")).lower().startswith(sel_norm)]
+            if len(prefixed) == 1:
+                selected_match = prefixed[0]
     active_device = ""
     device_fallback = False
     signal_low = False
@@ -1020,6 +1034,7 @@ def audio_devices_payload() -> dict:
     return {
         "ok": True,
         "selected": selected,
+        "selected_match": selected_match,
         "devices": devices,
         "active_device": active_device,
         "device_fallback": device_fallback,
