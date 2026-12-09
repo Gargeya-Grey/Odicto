@@ -40,15 +40,22 @@ _NO_SPACE_RANGES = (
     (0x3400, 0x4DBF),  # CJK extension A
     (0x4E00, 0x9FFF),  # CJK unified
     (0xF900, 0xFAFF),  # CJK compatibility
-    (0xFF00, 0xFFEF),  # Full-width forms
+    (0xFF61, 0xFF9F),  # Half-width Katakana (full-width digits and Latin keep their spaces)
 )
+
+
+# Frames measured per block, so a long recording is never copied whole.
+_LEVEL_BLOCK_FRAMES = 4096
 
 
 def _frame_levels_db(audio: np.ndarray, frame: int) -> np.ndarray:
     count = audio.size // frame
-    frames = audio[: count * frame].astype(np.float64, copy=False).reshape(count, frame)
-    rms = np.sqrt(np.mean(frames * frames, axis=1))
-    return 20.0 * np.log10(np.maximum(rms, 1e-9))
+    levels = np.empty(count, dtype=np.float64)
+    for first in range(0, count, _LEVEL_BLOCK_FRAMES):
+        last = min(count, first + _LEVEL_BLOCK_FRAMES)
+        block = audio[first * frame : last * frame].astype(np.float64).reshape(last - first, frame)
+        levels[first:last] = np.sqrt(np.mean(block * block, axis=1))
+    return 20.0 * np.log10(np.maximum(levels, 1e-9))
 
 
 def _pauses(quiet: np.ndarray, min_frames: int) -> List[Tuple[int, int]]:

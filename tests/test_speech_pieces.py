@@ -107,6 +107,13 @@ class TestJoinPieces(unittest.TestCase):
     def test_no_space_between_no_space_scripts(self):
         self.assertEqual(speech_pieces.join_pieces(["今日は", "晴れです"]), "今日は晴れです")
         self.assertEqual(speech_pieces.join_pieces(["今日は", "OK"]), "今日は OK")
+        self.assertEqual(speech_pieces.join_pieces(["１２３", "４５６"]), "１２３ ４５６")
+
+    def test_frame_levels_match_in_blocks(self):
+        audio = np.random.default_rng(5).normal(0, 0.1, 320 * 9000 + 17).astype(np.float32)
+        frames = audio[: 320 * 9000].astype(np.float64).reshape(9000, 320)
+        expected = 20 * np.log10(np.maximum(np.sqrt(np.mean(frames * frames, axis=1)), 1e-9))
+        np.testing.assert_allclose(speech_pieces._frame_levels_db(audio, 320), expected, rtol=1e-12)
 
 
 class _FakeGroq:
@@ -357,6 +364,14 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         self.assertTrue(finished.wait(2))
         time.sleep(0.05)
         self.assertFalse(transcriber._split_budget.try_take(1))
+
+    def test_stereo_audio_is_cut_on_one_channel(self):
+        mono = self.audio
+        stereo = np.stack([mono, mono], axis=1)
+        self.assertEqual(transcriber._mono(stereo).shape, mono.shape)
+        backend = transcriber.CloudTranscriber("groq")
+        with patch.object(Config, "GEMINI_TRANSCRIBE_LANGUAGE", ""):
+            self.assertEqual(backend._language_pieces(stereo, ""), self.pieces)
 
     def test_uploads_run_on_daemon_threads(self):
         self.assertTrue(transcriber._start_daemon(lambda: threading.current_thread().daemon).result(timeout=2))

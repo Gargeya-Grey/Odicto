@@ -1059,7 +1059,7 @@ class CloudTranscriber(_LocalWhisperFallback):
         if self.kind != "groq" or language or not isinstance(audio, np.ndarray):
             return [(0, 0)]
         try:
-            pieces = split_at_pauses(np.ravel(audio), int(Config.SAMPLE_RATE or 16000))
+            pieces = split_at_pauses(_mono(audio), int(Config.SAMPLE_RATE or 16000))
         except Exception:
             return [(0, 0)]
         if len(pieces) > 1 and not _split_budget.try_take(len(pieces) + 1):
@@ -1084,7 +1084,7 @@ class CloudTranscriber(_LocalWhisperFallback):
         clip translated or dropped that part, so the joined pieces win.
         Returns ``(text, None)`` or ``(None, error of the whole clip)``.
         """
-        flat = np.ravel(audio)
+        flat = _mono(audio)
         rate = int(Config.SAMPLE_RATE or 16000)
         deadline = stt_deadline_seconds()
         headers = {"Authorization": f"Bearer {api_key}"}
@@ -1129,6 +1129,13 @@ class CloudTranscriber(_LocalWhisperFallback):
             print(f"Groq STT used {len(pieces)} pieces (whole clip failed)", flush=True)
             return join_pieces(piece_texts), None
         return None, whole_error
+
+
+def _mono(audio: np.ndarray) -> np.ndarray:
+    """One channel for pause cuts: frames x channels averaged, as the upload encoder does."""
+    if audio.ndim == 2:
+        return audio.mean(axis=1, dtype=np.float32)
+    return np.ravel(audio)
 
 
 def _piece_text(future: Future) -> Optional[str]:
