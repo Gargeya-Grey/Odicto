@@ -271,7 +271,8 @@ class TestDictationAndMemoryText(unittest.TestCase):
 
 class TestInventory(unittest.TestCase):
     def test_every_row_is_reported_with_its_disk_state_and_text(self):
-        with mock.patch.object(FW, "inspect", return_value=lm.DiskState(True, 5)):
+        with mock.patch.object(FW, "inspect", return_value=lm.DiskState(True, 5)), \
+                mock.patch.object(lm.CohereOnnxFamily, "inspect", return_value=lm.DiskState(True, 5)):
             states = lm.inventory({"WHISPER_MODEL_SIZE": "tiny.en"})
         self.assertEqual([s.model.id for s in states], [m.id for m in lm.LOCAL_MODELS])
         self.assertTrue(all(s.downloaded and s.bytes_on_disk == 5 for s in states))

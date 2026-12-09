@@ -917,7 +917,7 @@ class Config:
             return bool(cls.GROQ_API_KEY.strip())
         if provider == "openrouter":
             return bool(cls.OPENROUTER_API_KEY.strip())
-        return provider == "whisper"
+        return provider in ("whisper", "cohere")
 
     @classmethod
     def effective_stt_provider(cls) -> str:
@@ -929,8 +929,8 @@ class Config:
         chosen = cls.STT_PROVIDER
         if chosen == "auto":
             return "gemini" if cls.stt_has_credentials("gemini") else "whisper"
-        if chosen == "whisper":
-            return "whisper"
+        if chosen in ("whisper", "cohere"):
+            return chosen
         if cls.stt_has_credentials(chosen):
             return chosen
         return "whisper"
@@ -959,8 +959,8 @@ class Config:
         chosen = cls.LIVE_STT_PROVIDER
         if chosen == "auto":
             return cls.effective_stt_provider()
-        if chosen == "whisper":
-            return "whisper"
+        if chosen in ("whisper", "cohere"):
+            return chosen
         if cls.stt_has_credentials(chosen):
             return chosen
         return "whisper"
@@ -975,6 +975,8 @@ class Config:
             return f"Groq {cls.GROQ_STT_MODEL}".strip()
         if name == "openrouter":
             return f"OpenRouter {cls.OPENROUTER_STT_MODEL}".strip()
+        if name == "cohere":
+            return "Cohere Transcribe 2 Nano"
         return f"Whisper {cls.WHISPER_MODEL_SIZE}".strip()
 
     @classmethod

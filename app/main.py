@@ -191,10 +191,12 @@ import numpy as np
 from app_state import AppState
 from config import Config, parse_hold_hotkey, normalize_modifier_name
 from recorder import AudioRecorder, CUE_SECONDS, START_CUE_HZ, play_beep
+from local_live import LocalLiveSession
 from transcriber import (
     CLOUD_STT_PROVIDERS,
     CloudSttFailed,
     CloudTranscriber,
+    CohereTranscriber,
     GeminiLiveSession,
     GeminiTranscriber,
     WhisperTranscriber,
@@ -256,8 +258,8 @@ def audio_duration_seconds(audio) -> float:
 
 
 def _keeps_failed_speech() -> bool:
-    """Failed speech is kept for a retry unless local Whisper is the user's own choice."""
-    return not Config.LOCAL_SPEECH_BACKUP and Config.effective_stt_provider() != "whisper"
+    """Failed speech is kept for a retry unless a local engine is the user's own choice."""
+    return not Config.LOCAL_SPEECH_BACKUP and Config.effective_stt_provider() not in ("whisper", "cohere")
 
 
 def _has_words(text: str) -> bool:
@@ -796,6 +798,7 @@ class DictationApp:
         if backend is None:
             backend = (GeminiTranscriber() if provider == "gemini" else
                        CloudTranscriber(provider) if provider in ("groq", "openrouter") else
+                       CohereTranscriber(idle_release=True) if provider == "cohere" else
                        WhisperTranscriber())
             self._speech_backends[provider] = backend
         return backend
@@ -1034,6 +1037,8 @@ class DictationApp:
                     self.transcriber = GeminiTranscriber()
                 elif provider in ("groq", "openrouter"):
                     self.transcriber = CloudTranscriber(provider)
+                elif provider == "cohere":
+                    self.transcriber = CohereTranscriber(idle_release=True)
                 else:
                     self.transcriber = WhisperTranscriber(idle_release=True)
             except Exception as e:
@@ -1725,12 +1730,23 @@ class DictationApp:
                 self.paste_delivered = False
                 self._live_committed = self.live_preview = ""
                 try:
-                    if Config.effective_live_stt_provider() == "gemini":
+                    live_provider = Config.effective_live_stt_provider()
+                    if live_provider == "gemini":
                         session = GeminiLiveSession(
                             on_interim=lambda text: self._on_live_interim(text, epoch),
                             on_final=lambda text: self._on_live_final(text, epoch),
                             on_error=lambda rejected: self._on_live_error(rejected, epoch),
                             client=getattr(self.transcriber, "_client", None),
+                        )
+                        self._live_session = session
+                        self.recorder.add_chunk_listener(session.push_audio)
+                        session.start()
+                    elif live_provider == "cohere":
+                        session = LocalLiveSession(
+                            transcribe_fn=self._live_backend("cohere").transcribe,
+                            on_interim=lambda text: self._on_live_interim(text, epoch),
+                            on_final=lambda text: self._on_live_final(text, epoch),
+                            on_error=lambda rejected: self._on_live_error(rejected, epoch),
                         )
                         self._live_session = session
                         self.recorder.add_chunk_listener(session.push_audio)

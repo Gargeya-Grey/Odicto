@@ -1810,3 +1810,100 @@ class GeminiLiveSession:
             except Exception:
                 pass
         return self._activity_ended.is_set()
+
+
+class CohereTranscriber:
+    """Local Cohere Transcribe 2 Nano (ONNX Runtime) speech backend.
+
+    Lazy-loads the ONNX sessions on first transcription and releases them after
+    ``_IDLE_SECONDS`` of inactivity so idle RAM returns to baseline.
+    """
+
+    _IDLE_SECONDS = 600.0  # 10 minutes
+
+    def __init__(self, idle_release: bool = True, repo_id: Optional[str] = None):
+        self._idle_release = bool(idle_release)
+        self._repo_id = repo_id
+        self._model = None
+        self._lock = threading.Lock()
+        self._idle_timer: Optional[threading.Timer] = None
+
+    def _cancel_timer(self) -> None:
+        timer = self._idle_timer
+        self._idle_timer = None
+        if timer is not None:
+            timer.cancel()
+
+    def _arm_timer(self) -> None:
+        if not self._idle_release:
+            return
+        self._cancel_timer()
+        timer = threading.Timer(self._IDLE_SECONDS, self.release)
+        timer.daemon = True
+        timer.start()
+        self._idle_timer = timer
+
+    def _ensure_model(self):
+        if self._model is None:
+            from cohere_onnx import CohereOnnxModel, download_cohere_weights
+            kwargs = {"repo_id": self._repo_id} if self._repo_id else {}
+            model_dir = download_cohere_weights(**kwargs)
+            self._model = CohereOnnxModel(model_dir)
+        return self._model
+
+    def transcribe(
+        self,
+        audio_data,
+        mode: Optional[str] = None,
+        allow_local_fallback: bool = True,
+    ) -> str:
+        """Transcribe 16 kHz mono float32 audio (or a WAV file path)."""
+        if audio_data is None:
+            return ""
+        if isinstance(audio_data, (str, os.PathLike)):
+            audio = _read_wav_float32(str(audio_data))
+        else:
+            audio = np.asarray(audio_data, dtype=np.float32).reshape(-1)
+        if audio.size == 0:
+            return ""
+        resolved_mode = (mode or Config.GEMINI_TRANSCRIBE_MODE or "smart").strip().lower()
+        clean = resolved_mode != "verbatim"
+        lang = Config.stt_language_hint()
+        with self._lock:
+            self._cancel_timer()
+            try:
+                model = self._ensure_model()
+                return model.transcribe(audio, language=lang, clean=clean)
+            finally:
+                self._arm_timer()
+
+    def release(self) -> None:
+        """Unload ONNX sessions to free RAM."""
+        with self._lock:
+            self._cancel_timer()
+            model = self._model
+            self._model = None
+            if model is not None:
+                model.close()
+
+    def close(self) -> None:
+        self.release()
+
+
+def _read_wav_float32(path: str) -> np.ndarray:
+    """Read a PCM WAV file as mono float32 in [-1, 1]."""
+    import wave
+    with wave.open(path, "rb") as wf:
+        channels = wf.getnchannels()
+        width = wf.getsampwidth()
+        raw = wf.readframes(wf.getnframes())
+    if width == 2:
+        data = np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+    elif width == 4:
+        data = np.frombuffer(raw, dtype=np.int32).astype(np.float32) / 2147483648.0
+    else:
+        return np.zeros(0, dtype=np.float32)
+    if channels > 1:
+        data = data.reshape(-1, channels).mean(axis=1)
+    return data
+
