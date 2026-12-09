@@ -75,6 +75,17 @@ class TestSplitAtPauses(unittest.TestCase):
         self.assertEqual(len(pieces), 2)
         self.assertAlmostEqual(pieces[0][1] / RATE, 4.75, delta=0.05)
 
+    def test_one_short_pause_in_a_long_even_clip_still_cuts(self):
+        audio = _clip(("s", 4.75), ("p", 0.5), ("s", 4.75))
+        pieces = speech_pieces.split_at_pauses(audio, RATE)
+        self.assertEqual(len(pieces), 2)
+        self.assertAlmostEqual(pieces[0][1] / RATE, 5.0, delta=0.05)
+
+    def test_digital_silence_padding_does_not_set_the_floor(self):
+        audio = np.concatenate([np.zeros(RATE // 2, dtype=np.float32),
+                                _clip(("s", 3.0), ("p", 1.0), ("s", 3.0))])
+        self.assertEqual(len(speech_pieces.split_at_pauses(audio, RATE)), 2)
+
     def test_rejects_unusable_input(self):
         self.assertEqual(speech_pieces.split_at_pauses(np.zeros((10, 2), dtype=np.float32), RATE), [(0, 20)])
         self.assertEqual(speech_pieces.split_at_pauses(np.zeros(10, dtype=np.float32), 0), [(0, 10)])
@@ -125,6 +136,8 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         self.assertEqual(len(self.pieces), 2)
         self.first, self.second = (end - start for start, end in self.pieces)
         self.assertNotEqual(self.first, self.second)
+        transcriber._split_budget.reset()
+        self.addCleanup(transcriber._split_budget.reset)
 
     def _run(self, replies, kind="groq", language="", allow_local_fallback=True):
         fake = _FakeGroq(self.audio.size, replies)
@@ -212,6 +225,53 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
             elapsed = time.monotonic() - started
         self.assertEqual(text, "whole text")
         self.assertLess(elapsed, 2.0)
+
+    def test_empty_piece_never_drops_the_whole_clip_words(self):
+        text, _fake, _local = self._run({
+            "whole": {"text": "So the release is ready. लेकिन रुको।", "language": "English"},
+            self.first: {"text": "", "language": "English"},
+            self.second: {"text": "लेकिन रुको।", "language": "Hindi"},
+        })
+        self.assertEqual(text, "So the release is ready. लेकिन रुको।")
+
+    def test_failed_whole_and_failed_piece_do_not_wait_for_a_hung_piece(self):
+        release = threading.Event()
+        try:
+            started = time.monotonic()
+            text, _fake, local = self._run({
+                "whole": RuntimeError("HTTP 503"),
+                self.first: RuntimeError("HTTP 503"),
+                self.second: lambda: release.wait(5) and {"text": "late", "language": "Hindi"},
+            })
+            elapsed = time.monotonic() - started
+        finally:
+            release.set()
+        self.assertEqual(text, "local text")
+        local.assert_called_once()
+        self.assertLess(elapsed, 2.0)
+
+    def test_split_requests_stay_inside_the_rolling_budget(self):
+        replies = {"whole": {"text": "whole text", "language": "English"},
+                   self.first: {"text": "one", "language": "English"},
+                   self.second: {"text": "two", "language": "English"}}
+        transcriber._split_budget.note(transcriber.SPLIT_REQUEST_BUDGET - 2)
+        text, fake, _local = self._run(replies)
+        self.assertEqual((text, len(fake.bodies)), ("whole text", 1))
+        self.assertIn(b"\r\n\r\njson\r\n", fake.bodies[0])
+
+    def test_piece_rate_limit_pauses_splitting(self):
+        limited = RuntimeError("HTTP 429 rate limit")
+        limited.status_code = 429
+        replies = {"whole": {"text": "whole text", "language": "English"},
+                   self.first: limited,
+                   self.second: {"text": "two", "language": "English"}}
+        text, fake, _local = self._run(replies)
+        self.assertEqual((text, len(fake.bodies)), ("whole text", 3))
+        text, fake, _local = self._run(replies)
+        self.assertEqual((text, len(fake.bodies)), ("whole text", 1))
+
+    def test_uploads_run_on_daemon_threads(self):
+        self.assertTrue(transcriber._start_daemon(lambda: threading.current_thread().daemon).result(timeout=2))
 
     def test_language_hint_and_openrouter_send_one_request(self):
         whole = {"whole": {"text": "one request", "language": "Hindi"}}

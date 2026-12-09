@@ -26,6 +26,10 @@ MAX_PIECES = 4
 MIN_DYNAMIC_RANGE_DB = 12.0
 # Silence threshold, as a share of the way from the quiet floor to the loud level.
 PAUSE_LEVEL_SHARE = 0.3
+# The quiet floor is the quietest window this long, so one short pause in a long clip counts.
+FLOOR_WINDOW_SECONDS = 0.2
+# Frames below this are digital silence (padding), not the room's noise floor.
+DIGITAL_SILENCE_DB = -90.0
 
 # Scripts written without spaces between words.
 _NO_SPACE_RANGES = (
@@ -80,7 +84,16 @@ def split_at_pauses(audio: np.ndarray, sample_rate: int) -> List[Tuple[int, int]
     levels = _frame_levels_db(audio, frame)
     if levels.size == 0 or not np.all(np.isfinite(levels)):
         return whole
-    floor = float(np.percentile(levels, 10))
+    window = max(1, int(round(FLOOR_WINDOW_SECONDS / FRAME_SECONDS)))
+    if levels.size < window:
+        return whole
+    kernel = np.ones(window) / window
+    smooth = np.convolve(levels, kernel, mode="valid")
+    digital = np.convolve((levels <= DIGITAL_SILENCE_DB).astype(np.float64), kernel, mode="valid")
+    heard = smooth[digital < 1e-9]
+    if heard.size == 0:
+        return whole
+    floor = float(heard.min())
     loud = float(np.percentile(levels, 95))
     if loud - floor < MIN_DYNAMIC_RANGE_DB:
         return whole
