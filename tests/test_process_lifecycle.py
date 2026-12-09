@@ -202,17 +202,29 @@ class TestWindowsStop(unittest.TestCase):
 
     def _stub_and_interpreter(self, stub, interpreter):
         # Owner stub -> owner interpreter -> Setup stub 777 -> caller 888; 555 is the owner's other child.
+        # The stub holds its interpreter in a kill-on-close job: stopping the stub ends the interpreter.
         self.enumerate.return_value = {stub, interpreter}
         tree = {stub: [interpreter, 777, 888, 555], interpreter: [777, 888, 555], 777: [888]}
-        lookup, handle = self._lookup(tree)
+        gone = set()
+        lookup, handle = self._lookup(tree, gone=gone)
+        events = []
+        handle(555).kill.side_effect = lambda: events.append(("kill", 555))
+
+        def taskkill(command, **_kwargs):
+            pid = int(command[-1])
+            events.append(("taskkill", pid))
+            gone.add(pid)
+            if pid == stub:
+                gone.add(interpreter)
+            return SimpleNamespace(returncode=0)
+        self.run.side_effect = taskkill
         with patch.object(self.backend.base, "_own_pid", return_value=888), \
                 patch.object(self.backend.base, "caller_lineage", return_value=[777, interpreter, stub]), \
                 patch("psutil.Process", side_effect=lookup):
             self.assertEqual(self.backend.kill_other_odicto_processes(self.path), sorted([stub, interpreter]))
         handle(888).kill.assert_not_called()
         handle(777).kill.assert_not_called()
-        handle(555).kill.assert_called()
-        self.assertEqual(sorted(call.args[0][-1] for call in self.run.call_args_list), sorted([str(stub), str(interpreter)]))
+        self.assertEqual(events, [("kill", 555), ("taskkill", interpreter), ("taskkill", stub)])
         self.assertTrue(all("/T" not in call.args[0] for call in self.run.call_args_list))
 
     def test_owner_stub_and_interpreter_in_either_pid_order(self):
