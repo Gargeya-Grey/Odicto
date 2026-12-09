@@ -55,10 +55,20 @@ def _drawn(hud):
 class TestLiveFailureText(unittest.TestCase):
     def test_a_rejected_key_names_the_service_that_makes_the_text(self):
         for effective, service in SERVICE.items():
-            with patch.object(Config, "effective_stt_provider", return_value=effective):
+            with patch.object(Config, "effective_stt_provider", return_value=effective),                     patch.object(Config, "LOCAL_SPEECH_BACKUP", True):
                 message = live_failure_message(KEY, Config.live_key_rejected_stt_provider())
             self.assertEqual(
                 message, f"Gemini key rejected. Your text still goes through {service} when you tap F7.")
+
+    def test_without_a_local_backup_a_rejected_gemini_key_keeps_the_words(self):
+        with patch.object(Config, "effective_stt_provider", return_value="gemini"),                 patch.object(Config, "LOCAL_SPEECH_BACKUP", False),                 patch.object(Config, "RECOVER_HOTKEY", "f9"):
+            message = live_failure_message(KEY, Config.live_key_rejected_stt_provider())
+            with patch.object(Config, "RECOVER_HOTKEY", ""):
+                keyless = live_failure_message(KEY, Config.live_key_rejected_stt_provider())
+        self.assertEqual(message, "Gemini key rejected. F9 retries your kept words; "
+                                  "saving in Setup restarts Odicto and drops them.")
+        self.assertEqual(keyless, "Gemini key rejected. Your words are kept; "
+                                  "saving in Setup restarts Odicto and drops them.")
 
     def test_a_failed_live_call_says_the_text_still_arrives(self):
         for provider in SERVICE:
@@ -77,10 +87,11 @@ class TestLiveFailureText(unittest.TestCase):
         self.assertEqual(status_label(GuiState.RECORDING), "Listening")
 
     def test_the_named_provider_is_the_normal_one_and_gemini_gives_way_to_whisper(self):
-        for effective, used in (("whisper", "whisper"), ("groq", "groq"),
-                                ("openrouter", "openrouter"), ("gemini", "whisper")):
-            with patch.object(Config, "effective_stt_provider", return_value=effective):
-                self.assertEqual(Config.live_key_rejected_stt_provider(), used, effective)
+        for backup, gemini_gives_way_to in ((True, "whisper"), (False, "")):
+            for effective, used in (("whisper", "whisper"), ("groq", "groq"),
+                                    ("openrouter", "openrouter"), ("gemini", gemini_gives_way_to)):
+                with patch.object(Config, "effective_stt_provider", return_value=effective),                         patch.object(Config, "LOCAL_SPEECH_BACKUP", backup):
+                    self.assertEqual(Config.live_key_rejected_stt_provider(), used, effective)
 
 
 class TestLiveFailureCard(unittest.TestCase):

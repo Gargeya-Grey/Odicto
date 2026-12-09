@@ -35,7 +35,9 @@ class _Base(unittest.TestCase):
     def setUp(self):
         self.stack = ExitStack()
         self.addCleanup(self.stack.close)
+        # LOCAL_SPEECH_BACKUP: these deadlines cover the opt-in local Whisper backup.
         for name, value in {"PLAY_AUDIO_CUES": False, "POLISH_DICTATION": False,
+                            "LOCAL_SPEECH_BACKUP": True,
                             "LOG_TRANSCRIPTS": False, "RETRIGGER_COOLDOWN_MS": 0}.items():
             self.stack.enter_context(patch.object(Config, name, value))
         self.paste = self.stack.enter_context(patch("main.paste_text"))
@@ -371,7 +373,7 @@ class TestCancel(_Base):
     def test_blank_cancel_key_binds_nothing(self):
         hooks = self._bind(app_fixture(), cancel_key="")
         self.assertNotIn("esc", hooks)
-        self.assertEqual(set(hooks), {"grave", "f7", "f8"})
+        self.assertEqual(set(hooks), {"grave", "f7", "f8", "f9"})
 
 
 class TestLogging(_Base):

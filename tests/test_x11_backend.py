@@ -64,7 +64,8 @@ class TestX11Backend(unittest.TestCase):
             app._bind_hotkeys()
         chords = {call.args[0]: call.kwargs["modifier_sets"] for call in hook.call_args_list}
         self.assertEqual(chords, {"grave": (("ctrl",), ("ctrl", "shift")),
-                                 "p": (("ctrl", "shift"),), "f7": ((),), "esc": ((),), "f5": ((),)})
+                                 "p": (("ctrl", "shift"),), "f7": ((),), "esc": ((),), "f5": ((),),
+                                 "f9": ((),)})
 
     def test_grab_conflict_is_reported_and_partial_grabs_released(self):
         backend = self.fixture()

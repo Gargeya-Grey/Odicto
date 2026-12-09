@@ -186,6 +186,8 @@ def attach_pythonw_log() -> None:
 # land in dictation.log instead of vanishing with pythonw.
 attach_pythonw_log()
 
+import numpy as np
+
 from app_state import AppState
 from config import Config, parse_hold_hotkey, normalize_modifier_name
 from recorder import AudioRecorder, CUE_SECONDS, START_CUE_HZ, play_beep
@@ -203,6 +205,7 @@ from transcriber import (
 )
 from provider_health import provider_display_name
 from refiner import TextRefiner
+from speech_recovery import KEEP_SECONDS as SPEECH_KEEP_SECONDS, SpeechKeeper
 from typer import (
     delivery_callback,
     flush_pending_restore,
@@ -250,6 +253,16 @@ def audio_duration_seconds(audio) -> float:
     except Exception:
         return 0.0
     return max(0.0, frames / rate)
+
+
+def _keeps_failed_speech() -> bool:
+    """Failed speech is kept for a retry unless local Whisper is the user's own choice."""
+    return not Config.LOCAL_SPEECH_BACKUP and Config.effective_stt_provider() != "whisper"
+
+
+def _has_words(text: str) -> bool:
+    """A transcript worth pasting: at least one letter or digit, in any script."""
+    return any(c.isalnum() for c in text or "")
 
 
 def effective_stt_deadline(audio) -> float:
@@ -363,6 +376,10 @@ class _Cycle:
         self.probe = probe
         self.claimed = False
         self.pasting = False
+        # A cycle the recovery key started: it pastes kept speech or spoken text.
+        self.recovering = False
+        self.recovery = None  # the speech_recovery.KeptSpeech it serves, if any
+        self.history_epoch = 0  # Clear history bumps _history_epoch and aborts this cycle
 
 
 # Re-export hotkey helpers so existing callers/tests can import them from main.
@@ -573,6 +590,11 @@ class DictationApp:
         # The last RECENT_DICTATIONS_MAX insertions, newest first. RAM only (see _recent).
         self._recent_dictations: collections.deque = collections.deque(
             maxlen=RECENT_DICTATIONS_MAX)
+        # Captures no speech service could transcribe yet. RAM only (speech_recovery).
+        self._speech_keeper = SpeechKeeper()
+        self._speech_seq: int = 0  # shared monotonic order across spoken entries and kept audio
+        self._history_epoch: int = 0  # incremented by Clear history to cancel in-flight recovery
+        self.recover_hotkey = ""  # the recovery shortcut that bound; the HUD names only this one
         self._preflight_error: Optional[str] = None
         self._hooks_bound: bool = False
         # What start-up is doing now (mic|speech|ai|hotkeys) and why the last attempt
@@ -699,6 +721,8 @@ class DictationApp:
             self.on_live_toggle()
         elif kind == "polish":
             self._start_polish_selection()
+        elif kind == "recover":
+            self._recover_speech()
         elif kind == "reset":
             self._reset_context_via_hotkey()
         elif kind == "cancel":
@@ -763,18 +787,22 @@ class DictationApp:
             self.last_status = "live_key_rejected" if rejected else "live_unavailable"
         self._notify_ui()
 
-    def _live_transcribe(self, audio, allow_local_fallback: bool = True) -> str:
-        provider = Config.effective_live_stt_provider()
+    def _live_backend(self, provider: Optional[str] = None):
+        """Return (and cache) the transcriber object for F7 batch fallback."""
+        provider = provider or Config.effective_live_stt_provider()
         if provider == Config.effective_stt_provider():
-            return self.transcriber.transcribe(
-                audio, allow_local_fallback=allow_local_fallback)
+            return self.transcriber
         backend = self._speech_backends.get(provider)
         if backend is None:
             backend = (GeminiTranscriber() if provider == "gemini" else
                        CloudTranscriber(provider) if provider in ("groq", "openrouter") else
                        WhisperTranscriber())
             self._speech_backends[provider] = backend
-        return backend.transcribe(audio, allow_local_fallback=allow_local_fallback)
+        return backend
+
+    def _live_transcribe(self, audio, allow_local_fallback: bool = True) -> str:
+        return self._live_backend().transcribe(
+            audio, allow_local_fallback=allow_local_fallback)
 
     def _speech_backend(self, live: bool):
         """The transcriber object that served this capture (for local fallback)."""
@@ -1225,26 +1253,40 @@ class DictationApp:
                 primary_modifiers.append((*dict_mods, Config.AI_MODIFIER))
         hook(primary, primary_handler, True, tuple(primary_modifiers), can_decline=True)
 
-        polish_key = Config.effective_polish_hotkey()
-        if polish_key:
-            polish_mods, polish_primary = parse_hold_hotkey(polish_key)
-            polish_mods = self._normalize_chord_mods(polish_mods)
+        def bind_tap(chord: str, action: str) -> bool:
+            """A single-tap shortcut with exact modifiers; the key is suppressed when it acts."""
+            mods, key = parse_hold_hotkey(chord)
+            mods = self._normalize_chord_mods(mods)
             held = [False]
-            def polish_handler(event):
+
+            def handler(event):
                 if getattr(event, "event_type", None) == platforms.KEY_DOWN:
                     if held[0]:
                         return False
-                    if not self._modifiers_match_exact(polish_mods):
+                    if not self._modifiers_match_exact(mods):
                         return True
                     held[0] = True
-                    self._dispatch_hotkey("polish")
+                    self._dispatch_hotkey(action)
                     return False
                 if getattr(event, "event_type", None) == platforms.KEY_UP and held[0]:
                     held[0] = False
                     return False
                 return True
-            hook(polish_primary, polish_handler, True, (polish_mods,), can_decline=True)
+
+            try:
+                hook(key, handler, True, (mods,), can_decline=True)
+            except (RuntimeError, ValueError) as error:  # X11: owned or unknown key; dictation still binds
+                print(f"Warning: {action} shortcut '{chord}' not bound: {error}", file=sys.stderr, flush=True)
+                return False
+            return True
+
+        polish_key = Config.effective_polish_hotkey()
+        if polish_key and bind_tap(polish_key, "polish"):
             print(f"Selection polish hotkey bound: '{polish_key}'", flush=True)
+        recover_key = Config.effective_recover_hotkey()
+        self.recover_hotkey = recover_key if recover_key and bind_tap(recover_key, "recover") else ""
+        if self.recover_hotkey:
+            print(f"Recovery hotkey bound: '{recover_key}' (brings back what you said)", flush=True)
 
         # Persistent reset: a direct key hook (not add_hotkey) that clears the AI
         # multi-turn memory immediately, no recording needed. add_hotkey fails to
@@ -1925,17 +1967,38 @@ class DictationApp:
             store = self._recent_dictations = collections.deque(maxlen=RECENT_DICTATIONS_MAX)
         return store
 
-    def _remember_dictation(self, text: str, mode: str) -> None:
-        """Keep an inserted text in RAM for the tray. Never logged or written to disk."""
-        if not isinstance(text, str) or not text.strip():
-            return
+    def _next_speech_seq_locked(self) -> int:
+        """Monotonic capture order for callers holding _RECENT_LOCK."""
+        seq = getattr(self, "_speech_seq", 0) + 1
+        self._speech_seq = seq
+        return seq
+
+    def _next_speech_seq(self) -> int:
         with _RECENT_LOCK:
-            self._recent().appendleft({"text": text, "mode": mode, "ts": time.time()})
+            return self._next_speech_seq_locked()
+
+    def _current_history_epoch(self) -> int:
+        return getattr(self, "_history_epoch", 0)
+
+    def _remember_dictation(self, text: str, mode: str, seq: Optional[int] = None) -> None:
+        """Keep a transcript or reply in RAM for the tray. Never logged or written to disk."""
+        with _RECENT_LOCK:
+            self._remember_locked(text, mode, seq=seq)
+
+    def _remember_locked(self, text: str, mode: str, seq: Optional[int] = None,
+                         live: bool = False) -> None:
+        """_remember_dictation for a caller that holds _RECENT_LOCK."""
+        if isinstance(text, str) and text.strip():
+            entry_seq = self._next_speech_seq_locked() if seq is None else seq
+            self._recent().appendleft({
+                "text": text, "mode": mode, "ts": time.time(),
+                "seq": entry_seq, "live": bool(live),
+            })
 
     def recent_dictations(self) -> list:
-        """Newest first; shallow copies, so a caller cannot edit the ring."""
+        """Newest first; shallow copies with the public schema, so a caller cannot edit the ring."""
         with _RECENT_LOCK:
-            return [dict(entry) for entry in self._recent()]
+            return [{"text": e["text"], "mode": e["mode"], "ts": e["ts"]} for e in self._recent()]
 
     def copy_recent_dictation(self, index: int = 0) -> bool:
         """Put one recent text on the clipboard. True when it was written."""
@@ -1965,7 +2028,28 @@ class DictationApp:
 
     def clear_recent_dictations(self) -> None:
         with _RECENT_LOCK:
+            self._history_epoch = getattr(self, "_history_epoch", 0) + 1
             self._recent().clear()
+            self._keeper().clear()
+        with self.state_lock:
+            cycle = getattr(self, "_cycle", None)
+            if cycle is not None and cycle.recovering:
+                cycle.cancel.set()
+
+    def kept_speech_count(self) -> int:
+        """Non-expired captures whose audio is kept in RAM (tray)."""
+        return self._keeper().count(time.monotonic())
+
+    def retry_kept_speech_now(self) -> bool:
+        """Tray: retry the newest kept audio now, off the UI thread. True when one started."""
+        with _RECENT_LOCK:
+            epoch = self._current_history_epoch()
+            item, _busy = self._keeper().claim_newest(time.monotonic())
+        if item is None:
+            return False
+        threading.Thread(target=self._retry_kept_for_tray, args=(item, epoch), daemon=True,
+                         name="odicto-speech-retry-now").start()
+        return True
 
     def process_and_paste(
         self,
@@ -1989,6 +2073,7 @@ class DictationApp:
         self.last_status = None
         self.last_notice_detail = None
         cycle = self._claim_cycle()
+        recovery = cycle.recovery
         refined_text = ""
         restore_lost = False
         try:
@@ -2021,12 +2106,18 @@ class DictationApp:
             stt_detail: Optional[str] = None
             raw_text: str = (pre_transcript or "").strip()
             if raw_text:
-                self._log_text("Live Transcript", raw_text,
+                self._log_text("Kept Transcript" if cycle.recovering else "Live Transcript", raw_text,
                                f"committed in {time.time() - stt_started:.2f}s")
             else:
+                max_deadline: Optional[float] = None
+                if recovery is not None:
+                    max_deadline = self._keeper().remaining(recovery, time.monotonic())
+                    if max_deadline <= 0:
+                        print(">>> Kept speech expired. Nothing inserted.", flush=True)
+                        raise _Abort("nothing_to_recover")
                 raw_text, stt_notice, stt_detail = self._run_stt(
                     audio_source, use_llm, live, cycle, live_key_rejected,
-                    live_rate_limited)
+                    live_rate_limited, max_deadline=max_deadline)
                 raw_text = raw_text or ""
                 self._log_text("Raw Transcript", raw_text, f"STT {time.time() - stt_started:.2f}s")
 
@@ -2069,12 +2160,25 @@ class DictationApp:
 
             if self._closing.is_set():
                 return
+            if cycle.recovering:
+                with _RECENT_LOCK:
+                    cleared = self._current_history_epoch() != cycle.history_epoch
+                if cleared or (recovery is not None and self._keeper().remaining(recovery, time.monotonic()) <= 0):
+                    print(">>> Kept speech expired or was cleared. Nothing inserted.", flush=True)
+                    self.last_status = "nothing_to_recover"
+                    return
             if cycle.cancel.is_set():
                 raise _Abort("cancelled")
-            if not raw_text.strip() or not any(c.isalnum() for c in raw_text):
+            if not _has_words(raw_text):
                 print(">>> Empty transcription. Paste cancelled.")
                 self.last_status = "empty"
                 return
+            capture_seq: Optional[int] = None
+            if not cycle.recovering:
+                capture_seq = self._next_speech_seq()
+                if use_llm:
+                    # The spoken words stay one key away, whatever the AI step answers.
+                    self._remember_dictation(raw_text, "spoken", seq=capture_seq)
 
             notice = "ai_fallback" if use_llm and self.refiner is None else ""
             notice_detail: Optional[str] = None
@@ -2119,7 +2223,7 @@ class DictationApp:
                     kind = "timeout" if notice == "ai_timeout" else _text_attr(refiner, "last_error_kind")
                     if selection_in_target:
                         # Never replace the user's highlighted text with the raw instruction.
-                        self._remember_dictation(raw_text, "ai")
+                        # The spoken text is already in the recent ring.
                         print(f"!!! AI step failed ({kind or 'no reply'}); the selection is kept and "
                               "the spoken text is in the tray's recent dictations.",
                               file=sys.stderr, flush=True)
@@ -2153,10 +2257,39 @@ class DictationApp:
             with self._lifecycle_lock:
                 if self._closing.is_set():
                     return
+                if cycle.recovering:
+                    with _RECENT_LOCK:
+                        cleared = self._current_history_epoch() != cycle.history_epoch
+                    if cleared:
+                        print(">>> Kept speech was cleared. Nothing inserted.", flush=True)
+                        raise _Abort("nothing_to_recover")
                 with self.state_lock:
                     if cycle.cancel.is_set() or self._cycle is not cycle:
                         raise _Abort("cancelled")
                     cycle.pasting = True
+                # Commit history / consume kept audio BEFORE injecting keystrokes:
+                # 1) Clear history before this point aborts a recovery paste cleanly.
+                # 2) Clear history after this point removes it and nothing re-adds it.
+                # 3) A paste error never loses the spoken transcript.
+                if cycle.recovering:
+                    with _RECENT_LOCK:
+                        if self._current_history_epoch() != cycle.history_epoch:
+                            print(">>> Kept speech was cleared. Nothing inserted.", flush=True)
+                            raise _Abort("nothing_to_recover")
+                        if recovery is not None:
+                            if not self._keeper().consume(recovery, time.monotonic()):
+                                print(">>> Kept speech expired or was cleared. Nothing inserted.", flush=True)
+                                raise _Abort("nothing_to_recover")
+                            self._remember_locked(refined_text, "live" if live else "dictation",
+                                                  seq=recovery.seq)
+                        else:
+                            self._remember_locked(refined_text, "live" if live else "dictation")
+                else:
+                    self._remember_dictation(
+                        refined_text,
+                        "live" if live else "ai" if use_llm else "dictation",
+                        seq=capture_seq,
+                    )
                 with delivery_callback(self._on_paste_delivered):
                     if live:
                         # Keep the final payload for asynchronous paste consumers.
@@ -2167,7 +2300,8 @@ class DictationApp:
 
             elapsed: float = time.time() - start_time
             print(f">>> Text pasted successfully in {elapsed:.2f} seconds!")
-            self._remember_dictation(refined_text, "live" if live else "ai" if use_llm else "dictation")
+            if cycle.recovering and not notice and not cycle.gap:
+                notice = "speech_recovered"
             if not (isinstance(notice, str) and notice):
                 notice = stt_notice or ("mic_gap" if cycle.gap else "")
                 notice_detail = stt_detail if stt_notice else None
@@ -2187,7 +2321,6 @@ class DictationApp:
                 self.last_status = stop.status
         except platforms.base.TextDeliveryUnavailable as error:
             if self.indicator is not None and not self._closing.is_set() and not cycle.cancel.is_set():
-                self._remember_dictation(refined_text, "live" if live else "ai" if use_llm else "dictation")
                 self.indicator.show_copy_result(refined_text, str(error))
                 self.last_status = "copy_ready"
             else:
@@ -2198,6 +2331,8 @@ class DictationApp:
             print(f"!!! Pipeline Error: {error_summary(e)}", file=sys.stderr)
             self.last_status = "error"
         finally:
+            if recovery is not None:
+                self._keeper().release(recovery, time.monotonic())  # undelivered: stays until expiry
             self._finish_cycle()
 
     def _on_paste_delivered(self) -> None:
@@ -2288,12 +2423,14 @@ class DictationApp:
         return outcome, stage
 
     def _run_stt(self, audio_source, use_llm: bool, live: bool, cycle: _Cycle,
-                 live_key_rejected: bool = False, live_rate_limited: bool = False) -> tuple:
+                 live_key_rejected: bool = False, live_rate_limited: bool = False,
+                 max_deadline: Optional[float] = None) -> tuple:
         """Transcribe under the speech deadline. Returns (text, notice, notice detail).
 
         The deadline is effective_stt_deadline(): STT_DEADLINE_SECONDS, longer for long
-        audio. A cloud transcriber runs through transcribe_cloud_with_failover, so a
-        refused or failing provider hands the audio to another keyed cloud provider.
+        audio (capped by ``max_deadline`` when retrying kept audio near expiry). A cloud
+        transcriber runs through transcribe_cloud_with_failover, so a refused or failing
+        provider hands the audio to another keyed cloud provider.
 
         The pipeline owns the one local-Whisper fallback: cloud transcribers are
         called with allow_local_fallback=False, so a cloud request that fails or
@@ -2302,11 +2439,15 @@ class DictationApp:
         deadline, and the HUD says why.
         """
         seconds = effective_stt_deadline(audio_source)
+        if max_deadline is not None:
+            seconds = max(0.05, min(seconds, max_deadline))
+        captured_live = live  # the capture's mode; ``live`` below is the route that served it
         # Google refused the Live key. Config.live_key_rejected_stt_provider() names the
         # provider that serves the text (the HUD says the same); a different name than the
         # normal provider means a Gemini batch call, which the same key would fail.
         skip_cloud = False
         skip_reason = ""
+        live_rate_limited_failover = False
         engine = self.transcriber
         if live and live_key_rejected:
             live = False
@@ -2326,13 +2467,22 @@ class DictationApp:
                     print(f"Backup speech provider unavailable: {type(error).__name__}", flush=True)
                     engine = None
                 skip_cloud = engine is None
-        failover = not live and not skip_cloud and cloud_transcriber_name(engine) in CLOUD_STT_PROVIDERS
-        if failover:
+                live_rate_limited_failover = not skip_cloud
+
+        def _call_live():
+            backend = self._live_backend(Config.effective_live_stt_provider())
+            if cloud_transcriber_name(backend) in CLOUD_STT_PROVIDERS:
+                return transcribe_cloud_with_failover(backend, audio_source, deadline_s=seconds)
+            return self._live_transcribe(audio_source, allow_local_fallback=False), None
+
+        failover = not skip_cloud and (
+            live or cloud_transcriber_name(engine) in CLOUD_STT_PROVIDERS
+        )
+        if live and not skip_cloud:
+            primary = _call_live
+        elif failover:
             primary = lambda: transcribe_cloud_with_failover(  # noqa: E731
                 engine, audio_source, deadline_s=seconds)
-        elif live:
-            primary = lambda: self._live_transcribe(  # noqa: E731
-                audio_source, allow_local_fallback=False)
         else:
             primary = lambda: self._transcribe_for_pipeline(  # noqa: E731
                 audio_source, use_llm, allow_local_fallback=False)
@@ -2344,7 +2494,9 @@ class DictationApp:
                 if not failover:
                     return stage.value, "", None
                 text, route = stage.value
-                if engine is not self.transcriber:
+                if route is None:
+                    return text, "", None
+                if live_rate_limited_failover:
                     # The Live call hit Gemini's limit; another provider served the batch.
                     used = route.get("used") or cloud_transcriber_name(engine)
                     return text, "stt_failover", stt_failover_detail("gemini", used, "rate_limit")
@@ -2354,6 +2506,9 @@ class DictationApp:
                 return text, "", None
         provider = (Config.effective_live_stt_provider() if live else
                     Config.effective_stt_provider())
+        if provider != "whisper" and _keeps_failed_speech():
+            # A cloud user never gets a local model unasked: keep the audio for F9 / tray retry.
+            self._keep_failed_speech(audio_source, cycle, captured_live)
         fallback = getattr(self._speech_backend(live), "local_fallback", None)
         if provider == "whisper" or not callable(fallback):
             if outcome == "done":
@@ -2385,6 +2540,182 @@ class DictationApp:
             return stage.result(), notice, detail
         print(f"!!! Local Whisper also timed out after {seconds:g}s.", file=sys.stderr, flush=True)
         raise _Abort("stt_timeout")
+
+    # ------------------------------------------------------------ kept speech
+    def _keeper(self) -> SpeechKeeper:
+        keeper = getattr(self, "_speech_keeper", None)
+        if keeper is None:
+            keeper = self._speech_keeper = SpeechKeeper()
+        return keeper
+
+    def _recover_key_label(self) -> str:
+        """The recovery shortcut as the HUD writes it; "" when none bound."""
+        from indicator import hotkey_label
+
+        return hotkey_label(getattr(self, "recover_hotkey", ""))
+
+    def _kept_label(self) -> str:
+        """HUD text for kept speech: names the bound recovery key, or the tray."""
+        key = self._recover_key_label()
+        return f"Speech failed · {key} to retry" if key else "Speech failed · see tray"
+
+    def _ready_label(self) -> str:
+        key = self._recover_key_label()
+        return f"Text ready · {key} to paste" if key else "Text ready · see tray"
+
+    def _keep_failed_speech(self, audio, cycle: _Cycle, live: bool) -> None:
+        """Every speech service failed and no local backup was chosen: keep the audio in RAM.
+
+        Always raises: _Abort("speech_kept"), _Abort("nothing_to_recover") if a retried item
+        expired or was cleared, or _Abort("stt_timeout") with no audio to keep.
+        """
+        keeper = self._keeper()
+        item = cycle.recovery
+        now = time.monotonic()
+        if item is not None:
+            with _RECENT_LOCK:
+                cleared = self._current_history_epoch() != cycle.history_epoch
+            if cleared or keeper.remaining(item, now) <= 0:
+                raise _Abort("nothing_to_recover")
+        elif isinstance(audio, np.ndarray) and audio.size:
+            with _RECENT_LOCK:
+                seq = self._next_speech_seq_locked()
+                keeper.keep(audio, now, seq=seq, gap=cycle.gap, live=live)
+        else:
+            raise _Abort("stt_timeout")
+        print("!!! Speech failed; the audio is kept in memory for a retry.", file=sys.stderr, flush=True)
+        self.last_notice_detail = self._kept_label()
+        raise _Abort("speech_kept")
+
+    def _retry_kept_for_tray(self, item, epoch: int) -> None:
+        """Explicit tray retry: transcribe kept audio into Recent Dictations without pasting."""
+        keeper = self._keeper()
+        released = False
+        try:
+            remaining = keeper.remaining(item, time.monotonic())
+            audio = item.audio
+            if remaining <= 0 or audio is None:
+                return
+            name = (Config.effective_live_stt_provider() if item.live
+                    else cloud_transcriber_name(self.transcriber))
+            if name not in CLOUD_STT_PROVIDERS:
+                return
+            seconds = max(0.05, min(effective_stt_deadline(audio), remaining))
+            stage = _Stage(lambda: transcribe_cloud_with_failover(
+                build_cloud_transcriber(name), audio, deadline_s=seconds), "odicto-speech-retry")
+            try:
+                if not stage.done.wait(seconds):
+                    raise TimeoutError(f"no answer in {seconds:g}s")
+                text = (stage.result()[0] or "").strip()
+            except Exception as error:
+                from http_clients import error_summary
+                print(f"Speech retry failed ({error_summary(error)})", flush=True)
+                keeper.release(item, time.monotonic())
+                released = True
+                if keeper.remaining(item, time.monotonic()) > 0:
+                    self._show_idle_status("speech_kept", self._kept_label())
+                return
+            if not _has_words(text):
+                print("Speech retry failed (empty answer)", flush=True)
+                keeper.release(item, time.monotonic())
+                released = True
+                if keeper.remaining(item, time.monotonic()) > 0:
+                    self._show_idle_status("speech_kept", self._kept_label())
+                return
+            ready = "Text ready · see tray"
+            with _RECENT_LOCK:
+                now = time.monotonic()
+                if self._current_history_epoch() != epoch or not keeper.consume(item, now):
+                    return
+                self._remember_locked(text, "spoken", seq=item.seq, live=item.live)
+                spoken = self._last_spoken_locked()
+                newer_kept = keeper.newest_seq(now)
+                is_newest = ((spoken is None or spoken.get("seq", 0) <= item.seq)
+                             and (newer_kept is None or newer_kept <= item.seq))
+                if is_newest:
+                    ready = self._ready_label()
+            released = True
+            self._log_text("Recovered Transcript", text)
+            self._show_idle_status("speech_ready", ready)
+        except Exception as error:
+            print(f"Speech retry failed: {type(error).__name__}", file=sys.stderr, flush=True)
+        finally:
+            if not released:
+                keeper.release(item, time.monotonic())
+
+    def _recover_speech(self) -> None:
+        """RECOVER_HOTKEY: retry the newest kept audio now, or paste the last spoken text."""
+        if not self.ready or self.state != AppState.IDLE:
+            return
+        keeper = self._keeper()
+        with _RECENT_LOCK:
+            epoch = self._current_history_epoch()
+            spoken = self._last_spoken_locked()
+            min_seq = spoken.get("seq", 0) + 1 if spoken is not None else 0
+            item, busy = keeper.claim_newest(time.monotonic(), min_seq=min_seq)
+        if item is not None:
+            if not self._start_recovery_cycle(item, history_epoch=epoch):
+                keeper.release(item, time.monotonic())
+            return
+        if busy:
+            self._show_idle_status("speech_kept", "Speech failed · retrying")
+            return
+        if spoken is not None:
+            is_live = bool(spoken.get("live") or spoken.get("mode") == "live")
+            self._start_recovery_cycle(None, spoken["text"], history_epoch=epoch, live=is_live)
+        else:
+            self._show_idle_status("nothing_to_recover", None)
+
+    def _start_recovery_cycle(self, item, text: str = "", history_epoch: Optional[int] = None,
+                              live: bool = False) -> bool:
+        """One pipeline cycle that pastes ``text`` or transcribes kept audio and pastes it."""
+        audio = None if text else (item.audio if item is not None else None)
+        if not text and audio is None:
+            return False
+        if history_epoch is None:
+            with _RECENT_LOCK:
+                history_epoch = self._current_history_epoch()
+        with self.state_lock:
+            if not self.ready or self.state != AppState.IDLE or self._closing.is_set():
+                return False
+            self._cycle_seq += 1
+            cycle = self._cycle = _Cycle(self._cycle_seq, gap=bool(item is not None and item.gap))
+            cycle.recovering = True
+            cycle.recovery = item
+            cycle.history_epoch = history_epoch
+            self.paste_delivered = False
+            self.last_status = None
+            self.last_notice_detail = None
+            self._set_state(AppState.PROCESSING)
+        threading.Thread(target=self.process_and_paste, args=(audio, False, "", False, text),
+                         kwargs={"live": bool(live or (item is not None and item.live))},
+                         daemon=True, name="dictation-recovery").start()
+        return True
+
+    def _last_spoken_locked(self) -> Optional[dict]:
+        """Newest spoken or dictated entry of the last SPEECH_KEEP_SECONDS (holds _RECENT_LOCK)."""
+        cutoff = time.time() - SPEECH_KEEP_SECONDS
+        best: Optional[dict] = None
+        for entry in self._recent():
+            if (entry.get("mode") in ("spoken", "dictation", "live") and entry.get("text")
+                    and entry.get("ts", 0) >= cutoff):
+                if best is None or entry.get("seq", 0) > best.get("seq", 0):
+                    best = entry
+        return dict(best) if best is not None else None
+
+    def _last_spoken(self) -> Optional[dict]:
+        """The newest spoken or dictated entry of the last SPEECH_KEEP_SECONDS, or None."""
+        with _RECENT_LOCK:
+            return self._last_spoken_locked()
+
+    def _show_idle_status(self, status: str, detail: Optional[str]) -> None:
+        """A HUD message outside a capture; dropped while one runs (the key still works)."""
+        with self.state_lock:
+            if self.state != AppState.IDLE or self._closing.is_set():
+                return
+            self.last_notice_detail = detail
+            self.last_status = status
+        self._notify_ui()
 
     @staticmethod
     def _log_text(label: str, text: str, timing: str = "") -> None:

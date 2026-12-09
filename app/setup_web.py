@@ -40,6 +40,7 @@ from config import (
     HUD_CHOICES,
     Config,
     PROMPT_LIVE_NAME,
+    parse_bool,
     prompt_live_path,
 )
 
@@ -106,6 +107,7 @@ EDITABLE_KEYS = {
     "POLISH_PROMPT_ENCODED",
     "POLISH_HOTKEY",
     "AI_CLIPBOARD_IMAGE",
+    "LOCAL_SPEECH_BACKUP",
     "OPENROUTER_STT_MODEL",
     "GEMINI_TRANSCRIBE_MODE",
     "GEMINI_TRANSCRIBE_MODEL",
@@ -159,10 +161,10 @@ _SECRET_KEYS = frozenset({
     "GROQ_API_KEY",
 })
 
-# A blank effort is the automatic option shown in the selector. Retain it
-# across partial form saves, even when .env.example ships an explicit value.
-_EMPTY_SETTINGS = {"POLISH_HOTKEY", "META_REASONING_EFFORT", "GEMINI_THINKING_LEVEL",
-                   "OPENROUTER_REASONING_EFFORT", "OPENROUTER_PROVIDER_SORT"}
+# A blank effort is the automatic option shown in the selector, and a blank shortcut is a
+# disabled one. Retain them across partial form saves, even when .env.example ships a value.
+_EMPTY_SETTINGS = {"POLISH_HOTKEY", "RECOVER_HOTKEY", "CANCEL_HOTKEY", "META_REASONING_EFFORT",
+                   "GEMINI_THINKING_LEVEL", "OPENROUTER_REASONING_EFFORT", "OPENROUTER_PROVIDER_SORT"}
 
 # faster-whisper size ids. GPU figures are approximate peak memory for this
 # app's float16 GPU load, including the ~1 GB CUDA runtime. On device=auto,
@@ -658,6 +660,10 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         value = (current.get(key) or "").strip()
         return value if value else ENV_DEFAULTS[key]
 
+    def env_true(key: str) -> bool:
+        """A boolean key read the way the app reads it (true, 1 or yes)."""
+        return parse_bool(env_or(key))
+
     def env_raw(key: str) -> str:
         """Explicitly configured value only — no default substitution.
 
@@ -868,12 +874,15 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__POLISH_HOTKEY__": html.escape(polish_hotkey),
         "__POLISH_MODEL__": html.escape(env_raw("POLISH_MODEL")),
         "__POLISH_PROMPT__": html.escape(unquote(env_raw("POLISH_PROMPT_ENCODED"))),
-        "__POLISH_ON__": " selected" if env_or("POLISH_DICTATION") == "true" else "",
-        "__POLISH_CHECKED__": " checked" if env_or("POLISH_DICTATION") == "true" else "",
-        "__POLISH_OFF__": " selected" if env_or("POLISH_DICTATION") != "true" else "",
-        "__IMAGE_ON__": " selected" if env_or("AI_CLIPBOARD_IMAGE") == "true" else "",
-        "__IMAGE_CHECKED__": " checked" if env_or("AI_CLIPBOARD_IMAGE") == "true" else "",
-        "__IMAGE_OFF__": " selected" if env_or("AI_CLIPBOARD_IMAGE") != "true" else "",
+        "__POLISH_ON__": " selected" if env_true("POLISH_DICTATION") else "",
+        "__POLISH_CHECKED__": " checked" if env_true("POLISH_DICTATION") else "",
+        "__POLISH_OFF__": "" if env_true("POLISH_DICTATION") else " selected",
+        "__IMAGE_ON__": " selected" if env_true("AI_CLIPBOARD_IMAGE") else "",
+        "__IMAGE_CHECKED__": " checked" if env_true("AI_CLIPBOARD_IMAGE") else "",
+        "__IMAGE_OFF__": "" if env_true("AI_CLIPBOARD_IMAGE") else " selected",
+        "__BACKUP_ON__": " selected" if env_true("LOCAL_SPEECH_BACKUP") else "",
+        "__BACKUP_CHECKED__": " checked" if env_true("LOCAL_SPEECH_BACKUP") else "",
+        "__BACKUP_OFF__": "" if env_true("LOCAL_SPEECH_BACKUP") else " selected",
         "__GROQ_STT_MODEL__": html.escape(env_or("GROQ_STT_MODEL")),
         "__OPENROUTER_STT_MODEL__": html.escape(env_or("OPENROUTER_STT_MODEL")),
         "__HOTKEY__": html.escape(hotkey),
