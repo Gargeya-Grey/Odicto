@@ -1321,6 +1321,10 @@ Two changes, each enough for its own case:
   owner older than 1.11.1 started from its tray, and any other caller inside an owner's tree.
   On Windows those other descendants end through their own psutil handles (a reused PID is
   refused), and any refusal cancels the restart and keeps the PID file, as a refused owner does.
+  Windows reads the descendants of every such owner before it stops any of them, then stops the
+  owners nearest first: a venv launcher stub holds its interpreter in a kill-on-close job, so a
+  stub stopped first ends the interpreter at once, and the interpreter's other children could no
+  longer be found. The real-process test caught this on Windows CI when the stub's PID sorted first.
   When the caller's ancestry cannot be read, the restart is cancelled too: an unknown answer is
   never taken to mean "unrelated".
   `base.caller_may_stop_parent` lets a caller that is no owner (read from its own `sys.argv`,

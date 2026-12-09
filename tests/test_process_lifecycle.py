@@ -163,10 +163,26 @@ class TestWindowsStop(unittest.TestCase):
         import psutil
         handles = {}
 
+        def children_of(pid, recursive=True):
+            direct = tree.get(pid, [])
+            if not recursive:
+                return [handle(p) for p in direct]
+            out = []
+            seen = set()
+            stack = list(direct)
+            while stack:
+                p = stack.pop(0)
+                if p in seen:
+                    continue
+                seen.add(p)
+                out.append(handle(p))
+                stack.extend(tree.get(p, []))
+            return out
+
         def handle(pid):
             if pid not in handles:
                 handles[pid] = MagicMock(pid=pid)
-                handles[pid].children.side_effect = lambda recursive=True, pid=pid: [handle(p) for p in tree.get(pid, [])]
+                handles[pid].children.side_effect = lambda recursive=True, pid=pid: children_of(pid, recursive=recursive)
             return handles[pid]
 
         def lookup(pid):
@@ -202,17 +218,29 @@ class TestWindowsStop(unittest.TestCase):
 
     def _stub_and_interpreter(self, stub, interpreter):
         # Owner stub -> owner interpreter -> Setup stub 777 -> caller 888; 555 is the owner's other child.
+        # The stub holds its interpreter in a kill-on-close job: stopping the stub ends the interpreter.
         self.enumerate.return_value = {stub, interpreter}
         tree = {stub: [interpreter, 777, 888, 555], interpreter: [777, 888, 555], 777: [888]}
-        lookup, handle = self._lookup(tree)
+        gone = set()
+        lookup, handle = self._lookup(tree, gone=gone)
+        events = []
+        handle(555).kill.side_effect = lambda: events.append(("kill", 555))
+
+        def taskkill(command, **_kwargs):
+            pid = int(command[-1])
+            events.append(("taskkill", pid))
+            gone.add(pid)
+            if pid == stub:
+                gone.add(interpreter)
+            return SimpleNamespace(returncode=0)
+        self.run.side_effect = taskkill
         with patch.object(self.backend.base, "_own_pid", return_value=888), \
                 patch.object(self.backend.base, "caller_lineage", return_value=[777, interpreter, stub]), \
                 patch("psutil.Process", side_effect=lookup):
             self.assertEqual(self.backend.kill_other_odicto_processes(self.path), sorted([stub, interpreter]))
         handle(888).kill.assert_not_called()
         handle(777).kill.assert_not_called()
-        handle(555).kill.assert_called()
-        self.assertEqual(sorted(call.args[0][-1] for call in self.run.call_args_list), sorted([str(stub), str(interpreter)]))
+        self.assertEqual(events, [("kill", 555), ("taskkill", interpreter), ("taskkill", stub)])
         self.assertTrue(all("/T" not in call.args[0] for call in self.run.call_args_list))
 
     def test_owner_stub_and_interpreter_in_either_pid_order(self):
@@ -220,6 +248,61 @@ class TestWindowsStop(unittest.TestCase):
 
     def test_owner_interpreter_and_stub_in_either_pid_order(self):
         self._stub_and_interpreter(123457, 123456)
+
+    def test_intermediate_ancestor_between_two_owners_stays_alive(self):
+        # Owner 123456 -> wrapper 600 -> owner 123457 -> Setup stub 777 -> caller 888.
+        # 444 is owner 123456's sibling child; 601 is wrapper 600's helper; 555 is owner 123457's sibling child.
+        self.enumerate.return_value = {123456, 123457}
+        tree = {
+            123456: [444, 600],
+            600: [601, 123457],
+            123457: [777, 555],
+            777: [888],
+        }
+        lookup, handle = self._lookup(tree)
+        with patch.object(self.backend.base, "_own_pid", return_value=888), \
+                patch.object(self.backend.base, "caller_lineage", return_value=[777, 123457, 600, 123456]), \
+                patch("psutil.Process", side_effect=lookup):
+            self.assertEqual(self.backend.kill_other_odicto_processes(self.path), [123456, 123457])
+        handle(444).kill.assert_called_once()
+        handle(555).kill.assert_called_once()
+        for kept in (600, 601, 777, 888):
+            handle(kept).kill.assert_not_called()
+        self.assertEqual(
+            [call.args[0] for call in self.run.call_args_list],
+            [["taskkill", "/F", "/PID", "123457"], ["taskkill", "/F", "/PID", "123456"]],
+        )
+
+    def test_exited_ancestor_owner_is_not_taskkilled(self):
+        # An owner that exits before its descendants are read must not be passed to taskkill (PID reuse).
+        lookup, _handle = self._lookup({}, gone={123456})
+        with patch.object(self.backend.base, "_own_pid", return_value=888), \
+                patch.object(self.backend.base, "caller_lineage", return_value=[777, 123456]), \
+                patch("psutil.Process", side_effect=lookup):
+            self.assertEqual(self.backend.kill_other_odicto_processes(self.path), [])
+        self.run.assert_not_called()
+
+    def test_reused_child_pid_across_owner_scans_kills_both_handles(self):
+        import psutil
+        self.enumerate.return_value = {123456, 123457}
+        stale_child = MagicMock(pid=555)
+        stale_child.kill.side_effect = psutil.NoSuchProcess(555)
+        replacement_child = MagicMock(pid=555)
+        stub_proc = MagicMock(pid=123456)
+        stub_proc.children.return_value = [replacement_child]
+        interp_proc = MagicMock(pid=123457)
+        interp_proc.children.return_value = [stale_child]
+        setup_stub = MagicMock(pid=777)
+        setup_stub.children.return_value = []
+        caller_proc = MagicMock(pid=888)
+        caller_proc.children.return_value = []
+        procs = {123456: stub_proc, 123457: interp_proc, 777: setup_stub, 888: caller_proc}
+        with patch.object(self.backend.base, "_own_pid", return_value=888), \
+                patch.object(self.backend.base, "caller_lineage", return_value=[777, 123457, 123456]), \
+                patch("psutil.Process", side_effect=lambda pid: procs[pid]):
+            self.assertEqual(self.backend.kill_other_odicto_processes(self.path), [123456, 123457])
+        stale_child.kill.assert_called_once()
+        replacement_child.kill.assert_called_once()
 
     def test_refused_child_of_an_owner_above_the_caller_cancels_restart(self):
         import psutil
