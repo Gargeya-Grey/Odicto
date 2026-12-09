@@ -929,7 +929,7 @@ class TestManagedChildProtocol(unittest.TestCase):
         environment = {"ODICTO_MANAGED_HOME": "synthetic-home", "ODICTO_LAUNCH_TOKEN": "synthetic-token"}
         with patch.dict(os.environ, environment), patch.object(odicto, "_managed_startup_guard"), patch(
             "state_lock.StateLease.__enter__", side_effect=OSError("owned")
-        ), patch.object(setup_web, "_existing_setup_url", return_value="http://127.0.0.1:8765"), patch(
+        ), patch.object(setup_web, "_existing_setup", return_value=("http://127.0.0.1:8765", False)), patch(
             "webbrowser.open"
         ) as open_page, patch.object(setup_web, "_run_server") as server, \
                 patch.object(odicto, "_managed_receipt") as receipt, \

@@ -84,7 +84,7 @@ class StatusRouteTests(_ServerCase):
         self.assertEqual(payload["version"], "9.9.9")
         self.assertEqual(
             set(payload), {"service", "version", "running", "ready", "state", "microphone", "admin",
-                           "install_id", "waiting_for", "permission", "mac_permissions_ready"}
+                           "install_id", "waiting_for", "permission", "mac_permissions_ready", "retiring"}
         )
         self.assertEqual(payload["install_id"], setup_web._install_id())
 
@@ -619,6 +619,14 @@ class OneServerPerComputerTests(unittest.TestCase):
     def test_the_probe_finds_a_running_setup_page(self) -> None:
         self.assertEqual(setup_web._existing_setup_url(self.port), f"http://127.0.0.1:{self.port}")
 
+    def test_a_refusing_elevated_setup_is_never_reused(self) -> None:
+        self.server.odicto_elevated_refused_at = time.monotonic()
+        try:
+            self.assertEqual(setup_web._existing_setup(self.port), (f"http://127.0.0.1:{self.port}", True))
+            self.assertEqual(setup_web._existing_setup_url(self.port), "")
+        finally:
+            del self.server.odicto_elevated_refused_at
+
     def test_the_probe_ignores_other_services_and_closed_ports(self) -> None:
         with mock.patch.object(setup_web, "runtime_status", lambda: {"service": "something-else"}):
             self.assertEqual(setup_web._existing_setup_url(self.port), "")
@@ -640,3 +648,31 @@ class OneServerPerComputerTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TakeSetupLeaseTests(unittest.TestCase):
+    class _Lease:
+        def __init__(self, free_after: int) -> None:
+            self.tries, self.free_after = 0, free_after
+
+        def __enter__(self):
+            self.tries += 1
+            if self.tries <= self.free_after:
+                raise OSError("owned")
+            return self
+
+    def test_a_live_page_is_reused(self) -> None:
+        with mock.patch.object(setup_web, "_existing_setup", side_effect=lambda p: ("http://x", False) if p == 8766 else ("", False)):
+            self.assertEqual(setup_web.take_setup_lease(self._Lease(99), 8765, wait_s=1.0, poll_s=0.01), ("http://x", 8766))
+
+    def test_a_retiring_page_is_waited_out_and_the_lease_taken(self) -> None:
+        lease = self._Lease(free_after=3)
+        with mock.patch.object(setup_web, "_existing_setup", side_effect=lambda p: ("http://x", True) if p == 8765 else ("", False)):
+            self.assertIsNone(setup_web.take_setup_lease(lease, 8765, wait_s=5.0, poll_s=0.01))
+        self.assertEqual(lease.tries, 4)
+
+    def test_busy_with_no_page_gives_up_at_once(self) -> None:
+        lease = self._Lease(99)
+        with mock.patch.object(setup_web, "_existing_setup", return_value=("", False)):
+            self.assertEqual(setup_web.take_setup_lease(lease, 8765, wait_s=5.0, poll_s=0.01), ("", 0))
+        self.assertEqual(lease.tries, 1)

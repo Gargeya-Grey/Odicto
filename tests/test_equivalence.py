@@ -132,24 +132,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09, setup clarity review 2: the mic picker shows each device's label and saves its name (no
 # selected_match), vocabulary keys use Python's casefold table, the elevated refusal says Setup closes now.
 # Every state changed by those script lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '21244d1a335e77a6cd546b860e5a5de60220dc0a232f1695e13982d82b917330',
- 'admin_unavailable': 'e858cc2874e16c625fad51c5cb1b0521baaae781eaeb7f65624f359a0b048a49',
- 'fresh_empty_env': 'a73fe4a04ba09e63f3ac085fbc352e09251bacdb37d7d0949da96e65adc736f0',
- 'history_and_custom': '17f148ddce21c39920244e73934eb4127ec4efd77393b8b3db72ed2bbff75bbe',
- 'hotkey_short': '9752f823252baa4f2c01def6647a9738c991568dd46fc02dbe2992d5a50c97e6',
- 'msg_err': '830e723df2092613415be03c29af1c7eef28b5ecda3917169a19a411e7349836',
- 'msg_neutral': 'd5a82d5ffad01ad65c78c7c336b40808862af3d8ed5a163f7d921a231f0ea628',
- 'msg_ok': '74e0ce6a164a18ed40dd26e4ff0e963e40a9905ea887ee623711bc2e070c61da',
- 'polish_enabled': '1f7902a603a978d00c5e358d1d881cd89605c43abd0103de875181b26b8fbb87',
- 'prompt_from_file': 'af8110e9f7611dbd18d2daa78d6b6025d2ee07d9fa68fff335fa6cf9468d90d4',
- 'prompt_from_inline_env': '25974a29c95aa3b8916807d23206d1b939622e9e2a7b272699eec0be21eb50c0',
- 'provider_gemini': '48a1991321ddf00582ca96e829b8a0ab3c5df013313ce4add02fbad6cb08f5f2',
- 'provider_groq': '69e8cc42f695bb950d069070a51a58c05c3f0fed2cd573d6a5dc00b1fafeab06',
- 'provider_meta': 'e9492d8e132b5e361136a6382c1e3ed579a55b5901aaae4959cd6467073cfb66',
- 'provider_none': 'a73fe4a04ba09e63f3ac085fbc352e09251bacdb37d7d0949da96e65adc736f0',
- 'provider_ollama': '5412286722c314472eaeedf2592626ee07c80d074a8b12f47efb611a27a89118',
- 'provider_openrouter': '237397ff6e864d2cbaea344c8f771c4be320cde3f3089db485cb7f4d100c70fe',
- 'stt_gemini': 'daa9934c840f095ba26655e8bbdf0a2258bd5ada0a6d7b06ab6c0db8a0189f3b'}
+# 2026-12-09, setup clarity review 3: the mic picker shows PortAudio names again (no labels), vocabulary keys use
+# a full generated casefold table, the over-budget tag says "not for Groq or Whisper", step arrows have empty alt
+# text. Every state changed by those lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'a85f97b4c90b6e2528e39eda2114800f4e4729140a30f49d33542ea55eda5f22',
+ 'admin_unavailable': 'e947e996a17519dfa91e47509ae7f6be02a734d2102b6edec046faeb4945b6a2',
+ 'fresh_empty_env': 'dfde2b3c7a162fdf9f6889ee5060913a60d00a495d7bc7200fe44c9c5081aeaf',
+ 'history_and_custom': '958041ce6eed5cad21a8691cfd9e6933374ee40cd0a38feb36d72a02c58b4d15',
+ 'hotkey_short': '361f78179a8a5260f8893ca3cf1b7dadf11edfb0ef595ea8225c2753dd3e5d6f',
+ 'msg_err': '0516ea5217e6a5fe1749fac3bf6ea52ed8ac2188c45516c53eef07b776b657a7',
+ 'msg_neutral': 'fce107774425e76687ff036bc495ab9bd829bacfb5ef3ff3daa59508f5a4e21f',
+ 'msg_ok': '0a1254e1484b2b5d4cab8b6b37aa079514b0a855eb3a12a6a9be91b7c5fe6840',
+ 'polish_enabled': 'cb6504e2423b4a4e51fb685746e198dd220cce6c7617208093c3a724249811c9',
+ 'prompt_from_file': '86e94a3caea7fdf2d9f65a9b6045fe490899397003a41c46d3ed44dc96f9ade8',
+ 'prompt_from_inline_env': 'c5cfdb61f077d528189364c23b758c810a5b3de14cbced83e4201dd663abcba6',
+ 'provider_gemini': 'c3ed78434d31100586188727a4797fea4f47575025318421a4632629e7a7b2a8',
+ 'provider_groq': '5b6773f2e25aaf281ba0b3eddd642d56de8dbc9b0d577bedbaeed039e4897a3b',
+ 'provider_meta': '135c7bcaeb94af200d43d4c6098d4254dfab8814b1bca6d0216e3ec61213e86f',
+ 'provider_none': 'dfde2b3c7a162fdf9f6889ee5060913a60d00a495d7bc7200fe44c9c5081aeaf',
+ 'provider_ollama': '2c28c4e4501e4564397ec9d53b7461b98135a1385478f2a365b2873c8e394c04',
+ 'provider_openrouter': '91b7adf3e5ab15fdced05c9e69b5dbaf73e19241055c4f74abaf907c6f8bd144',
+ 'stt_gemini': '4378289ef82c9d3cb4ce5f48b7a884eb526a27c645f8cc4877aa058ad7449d0d'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

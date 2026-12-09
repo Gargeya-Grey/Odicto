@@ -167,17 +167,14 @@ def cmd_managed_setup(_args) -> int:
 
     _managed_startup_guard()
     lease = StateLease(Path(_data_root()) / "setup.lock")
-    try:
-        lease.__enter__()
-    except OSError:
-        first = int(os.getenv("SETUP_PORT", "8765"))
-        for port in range(first, first + 10):
-            url = setup_web._existing_setup_url(port)
-            if url:
-                report_address(port, True)
-                with suppress(OSError, webbrowser.Error):
-                    webbrowser.open(url)
-                return 0
+    reuse = setup_web.take_setup_lease(lease, int(os.getenv("SETUP_PORT", "8765")))
+    if reuse is not None:
+        url, port = reuse
+        if url:
+            report_address(port, True)
+            with suppress(OSError, webbrowser.Error):
+                webbrowser.open(url)
+            return 0
         print("This installation's Setup is busy; its existing page is not ready yet.", file=sys.stderr)
         return 1
     try:
