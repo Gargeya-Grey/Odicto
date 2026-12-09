@@ -4,6 +4,15 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.12.0] - 2026-12-10
+
+- **Cohere Transcribe 2 Nano (fast offline ONNX speech engine):**
+  - Run **Cohere Transcribe 2 Nano** locally on CPU via ONNX Runtime (`AugmentedHearing/cohere-transcribe-2.0-nano-onnx`, Apache 2.0, ~722 MB) with zero new dependencies. Select it under Setup → **Speech** → **Speech engine** (Whisper stays the default; Cohere Nano supports 14 languages, excluding Hindi and Tamil).
+  - Lazy-loads on first use and unloads automatically after 10 minutes idle to keep resting RAM low.
+  - Managed directly in Setup's **Local models** section (download, cancel, delete, disk meter) and available in **Subtitle Studio**.
+- **Offline real-time live captions (`F7`):**
+  - Set **Live engine** to `cohere` (or `auto` with Cohere selected) to get real-time local captions in the Odicto pill while you speak, powered by built-in energy VAD and rolling partial transcription, with final text inserted once on release.
+
 ## [1.11.1] - 2026-12-09
 
 - **Setup stays open after Save.** When you opened Setup from the tray icon's **Setup…** item, saving (for example a new API key) closed the Setup page, and Odicto could stay stopped. Your settings were saved. Now Setup stays open, and Odicto restarts with the new settings. This works even when the Odicto that opened Setup is an older version.
