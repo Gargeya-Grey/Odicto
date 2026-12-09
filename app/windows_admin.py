@@ -90,6 +90,11 @@ _CREATE_NO_WINDOW = 0x08000000
 _WAIT_OBJECT_0 = 0
 
 
+class ShellLaunchUncertain(RuntimeError):
+    """The launcher was started but did not finish in time: it may still start the command.
+    A caller must not start a second copy as a fallback."""
+
+
 def shell_launch_command(args) -> str:
     """The command line that starts ``args`` through the short-lived independent launcher."""
     from platforms.base import _INDEPENDENT_LAUNCH
@@ -191,7 +196,7 @@ def spawn_independent_as_shell_user(args, timeout: float = 30.0) -> None:
             raise ct.WinError(ct.get_last_error())
         handles.extend([info.hProcess, info.hThread])
         if w.k32.WaitForSingleObject(info.hProcess, int(timeout * 1000)) != _WAIT_OBJECT_0:
-            raise RuntimeError("the launcher did not finish")
+            raise ShellLaunchUncertain("the launcher did not finish in time")
         code = wintypes.DWORD(0)
         if not w.k32.GetExitCodeProcess(info.hProcess, ct.byref(code)):
             raise ct.WinError(ct.get_last_error())

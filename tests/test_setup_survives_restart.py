@@ -281,8 +281,10 @@ import indicator
 import windows_admin
 from platforms import base
 results = {}
-for case in ("normal", "elevated", "elevated_shell_fails"):
-    shell_effect = RuntimeError("no desktop shell window") if case == "elevated_shell_fails" else None
+effects = {"elevated_shell_fails": RuntimeError("no desktop shell window"),
+           "elevated_shell_slow": windows_admin.ShellLaunchUncertain("the launcher did not finish in time")}
+for case in ("normal", "elevated", "elevated_shell_fails", "elevated_shell_slow"):
+    shell_effect = effects.get(case)
     with patch.object(windows_admin, "caller_is_elevated", return_value=case != "normal"), \
          patch.object(windows_admin, "spawn_independent_as_shell_user", side_effect=shell_effect) as shell, \
          patch.object(base, "spawn_independent") as plain:
@@ -319,6 +321,8 @@ class TestTraySetupLaunch(unittest.TestCase):
         self.assertEqual(report["normal"], {"shell": 0, "plain": 1})
         self.assertEqual(report["elevated"], {"shell": 1, "plain": 0})
         self.assertEqual(report["elevated_shell_fails"], {"shell": 1, "plain": 1}, "Setup must still open")
+        self.assertEqual(report["elevated_shell_slow"], {"shell": 1, "plain": 0},
+                         "a launcher that may still start Setup must not get an elevated twin")
 
 
 class TestShellLaunchParts(unittest.TestCase):

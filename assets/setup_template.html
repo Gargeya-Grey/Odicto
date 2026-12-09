@@ -4579,7 +4579,8 @@ var VOCAB = { terms: [] };
 function vocabSplit(text) {
   return String(text || '').split(/[,\uff0c\r\n]+/).map(function (t) { return t.trim().normalize('NFC'); }).filter(Boolean);
 }
-function vocabKey(term) { return term.normalize('NFC').toLowerCase(); }
+// Upper then lower case matches Python's casefold() for the cases that matter here (ß and SS, final sigma).
+function vocabKey(term) { return term.normalize('NFC').toUpperCase().toLowerCase(); }
 function vocabHas(term) {
   var key = vocabKey(term);
   return VOCAB.terms.some(function (t) { return vocabKey(t) === key; });
@@ -4679,7 +4680,7 @@ function initVocabulary() {
   vocabSplit(field.value).forEach(function (term) { if (!vocabHas(term)) VOCAB.terms.push(term); });
   renderVocabulary();
   input.addEventListener('keydown', function (e) {
-    if (e.isComposing) return;
+    if (e.isComposing || e.keyCode === 229) return;  // Safari sends the IME's confirming Enter as 229
     if (e.key === 'Enter' || e.key === ',' || e.key === '\uff0c') {
       e.preventDefault();
       commitVocabularyInput();
@@ -4689,7 +4690,9 @@ function initVocabulary() {
     var text = (e.clipboardData && e.clipboardData.getData('text')) || '';
     if (!/[,\uff0c\r\n]/.test(text)) return;
     e.preventDefault();
-    addVocabularyTerms(input.value + text);
+    var start = input.selectionStart == null ? input.value.length : input.selectionStart;
+    var end = input.selectionEnd == null ? start : input.selectionEnd;
+    addVocabularyTerms(input.value.slice(0, start) + text + input.value.slice(end));
     input.value = '';
   });
   input.addEventListener('blur', commitVocabularyInput);
@@ -4736,7 +4739,7 @@ var SUB_ERRORS = {
   model_download: 'The speech model could not be downloaded. Check the internet connection, then try again.',
   model_load: 'The speech model could not start. Try another local model.',
   busy: 'Another recording is still being transcribed. Wait for it, or cancel it.',
-  elevated: 'Setup has administrator rights here, so it leaves model files alone for safety. Close this tab, open Odicto Setup from the Start menu, then try again.',
+  elevated: 'Setup has administrator rights here, so it leaves model files alone for safety. Close every Setup tab, wait 10 seconds, open Odicto Setup from the Start menu, then try again.',
   disk_full: 'There is not enough free disk space for this file.',
   interrupted: 'The upload stopped before the whole file arrived. Try again.',
   cancelled: 'Transcription cancelled.',
@@ -6138,8 +6141,10 @@ function loadAudioDevices() {
       opt.textContent = d.default ? (d.name + ' \u00b7 system default') : d.name;
       sel.appendChild(opt);
     });
-    // The server may name the listed device that the saved name matches (for example a renamed one).
-    if (current && !seen[current] && typeof reply.selected_match === 'string' && reply.selected_match && seen[reply.selected_match]) {
+    // The server names the listed device that the saved name resolves to (for example an MME cut). It describes the
+    // saved value only, so an unsaved choice that went missing stays as it is.
+    if (current && !seen[current] && current === reply.selected && typeof reply.selected_match === 'string'
+        && reply.selected_match && seen[reply.selected_match]) {
       current = reply.selected_match;
     } else if (current && !seen[current]) {
       var missing = document.createElement('option');
@@ -6148,6 +6153,7 @@ function loadAudioDevices() {
       sel.appendChild(missing);
     }
     sel.value = current;
+    refreshCustomSelect(sel);
     if (!status) return;
     while (status.firstChild) status.removeChild(status.firstChild);
     var active = reply.active_device || '';

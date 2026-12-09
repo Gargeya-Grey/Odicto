@@ -996,30 +996,33 @@ def audio_devices_payload() -> dict:
     """Clean microphone list + live status from the running owner's heartbeat. Never opens a stream."""
     selected = (read_env_raw().get("AUDIO_INPUT_DEVICE") or "").strip()
     devices: list = []
+    listed: list = []
     dead_peak = 1e-3
     try:
         import recorder
+        listed = recorder.list_input_devices()
         devices = [
             {"name": d["name"], "host_api": d.get("host_api", ""), "default": bool(d.get("default"))}
-            for d in recorder.list_input_devices()
+            for d in listed
         ]
         dead_peak = float(getattr(recorder.AudioRecorder, "DEAD_PEAK", 1e-3))
     except Exception:
         devices = []
-    # The picker lists expanded (full) names, so a saved older/truncated value
-    # still resolves: exact match first, else the one device whose name starts
-    # with the saved value (only when the saved value is long enough to be safe).
+    # The picker lists full names, so a saved MME cut or an older name may not be listed as written.
+    # The display match comes from the resolver the recorder uses, so the page and dictation agree.
     selected_match = ""
     if selected:
-        sel_norm = selected.lower()
-        exact = [d["name"] for d in devices if str(d.get("name", "")).lower() == sel_norm]
-        if exact:
-            selected_match = exact[0]
-        elif len(selected) >= 20:
-            prefixed = [d["name"] for d in devices
-                        if str(d.get("name", "")).lower().startswith(sel_norm)]
-            if len(prefixed) == 1:
-                selected_match = prefixed[0]
+        try:
+            import recorder
+            hit = recorder.resolve_input_device(selected)
+            if hit is not None:
+                index = int(hit[0])
+                for row in listed:
+                    if int(row.get("index", -1)) == index:
+                        selected_match = str(row["name"])
+                        break
+        except Exception:
+            selected_match = ""
     active_device = ""
     device_fallback = False
     signal_low = False
@@ -1111,7 +1114,8 @@ _SPAWN_BLOCKED = threading.Event()
 # An administrator process that deletes or downloads folders can be steered by a planted link
 # into system folders, so an elevated Setup leaves model files and recordings alone.
 ELEVATED_SETUP_MESSAGE = ("Setup has administrator rights here, so it leaves model files alone for safety. "
-                          "Close this tab, open Odicto Setup from the Start menu, then try again.")
+                          "Close every Setup tab, wait 10 seconds, open Odicto Setup from the Start menu, "
+                          "then try again.")
 _SPAWN_BLOCKED_MESSAGE = "This setup page runs as administrator. Start Odicto with start_dictation.bat."
 
 

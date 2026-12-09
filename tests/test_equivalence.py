@@ -126,24 +126,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # and a strip for the other keys, Try dictation is numbered steps, Personal vocabulary is chips over the same hidden field,
 # and long notes became a bold lead plus short bullets. Every state changed by the same lines and nothing else.
 # 2026-12-09, setup clarity: the elevated-Setup refusal text names the Start menu Setup. Only that line changed.
-_GOLDEN_PAGE_HASHES = {'admin_on': '093848ba6e33cc2309d88b5643d54679da23029dbf9fade24a2f0b98bc919e29',
- 'admin_unavailable': 'd77fdd74d1db6b6a1ea484477a89358ba9226c54c40e1f0f5529e554135cb725',
- 'fresh_empty_env': 'ed08358f24da26c4f7d9b2445085f4daba3291e420b450d335bf0c5fa0c69fc9',
- 'history_and_custom': 'c7241080805677178361c2b57685eef8dc38535bbc51a6e6e373fae0d5ba9c01',
- 'hotkey_short': 'b0696fd50abaa3c4ef221139699be1d1736d18ee3263fdfc3c2d656e96333b0b',
- 'msg_err': '73abb916e834b771a9e10cfa4101f266750bae51383585f618db1c12ce64ef31',
- 'msg_neutral': '457e6ca3b5e5742d0b72789551e95c475c0510090d975a5105084a1826bf7c13',
- 'msg_ok': 'e51778497ad60a52e613b9030e6a7ed9d626b5fd22c97ba657c1a0e7a9826d15',
- 'polish_enabled': '8e9d4e97a545929216d3bf5083f87381b732b165005aa38a0f2f7d0ad9682d51',
- 'prompt_from_file': 'dc15b5f1f3c0070d2ea333519974569bc2ecf921406ff12cd9c90c5ef1673ce9',
- 'prompt_from_inline_env': 'cfd139270e74d2678483fd4d435cf5c41ce3fd9a397a793fb45e2621fc160818',
- 'provider_gemini': 'f886a2cab4346fe6d0a87ed3b12febc805e04a3f6c698d06ef6a030563ea4aa9',
- 'provider_groq': '78f8651c1531c31b1bfa1a3226d71ba7f25d3943954fd78d967c799dc87bdcb2',
- 'provider_meta': '9127eafd496e11d09a85622587100877d9532e4d088b4114cfa72b986a61a484',
- 'provider_none': 'ed08358f24da26c4f7d9b2445085f4daba3291e420b450d335bf0c5fa0c69fc9',
- 'provider_ollama': 'a0efebc39fede7f2f43a44730aab8a3e51e96f2ddd9b7ca3149ab89daa23c5be',
- 'provider_openrouter': 'ad7dd44ab4c27076be82f51a8fd528a0c405c98151672e7db1f06f47e9ea2fc0',
- 'stt_gemini': 'a57f1328ade448e17e1e230e8441c9ccc7ebca6bcd970e6aea9f161f5f0dcf5f'}
+# 2026-12-09, setup clarity review: mic refresh keeps an unsaved choice and redraws the picker, vocabulary keys
+# fold case like Python, paste lands at the caret, Safari IME Enter is ignored, refusal says to wait 10 s.
+# Every state changed by those script lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'e8d3c8633371f1e85a35e62c600a0f0e12fe81ada22b82f1fc6a4fe5de44c024',
+ 'admin_unavailable': 'e6184fe8350f8696ec600af326b309cc99b2cfe20ea40edf2ad1fec6df884169',
+ 'fresh_empty_env': '9cc4a5ea17d03d1712e8cfde55b4ca2af8c8ab386029f0356300201e615e598e',
+ 'history_and_custom': '427651261a569bb5e4aab25846783ac46cc024f3d6a8c6693e84d6aba0d2dae0',
+ 'hotkey_short': 'ef0296295b85391cac3f1d8154abcd9c7d1c3a8b49a251346460c1279c208c73',
+ 'msg_err': 'f0bfaee780fe606a05458139d412ec949674c5334278e871eaf214692bd2e8e1',
+ 'msg_neutral': '736f07514db330093b4e77564cc341656fdad7fb192b910d028bd1ab58f09e99',
+ 'msg_ok': '13ecf0ab430472d8e4f9d8e66a38dc351a9b83cb77169c4ebc0e6aab8dbc39e7',
+ 'polish_enabled': '5d533b6080b71936a7df04ac49912f302605af229e48b5090ba1f469d9048c1d',
+ 'prompt_from_file': '92af68dc346670430755709ce0a8b5a07d0a9fedfc3911d3bd272ead1f9c9e73',
+ 'prompt_from_inline_env': '25bafa121d90affbce772d04ac1da07781b0863e18ca7cd9390f533a08a0fc60',
+ 'provider_gemini': '4f89c38d5c38a7819a14f3ef20f906292f05f5fc950065343b08d29fed53cec9',
+ 'provider_groq': 'c3eede53f6c55bf16ae286a1ec9f2d1dd191114295e5d54162732afe4538b8ae',
+ 'provider_meta': '2a66d3eb2f70ff56f81740c8e7ebf54eb100d3b501de01fa2068ba82fc6fb8fd',
+ 'provider_none': '9cc4a5ea17d03d1712e8cfde55b4ca2af8c8ab386029f0356300201e615e598e',
+ 'provider_ollama': 'a6f45ab095a35a20f7c953a5c49e3e92da70006336222eb89b10c19536e6d186',
+ 'provider_openrouter': '7c024958f4aad32b02e8c2691423bad3704e45dfce31e69e3dc853cd0f257634',
+ 'stt_gemini': 'dbbcf8d19e78dc09e609cf123f504c94d571c3f4aecf12a3e644cd6e8d81c0f1'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

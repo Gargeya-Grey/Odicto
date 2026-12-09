@@ -151,6 +151,7 @@ class TestPageScriptRunsInNode(unittest.TestCase):
             "語" * 74 + ", x, " + "語" * 5,
             "Odicto, odicto, Café, Café",
         ]
+        samples += ["Straße, STRASSE, Example", "ΣΊΣΥΦΟΣ, σίσυφος, Odicto"]  # Python folds case further than lower()
         helpers = self.functions("vocabKey", "vocabHas", "vocabSplit", "vocabBytes", "vocabStatus")
         for text in samples:
             terms = vocabulary_terms({"GEMINI_TRANSCRIBE_VOCABULARY": text})

@@ -122,6 +122,35 @@ class TestMicrophoneDiscoveryAndResolution(unittest.TestCase):
         # Two different full names on the same preferred API: never guess.
         self.assertEqual([r["name"] for r in rows], ["Microphone (Yeti Stereo Microph"])
 
+    def test_short_complete_name_never_takes_a_longer_microphone(self):
+        # A is complete at 29 characters and starts B's name; B's MME name is cut at 31.
+        devices = [
+            {"index": 0, "name": "Microphone (USB Audio Device)", "hostapi": 0, "max_input_channels": 1},
+            {"index": 1, "name": "Microphone (USB Audio Device) ", "hostapi": 0, "max_input_channels": 1},
+            {"index": 2, "name": "Microphone (USB Audio Device)", "hostapi": 2, "max_input_channels": 1},
+            {"index": 3, "name": "Microphone (USB Audio Device) Rear", "hostapi": 2, "max_input_channels": 1},
+        ]
+        self.assertEqual(len(devices[1]["name"]), 30)
+        devices[1]["name"] = "Microphone (USB Audio Device) R"
+
+        def query_devices(device=None, kind=None):
+            if kind == "input":
+                return dict(devices[0])
+            if device is None:
+                return [dict(d) for d in devices]
+            return dict(devices[int(device)])
+
+        fake_default = MagicMock()
+        fake_default.device = [0, 4]
+        with patch.object(recorder.sd, "query_devices", side_effect=query_devices), \
+                patch.object(recorder.sd, "query_hostapis", side_effect=_fake_sd_query_hostapis), \
+                patch.object(recorder.sd, "default", fake_default):
+            rows = list_input_devices()
+            back = resolve_input_device("Microphone (USB Audio Device) Rear")
+        self.assertEqual([(r["index"], r["name"]) for r in rows],
+                         [(0, "Microphone (USB Audio Device)"), (1, "Microphone (USB Audio Device) Rear")])
+        self.assertEqual(back[0], 1, "the saved full name must open the Rear microphone, not the short one")
+
     def test_list_input_devices_expands_a_cut_that_ended_in_a_space(self):
         devices = [
             {"index": 0, "name": "Headset Microphone (Jabra Link ", "hostapi": 0, "max_input_channels": 1},
@@ -281,26 +310,27 @@ class TestSetupAudioDevicesAndRecoveryKey(_Roots):
         self.assertTrue(payload["device_fallback"])
         self.assertEqual(len(payload["devices"]), 1)
 
+    def _payload_with_fake_portaudio(self, saved: str) -> dict:
+        self._write_env({"AUDIO_INPUT_DEVICE": saved})
+        fake_default = MagicMock()
+        fake_default.device = [1, 4]
+        with patch.object(recorder.sd, "query_devices", side_effect=_fake_sd_query_devices), \
+                patch.object(recorder.sd, "query_hostapis", side_effect=_fake_sd_query_hostapis), \
+                patch.object(recorder.sd, "default", fake_default):
+            return setup_web.audio_devices_payload()
+
     def test_audio_devices_payload_selected_match_expands_a_saved_truncated_name(self):
-        # The picker lists full names; a saved older truncated value resolves
-        # to the full name for display.
-        self._write_env({"AUDIO_INPUT_DEVICE": "Microphone (Yeti Stereo Microph"})
-        fake_list = [{"index": 2, "name": "Microphone (Yeti Stereo Microphone)",
-                      "host_api": "MME", "default": True}]
-        with patch.object(recorder, "list_input_devices", return_value=fake_list):
-            payload = setup_web.audio_devices_payload()
+        payload = self._payload_with_fake_portaudio("Microphone (Yeti Stereo Microph")
         self.assertEqual(payload["selected"], "Microphone (Yeti Stereo Microph")
         self.assertEqual(payload["selected_match"], "Microphone (Yeti Stereo Microphone)")
 
-    def test_audio_devices_payload_selected_match_blank_without_unique_prefix(self):
-        # A short saved value, or several prefixed devices, match nothing.
-        self._write_env({"AUDIO_INPUT_DEVICE": "Yeti"})
-        fake_list = [
-            {"index": 2, "name": "Yeti Nano", "host_api": "MME", "default": False},
-            {"index": 3, "name": "Yeti Stereo Microphone", "host_api": "MME", "default": False},
-        ]
-        with patch.object(recorder, "list_input_devices", return_value=fake_list):
-            payload = setup_web.audio_devices_payload()
+    def test_audio_devices_payload_selected_match_follows_the_recorder_resolver(self):
+        # Dictation resolves a unique substring, so the page must not call that device disconnected.
+        payload = self._payload_with_fake_portaudio("Yeti Stereo")
+        self.assertEqual(payload["selected_match"], "Microphone (Yeti Stereo Microphone)")
+
+    def test_audio_devices_payload_selected_match_blank_when_not_connected(self):
+        payload = self._payload_with_fake_portaudio("Headset (WH-1000XM4)")
         self.assertEqual(payload["selected_match"], "")
 
     def test_audio_devices_payload_ignores_stale_heartbeat(self):

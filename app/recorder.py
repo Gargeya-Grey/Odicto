@@ -27,7 +27,9 @@ _FULL_NAME_HOST_APIS = ("Windows WASAPI", "Windows WDM-KS", "Windows DirectSound
 
 
 def _full_device_name(name: str, host_api_name: str, devices, hostapis=None) -> str:
-    """Full device name for a name MME cut at 31 characters, or ``name`` unchanged.
+    """Full device name for a name MME cut at 31 characters, or ``name`` stripped.
+
+    Pass the raw PortAudio name: a cut that ends in a space is still 31 characters there.
 
     ``name`` is the MME device name, ``host_api_name`` its host API name, and
     ``devices`` the PortAudio device list (``hostapis`` optional: a
@@ -38,13 +40,13 @@ def _full_device_name(name: str, host_api_name: str, devices, hostapis=None) -> 
     matches keep the original name. Metadata only; never raises.
     """
     try:
-        # A cut that ends in a space arrives stripped, so 29 or 30 characters can also be a cut.
-        if host_api_name != "MME" or not isinstance(name, str) or not (
-                _MME_NAME_LIMIT - 2 <= len(name) <= _MME_NAME_LIMIT):
+        if not isinstance(name, str):
             return name
-        prefix = name.strip().lower()
-        if not prefix:
-            return name
+        if host_api_name != "MME" or len(name) != _MME_NAME_LIMIT:
+            return name.strip()
+        prefix = name.lower()
+        if not prefix.strip():
+            return name.strip()
         if hostapis is None:
             hostapis = list(sd.query_hostapis())
         api_names = []
@@ -71,10 +73,10 @@ def _full_device_name(name: str, host_api_name: str, devices, hostapis=None) -> 
         for api in _FULL_NAME_HOST_APIS:
             matches = found.get(api)
             if matches:
-                return next(iter(matches)) if len(matches) == 1 else name
-        return name
+                return next(iter(matches)) if len(matches) == 1 else name.strip()
+        return name.strip()
     except Exception:
-        return name
+        return name.strip() if isinstance(name, str) else name
 
 
 def _preferred_host_api_index() -> Optional[int]:
@@ -137,6 +139,8 @@ def list_input_devices() -> List[dict]:
     def _collect(api_filter: Optional[int]) -> List[dict]:
         rows: List[dict] = []
         seen: set = set()
+        pending: list = []
+        expanded_by: dict = {}
         for index, info in enumerate(devices):
             try:
                 if int(info.get("max_input_channels", 0)) <= 0:
@@ -149,14 +153,27 @@ def list_input_devices() -> List[dict]:
                 if not name or norm in _SYNTHETIC_INPUT_NAMES:
                     continue
                 api_name = _host_name(api_idx)
-                full = _full_device_name(name, api_name, devices, hostapis)
-                full_norm = full.strip().lower()
-                if full_norm in seen:
-                    continue
-                seen.add(full_norm)
+                full = _full_device_name(str(info.get("name", "")), api_name, devices, hostapis)
+                full_norm = full.lower()
+                if full_norm != norm and full_norm in expanded_by:
+                    # Two devices would show the same full name: neither is expanded.
+                    expanded_by[full_norm].add(index)
+                elif full_norm != norm:
+                    expanded_by[full_norm] = {index}
                 is_default = (index == default_idx) or (
                     bool(default_name) and norm == default_name and api_idx == preferred_api
                 )
+                pending.append((index, name, norm, full, full_norm, api_name, is_default))
+            except Exception:
+                continue
+        for index, name, norm, full, full_norm, api_name, is_default in pending:
+            try:
+                if full_norm != norm and (len(expanded_by.get(full_norm, ())) > 1
+                                          or any(other == full_norm for _, _, other, *_ in pending)):
+                    full, full_norm = name, norm
+                if full_norm in seen:
+                    continue
+                seen.add(full_norm)
                 rows.append({
                     "index": index,
                     "name": full,
@@ -215,9 +232,12 @@ def resolve_input_device(wanted: str) -> Optional[tuple]:
         for index, name, norm, _ in pool:
             if norm == target:
                 return index, name
-        for index, name, norm, _ in pool:
-            if _prefix_match(norm, target):
-                return index, name
+        prefixed = [(len(norm), index, name) for index, name, norm, _ in pool if _prefix_match(norm, target)]
+        if prefixed:
+            # The longest name that shares the prefix is the closest device: a short complete name
+            # that happens to start a longer saved name is another microphone.
+            _, index, name = max(prefixed, key=lambda hit: hit[0])
+            return index, name
     for pool in pools:
         hits = [(index, name) for index, name, norm, _ in pool if target in norm]
         if len(hits) == 1:
