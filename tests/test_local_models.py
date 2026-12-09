@@ -1,0 +1,315 @@
+"""The local model registry and the faster-whisper family: rows, disk state, delete, memory text."""
+
+from __future__ import annotations
+
+import dataclasses
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import mock
+
+import numpy as np
+from huggingface_hub import constants
+
+import local_models as lm
+from subtitles import EngineError
+from tests import speech_fakes as fakes
+
+FW = lm.FAMILIES["faster-whisper"]
+# The hub cache links snapshot files to blobs; making a link needs a privilege on Windows.
+needs_symlinks = unittest.skipIf(sys.platform == "win32", "needs symbolic links")
+
+
+def _cache_repo(cache: str, repo: str, files=None, commit="abc123") -> Path:
+    """A real Hugging Face cache layout (blobs, snapshot symlinks, refs) for one model repository."""
+    folder = Path(cache) / ("models--" + repo.replace("/", "--"))
+    (folder / "blobs").mkdir(parents=True)
+    (folder / "snapshots" / commit).mkdir(parents=True)
+    (folder / "refs").mkdir()
+    (folder / "refs" / "main").write_text(commit)
+    for name, data in (files or {"model.bin": b"x" * 1000, "config.json": b"{}", "tokenizer.json": b"{}",
+                                 "vocabulary.txt": b"a"}).items():
+        (folder / "blobs" / (name + "-blob")).write_bytes(data)
+        os.symlink("../../blobs/" + name + "-blob", folder / "snapshots" / commit / name)
+    return folder
+
+
+class TestRegistryRows(unittest.TestCase):
+    def test_every_registered_spec_is_known_to_the_installed_library(self):
+        import json
+        import subprocess
+        import sys
+
+        specs = [m.spec for m in lm.LOCAL_MODELS if m.family == "faster-whisper"]
+        code = ("import json, sys\nfrom faster_whisper import utils\nfrom faster_whisper.tokenizer import _LANGUAGE_CODES\n"
+                "specs = json.loads(sys.argv[1])\n"
+                "print(json.dumps({'unknown': [s for s in specs if s not in utils._MODELS], 'hi': 'hi' in _LANGUAGE_CODES}))")
+        out = subprocess.run([sys.executable, "-c", code, json.dumps(specs)], capture_output=True, text=True, timeout=120)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertEqual(json.loads(out.stdout), {"unknown": [], "hi": True})
+
+    def test_every_row_is_complete_and_ids_are_unique(self):
+        ids = [m.id for m in lm.LOCAL_MODELS]
+        self.assertEqual(len(ids), len(set(ids)))
+        for model in lm.LOCAL_MODELS:
+            self.assertTrue(model.id and model.label and model.spec, model)
+            self.assertGreater(model.approx_bytes, 0, model)
+            self.assertIn(model.family, lm.FAMILIES, "a row names a family that exists")
+
+    def test_the_dictation_default_and_the_subtitles_default_are_both_listed(self):
+        from config import ENV_DEFAULTS
+
+        self.assertIsNotNone(lm.get_model(lm.DEFAULT_MODEL_ID))
+        self.assertIn(ENV_DEFAULTS["WHISPER_MODEL_SIZE"], [m.spec for m in lm.LOCAL_MODELS],
+                      "the model dictation loads by default can be managed here")
+
+    def test_every_family_has_the_methods_the_pipeline_calls(self):
+        for family in lm.FAMILIES.values():
+            for name in ("available", "inspect", "download", "delete", "used_by_dictation", "delete_warning",
+                         "memory_note", "languages", "transcribe"):
+                self.assertTrue(callable(getattr(family, name, None)), (family, name))
+            self.assertTrue(getattr(family, "label", ""))
+
+    def test_a_model_of_an_unknown_family_is_listed_but_unavailable(self):
+        row = lm.LocalModel("odd", "no-such-family", "Odd", "odd", 1000)
+        with mock.patch.object(lm, "LOCAL_MODELS", (row,)):
+            state = lm.inventory({})[0]
+        self.assertFalse(state.family_available)
+        self.assertFalse(state.downloaded)
+
+
+class TestFasterWhisperFamily(unittest.TestCase):
+    def setUp(self):
+        fakes.use_real_faster_whisper(self)
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.cache = os.path.join(self.tmp.name, "hub")
+        os.makedirs(self.cache)
+        patcher = mock.patch.object(constants, "HF_HUB_CACHE", self.cache)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        self.tiny = lm.get_model("tiny")
+
+    def test_a_model_that_is_not_in_the_cache_is_not_downloaded(self):
+        self.assertEqual(FW.inspect(self.tiny), lm.DiskState(False, 0))
+
+    @needs_symlinks
+    def test_a_complete_model_is_downloaded_and_its_size_counts_each_blob_once(self):
+        _cache_repo(self.cache, "Systran/faster-whisper-tiny")
+        state = FW.inspect(self.tiny)
+        self.assertTrue(state.downloaded)
+        self.assertEqual(state.bytes_on_disk, 1000 + 2 + 2 + 1, "snapshot links are not counted twice")
+
+    @needs_symlinks
+    def test_a_file_the_hub_keeps_in_its_shared_store_counts_for_the_model_that_links_to_it(self):
+        folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny")
+        shared = Path(self.cache) / "blobs" / "95"
+        shared.mkdir(parents=True)
+        (shared / "big").write_bytes(b"y" * 5000)
+        link = folder / "blobs" / "model.bin-blob"
+        link.unlink()
+        os.symlink("../../blobs/95/big", link)
+        self.assertEqual(FW.inspect(self.tiny).bytes_on_disk, 5000 + 2 + 2 + 1)
+
+    @needs_symlinks
+    def test_a_model_missing_a_required_file_is_not_downloaded_but_its_bytes_show(self):
+        _cache_repo(self.cache, "Systran/faster-whisper-tiny", {"model.bin": b"x" * 500})
+        state = FW.inspect(self.tiny)
+        self.assertFalse(state.downloaded)
+        self.assertEqual(state.bytes_on_disk, 500, "a part-way download shows its progress")
+
+    @needs_symlinks
+    def test_a_spec_that_is_a_repository_id_is_found_where_its_repository_lives(self):
+        _cache_repo(self.cache, "someone/custom-ct2")
+        row = lm.LocalModel("custom", "faster-whisper", "Custom", "someone/custom-ct2", 10)
+        self.assertGreater(FW.inspect(row).bytes_on_disk, 0)
+
+    @needs_symlinks
+    def test_delete_removes_the_files_through_the_hub_and_leaves_other_models(self):
+        _cache_repo(self.cache, "Systran/faster-whisper-tiny")
+        other = _cache_repo(self.cache, "Systran/faster-whisper-base", commit="def456")
+        FW.delete(self.tiny)
+        self.assertFalse(FW.inspect(self.tiny).downloaded)
+        self.assertEqual(FW.inspect(self.tiny).bytes_on_disk, 0)
+        self.assertTrue(other.exists(), "another model is untouched")
+        self.assertTrue(FW.inspect(lm.get_model("base")).downloaded)
+
+    @needs_symlinks
+    def test_delete_keeps_a_repository_that_shares_the_commit_hash_even_when_it_is_scanned_first(self):
+        # Forks share a commit hash. A cache-wide "delete this revision" plan takes the first repository that
+        # holds the hash, which here is the other one.
+        _cache_repo(self.cache, "Systran/faster-whisper-tiny", commit="same123")
+        other = _cache_repo(self.cache, "someone/fork-of-tiny", commit="same123")
+        from huggingface_hub import scan_cache_dir as real_scan
+
+        def other_first(*args, **kwargs):
+            info = real_scan(*args, **kwargs)
+            ordered = sorted(info.repos, key=lambda r: r.repo_id != "someone/fork-of-tiny")
+            return dataclasses.replace(info, repos=tuple(ordered))
+
+        with mock.patch("huggingface_hub.scan_cache_dir", side_effect=other_first):
+            FW.delete(self.tiny)
+        self.assertTrue((other / "snapshots" / "same123" / "model.bin").is_symlink(), "the other repository stays")
+        self.assertFalse(FW.inspect(self.tiny).downloaded)
+        self.assertEqual(FW.inspect(self.tiny).bytes_on_disk, 0)
+
+    @needs_symlinks
+    def test_a_plan_that_reaches_outside_the_selected_repository_deletes_nothing(self):
+        folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny")
+        outside = Path(self.cache) / "models--other--repo"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep")
+        from huggingface_hub.utils import DeleteCacheStrategy
+
+        bad = DeleteCacheStrategy(expected_freed_size=0, blobs=frozenset(), refs=frozenset(),
+                                  repos=frozenset({outside}), snapshots=frozenset())
+        with mock.patch("huggingface_hub.utils._cache_manager.HFCacheInfo.delete_revisions", return_value=bad):
+            with self.assertRaises(lm.ModelDeleteRefused):
+                FW.delete(self.tiny)
+        self.assertTrue((outside / "keep.txt").exists())
+        self.assertTrue(FW.inspect(self.tiny).downloaded, "the model itself was not touched either")
+        self.assertTrue(folder.exists())
+
+    @needs_symlinks
+    def test_a_file_the_hub_skips_without_raising_is_reported_as_busy_not_deleted(self):
+        # The hub's own executor catches PermissionError, logs it and goes on.
+        folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny")
+        with mock.patch("huggingface_hub.utils._cache_manager.shutil.rmtree", side_effect=PermissionError("locked")):
+            with self.assertRaises(lm.ModelBusy):
+                FW.delete(self.tiny)
+        self.assertTrue(folder.exists())
+        self.assertTrue(FW.inspect(self.tiny).downloaded)
+
+    @needs_symlinks
+    def test_a_delete_that_removes_only_some_files_is_reported_as_busy(self):
+        folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny")
+
+        def partly(path, *args, **kwargs):
+            (Path(path) / "blobs" / "model.bin-blob").unlink()  # one file went, then the next was locked
+            raise PermissionError("locked")
+
+        with mock.patch("huggingface_hub.utils._cache_manager.shutil.rmtree", side_effect=partly):
+            with self.assertRaises(lm.ModelBusy):
+                FW.delete(self.tiny)
+        self.assertTrue(folder.exists())
+
+    def test_deleting_a_model_that_is_not_there_is_quiet(self):
+        FW.delete(self.tiny)
+
+    @needs_symlinks
+    def test_a_file_the_operating_system_will_not_release_is_a_busy_model(self):
+        _cache_repo(self.cache, "Systran/faster-whisper-tiny")
+        with mock.patch("huggingface_hub.scan_cache_dir", side_effect=PermissionError("in use")):
+            with self.assertRaises(lm.ModelBusy):
+                FW.delete(self.tiny)
+
+    def test_download_asks_the_speech_library_for_the_registered_spec(self):
+        with mock.patch("faster_whisper.utils.download_model") as fetch:
+            import threading
+
+            seen = []
+            FW.download(lm.get_model("large-v3-turbo"), seen.append, threading.Event())
+        self.assertEqual(fetch.call_args_list[0], mock.call("large-v3-turbo"))
+        self.assertEqual(len(seen), 1)
+
+    def test_a_download_cancelled_before_it_starts_fetches_nothing(self):
+        import threading
+
+        cancel = threading.Event()
+        cancel.set()
+        with mock.patch("faster_whisper.utils.download_model") as fetch:
+            FW.download(self.tiny, lambda _b: None, cancel)
+        fetch.assert_not_called()
+
+
+class TestDictationAndMemoryText(unittest.TestCase):
+    def test_the_model_dictation_loads_is_marked_and_others_are_not(self):
+        env = {"WHISPER_MODEL_SIZE": "base"}
+        self.assertTrue(FW.used_by_dictation(lm.get_model("base"), env))
+        self.assertFalse(FW.used_by_dictation(lm.get_model("small"), env))
+
+    def test_deleting_an_unused_model_needs_no_warning(self):
+        self.assertEqual(FW.delete_warning(lm.get_model("small"), {"WHISPER_MODEL_SIZE": "base"}), "")
+
+    def test_the_warning_is_stronger_when_dictation_itself_is_local(self):
+        local = FW.delete_warning(lm.get_model("base"), {"WHISPER_MODEL_SIZE": "base", "STT_PROVIDER": "whisper"})
+        cloud = FW.delete_warning(lm.get_model("base"), {"WHISPER_MODEL_SIZE": "base", "STT_PROVIDER": "groq",
+                                                         "GROQ_API_KEY": "k"})
+        self.assertIn("offline", local)
+        self.assertIn("fallback", cloud)
+        self.assertNotIn("offline", cloud)
+
+    def test_a_cloud_choice_without_a_key_is_local_dictation_in_fact(self):
+        warning = FW.delete_warning(lm.get_model("base"), {"WHISPER_MODEL_SIZE": "base", "STT_PROVIDER": "groq"})
+        self.assertIn("offline", warning)
+
+    def test_only_small_models_on_the_processor_are_freed_when_idle(self):
+        small = FW.memory_note(lm.get_model("base"), {"WHISPER_MODEL_SIZE": "base", "WHISPER_DEVICE": "auto"})
+        big = FW.memory_note(lm.get_model("small"), {"WHISPER_MODEL_SIZE": "small", "WHISPER_DEVICE": "auto"})
+        gpu = FW.memory_note(lm.get_model("base"), {"WHISPER_MODEL_SIZE": "base", "WHISPER_DEVICE": "cuda"})
+        self.assertIn("10 idle minutes", small)
+        self.assertNotIn("idle", big)
+        self.assertNotIn("idle", gpu)
+        self.assertIn("while Odicto runs", big)
+
+    def test_an_unused_model_adds_no_memory_note_and_the_list_says_the_subtitles_rule_once(self):
+        note = FW.memory_note(lm.get_model("small"), {"WHISPER_MODEL_SIZE": "base"})
+        self.assertEqual(note, "")
+        page = (Path(__file__).resolve().parent.parent / "assets" / "setup_template.html").read_text(encoding="utf-8")
+        self.assertEqual(page.count("keeps it in memory only while a file is transcribing"), 1)
+
+    def test_english_only_models_take_only_english(self):
+        fakes.use_real_faster_whisper(self)
+        self.assertTrue(lm.supports_language(lm.get_model("base.en"), "en"))
+        self.assertFalse(lm.supports_language(lm.get_model("base.en"), "hi"))
+        self.assertTrue(lm.supports_language(lm.get_model("base"), "hi"))
+        self.assertFalse(lm.supports_language(lm.get_model("base"), "zz"))
+
+
+class TestInventory(unittest.TestCase):
+    def test_every_row_is_reported_with_its_disk_state_and_text(self):
+        with mock.patch.object(FW, "inspect", return_value=lm.DiskState(True, 5)):
+            states = lm.inventory({"WHISPER_MODEL_SIZE": "tiny.en"})
+        self.assertEqual([s.model.id for s in states], [m.id for m in lm.LOCAL_MODELS])
+        self.assertTrue(all(s.downloaded and s.bytes_on_disk == 5 for s in states))
+        used = [s.model.id for s in states if s.used_by_dictation]
+        self.assertEqual(used, ["tiny.en"])
+        self.assertEqual(states[1].languages, ("en",))
+
+    def test_a_family_that_is_not_available_shows_its_reason_and_reads_no_disk(self):
+        with mock.patch.object(FW, "available", return_value=(False, "Not installed.")), \
+                mock.patch.object(FW, "inspect") as inspect:
+            state = lm.inventory({})[0]
+        self.assertEqual((state.family_available, state.family_reason), (False, "Not installed."))
+        inspect.assert_not_called()
+
+
+class TestTranscribeSeam(unittest.TestCase):
+    def test_a_failed_load_says_download_or_load_by_whether_the_weights_were_there(self):
+        factory = mock.Mock(side_effect=OSError("x"))
+        with mock.patch.object(FW, "model_factory", factory):
+            for cached, code in ((True, "model_load"), (False, "model_download")):
+                with mock.patch("transcriber.whisper_weights_cached", return_value=cached):
+                    with self.assertRaises(EngineError) as caught:
+                        FW.transcribe(lm.get_model("base"), np.zeros(16000, dtype=np.float32), "", lambda *a: None)
+                self.assertEqual(caught.exception.code, code)
+
+    def test_progress_and_a_word_timed_result(self):
+        words = [SimpleNamespace(start=0.1, end=0.4, word=" Hi")]
+        seg = SimpleNamespace(start=0.1, end=0.4, text=" Hi", words=words, no_speech_prob=0.0, avg_logprob=-0.1)
+        model = SimpleNamespace(transcribe=lambda *a, **k: (iter([seg]), SimpleNamespace(language="en")))
+        events = []
+        with mock.patch.object(FW, "model_factory", mock.Mock(return_value=model)), \
+                mock.patch("transcriber.whisper_weights_cached", return_value=True):
+            result = FW.transcribe(lm.get_model("base"), np.zeros(32000, dtype=np.float32), "",
+                                   lambda *a: events.append(a))
+        self.assertEqual((result.timing, result.language, result.plain_text), ("word", "en", "Hi"))
+        self.assertEqual(result.segments[0].words[0].text, " Hi")
+        self.assertEqual([e[0] for e in events][:2], ["loading", "transcribing"])
+
+
+if __name__ == "__main__":
+    unittest.main()

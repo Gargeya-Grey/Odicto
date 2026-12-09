@@ -1,0 +1,75 @@
+# Subtitles
+
+A user picks a speech engine (on this computer with a chosen local model, or a cloud engine whose key is saved),
+then drops or picks an audio or video file. Odicto transcribes it there and shows timed lines, with SRT, VTT and
+plain-text downloads and a copy button. One file at a time; the upload is deleted when the job ends. The engine
+list and the model picker come from `POST /subtitles/engines`; the page names no engine or model.
+
+## Sub-features
+
+- `sub-engine` lists the engines (`#sub_engines`, radio rows) with where the audio goes and who bills it; the dictation
+  engine is preselected when ready ("Same as dictation"); an engine with no key is shown and cannot be chosen.
+- `sub-model` the Local model picker (`#sub_model`) shows for the local engine when it has more than one model, and
+  the language list narrows to what the chosen model can do.
+- `sub-consent` the first upload to a cloud engine stops at "Send this recording's audio to <provider>?" (remembered
+  per engine in this browser); nothing is sent until the user clicks.
+- `sub-failure` a job that stops shows one generic screen: wait-and-retry (when the engine said how long), a button
+  per other ready engine, the lines that finished, Discard. The page never re-sends by itself.
+- `sub-text-only` an engine that returns no timings gives a text file; SRT and VTT are off.
+- `sub-pick` starts a job from the file picker (`#sub_file`) or a drop on the target (`#sub_drop`).
+- `sub-progress` shows the 4-step visual stepper (Upload → Read audio → Transcribe → Subtitles), live percentage, elapsed clock, Uploading, Reading the audio, Downloading or Loading the speech model, Transcribing, with a progress bar and Cancel.
+- `sub-result` lists timed lines (`#sub_cues`), stats strip (duration, line count, word count, pace, language), local in-browser audio/video playback with live caption overlay and click-to-seek timestamps, inline click-to-edit cues, search + find-and-replace with undo, global timing nudge, and expandable view (`#sub_summary`).
+- `sub-download` saves `<file name>.srt`, `.vtt`, `.txt`, or `.timed.txt` (reflecting any live inline edits or timing shifts); `sub-copy` copies text, timestamped text, or SRT.
+- `sub-vocab` forwards saved Personal vocabulary terms (`GEMINI_TRANSCRIBE_VOCABULARY`) to local Whisper, Groq and Gemini, and shows a count pill linking to Speech.
+- `sub-cancel` stops the worker and deletes the upload.
+- `sub-errors` explains unreadable files, no sound track, over 2 hours, over 2 GB, model download failure,
+  a busy slot, an elevated (administrator) Setup and a stale page token.
+- `sub-isolation` keeps the Save bar hidden: no Subtitles control changes a setting.
+
+## How to get to it (user POV)
+
+- Sidebar button `Subtitles`, or `#subtitles` in the address.
+- Click the drop target to open the file picker, or drop a file onto it.
+
+## Driving it with T3 preview tools
+
+Preconditions:
+
+- The doctor reports healthy on port 18765.
+- A short speech file you own, for example `speech.m4a` made with `say` (see the skill's Setup page section), and a
+  junk file (`echo 'not audio' > junk.mp3`). For Cancel, a file of a few minutes (`say -f long.txt`).
+
+- **Pick a file.** `preview_act` `upload`, `selector: #sub_file`, `paths: [<abs speech.m4a>]`.
+  `preview_wait_for` text `Download` (60 s). The section label `Subtitles` shows `<n> lines · English` and
+  `#sub_cues` lists lines with times like `0:00.0 – 0:03.4`.
+- **No settings touched.** `preview_evaluate`
+  `({dirty: DIRTY, savebar: document.getElementById('savebar').hidden})` returns `dirty: false, savebar: true`.
+- **Download.** Click the button named `SRT`. `preview_status` lists `speech.srt` under downloads; copy it to
+  `$EVID` and check it starts `1` / `00:00:00,000 --> …`.
+- **Bad file.** Upload `junk.mp3`. Text `Not transcribed` and `This file could not be read.` appear.
+- **Cancel.** Upload the long file, wait for text `Transcribing`, confirm `pgrep -fl file_transcription.py`
+  shows one worker and `$DATA/transcribe-spool/` holds one `.upload`. Click `Cancel`. Within 2 seconds the
+  worker is gone, the spool is empty, and the toast reads `Transcription cancelled.`
+- **Choose an engine and model.** The local engine is selected by default with no keys saved. Pick a model with
+  `preview_evaluate` `(() => { const s = document.getElementById('sub_model'); s.value = 'tiny'; s.dispatchEvent(new Event('change', {bubbles: true})); })()`
+  (use an id from the picker), then upload as above. The result's "Made with" line names the engine and model.
+- **Cloud consent (no network).** Put placeholder keys (`GROQ_API_KEY=placeholder`) in `$DATA/.env` (your scratch root,
+  never the owner's), reload, upload a file: the consent screen appears and `performance.getEntriesByType('resource')`
+  holds no `/transcribe/upload`. Click "Choose another". Real cloud runs need the owner's keys and belong to the parent
+  session.
+- **HTTP journey (fast regression).**
+  `.venv/bin/python .agents/skills/verify-odicto/scripts/subtitles_journey.py --port 18765 --data-root "$DATA" --file <abs speech.m4a> --out "$EVID/subtitles" --engine local --model tiny`
+  exits 0 with `"state": "done"`, `cues > 0` (or text for a text-only engine), three files and `"spool_left": []`. It
+  prints `engine`, `model`, `parts` and `timing`. Use `--engine <id>` for a cloud engine whose real key is saved.
+- **Proof.** Screenshot the result view (`save: true`), keep the downloaded SRT and the journey folder.
+
+## Gotchas
+
+- The first run with a local model downloads it (shown as `Downloading the speech model`). Run Setup with
+  `HF_HOME=<scratch>` so the model lands in a folder you delete after; `$DATA` alone does not isolate it. Measured
+  on an Apple silicon Mac: `base` transcribed 4.8 minutes of speech in 85 seconds.
+- The picker's engine list is read when the page is shown. After you change `$DATA/.env`, reload the tab.
+- `say` audio has no pauses between sentences, so Whisper may join sentences with commas. Judge cue timing,
+  not punctuation.
+- After a Setup restart, reload the tab; an old tab gets `Setup restarted since this page opened.`
+- Windows: an elevated Setup refuses uploads by design (`elevated`). Open Setup normally.

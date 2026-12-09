@@ -370,6 +370,11 @@ def _model_files_missing(model_size: str) -> bool:
     real = _REAL_WHISPER_MODEL
     if real is None or WhisperModel is not real or os.path.isdir(model_size):
         return False
+    return not whisper_weights_cached(model_size)
+
+
+def whisper_weights_cached(model_size: str) -> bool:
+    """True when every file the model needs is in the local cache. Makes no network call."""
     try:
         from faster_whisper.utils import download_model
 
@@ -379,9 +384,9 @@ def _model_files_missing(model_size: str) -> bool:
                        for name in ("model.bin", "config.json", "tokenizer.json"))
         vocabulary = any(os.path.isfile(os.path.join(folder, name))
                          for name in ("vocabulary.txt", "vocabulary.json"))
-        return not (complete and vocabulary)
+        return complete and vocabulary
     except Exception:
-        return True
+        return False
 
 
 # Whisper invents these on silence or noise. Compared after lower-casing and removing

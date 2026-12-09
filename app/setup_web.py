@@ -11,6 +11,7 @@ stops by itself, so nothing keeps listening while Odicto runs.
 
 from __future__ import annotations
 
+import errno
 import html
 import json
 import os
@@ -901,6 +902,72 @@ _ALLOWED_HOSTS = {"127.0.0.1", "localhost"}
 _TOKEN_HEADER = "X-Odicto-Token"
 _TOKEN_FIELD = "_odicto_token"
 _MAX_BODY_BYTES = 1024 * 1024
+# File transcription is the one route whose body is a file. It streams to disk in chunks, so the
+# cap bounds disk use, not memory; the worker separately refuses more than two hours of audio.
+_MAX_UPLOAD_BYTES = 2 * 1024 ** 3
+_UPLOAD_CHUNK_BYTES = 1024 * 1024
+_UPLOAD_DEADLINE_S = 15 * 60
+_TRANSCRIBE_LANGUAGE_RE = re.compile(r"^(auto|[a-z]{2,3})$")
+_TRANSCRIPTIONS = None
+_TRANSCRIPTIONS_LOCK = threading.Lock()
+
+
+def transcriptions():
+    """The setup server's one file transcription slot; its uploads spool under DATA_ROOT."""
+    global _TRANSCRIPTIONS
+    with _TRANSCRIPTIONS_LOCK:
+        if _TRANSCRIPTIONS is None:
+            import local_models
+            from transcription_jobs import TranscriptionJobs
+
+            _TRANSCRIPTIONS = TranscriptionJobs(DATA_ROOT / "transcribe-spool", leases=local_models.LEASES)
+        return _TRANSCRIPTIONS
+
+
+_MODEL_JOBS = None
+_MODEL_JOBS_LOCK = threading.Lock()
+
+
+def model_jobs():
+    """The setup server's one local-model download slot."""
+    global _MODEL_JOBS
+    with _MODEL_JOBS_LOCK:
+        if _MODEL_JOBS is None:
+            import local_models
+            from model_jobs import ModelJobs
+
+            _MODEL_JOBS = ModelJobs(leases=local_models.LEASES)
+        return _MODEL_JOBS
+
+
+def speech_env() -> dict:
+    """Built-in defaults overlaid by the saved .env, read now (Setup is long-lived and .env is edited)."""
+    from speech_engines import merge_env
+
+    return merge_env(read_env_raw())
+
+
+def _disk_full(error: OSError) -> bool:
+    return error.errno in (errno.ENOSPC, getattr(errno, "EDQUOT", -1))
+
+
+def _maintain_jobs() -> None:
+    """One tick of ownership upkeep for the transcription slot and the download slot (see ``_watch_lifetime``).
+    Each is independent: a failure in one never skips the other, and nothing here raises."""
+    for slot in (_TRANSCRIPTIONS, _MODEL_JOBS):
+        if slot is None:
+            continue  # never started: nothing to look after (and no reason to create it here)
+        try:
+            slot.maintain()
+        except Exception:
+            pass
+
+
+def _shutdown_transcriptions() -> None:
+    """Stop a running transcription and delete every spooled upload, including a crash's leftovers."""
+    transcriptions().shutdown()
+    model_jobs().shutdown()
+
 _MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
 # Injected into the served page (not into _page(), which stays deterministic).
 # Adds the per-launch token to every POST fetch and to the form's own submit.
@@ -1483,6 +1550,9 @@ class _Handler(BaseHTTPRequestHandler):
         if length < 0:
             self.send_error(400, "Bad Content-Length")
             return
+        if self.path.partition("?")[0] == "/transcribe/upload":
+            self._handle_transcribe_upload(length)
+            return
         if length > _MAX_BODY_BYTES:
             self.close_connection = True
             self.send_error(413, "Request body too large")
@@ -1547,6 +1617,30 @@ class _Handler(BaseHTTPRequestHandler):
             self._handle_test(form)
             return
 
+        if self.path == "/transcribe/status":
+            if (form.get("ack") or [""])[0] == "1":
+                transcriptions().acknowledge((form.get("job") or [""])[0])
+            job_id = (form.get("job") or [""])[0]
+            if not job_id:
+                # A page that lost the answer to its upload asks by the upload id it made.
+                job_id = transcriptions().job_for_upload((form.get("upload") or [""])[0])
+            status = transcriptions().status(job_id)
+            self._send_json({"ok": True, **status} if status else {"ok": False, "state": "missing"}, no_store=True)
+            return
+
+        if self.path == "/transcribe/cancel":
+            jobs = transcriptions()
+            job_id, upload_id = (form.get("job") or [""])[0], (form.get("upload") or [""])[0]
+            found = jobs.cancel(job_id, upload_id)
+            self._send_json({"ok": found is not None, "job": found or "", "cleanup_pending": jobs.cleanup_pending()},
+                            no_store=True)
+            return
+
+        if self.path in ("/subtitles/engines", "/local-models", "/local-models/download",
+                         "/local-models/cancel", "/local-models/delete"):
+            self._handle_speech_models(form)
+            return
+
         if self.path == "/save":
             self._handle_save(form)
             return
@@ -1556,6 +1650,270 @@ class _Handler(BaseHTTPRequestHandler):
             return
 
         self.send_error(404)
+
+    def _handle_speech_models(self, form: dict) -> None:
+        """Subtitles engines and the local model library. Answers carry labels and booleans, never a key."""
+        import local_models
+        import speech_engines
+        from windows_admin import caller_is_elevated
+
+        def refuse(code: str, message: str) -> None:
+            self._send_json({"ok": False, "error": code, "message": message}, no_store=True)
+
+        env = speech_env()
+        jobs = model_jobs()
+        if self.path == "/subtitles/engines":
+            self._send_json({"ok": True, "default": speech_engines.default_engine(env),
+                             "engines": speech_engines.engine_states(env),
+                             "vocabulary_count": len(speech_engines.vocabulary_terms(env))}, no_store=True)
+            return
+        if self.path == "/local-models":
+            rows = local_models.inventory(env)
+            self._send_json({
+                "ok": True, "job": jobs.status(), "downloaded": sum(1 for r in rows if r.downloaded),
+                "bytes_on_disk": sum(r.bytes_on_disk for r in rows),
+                "models": [{
+                    "id": r.model.id, "label": r.model.label, "family": r.family_label, "note": r.model.note,
+                    "approx_bytes": r.model.approx_bytes, "bytes_on_disk": r.bytes_on_disk,
+                    "downloaded": r.downloaded, "available": r.family_available, "reason": r.family_reason,
+                    "used_by_dictation": r.used_by_dictation, "memory_note": r.memory_note,
+                    "delete_warning": r.delete_warning} for r in rows]}, no_store=True)
+            return
+        if self.path == "/local-models/cancel":
+            self._send_json({"ok": jobs.cancel(), "job": jobs.status()}, no_store=True)
+            return
+        # Download and delete change files, and the family reads and writes them as this account.
+        if caller_is_elevated():
+            refuse("elevated", "Setup is running as administrator. Close it, open Setup normally, then try again.")
+            return
+        model = local_models.get_model((form.get("model") or [""])[0])
+        family = local_models.family_of(model) if model else None
+        if model is None or family is None:
+            refuse("unknown", "That model is not available.")
+            return
+        ok, reason = family.available()
+        if not ok:
+            refuse("unavailable", reason or "That model is not available.")
+            return
+        if self.path == "/local-models/download":
+            if family.inspect(model).downloaded:
+                self._send_json({"ok": True, "job": jobs.status()}, no_store=True)
+                return
+            outcome = jobs.start(model)
+            if outcome == "busy":
+                refuse("busy", "Another model is downloading. Wait for it, or cancel it.")
+            elif outcome == "in_use":
+                refuse("in_use", "A recording or another change is using this model right now. Wait for it to "
+                                 "finish, then try again.")
+            elif outcome == "failed":
+                refuse("failed", "The download could not start. Try again.")
+            else:
+                self._send_json({"ok": True, "job": jobs.status()}, no_store=True)
+            return
+        # /local-models/delete. The lease is the one answer to "is anything using this model": a Subtitles job
+        # (until its worker has exited), a download (until its process has exited) and another delete all hold it.
+        lease = (speech_engines.LOCAL.id, model.id)
+        leases = transcriptions().leases
+        owner = "delete:" + secrets.token_hex(8)  # one holder per request: a second delete of this model is refused
+        if not leases.acquire(lease, owner):
+            refuse("in_use", "This model is being used or downloaded right now. Cancel that first.")
+            return
+        try:
+            if not family.inspect(model).downloaded:
+                refuse("not_downloaded", "This model is not downloaded.")
+                return
+            warning = family.delete_warning(model, env)
+            if warning and (form.get("confirm") or [""])[0] != "1":
+                refuse("confirm", warning)
+                return
+            try:
+                family.delete(model)
+            except local_models.ModelBusy:
+                refuse("busy", "Some of this model's files are still in use, so it was not fully deleted. "
+                               "Dictation may have it open. Quit Odicto, or wait until it frees the model, "
+                               "then try again.")
+                return
+            except Exception:
+                refuse("failed", "The model could not be deleted. Try again.")
+                return
+            self._send_json({"ok": True}, no_store=True)
+        finally:
+            leases.release(lease, owner)
+
+    def _handle_transcribe_upload(self, length: int) -> None:
+        """Stream one audio or video file to the spool, then start its transcription (202 + job id).
+
+        The body is the raw file. The token must arrive as a header, checked before any byte is
+        read, so a page on another site cannot make this server store a file. Every way out of
+        this method either starts the job or frees the slot and deletes the partial upload.
+        """
+        if not self._token_ok({}):
+            self.send_error(403, "Forbidden: missing or invalid token")
+            return
+        if self.headers.get("Transfer-Encoding") or self.headers.get("Content-Encoding"):
+            self.send_error(400, "Send the file as a plain body")
+            return
+        if length == 0:
+            self._send_json_status(400, {"ok": False, "error": "empty"})
+            return
+        if length > _MAX_UPLOAD_BYTES:
+            self._send_json_status(413, {"ok": False, "error": "too_large"})
+            return
+        import local_models
+        import speech_engines
+
+        approved = ""  # the origin the user approved; only a cloud engine has one
+        query = parse_qs(self.path.partition("?")[2])
+        engine = speech_engines.get_engine((query.get("engine") or [""])[0])
+        model = (query.get("model") or [""])[0]
+        language = (query.get("language") or ["auto"])[0].strip().lower()
+        upload_id = (query.get("upload") or [""])[0]
+        bad = engine is None or not _TRANSCRIBE_LANGUAGE_RE.match(language) \
+            or engine.normalize_language(language) is None
+        if not bad and engine.kind == "local":
+            picked = local_models.get_model(model)
+            bad = picked is None or (language != "auto" and not local_models.supports_language(picked, language))
+        if bad:
+            self._send_json_status(400, {"ok": False, "error": "bad_option"})
+            return
+        if engine.kind == "local":
+            family = local_models.family_of(picked)
+            if family is None or not family.available()[0]:  # a model this computer cannot run is never queued
+                self._send_json_status(400, {"ok": False, "error": "engine_unavailable"})
+                return
+        if engine.kind == "cloud":
+            model = ""  # the worker uses the model saved for that engine
+            env = speech_env()
+            if not speech_engines.has_key(engine, env):
+                self._send_json_status(400, {"ok": False, "error": "key_missing"})
+                return
+            # The page asked the user about this origin. If the saved address moved since, the answer no longer
+            # counts. The same origin goes to the worker, which checks it again against its own fresh settings.
+            if speech_engines.base_problem(engine, env):  # a moved address that is not https is never used
+                self._send_json_status(400, {"ok": False, "error": "engine_unavailable"})
+                return
+            approved = (query.get("destination") or [""])[0]
+            if approved != speech_engines.destination(engine, env)[0]:
+                self._send_json_status(409, {"ok": False, "error": "destination_changed"})
+                return
+        from windows_admin import caller_is_elevated
+
+        if caller_is_elevated():
+            # The worker would inherit the administrator token while it parses an untrusted file.
+            self._send_json_status(403, {"ok": False, "error": "elevated"})
+            return
+        self._touch()
+        from transcription_jobs import JobsClosed, ModelInUse, UploadCancelled
+
+        jobs = transcriptions()
+        try:
+            job = jobs.reserve(engine.id, model, language, upload_id, destination=approved)
+        except UploadCancelled:
+            self._send_json_status(409, {"ok": False, "error": "cancelled"})
+            return
+        except ModelInUse:
+            self._send_json_status(409, {"ok": False, "error": "model_in_use"})
+            return
+        except JobsClosed:
+            self._send_json_status(503, {"ok": False, "error": "closing"})
+            return
+        except OSError as error:
+            self._send_json_status(507 if _disk_full(error) else 500,
+                                   {"ok": False, "error": "disk_full" if _disk_full(error) else "failed"})
+            return
+        if job is None:
+            self._send_json_status(409, {"ok": False, "error": "busy"})
+            return
+        problem = "failed"
+        try:
+            problem = self._spool_upload(jobs, job, length)
+        finally:
+            jobs.writer_done(job, problem)
+        started_failed = False
+        if not problem and not jobs.start(job):  # start also ends the hold writer_done kept
+            problem = "cancelled" if jobs.is_cancelled(job) else "failed"
+            started_failed = True
+        if problem:
+            reply = {"ok": False, "error": problem, "cleanup_pending": jobs.cleanup_pending()}
+            if started_failed:
+                # The worker may exist and still run (it is being ended). The page must be able to follow and
+                # cancel it, so a failed start names its job like an accepted one does.
+                reply["job"] = job.id
+            self._send_json_status(507 if problem == "disk_full" else 400, reply)
+            return
+        if not self._send_json_status(202, {"ok": True, "job": job.id}):
+            jobs.cancel(job.id)  # nobody received the job id, so nobody could ever cancel it
+
+    def _spool_upload(self, jobs, job, length: int) -> str:
+        """Copy exactly ``length`` body bytes into the job's private folder. "" or what went wrong.
+
+        Each read waits at most until the overall deadline, so a client that trickles bytes cannot
+        hold the slot past it.
+        """
+        deadline = time.monotonic() + _UPLOAD_DEADLINE_S
+        remaining = length
+        problem = ""
+        try:
+            fd = os.open(str(job.path), os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o600)
+        except OSError as error:
+            return "disk_full" if _disk_full(error) else "failed"
+        out = os.fdopen(fd, "wb", buffering=0)
+        try:
+            while remaining > 0:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    problem = "interrupted"
+                    break
+                try:
+                    self.connection.settimeout(min(left, self.timeout or left))
+                    chunk = self.rfile.read1(min(_UPLOAD_CHUNK_BYTES, remaining))
+                except OSError:
+                    chunk = b""
+                if not chunk:
+                    problem = "interrupted"
+                    break
+                try:
+                    view = memoryview(chunk)
+                    while view:
+                        view = view[out.write(view):]
+                except OSError as error:
+                    problem = "disk_full" if _disk_full(error) else "failed"
+                    break
+                remaining -= len(chunk)
+                if jobs.is_cancelled(job):
+                    problem = "cancelled"
+                    break
+        finally:
+            try:
+                out.close()
+            except OSError as error:
+                problem = problem or ("disk_full" if _disk_full(error) else "failed")
+            try:
+                self.connection.settimeout(self.timeout)
+            except OSError:
+                pass
+        if problem:
+            self.close_connection = True
+        return problem
+
+    def _send_json_status(self, code: int, payload: dict) -> bool:
+        """A JSON answer with an HTTP status. A refusal closes the connection, as send_error does."""
+        if code >= 400:
+            self.close_connection = True
+        body = json.dumps(payload).encode("utf-8")
+        try:
+            self.send_response(code)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            self.wfile.flush()
+        except OSError:
+            return False  # the page went away mid-upload; nobody is left to read the answer
+        if code >= 400:
+            self._linger_close()
+        return True
 
     def _handle_test(self, form: dict) -> None:
         from refiner import test_provider
@@ -1783,9 +2141,18 @@ def _watch_lifetime(
     grace_s: float,
     live_s: float = SETUP_CLIENT_LIVE_S,
     poll_s: float = 1.0,
+    tick: Callable[[], None] | None = None,
 ) -> None:
-    """Shut the server down after the last page says goodbye, or after a long silence."""
+    """Shut the server down after the last page says goodbye, or after a long silence.
+
+    ``tick`` runs once per ``poll_s``, holding no lock, whatever the pages do: it is how a job's worker and its
+    upload folder stay owned when no page polls. A tick that raises never ends the watch."""
     while not stop.wait(poll_s):
+        if tick is not None:
+            try:
+                tick()
+            except Exception:
+                pass
         now = time.monotonic()
         last = server.odicto_last_request
         bye = server.odicto_bye_at
@@ -1796,6 +2163,14 @@ def _watch_lifetime(
     else:
         return
     server.shutdown()
+
+
+def _lifetime_thread(server, stop: threading.Event, poll_s: float = 1.0) -> threading.Thread:
+    """The thread that watches the page's lifetime and keeps the job slots owned (``_maintain_jobs``)."""
+    return threading.Thread(
+        target=_watch_lifetime, args=(server, stop, SETUP_IDLE_EXIT_S, SETUP_BYE_GRACE_S),
+        kwargs={"poll_s": poll_s, "tick": _maintain_jobs}, daemon=True, name="odicto-setup-lifetime",
+    )
 
 
 def run_server(port: int = 8765, open_browser: bool = True) -> None:
@@ -1855,10 +2230,8 @@ def _run_server(port: int = 8765, open_browser: bool = True, *,
             print("It stops by itself when you close the page.")
         else:
             on_listening(bound_port, False)
-        threading.Thread(
-            target=_watch_lifetime, args=(server, stop, SETUP_IDLE_EXIT_S, SETUP_BYE_GRACE_S),
-            daemon=True, name="odicto-setup-lifetime",
-        ).start()
+        transcriptions().sweep()
+        _lifetime_thread(server, stop).start()
         if open_browser:
             threading.Thread(target=lambda: webbrowser.open(url), daemon=True).start()
         server.serve_forever()
@@ -1866,7 +2239,13 @@ def _run_server(port: int = 8765, open_browser: bool = True, *,
         pass
     finally:
         stop.set()
+        # Before server_close, which waits for request threads: an upload in progress sees its job
+        # gone after its next chunk and ends at once.
+        _shutdown_transcriptions()
         server.server_close()
+        # The request threads have ended: no upload file is open, and a job admitted after the first
+        # call is cancelled and deleted now.
+        transcriptions().shutdown(final=True)
 
 
 if __name__ == "__main__":

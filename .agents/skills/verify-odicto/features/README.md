@@ -13,6 +13,9 @@ the owner's hands plus `log_report.py`, and what proves it.
 | Managed installation, migration and updates | [managed-install.md](managed-install.md) | Setup confirms Mac permission grants, due update checks leave startup available, a ready update applies on the next start |
 | Cancel (Esc) | [cancel.md](cancel.md) | `Cancelled. Nothing inserted.`; nothing pasted |
 | The leaf HUD | [hud-leaf.md](hud-leaf.md) | offscreen renders of every state at 100 % and 200 %; owner accepts the look; `hud_lag` ≤ 1 s |
+| Setup shell (agent alone) | [setup-shell.md](setup-shell.md) | isolated Setup loads, views switch, run card reads "Not running" |
+| Subtitles from a recording (agent alone) | [subtitles.md](subtitles.md) | engine and model picked on the page; timed lines and SRT / VTT / text from a real file; cancel leaves no worker or upload |
+| Local models (agent alone) | [local-models.md](local-models.md) | a model downloads, cancels and deletes from the Speech page, and the disk total follows |
 
 The chords come from the owner's `.env` (`HOTKEY`, `AI_HOTKEY`). Read them from the log's
 `Hotkeys bound:` and `Tap '...'` lines, never from `.env`. On this machine (2026-10):

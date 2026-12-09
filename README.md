@@ -133,6 +133,12 @@ for the cloud features you choose.
 
 Closing Setup shuts down its web server. Dictation is a separate background app.
 
+**Subtitles** in Setup turns a recording into timed text. Drop an audio or video file (up to 2 hours),
+pick where it is transcribed (a speech model on this computer, or Groq, Gemini or OpenRouter with your
+saved key), and download SRT, VTT or plain text. The page says where the audio goes before anything is
+sent, asks once per cloud provider, and never changes engine without asking. Local speech models can be
+downloaded and deleted on the Speech page. Keep the Setup tab open until a file finishes.
+
 ## Start and dictate
 
 ```text
@@ -273,6 +279,8 @@ input is sent; normal browser/editor clipboard insertion preserves Unicode.
 Odicto has no telemetry. Local Whisper runs on your computer; its weights download
 from Hugging Face. Cloud speech and AI requests go to the providers you select.
 Keys stay in your local settings. Raw dictation does not require a cloud key.
+Subtitles on this computer keep the recording and its text on your computer. With a cloud engine, only
+the audio track is sent, to the provider you chose. Odicto deletes its temporary copy when the job ends.
 
 ## Development
 

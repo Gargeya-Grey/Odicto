@@ -85,7 +85,32 @@ GATE = {
     # Plus 2 for the printed Setup fallback and idle recovery from a partial model cache.
     # 1.9.0 (provider health & failover +49, STT resilience +24, AI/app resilience +24, pipeline/HUD/tray +34, setup free tier +7): 1984.
     # 1.9.1 (Setup update check on open, GET /updates, token & cache guards, and the Updates nav dot +21): 2005.
-    "floor": 2005,
+    # Subtitles from a recording (cues and exports +24, the worker +19, the job slot +30, the setup routes +22): 2100.
+    # Subtitles engines and local models (registries and families +26, engines, parts and adapters +52, the
+    # fake family and engine through the whole pipeline +7, model downloads +14, the setup routes +21, the page +14,
+    # and +29 in the existing Subtitles suites): 2263.
+    # Plus 5 for waiting out a short provider limit on the same engine (live Gemini free tier): 2268.
+    # Plus 42 for the engines review round 1: delete stays in its repository and reads its outcome back (4), the
+    # model lease (3 jobs + 3 routes), the real destination host (6 + 2 route), words that must spell a segment (4),
+    # partial text after a failure (3), unavailable models refused (1) and the page logic run in Node: cancel needs
+    # the server's word, no silent engine or model swap, consent per host (16): 2310.
+    # Plus 45 for the engines review round 2: the worker checks the approved destination (7), an origin over https
+    # only (5), Gemini calls the disclosed origin (3), one owner per lease (3 + 1 route), words that must spell the
+    # text (4), delete checks the model's own folder (4), a worker is settled only when it exited (2), no child
+    # without an owner (2), partial text after a surprise (3), and the page finds a job after a lost answer (8 in
+    # Node + 3 routes): 2355.
+    # Plus 72 for the engines review round 3, one choke point per class: every cloud request through one guarded
+    # client (9), one owner for every child process (12), one word rule in build_cues (10), an unreadable model
+    # folder is not deleted (5), and in Node the consent snapshot, a job tracked until settled and the cleanup line
+    # (9), with the tests the new owner replaced in the job and download suites: 2427.
+    # Plus 3 for matching a provider's flat word list to its segments by text, not time: 2430.
+    # Plus 30 for the engines review round 4 (final): a failed start names its job and the page follows it (2 routes,
+    # 3 in Node), Setup's maintenance tick (5 jobs, 2 downloads, 3 lifetime), a watcher bound to its job (2 in Node),
+    # cue text cut from the segment's own text (9), and the timing label by the weakest segment (4): 2460.
+    # Plus 16 for the Subtitle Studio upgrade & review fixes: timed text export (1), personal vocabulary in
+    # local/Groq/Gemini (4), engine vocabulary capability (1), /subtitles/engines vocabulary count (1), client-side
+    # studio formatters/editing/nudge/replace/playback/no-dirty/form-submit-guard in Node (9): 2476.
+    "floor": 2476,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.
@@ -94,7 +119,17 @@ GATE = {
         "win32": ["tests.test_clipboard_safety.TestWindowsRoundTrip.*",
                   "tests.test_installer.TestWindowsInstaller.test_move_aside_refuses_a_venv_program_started_through_a_short_path",
                   "tests.test_installer.TestWindowsInstaller.test_move_aside_refuses_python_running_main_py_through_a_short_path",
-                  "tests.test_installer.TestWindowsInstaller.test_other_spellings_in_the_process_list_are_recognised"],
+                  "tests.test_installer.TestWindowsInstaller.test_other_spellings_in_the_process_list_are_recognised",
+                  # POSIX permission bits on each private upload folder.
+                  "tests.test_transcription_jobs.TestTranscriptionJobs.test_each_upload_gets_a_new_private_folder",
+                  # The Hugging Face cache links each snapshot file to a blob, and making a link needs a
+                  # privilege on Windows (the six model-cache tests in test_local_models).
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_complete_model_is_downloaded_and_its_size_counts_each_blob_once",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_file_the_hub_keeps_in_its_shared_store_counts_for_the_model_that_links_to_it",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_model_missing_a_required_file_is_not_downloaded_but_its_bytes_show",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_spec_that_is_a_repository_id_is_found_where_its_repository_lives",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_delete_removes_the_files_through_the_hub_and_leaves_other_models",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_file_the_operating_system_will_not_release_is_a_busy_model"],
         "other": [
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_helpers_parse_without_execution",
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_task_ownership_with_fake_objects",

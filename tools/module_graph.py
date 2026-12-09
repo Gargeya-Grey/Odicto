@@ -39,6 +39,13 @@ APP_MODULES = [
     "theme",
     "openrouter_catalog",
     "setup_web",
+    "transcription_jobs",
+    "file_transcription",
+    "subtitles",
+    "local_models",
+    "speech_engines",
+    "model_jobs",
+    "supervised_child",
     "platforms",
     "paths",
 ]

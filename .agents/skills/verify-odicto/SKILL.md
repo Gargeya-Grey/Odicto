@@ -89,6 +89,41 @@ Nothing to tear down: the agent starts no process. Remove only scratch files you
 Never delete `work\verify\` (the evidence) or the owner's log, pid or health files. If you made
 a `.venv` junction in a worktree, remove it with `cmd /c rmdir .venv` (removes the link only).
 
+## Setup page (agent alone, isolated)
+
+Unlike the dictation app, the Setup page *can* run beside the owner's Odicto: it installs no hook.
+Run it from the checkout on its own port and data root, so the owner's `.env`, `setup.lock` and
+Setup (port 8765) are never touched. `$DATA` is an absolute scratch folder you own; `$EVID` is an
+evidence folder outside it.
+
+- **Launch** (keeps the shell; run it in the background):
+  `<python> .agents/skills/verify-odicto/scripts/serve_setup.py --port 18765 --data-root "$DATA"`.
+  It sets `ODICTO_DATA_ROOT`, writes `$DATA/setup_serve.pid` and, once listening, the port it really
+  bound to `$DATA/setup_serve.port` (it refuses to stand in for another Setup on that port), and opens no
+  browser. Ready = `setup_serve.port` exists and `GET /` on that port answers 200. The server reads the template once: restart it after editing
+  `assets/setup_template.html`, then reload the tab (the page token changes on every start).
+  A fresh `.venv` must come from `tools/distribution/requirements.lock`; plain `requirements.txt`
+  resolves newer libraries that break the suite.
+- **Models:** local speech models download to `~/.cache/huggingface` (the owner's, shared with dictation), not to `$DATA`. Start Setup with `HF_HOME=<scratch>` for any run that downloads or deletes a model (`features/local-models.md`), and delete that folder after.
+- **Doctor:** `<python> .agents/skills/verify-odicto/scripts/doctor.py --port 18765 --data-root "$DATA"`.
+  Exit 0 means the pid this run wrote is the process listening on the recorded port, the page is this
+  build, and `/status` answers.
+- **Drive:** T3 Code preview tools on `http://127.0.0.1:18765/#<view>` (`open: false`); set a file with
+  `preview_act` `upload`, `selector: #sub_file`. Over HTTP, read the token from
+  `<meta name="odicto-token">` and send it as `X-Odicto-Token`; `scripts/subtitles_journey.py` does this.
+- **Never press Start, Save, Reset or the admin switch** there: they launch or restart the dictation
+  app (Hard limits). Prove those with `tests/test_setup_*.py`.
+- **Test audio:** on macOS `say -o speech.aiff "..."` then `afconvert -f m4af -d aac speech.aiff speech.m4a`.
+  Never use a recording of someone else or private content.
+- **Evidence:** screenshots (`preview_snapshot` `save: true`), downloads (path from `preview_status`),
+  journey folders, plus side effects: `$DATA/transcribe-spool/` contents and
+  `pgrep -fl file_transcription.py` (Windows: `Get-CimInstance Win32_Process`).
+- **Cleanup:** `kill "$(cat "$DATA/setup_serve.pid")"` (Windows: `Stop-Process -Id (Get-Content $DATA\setup_serve.pid)`; only that pid), confirm no
+  `file_transcription.py` worker is left (it exits when Setup's pipe closes), delete `$DATA`, close
+  your preview tabs. Keep `$EVID`. `kill` skips Setup's own cleanup; its next start sweeps the spool.
+  Reusing `$DATA` for a restart: delete `$DATA/setup_serve.port` after the kill, or a wait loop sees the
+  old file and drives a server that is not listening yet; the doctor is the ready check.
+
 ## Features
 
 See `features/README.md`.

@@ -845,3 +845,323 @@ block 1024. Every figure below is a measurement on that one machine.
   reconnect path uses it too.
 - **Limit.** Heavy starvation still loses audio (8 threads lost it at every setting). The gap flag
   and "Mic gap · check text" still report it. The probe ran on one machine and one microphone.
+
+## Subtitles from a recording (December)
+
+Setup's Subtitles view turns an audio or video file into timed cues. Two outside design reviews
+(Gemini 4 Neon at medium, GPT-6.2 Sol at max) were asked the same brief and agreed on the shape below.
+
+- **Local only.** faster-whisper is already a dependency, gives word times, and keeps the recording on
+  the computer. Groq `verbose_json` is the best cloud candidate later (native segment and word times),
+  but its 25 MB direct-upload cap means chunking and re-stitching, and the audio would leave the
+  machine. Gemini Transcribe returns text, not cue times, in Odicto's current call.
+- **A worker process, not a thread.** Native inference cannot be cancelled inside a thread. A process
+  can be terminated, returns all model memory when it ends, and cannot take Setup down with it. It
+  reads its stdin until EOF and exits then, so it never outlives Setup, even after a SIGKILL. CPU
+  threads are half the cores, because the dictation app may hold its own model at the same time.
+- **A raw upload body.** The stdlib server has no streaming multipart parser, and one file needs none.
+  The token must be a header, checked before any byte is read, so a cross-site form cannot store a
+  file. The page uses `fetch` with an `AbortController`: `tests/test_setup_page_look.py` bans
+  `XMLHttpRequest` in the page, and byte progress is not worth loosening that guard for a loopback
+  upload that takes seconds.
+- **Bounded decoding.** The upload cap bounds disk, not memory: decoded 16 kHz float audio is 230 MB
+  per hour. The worker counts samples while it decodes and stops past 2 hours. PyAV opens files with a
+  demuxer allow-list and `protocol_whitelist=file`: measured, without it PyAV opened an `ffconcat`
+  script named `.mp3` that pointed at another local file; with it, the open fails.
+- **Cues.** Words are grouped into cues of at most two 42-character lines and 6 seconds, split at a
+  0.7 s pause, at a sentence end once the cue lasts 1 s, or at a clause end once it fills a line.
+  Segments without word times keep their own times, shared out by length. Times are made ordered and
+  non-overlapping by trimming the earlier cue. Measured on an Apple silicon Mac with `base`: 4.8
+  minutes of synthetic speech became 107 cues in 85 seconds, all within the limits.
+- **Review round 1 fixes (Codex, gpt-6.1-terra at max).** Each upload now gets a new folder from
+  `private_directory`, so on Windows it never inherits a shared parent's access list. Deletion retries,
+  remembers a folder it could not delete (an antivirus scan), retries it on each poll and at shutdown,
+  and tells the page. Every way out of the upload handler starts the job or frees the slot, including a
+  full disk at close. Each socket read waits at most until the overall deadline. The page sends its own
+  upload id, so Cancel reaches a job whose 202 it never received, and a 202 that cannot be delivered
+  cancels its job. The decoder fills a late track start and holes with silence: measured, a video whose
+  sound starts at 3 s decoded with sound at 0 s before the fix and at 3.0 s after it. Cue text stays one
+  line as spoken (only the SRT and VTT writers wrap), so the text file never splits a long word, and no
+  cue lasts more than 6 s, even a single stretched word.
+- **Review round 2: ownership, not patches.** Round 2 found the round 1 cleanup fixes still racing,
+  because one shared "current job" slot was changed by the upload handler, the worker reader, cancel
+  and the sweep. The job manager now works by ownership: the handler keeps its own job object for the
+  whole request (so its path can never be missing), a registry holds every job whose folder is not yet
+  deleted, a folder is deleted only by its own job once neither its writer nor its worker can touch it,
+  and a result is published only after that deletion was tried, so the page always learns whether
+  cleanup is pending. The sweep deletes only folders the registry does not know, under the same lock as
+  `reserve`. A cancel that arrives before its upload is remembered (bounded, ten minutes) and refuses
+  that upload. The worker's command line names a random folder, not the job id. The decoder checks the
+  two-hour budget before it allocates padding, lets `MemoryError` through, and marks a damaged tail as
+  `partial` (the page says where the subtitles stop) instead of passing it off as complete. A real word,
+  however long, stays in one cue, so the text file never breaks it.
+- **Review round 3.** No P0 left. Fixed: the folder stays held from the end of the upload until the
+  worker has launched (one lock hands it over), so a status poll in that gap cannot delete it; shutdown
+  refuses new reservations and, after the request threads end, a final pass settles every job; a
+  finished result is kept until its own page reads it (at most 8, ten minutes), so a second tab cannot
+  wipe it; status says when a job has `settled`, and the page keeps checking a cancelled job until it
+  has, then warns if its upload could not be deleted; a space-free segment is cut only in scripts written
+  without spaces, so a web address stays whole; the verification launcher records the port it really
+  bound and the doctor checks that its pid is the listener there. A live cancel then showed a false
+  "could not delete" warning: a delete still in progress counted as pending. Only a delete that was tried
+  and failed counts now (`delete_failed`), and `settled` waits for the attempt.
+- **Review round 4 (last).** Fixed in one pass, then the review loop ended, as the review rule caps
+  it: `cancel` returns the id it hit under the same lock it cancels with; a crash leftover that cannot
+  be deleted is remembered, retried on each poll and reported; the page's watch after Cancel retries
+  network errors and says so when it cannot confirm the delete; a result is dropped only after the page
+  acknowledges it (`ack=1`) or ten minutes pass, so a lost status answer cannot lose it; the
+  verification launcher takes the data root's lock before it touches the pid and port files.
+- **Known limit, not new.** Setup has no boundary between OS accounts: any local account can load the
+  page and its token, as for every other Setup route. Subtitles results need the random job id, which
+  only the page that uploaded holds, so another account cannot read them.
+- **Not built here.** Cue editing, speaker labels, batch queues and saved history. Cloud engines and model management came next (below).
+
+## Subtitles engines and local models (December)
+
+The Subtitles view was fixed to local faster-whisper. The owner asked for a user's choice of any speech
+engine, an honest account of where the audio goes, no silent engine switch, and model management, built so
+that a new model, a new model family or a new cloud engine is data or one class. Tier 2: privacy (audio to
+cloud providers, API keys), public API (new Setup routes), delete (model files).
+
+- **Two registries, one pipeline call.** `LOCAL_MODELS` + `FAMILIES` (`app/local_models.py`) and `ENGINES`
+  (`app/speech_engines.py`). The page, the worker, the status payload and the management routes read only
+  them. `run_engine` is the single call for any engine; a family or an adapter returns a `TranscribeResult`
+  (segments, plain text, timing `word`/`segment`/`none`). The proof is `tests/test_engine_registries.py`: a
+  fake family and a fake cloud engine are registered only inside the test and flow through the inventory,
+  the engine states, the worker and the status payload. Rejected: a `kind` switch in the worker (every new
+  engine would edit it), and one class per cloud engine (a row plus a function is smaller; the row is where
+  the page's wording lives).
+- **The page names nothing.** A test fails the build if the Subtitles view, its script or the Local models
+  section contain an engine or model name. Everything arrives as JSON after load, so `_page()` stays
+  deterministic and the goldens in `tests/test_equivalence.py` change only by the added markup.
+- **No money numbers.** Prices drift and were not measured. The page says who bills ("Billed by your Groq
+  account.") and links the provider's pricing page from the registry row. Gemini's free-tier line comes from
+  `AGENTS.md` ("free-tier audio may be used to improve Google products").
+- **Measured answer shapes (9 December 2026, a 10 s speech file, the owner's keys).** Groq
+  `verbose_json` with `timestamp_granularities[]` segment and word: top-level `segments[]` and a separate
+  top-level `words[]` (28 words). OpenRouter `openai/whisper-large-v3` takes JSON with
+  `input_audio` and returns the same two lists; other OpenRouter models may return text only, so that engine
+  is marked `varies`. Gemini `gemini-3.5-transcribe` through `generate_content` with
+  `AudioTranscriptionConfig(word_timestamp=True)` returns `audio_transcription.words[]` whose offsets are
+  strings such as "0.400s"; the Interactions API ignores `word_timestamp` and Live rejects it, and
+  `gemini-3.5-flash-lite` returns plain text. The adapters are proven against these shapes in
+  `tests/test_speech_engines.py`; the long-file limits and prices were not measured.
+- **Parts are bounded by the encoded payload, not by minutes.** The planner cuts at the quietest 100 ms
+  within 5 s of the target length, so a cut rarely lands in a word. Each part is encoded; if the bytes (as
+  base64 text where the provider takes that) exceed the cap, the part is split at the quietest moment of its
+  middle half and retried, down to 2 s, then `part_too_large`. Defaults: Groq FLAC 600 s and 24 MB, OpenRouter
+  WAV 300 s and 24 MB, Gemini FLAC 300 s and 18 MB (inline requests stop at 20 MB). A part's times are
+  clamped to the part before its offset is added, so a provider that reports a time past the end of the audio
+  cannot push a cue into the next part (the recorded Groq answer did name a word 0.7 s past a 10 s part).
+- **A text-only answer is not an error.** If any part with words has no timings, the job finishes as text
+  only: a text file and no SRT or VTT, and the page names the ready engines that return timings. A silent
+  part is not text-only. After one part succeeded, a later failure keeps those lines (`partial_cues`) for
+  download, and the page offers a re-run on each other ready engine as a button. There is no server-side
+  resume in v1: a re-run starts from the beginning, and the page says so.
+- **The engine never changes by itself.** The page starts on the dictation engine when it is ready, asks
+  once per cloud engine (per engine id, in `localStorage`, guarded for blocked storage) before the first
+  upload, and a test checks that every re-send sits in a click handler. A cloud engine with no key is shown
+  and cannot be chosen.
+- **Keys.** A key is read by the worker from its own `.env`. The job reaches the worker as one JSON line on
+  stdin (never argv), `engine_states` returns booleans and labels, and tests assert that no route and no job
+  line contains a key. Provider error text is never kept: an `EngineError` carries a code, and the cause is
+  cleared (`from None`) because a provider message can quote the audio's words.
+- **Setup reads settings at call time.** Setup runs for hours and the owner edits `.env`, so
+  `speech_engines.merge_env(read_env_raw())` runs on every request; nothing is read at import.
+- **Deleting a model.** The faster-whisper family deletes through `huggingface_hub.scan_cache_dir()` and
+  `delete_revisions`, never by removing folders. The hub (2.4) keeps large files in a store shared by all
+  repositories and links to them, so the size of a model counts a link as the file it points to (seen once
+  per file). Measured: `tiny` is 78 MB on disk, and delete returned the cache to empty. A Windows file lock
+  raises `ModelBusy`, shown as "Dictation has this model open. Quit Odicto, or wait until it frees the
+  model." Deleting the dictation model is allowed with a warning (the owner's decision); it is refused while
+  a Subtitles job or a download uses that model. A cancelled download leaves a part-way file that the hub
+  resumes; it shows as "Partly downloaded" with Resume and cannot be deleted from the page (the cache API
+  does not list a repository with no finished revision). Known limit.
+- **Download progress is a bar that sweeps.** The hub writes a large file to disk only when it has it all
+  (measured: a 145 MB model showed 2.6 MB for six seconds, then 144 MB), so a percentage from the disk would
+  stall and then jump. The row shows the bytes saved so far and a moving bar, and never a false percentage.
+- **Honest memory text.** The Subtitles worker is a process: it loads a model while a file runs and returns
+  all memory when it exits. Dictation frees a small model on the processor after 10 idle minutes and keeps
+  any other model while Odicto runs. Each row says which applies to it. No fake "Unload" button.
+- **Why `faster_whisper` is faked in the gate.** `tests/test_units.py` puts a `MagicMock` in
+  `sys.modules["faster_whisper"]` for the whole run, so tests that need the real library use
+  `speech_fakes.real_faster_whisper()` and one test runs the real library in a subprocess to check every
+  registered spec is known to it.
+- **Risks left.** Cloud answers on very long files and the real part limits were not exercised against
+  live providers in this change (the adapters match recorded shapes). Cloud Whisper hallucinations on
+  silence are not filtered (local ones are). A rate limit restarts the file from the beginning.
+
+### Engines review round 1 (December)
+
+A Codex review of the engines and local models change found nine defects (three P0, six P1). Each has a test
+that failed before its fix. The class fixes, not only the instances:
+
+- **Delete stays inside the selected repository (P0, and its P1 twin).** `delete_revisions` on the whole cache
+  matches by commit hash, and two repositories (a fork) can share one, so the scan could pick another
+  repository first and delete it. The family now builds the plan from a cache view that holds only the selected
+  repository, checks that every path in the plan lies under that repository's folder (`ModelDeleteRefused`
+  otherwise), and reads the outcome back. The hub's executor catches `PermissionError` itself and logs it, so a
+  quiet return did not mean "gone": any file left in the repository folder is `ModelBusy`, shown as "files are
+  still in use". Rejected: deleting folders by hand (the hub owns the shared store and its manifest).
+- **A model lease is the one answer to "who uses this model" (P1).** `ModelLeases` (`local_models.LEASES`, one per
+  Setup server) holds one owner per `(engine, model)`: a Subtitles job from reservation until its worker has exited,
+  a download until its process has exited, a delete while it runs. Reserve, download and delete all ask it. A
+  cancelled job also keeps the slot until its worker is gone (`cancel` joins the reader thread), so no second
+  worker starts beside a dying one. The job-ownership rules in `transcription_jobs.py` are unchanged (writer
+  hold to launch, result after the delete attempt, sweep skips owned folders, final shutdown settles all).
+- **Cancel needs the server's word (P0).** The page keeps the job, shows "Cancelling" and forgets it only when the
+  cancel was accepted and the job reports `settled`. A refused or failed request says "Cancel not confirmed" and
+  offers "Cancel again", because a worker may still be sending audio. The page state is `SUB.cancelling`.
+- **The disclosure names the real host (P0).** `Engine.default_base`, `base_setting` and `base_environ` let
+  `speech_engines.destination` read the same address the adapter uses (Groq and OpenRouter settings, Gemini's
+  `GOOGLE_GEMINI_BASE_URL` from `.env` or the process, which its SDK reads). Only the host and a non-standard
+  port are shown (round 2: now the whole origin, `scheme://host[:port]`), never a user name, path or query. A moved address says "and your key". Consent is stored per
+  engine and host, the upload carries `destination`, and the server refuses a stale one (`destination_changed`).
+  An address that is not http(s) makes the engine not ready and `run_engine` refuses it.
+- **No silent engine or model swap (P1, two defects).** A reload keeps the user's engine even if it stopped being
+  ready (shown "Not ready" with the reason, Start off). The default model is chosen from available rows only, and
+  the server refuses a model this computer cannot run (`engine_unavailable`) before it stores the file.
+- **Partial text survives a failure (P1).** A failure after text-only parts carries `partial_text`; the failure
+  screen offers the text download (no SRT or VTT, since no timings exist).
+- **Words must spell the segment (P1).** `subtitles.words_cover` compares letters only (case, spaces and
+  punctuation ignored). A segment whose words do not spell its text falls back to the segment's text and timing,
+  per segment, for Groq/OpenRouter and Gemini. If every segment falls back, the result is phrase timing.
+
+### Engines review round 2 (December)
+
+The second review found ten more defects (seven P1, three P2). Five of them were the second appearance of a
+round 1 class, so each was fixed for the whole class and not at the one line named:
+
+- **Consent is bound to the destination the worker sends to (P1; round 1 "disclosure names the real host").** Round 1
+  checked the address before the upload streamed, but the worker read its settings again afterwards, so an address
+  changed in between sent audio and key to the new host. The upload's approved destination now travels in the
+  worker's stdin job line. `run_engine(..., approved=)` compares it with the origin the worker's own fresh
+  settings resolve to, before the first byte and again before every part, and refuses with `destination_changed`.
+  A caller that names no destination is refused for an engine that has an address (fail closed). Rejected:
+  trusting the server check alone (the settings can change between that check and the worker's start).
+- **A destination is an origin, over https only (P1).** Host-only consent let `http://h` and `https://h` share
+  one answer. `speech_engines.origin_of` returns `scheme://host[:port]` (port only when not the default) and
+  consent, `destination` and the privacy line all use it. A cloud base that is not https is not ready ("This
+  address is not encrypted (https). Odicto does not send audio or keys over it."), the upload route answers
+  `engine_unavailable` and `run_engine` refuses it. No loopback or proxy exception: a self-hosted proxy can use
+  https. Rejected: warning and allowing http (consent cannot make a key safe on a plain connection).
+- **Gemini calls the origin it disclosed (P1).** The SDK picks the Vertex host from `GOOGLE_GENAI_USE_ENTERPRISE`,
+  `GOOGLE_GENAI_USE_VERTEXAI` and related variables, which the disclosure never read. The Subtitles adapter builds its
+  own client with `vertexai=False` and `base_url` = the approved base (`speech_engines._gemini_client`), so the
+  switches cannot move it; the test sets them and intercepts the request to prove the host and the Gemini API path.
+  The dictation client in `transcriber.py` is unchanged.
+- **A lost upload response never loses a job (P1).** The page treated a failed fetch as "interrupted" and hid
+  Cancel while the server might have started the job. Now any ambiguous outcome (network error, no readable reply)
+  shows "Checking" with Cancel visible and asks `POST /transcribe/status` with `upload=<id>` (`TranscriptionJobs.job_for_upload`).
+  A job found is tracked as usual. Lookup errors are retried without end. Only a server that says "missing" ends
+  the upload as interrupted, and the page first cancels by upload id so an upload still in flight is refused when
+  it arrives (if a job appeared meanwhile, the page follows that cancel to its settled state). A refusal the
+  server did send (`error` in a JSON body, or 403) is definite and shown at once.
+- **A lease has one owner (P1; round 1 "lease is the one answer").** The lease allowed the same owner to take a
+  model again, and every delete used the owner "delete", so two deletes and two downloads were not excluded.
+  `ModelLeases.acquire` now fails for any held key. Every holder has its own token: `job:<id>`,
+  `download:<random>`, `delete:<random>`.
+- **Words that do not spell the text never replace it (P1; round 1 "words must spell the segment").** Round 1 checked
+  words per segment, but with no segments the text was synthesized from the words. The provider's full `text` is
+  now the reference in every parser: when the listed segments (or, with none, the words) do not spell it, the whole
+  text is one segment over `[0, part_duration]` with phrase timing, which `build_cues` spreads over cues. Gemini does the
+  same unless the answer gave its own span. Rejected: stretching the listed words' span, which guesses where the
+  unlisted words fall.
+- **Delete verifies the model's own folder (P1; round 1 "delete stays inside the repository").** The read-back used the
+  scanner's entry, so a repository the scanner omitted (a corrupted one) skipped verification and returned
+  success. The folder is now computed from the repository id; any file left is `ModelBusy`. A failed scan while the folder
+  exists, or a read-back that raises, is `ModelDeleteRefused` (reported as failed), never success.
+- **Settled means the exit was seen (P2).** `running` was set false after `stop_process` returned even if the worker
+  was still alive, so its folder was deleted and its model released under it. The reader thread now loops (terminate,
+  kill, close its stdin, wait `STOP_RETRY_S`) until `poll()` says it exited, saying so once on stderr. Until then the
+  job stays unsettled, cancel stays unconfirmed, and the slot and the model stay owned. `stop_process` returns
+  whether the exit was seen; `reap_process` retries it.
+- **A child never runs without an owner (P2).** If the waiter thread of a download or the reader thread of a job
+  cannot start, the child is stopped and reaped on the spot, the lease is released only after it exited, and the
+  start reports failed. A download's waiter also no longer releases its lease if `proc.wait()` itself failed while
+  the child still runs.
+- **Unexpected failures keep finished parts (P2).** `run_engine` turned only `EngineError` into a result with a
+  partial. Any exception after at least one finished part is now `EngineError("failed")` carrying that partial;
+  the type name goes to stderr and the message is dropped (it can quote the audio's words).
+
+Class check: every path that sends audio is `run_engine` for a cloud engine (the only caller is the worker), every
+lease holder goes through `ModelLeases.acquire`, and every parser that builds segments from provider words is
+`_verbose_json_result` or `_gemini_result`. Risks left: a worker that can never be killed (a process owned by
+another user) keeps the job unsettled for the life of Setup and says so on stderr; the page then shows "Cancelling"
+or "Cancel not confirmed" and closing Setup ends the worker through its stdin. Round 2 cloud answers were checked
+against recorded shapes, not live providers.
+
+### Engines review round 3: premises replaced (December)
+
+Nine findings, in three classes that had each now appeared three times. Patching the instances had failed twice, so
+each class got its failing premise written down, tested, and replaced by one choke point (the rule for a third
+appearance: attack the premise, do not patch).
+
+| Class | Old premise | New choke point |
+|---|---|---|
+| Destination (redirect, consent for an address not shown) | "Each adapter sends to the approved origin, and the worker checks the origin before it starts." True for the first request only: the client followed redirects, and the Gemini SDK built its own client. On the page, "the engine the user chose" was looked up again when the user answered. | `speech_engines.guarded_client(approved)` is the only HTTP client in the module. `follow_redirects=False`; a request hook refuses (before a byte is written) any origin but the approved one, or any non-https one; a response hook turns any 3xx into `redirected` without reading `Location`. The Gemini SDK gets the same client through `HttpOptions(httpx_client=...)`, so no REST re-implementation was needed. Page: `subSnapshot` freezes id, origin, label, provider and the privacy text when the question is asked; prompt, remembered consent and the upload's `destination` read only that copy, and an engine refresh that finds another origin closes the prompt. |
+| Ownership (a child without an owner, a retry that waited on output, a job forgotten before it settled) | "The thread that reads the child's output is the owner: it releases the job when its loop ends." Any failure of that thread (not started, blocked on an open pipe, a failed stdin write before it existed) left the child running with its slot and lease dropped, or its retries never reached. On the page: "`cancelled` means over". | `supervised_child.SupervisedChild` owns the `Popen`. Its `on_exit_observed` runs exactly once, after the exit was seen and the output read, and is the only place a job or download releases anything. The exit is looked for by an observer thread and by a synchronous `poll()` on every status poll, sweep, reserve and shutdown; stop and kill retry on the observer's timer and on `poll()`, with the output pump a separate thread. A failed job line (`ChildStartError` carries the live process) or a failed thread start keeps the child owned until its exit is seen. Page: a job in `cancelled` or `error` is polled until `settled`, for direct and recovered uploads alike (they share `subPoll`). |
+| Word coverage (words that "cover" a segment but lose speech or symbols) | "A coverage check per adapter, on letters only, is enough." Each parser had its own variant, local had none, and letters-only ignored `$`, `.` and `%`. | `subtitles.usable_words` / `spells`, called by `build_cues`: a segment's words are used only when joined they equal its text exactly apart from white space (case, punctuation and symbols count). `merge_results` uses the same test, so the timing label (`word` or `segment`) is honest, and the local family now goes through `merge_results` like a cloud recording. The per-adapter variants are deleted; the only rule left in an adapter is the provider's full text against the segments it listed, which uses `spells` too. |
+
+Finding 8 (an unreadable folder read as deleted) was a one-line cause, `os.path.lexists`, which answers `False` for a
+path it cannot examine. `local_models._present` uses `os.lstat` and raises for anything but "not there", so the
+read-back fails closed (`ModelDeleteRefused`). Finding 9 (the result screen said "keeps no copy" while a delete was
+pending) is now a function of the server's `cleanup_pending`, and a watcher changes the line only when it is false.
+
+Rejected: calling the Gemini REST endpoint directly (the SDK accepts the guarded client, so the SDK's request building
+and retries stay); a transport-level allow list in each adapter (it is what failed twice); closing the child's output
+from the observer to unblock the pump (closing a buffered reader another thread is blocked in can hang on POSIX, so
+the observer waits a bounded time for the pump instead and leaves the output open if a grandchild holds it).
+Risks left: a grandchild that holds a worker's output open past `PUMP_JOIN_S` can lose a late line of that worker's
+output, never its ownership; the guard compares origins, not IP addresses, so a host that resolves to a private
+address is as trusted as the user's own saved address; a recovered upload whose job the server forgot (ten minutes
+after a result) cannot show its cleanup watch, and the line then stays as first drawn.
+
+- **Found in the author's own pass after round 3, not by review: word timing lost at segment boundaries.** The
+  strict word rule (words must spell the segment exactly) was right, but the Groq/OpenRouter parser gave each word
+  of the provider's flat word list to a segment by its time. A word at a boundary often carries a time inside the
+  previous segment, so both segments failed the rule and fell back to phrase timing. Measured live on two minutes
+  of natural speech: Groq kept word timing in 4 of 23 segments. `speech_engines.align_words` now walks the words
+  and segments in order and gives each segment the run of words that spells its text; a segment that cannot be
+  matched keeps none and the walk resumes where the next segment's text begins. After: 23 of 23 (Groq), 4 of 4
+  (OpenRouter). The text always comes from the segment, so a miss costs timing precision, never words.
+
+### Engines review round 4 (final)
+
+Five findings; no new class, so no new choke point. Each is a gap in one of the three existing ones (the child owner,
+the word rule, the page's job tracking), closed at that choke point.
+
+| Finding | Cause | Change |
+|---|---|---|
+| A failed start hid a running worker (P1) | `start()` can fail after the worker exists (job line not written, thread not started). The child is owned and being ended, but the upload reply named no job, so the page hid Cancel and polled nothing. Separately, if the observer thread never started, nothing but a page poll looked for the exit. | The reply of a failed start is `{"ok": false, "error", "job"}`; `subBegin` follows any reply that carries a `job` with the normal `subPoll` (Cancel stays until `settled`). `TranscriptionJobs.maintain()` and `ModelJobs.maintain()` run from `setup_web._watch_lifetime` once a second (`_maintain_jobs`, never with a lock held, a failure never ends the watch): they ask each child for its exit (which repeats a wanted stop) and retry failed deletes and crash leftovers at most every 5 s. Correctness no longer depends on the page. |
+| A cancel watcher stopped at "settled" (P2) | Result polling gave up after 30 tries and cancellation polling ended when the worker settled, even with a delete still failing. | Covered by the tick: a delete is retried while Setup runs, and the final shutdown still sweeps. The page shows the last state it saw; it has no say in whether the folder goes. |
+| An old cleanup watcher changed a newer result (P2) | `subWatchResultCleanup` looked up `#sub_copy_note` when its answer arrived, not the one it was started for. | The watcher is bound to its job id: it asks and writes only while `SUB.result.job` is that job. |
+| Word timing rewrote the transcript (P2) | `build_cues` joined the words, so a provider that lists `$`, `10`, `.`, `50` as four words gave `Pay $ 10 . 50 now.`, and the `.` word ended a cue inside the number. | The cue text is always cut from the segment's own text. `_word_starts` walks the non-space characters of the segment (the words spell them, `spells` proved it) and maps each word to its start; a word gives only its times. A piece with no space before it in the text, neither side in an unspaced script, is `glued`: `_group` never starts a cue there (unless the cue would pass `MAX_CUE_CHARS`). A segment with no text of its own is still its words. |
+| A mixed result was labelled `word` (P3) | `merge_results` demoted a part only when NO segment had usable words. | `subtitles.observed_timing`: `word` only if every segment with text has usable words, else `segment` if one has a time span, else `none`; a part is the weaker of that and what the engine claimed. |
+
+Rejected: a second poller on the page for deletes (the server owns the retry, and a page can close); a tick that
+sweeps the spool every second (it only runs when a delete is known to have failed, and no more than every 5 s);
+changing `Word` itself to carry `glued` (it is an input type of every adapter; the flag is private to `build_cues`);
+cutting cues at a provider's word boundary even inside a number (the transcript is the product, the timing is a
+hint). Risks left: a segment whose words spell its text but in another order of the same characters would map wrongly
+(`spells` compares the joined string, so an order change fails it first); a glued run longer than `MAX_CUE_CHARS` is
+still cut, inside the token, because a line must fit; the page's watcher for a delete that outlasts its 30 tries
+(about a minute) leaves the line saying "not deleted yet" even if the tick deletes it later.
+
+### Subtitle Studio UX upgrade (December)
+
+Built on top of the verified backend without weakening any privacy, ownership, or registry invariant:
+
+- **Personal vocabulary wired into file subtitles.** `speech_engines.vocabulary_terms` / `vocabulary_prompt` read
+  `GEMINI_TRANSCRIBE_VOCABULARY` from the live `env` dict (100-term cap, 224-byte prompt cap, identical to dictation)
+  and forward it to local Whisper (`initial_prompt` when `supports_prompt` is set), Groq (`prompt`), and Gemini
+  (`custom_vocabulary`). `/subtitles/engines` returns only `vocabulary_count` (never the terms).
+- **Task-first layout and 2×2 engine grid.** Active stages (consent, progress, failure, result studio) sit above the
+  recording drop stage and the 2×2 engine card grid so the user never scrolls past engine choices to see consent,
+  progress, or results. Unready cloud cards link directly to Connections.
+- **Browser-only synchronized media preview & inline editor.** The dropped `File` stays in browser memory via an
+  `ObjectURL` (revoked on reset, new upload, or unload; never touches the server or disk). Users get an audio/video
+  player with live caption overlay, click-to-seek timestamps, Space play/pause, inline click-to-edit cues, search with
+  find-and-replace + undo, global timing nudge, and live SRT/VTT/Text/Timed-Text exports whose client-side formatters
+  match `app/subtitles.py` byte-for-byte (verified in Node). Every studio surface uses Odicto's OKLCH theme tokens so
+  every theme color keeps WCAG 4.5:1 text contrast.

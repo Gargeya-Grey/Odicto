@@ -687,6 +687,287 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 
 /* ---------------------------------------------------------------- narrow */
 /* Below 900 px the rail keeps only icons; the labels stay for screen readers. */
+/* Subtitles studio: atmospheric drop stage, 2x2 engine grid, live stepper, media player, editable cue ledger */
+.dropzone {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+  width: 100%; min-height: 176px; padding: 28px 22px; border: 1px dashed color-mix(in srgb, var(--accent) 26%, var(--border-ctl));
+  border-radius: 14px;
+  background: radial-gradient(460px 180px at 50% 0%, var(--accent-soft), transparent 74%), var(--well);
+  box-shadow: var(--well-in); color: var(--muted); text-align: center; cursor: pointer;
+  transition: transform 160ms var(--ease), border-color 180ms var(--ease), box-shadow 180ms var(--ease), background-color 180ms var(--ease), color 180ms var(--ease);
+}
+.dropzone-icon {
+  display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%;
+  background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--sel-line), 0 0 22px -6px var(--glow);
+  color: var(--accent); transition: transform 180ms var(--ease), box-shadow 180ms var(--ease);
+}
+.dropzone-icon .i { width: 22px; height: 22px; }
+@media (hover: hover) and (pointer: fine) {
+  .dropzone:hover:not(:disabled) {
+    color: var(--text); border-color: var(--sel-line);
+    background-color: color-mix(in srgb, var(--accent) 5%, var(--well));
+  }
+  .dropzone:hover:not(:disabled) .dropzone-icon { transform: translateY(-2px); box-shadow: inset 0 0 0 1px var(--accent), 0 0 26px -4px var(--glow); }
+}
+.dropzone:active:not(:disabled) { transform: scale(0.99); }
+.dropzone:focus-visible { outline: none; border-color: var(--accent); box-shadow: var(--well-in), var(--halo); }
+.dropzone.over, #view-subtitles.drag-over .dropzone:not(:disabled) {
+  color: var(--text); border-style: solid; border-color: var(--accent);
+  background: radial-gradient(520px 220px at 50% 20%, color-mix(in srgb, var(--accent) 18%, transparent), transparent 76%), var(--well);
+  box-shadow: var(--well-in), var(--halo);
+}
+.dropzone.over .dropzone-icon, #view-subtitles.drag-over .dropzone:not(:disabled) .dropzone-icon { transform: translateY(-3px) scale(1.05); }
+.dropzone:disabled { opacity: 0.48; cursor: default; border-style: dashed; }
+.dropzone-title { font-size: 16px; line-height: 22px; font-weight: 500; letter-spacing: -0.01em; color: var(--text); }
+.dropzone-hint { font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.dropzone-formats { display: flex; flex-wrap: wrap; justify-content: center; gap: 5px; margin-top: 2px; }
+.dropzone-formats span {
+  display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border-radius: 6px;
+  background: var(--glass); box-shadow: inset 0 1px 0 var(--rim);
+  font-family: var(--mono); font-size: 10.5px; letter-spacing: 0.03em; color: var(--faint);
+}
+.sub-file-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.sub-vocab-pill {
+  display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--r-pill);
+  background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
+  color: var(--accent); font-size: 11.5px; font-weight: 500;
+  transition: background-color 160ms var(--ease), transform 140ms var(--ease);
+}
+.sub-vocab-pill:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); text-decoration: none; }
+.sub-vocab-pill:active { transform: scale(0.97); }
+
+/* 2x2 engine selector grid */
+#sub_engines {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 12px;
+}
+#sub_engines > li { position: relative; display: flex; }
+#sub_engines > li + li::before { display: none; }
+#sub_engines > li.sub-eng-empty { grid-column: 1 / -1; }
+#sub_engines .choice {
+  flex: 1; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px;
+  min-height: 118px; padding: 14px 16px; border-radius: 14px;
+  background: var(--well); box-shadow: var(--well-in);
+  transition: transform 160ms var(--ease), background-color 160ms var(--ease), box-shadow 160ms var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  #sub_engines .choice:hover { background: color-mix(in srgb, var(--text) 3%, var(--well)); box-shadow: var(--well-in), 0 0 0 1px var(--border-ctl); }
+  #sub_engines .choice[aria-checked="true"]:hover { background: color-mix(in srgb, var(--accent) 14%, var(--well)); }
+}
+#sub_engines .choice:active { transform: scale(0.99); }
+#sub_engines .choice[aria-checked="true"] {
+  background: linear-gradient(165deg, var(--accent-soft), color-mix(in srgb, var(--well) 88%, transparent));
+  box-shadow: inset 0 0 0 1px var(--sel-line), 0 0 22px -10px var(--glow);
+}
+.sub-eng-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.sub-eng-name { font-size: 15px; line-height: 20px; font-weight: 600; color: var(--text); }
+.sub-eng-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.sub-eng-meta { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; line-height: 16px; color: var(--faint); }
+.sub-eng-action {
+  position: absolute; right: 14px; bottom: 12px; z-index: 2;
+  color: var(--accent); font-size: 12px; font-weight: 500; white-space: nowrap;
+  padding: 2px 7px; border-radius: 6px;
+}
+.sub-eng-action:hover { background: var(--accent-soft); text-decoration: none; }
+.sub-where-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px;
+  padding: 10px 14px; border-radius: var(--r-control);
+  background: var(--well); box-shadow: var(--well-in);
+  font-size: 12.5px; line-height: 18px; color: var(--muted);
+}
+.sub-where-bar strong { color: var(--text); font-weight: 500; }
+
+/* Progress stepper and telemetry */
+.sub-steps {
+  display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+  padding: 12px 14px; border-radius: var(--r-control); background: var(--well); box-shadow: var(--well-in);
+}
+.sub-step {
+  position: relative; display: flex; align-items: center; gap: 8px; min-width: 0;
+  font-size: 12px; line-height: 16px; color: var(--faint);
+  transition: color 180ms var(--ease);
+}
+.sub-step-dot {
+  display: grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 50%;
+  background: var(--glass); box-shadow: inset 0 0 0 1px var(--border-ctl);
+  font-family: var(--mono); font-size: 10px; font-weight: 500; color: var(--faint);
+  transition: background-color 180ms var(--ease), box-shadow 180ms var(--ease), color 180ms var(--ease);
+}
+.sub-step.active { color: var(--text); font-weight: 500; }
+.sub-step.active .sub-step-dot { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 10px var(--glow); color: var(--accent); }
+.sub-step.done { color: var(--muted); }
+.sub-step.done .sub-step-dot { background: var(--action); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.16); color: var(--on-action); }
+.sub-prog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sub-prog-nums { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sub-pct { color: var(--accent); font-weight: 600; }
+.sub-bar { position: relative; height: 6px; margin-top: 12px; border-radius: var(--r-pill); background: var(--well); box-shadow: var(--well-in); overflow: hidden; }
+.sub-bar-fill { position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(90deg, var(--action-hi), var(--accent)); box-shadow: 0 0 10px var(--glow); transform-origin: left center; transform: scaleX(0); transition: transform var(--t-slow) var(--ease); }
+.sub-bar.busy .sub-bar-fill { transform: scaleX(0.28); animation: sub-sweep 1.5s ease-in-out infinite; }
+@keyframes sub-sweep { from { transform: translateX(-30%) scaleX(0.28); } to { transform: translateX(110%) scaleX(0.28); } }
+html[data-motion="off"] .sub-bar.busy .sub-bar-fill { animation: none; transform: scaleX(1); opacity: 0.35; }
+
+/* Studio result header, stats, and export actions */
+.sub-studio-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.sub-stats { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sub-stat {
+  display: inline-flex; align-items: baseline; gap: 5px; height: 26px; padding: 0 10px; border-radius: 8px;
+  background: var(--well); box-shadow: var(--well-in); font-size: 12px; color: var(--muted);
+}
+.sub-stat .num { font-family: var(--mono); font-size: 12.5px; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--text); }
+.sub-stat.accent { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--sel-line); color: var(--accent); }
+.sub-stat.accent .num { color: var(--accent); }
+.sub-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sub-export-sep { width: 1px; height: 20px; background: var(--line); margin: 0 2px; }
+
+/* Synchronized media player + live video subtitle overlay */
+.sub-media { display: flex; flex-direction: column; gap: 10px; }
+.sub-video-frame {
+  position: relative; border-radius: 14px; overflow: hidden; background: #090c0b;
+  box-shadow: inset 0 0 0 1px var(--line), var(--shadow);
+}
+.sub-video-frame video { display: block; width: 100%; max-height: 340px; object-fit: contain; background: #090c0b; cursor: pointer; }
+.sub-overlay {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+  max-width: min(88%, 560px); padding: 7px 14px; border-radius: 9px;
+  background: rgb(10 14 12 / 0.84); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 18px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.12);
+  color: #f6f8f7; font-size: 15px; line-height: 22px; font-weight: 500; text-align: center; white-space: pre-line;
+  pointer-events: none; transition: opacity 140ms var(--ease);
+}
+.sub-overlay:empty { opacity: 0; padding: 0; }
+.sub-player {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px;
+  background: var(--well); box-shadow: var(--well-in);
+}
+.sub-play-btn {
+  display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%;
+  background: linear-gradient(180deg, var(--action-hi), var(--action)); color: var(--on-action);
+  box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.18), 0 6px 16px -6px var(--glow);
+  transition: transform 140ms var(--ease), filter 160ms var(--ease);
+}
+.sub-play-btn:hover { filter: brightness(1.09); }
+.sub-play-btn:active { transform: scale(0.95); }
+.sub-play-btn svg.i { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+.sub-skip-btn {
+  display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 8px;
+  border-radius: 8px; font-family: var(--mono); font-size: 11px; color: var(--muted);
+  transition: background-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease);
+}
+.sub-skip-btn:hover { background: var(--hover); color: var(--text); }
+.sub-skip-btn:active { transform: scale(0.96); }
+.sub-scrub-wrap { position: relative; flex: 1; min-width: 80px; display: flex; align-items: center; height: 28px; }
+.sub-scrub-track {
+  position: relative; width: 100%; height: 5px; border-radius: var(--r-pill);
+  background: var(--glass-hi); overflow: hidden; pointer-events: none;
+}
+.sub-scrub-fill {
+  position: absolute; inset: 0; border-radius: inherit;
+  background: linear-gradient(90deg, var(--action-hi), var(--accent));
+  transform-origin: left center; transform: scaleX(0);
+}
+.sub-scrub {
+  position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; margin: 0; z-index: 1;
+}
+.sub-scrub:focus-visible + .sub-scrub-track { box-shadow: var(--halo); }
+.sub-player-clock { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.sub-pill-btn {
+  display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 9px;
+  border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border-ctl);
+  font-family: var(--mono); font-size: 11.5px; font-weight: 500; color: var(--muted);
+  transition: background-color 140ms var(--ease), color 140ms var(--ease), box-shadow 140ms var(--ease), transform 120ms var(--ease);
+}
+.sub-pill-btn:hover { background: var(--hover); color: var(--text); }
+.sub-pill-btn:active { transform: scale(0.96); }
+.sub-pill-btn[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--sel-line); }
+
+/* Cue studio toolbar (search, replace, timing nudge, expand) */
+.sub-toolbar { display: flex; flex-direction: column; gap: 8px; }
+.sub-tool-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.sub-search-wrap { position: relative; flex: 1; min-width: 190px; display: flex; align-items: center; }
+.sub-search-wrap svg.i { position: absolute; left: 11px; width: 15px; height: 15px; color: var(--faint); pointer-events: none; }
+.sub-search-wrap input { height: 36px; padding: 0 74px 0 34px; font-size: 13px; border-radius: 10px; }
+.sub-search-meta { position: absolute; right: 8px; display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
+.sub-search-clear { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); font-size: 14px; line-height: 1; }
+.sub-search-clear:hover { background: var(--hover); color: var(--text); }
+.sub-nudge {
+  display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px;
+  border-radius: 10px; background: var(--well); box-shadow: var(--well-in);
+}
+.sub-nudge-val { min-width: 48px; text-align: center; font-family: var(--mono); font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.sub-nudge-val.shifted { color: var(--accent); font-weight: 600; }
+.sub-replace-bar {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  padding: 8px 10px; border-radius: 10px; background: var(--well); box-shadow: var(--well-in);
+}
+.sub-replace-bar input { flex: 1; min-width: 160px; height: 34px; font-size: 13px; border-radius: 8px; background: var(--glass); }
+
+/* Cue ledger */
+.sub-plain { max-height: 440px; overflow: auto; padding: 16px; border-radius: var(--r-control); background: var(--well); box-shadow: var(--well-in); font-size: 14px; line-height: 22px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sub-made { font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.sub-made strong { color: var(--text); font-weight: 500; }
+.choice.off .sub-eng-name, .choice.off .choice-desc { opacity: 0.65; }
+.choice-desc + .choice-desc { margin-top: 0; }
+.row-text .row-sub { margin-top: 4px; font-size: 12.5px; line-height: 18px; color: var(--faint); }
+.row-ctl .btn.danger { min-width: 0; }
+.cue-list {
+  list-style: none; max-height: 440px; overflow: auto; padding: 4px 0; border-radius: var(--r-control);
+  background: var(--well); box-shadow: var(--well-in);
+  transition: max-height 220ms var(--ease);
+}
+.cue-list.expanded { max-height: 68vh; }
+.cue-list li {
+  position: relative; display: grid; grid-template-columns: 32px 124px minmax(0, 1fr) auto;
+  align-items: start; gap: 10px; padding: 8px 12px;
+  transition: background-color 140ms var(--ease);
+}
+.cue-list li + li { border-top: 1px solid var(--line); }
+@media (hover: hover) and (pointer: fine) {
+  .cue-list li:hover { background: var(--hover); }
+}
+.cue-list li.playing {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+.cue-idx {
+  font-family: var(--mono); font-size: 11px; line-height: 22px; color: var(--faint);
+  font-variant-numeric: tabular-nums; text-align: right; user-select: none;
+}
+.cue-list li.edited .cue-idx { color: var(--accent); font-weight: 600; }
+.cue-time {
+  display: inline-flex; align-items: center; justify-content: center; height: 22px; padding: 0 7px;
+  border-radius: 6px; font-family: var(--mono); font-size: 11.5px; line-height: 1;
+  color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap;
+  background: color-mix(in srgb, var(--glass) 65%, transparent);
+  transition: background-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease);
+}
+button.cue-time:hover { background: var(--accent-soft); color: var(--accent); }
+button.cue-time:active { transform: scale(0.97); }
+.cue-list li.playing .cue-time { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--sel-line); }
+.cue-text {
+  display: block; min-height: 22px; padding: 1px 6px; margin: -1px -6px; border-radius: 6px;
+  font-size: 14px; line-height: 21px; color: var(--text); white-space: pre-line; overflow-wrap: anywhere;
+  cursor: text; transition: background-color 140ms var(--ease);
+}
+@media (hover: hover) and (pointer: fine) {
+  .cue-text:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
+}
+.cue-edit {
+  width: 100%; min-height: 30px; padding: 4px 8px; border-radius: 8px; resize: none; overflow: hidden;
+  background: var(--float); box-shadow: var(--well-in), var(--halo);
+  font-family: var(--font); font-size: 14px; line-height: 21px; color: var(--text);
+}
+.cue-copy {
+  height: 24px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; color: var(--faint);
+  opacity: 0; transition: opacity 140ms var(--ease), background-color 140ms var(--ease), color 140ms var(--ease);
+}
+.cue-list li:hover .cue-copy, .cue-list li:focus-within .cue-copy, .cue-copy:focus-visible { opacity: 1; }
+.cue-copy:hover { background: var(--hover); color: var(--text); }
+.cue-hit { background: var(--accent-soft); color: var(--accent); border-radius: 3px; padding: 0 2px; box-shadow: inset 0 0 0 1px var(--sel-line); }
+.cue-list li.cue-empty { display: block; color: var(--muted); font-size: 13px; padding: 16px 14px; text-align: center; }
+
+/* Local models storage bar */
+.lm-meter { height: 4px; margin: 0 0 12px; border-radius: var(--r-pill); background: var(--well); box-shadow: var(--well-in); overflow: hidden; }
+.lm-meter-fill { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, var(--action-hi), var(--accent)); box-shadow: 0 0 8px var(--glow); transform-origin: left center; transform: scaleX(0); transition: transform var(--t-slow) var(--ease); }
+
 @media (max-width: 900px) {
   :root { --rail-w: 64px; }
   .rail { padding: 22px 10px; align-items: center; }
@@ -711,6 +992,12 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
   .howto, .provider-grid { grid-template-columns: minmax(0, 1fr); }
   .provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .row-grid { grid-template-columns: minmax(0, 1fr); }
+  #sub_engines { grid-template-columns: minmax(0, 1fr); }
+  .sub-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cue-list li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .cue-idx { display: none; }
+  .cue-copy { opacity: 1; justify-self: start; }
+  .sub-player { flex-wrap: wrap; }
   .hero { flex-wrap: wrap; }
   .hero-side { margin-left: 0; }
   .row { flex-wrap: wrap; }
@@ -745,6 +1032,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
       <button type="button" class="nav-item" data-view="ai" title="AI answers"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/></svg><span class="nav-label">AI answers</span><span class="nav-dot" id="nav_dot_ai"></span></button>
       <button type="button" class="nav-item" data-view="speech" title="Speech"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></svg><span class="nav-label">Speech</span><span class="nav-dot" id="nav_dot_speech"></span></button>
       <button type="button" class="nav-item" data-view="polish" title="Polish"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1 12-12-3-3L5 16z"/></svg><span class="nav-label">Polish</span></button>
+      <button type="button" class="nav-item" data-view="subtitles" title="Subtitles"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M7 12h3M13 12h4M7 15.5h6M15.5 15.5h1.5"/></svg><span class="nav-label">Subtitles</span></button>
       <button type="button" class="nav-item" data-view="controls" title="Shortcuts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></svg><span class="nav-label">Shortcuts</span><span class="nav-dot" id="nav_dot_controls"></span></button>
       <button type="button" class="nav-item" data-view="appearance" title="Appearance"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/></svg><span class="nav-label">Appearance</span></button>
       <button type="button" class="nav-item" data-view="prompt" title="Prompt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg><span class="nav-label">Prompt</span><span class="nav-dot" id="nav_dot_prompt"></span></button>
@@ -1233,6 +1521,13 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
             </ul>
           </section>
 
+          <section class="sect" id="lm_sect" aria-labelledby="h_local_models">
+            <div class="sect-label"><h2 id="h_local_models">Local models</h2><span class="sect-note" id="lm_total"></span></div>
+            <div class="lm-meter" id="lm_meter" hidden aria-hidden="true"><span class="lm-meter-fill" id="lm_meter_fill"></span></div>
+            <ul class="group" id="lm_list"><li class="row"><p class="note">Loading the local models…</p></li></ul>
+            <p class="sect-foot">Models live in this computer's speech cache. Deleting one frees its disk space, and Odicto downloads it again when you pick it. Subtitles can use any downloaded model, and keeps it in memory only while a file is transcribing.</p>
+          </section>
+
           <section class="sect" aria-labelledby="h_vocabulary">
             <div class="sect-label"><h2 id="h_vocabulary">Personal vocabulary</h2></div>
             <ul class="group"><li class="row block">
@@ -1265,6 +1560,212 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
         </section>
 
         <!-- ========================================================= shortcuts -->
+        <!-- ========================================================= subtitles -->
+        <section class="view" id="view-subtitles" aria-labelledby="h_subtitles">
+          <header class="page-head">
+            <h1 id="h_subtitles">Subtitles</h1>
+            <p>Drop any audio or video recording to get synced, editable subtitles ready for video editors, web players and notes.</p>
+          </header>
+
+          <section class="sect" id="sub_consent_sect" aria-labelledby="h_sub_consent" hidden>
+            <div class="sect-label"><h2 id="h_sub_consent">Before it starts</h2><span class="sect-note" id="sub_consent_file"></span></div>
+            <ul class="group">
+              <li class="row">
+                <div class="row-text">
+                  <h3><span class="dot warn"></span><span id="sub_consent_title">Send the audio?</span></h3>
+                  <p id="sub_consent_text"></p>
+                </div>
+                <div class="row-ctl">
+                  <button type="button" class="btn secondary small" onclick="subConsentNo()">Choose another</button>
+                  <button type="button" class="btn primary small" id="sub_consent_yes" onclick="subConsentYes()">Send the audio</button>
+                </div>
+              </li>
+            </ul>
+            <p class="sect-foot">Odicto asks once for each cloud engine and address, and remembers your answer in this browser.</p>
+          </section>
+
+          <section class="sect" id="sub_progress_sect" aria-labelledby="h_sub_progress" hidden>
+            <div class="sect-label"><h2 id="h_sub_progress">Progress</h2><span class="sect-note" id="sub_file_name"></span></div>
+            <ul class="group">
+              <li class="row block">
+                <div class="sub-steps" id="sub_steps" aria-hidden="true">
+                  <div class="sub-step" data-step="upload"><span class="sub-step-dot">1</span><span>Upload</span></div>
+                  <div class="sub-step" data-step="decode"><span class="sub-step-dot">2</span><span>Read audio</span></div>
+                  <div class="sub-step" data-step="transcribe"><span class="sub-step-dot">3</span><span>Transcribe</span></div>
+                  <div class="sub-step" data-step="done"><span class="sub-step-dot">4</span><span>Subtitles</span></div>
+                </div>
+                <div class="sub-prog-head">
+                  <div class="row-text">
+                    <h3><span class="dot" id="sub_dot"></span><span id="sub_stage">Uploading</span></h3>
+                    <p id="sub_detail">Keep this tab open until the subtitles are ready.</p>
+                  </div>
+                  <div class="row-ctl">
+                    <span class="sub-prog-nums"><span class="sub-pct" id="sub_pct" hidden></span><span id="sub_elapsed" hidden></span></span>
+                    <button type="button" class="btn secondary small" id="sub_cancel" onclick="subCancel()">Cancel</button>
+                    <button type="button" class="btn secondary small" id="sub_retry" onclick="subReset()" hidden>Choose another file</button>
+                  </div>
+                </div>
+                <div class="sub-bar" id="sub_bar" role="progressbar" aria-labelledby="sub_stage" aria-valuemin="0" aria-valuemax="100"><span class="sub-bar-fill" id="sub_bar_fill"></span></div>
+              </li>
+            </ul>
+          </section>
+
+          <section class="sect" id="sub_fail_sect" aria-labelledby="h_sub_fail" hidden>
+            <div class="sect-label"><h2 id="h_sub_fail">Progress</h2><span class="sect-note" id="sub_fail_file"></span></div>
+            <ul class="group" id="sub_fail_group"></ul>
+          </section>
+
+          <section class="sect" id="sub_result_sect" aria-labelledby="h_sub_result" hidden>
+            <div class="sect-label"><h2 id="h_sub_result">Subtitles</h2><span class="sect-note" id="sub_summary"></span></div>
+            <ul class="group">
+              <li class="row block">
+                <div class="sub-studio-head">
+                  <div class="sub-stats" id="sub_stats"></div>
+                  <button type="button" class="btn tertiary small" id="sub_new" onclick="subReset()">New recording</button>
+                </div>
+                <div class="sub-studio-head">
+                  <div class="row-text"><h3>Download</h3><p id="sub_download_note">SRT works in most video editors and players. VTT is for web video.</p></div>
+                  <div class="sub-downloads">
+                    <button type="button" class="btn primary small" data-sub-format="srt">SRT</button>
+                    <button type="button" class="btn secondary small" data-sub-format="vtt">VTT</button>
+                    <button type="button" class="btn secondary small" data-sub-format="txt">Text</button>
+                    <button type="button" class="btn secondary small" data-sub-format="timed" id="sub_dl_timed">Timed</button>
+                    <span class="sub-export-sep" aria-hidden="true"></span>
+                    <button type="button" class="btn tertiary small" id="sub_copy" onclick="subCopy()">Copy text</button>
+                    <button type="button" class="btn tertiary small" id="sub_copy_timed" onclick="subCopyFormat('timed')">Copy timed</button>
+                    <button type="button" class="btn tertiary small" id="sub_copy_srt" onclick="subCopyFormat('srt')">Copy SRT</button>
+                  </div>
+                </div>
+              </li>
+              <li class="row block" id="sub_media_row" hidden>
+                <div class="sub-media">
+                  <div class="sub-video-frame" id="sub_video_frame" hidden>
+                    <video id="sub_video" playsinline preload="metadata"></video>
+                    <div class="sub-overlay" id="sub_overlay" aria-live="off"></div>
+                  </div>
+                  <audio id="sub_audio" preload="metadata" hidden></audio>
+                  <div class="sub-player">
+                    <button type="button" class="sub-play-btn" id="sub_play" aria-label="Play" title="Play or pause (Space)">
+                      <svg class="i" id="sub_play_ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
+                    </button>
+                    <button type="button" class="sub-skip-btn" onclick="subSeekBy(-5)" title="Back 5 seconds">-5s</button>
+                    <button type="button" class="sub-skip-btn" onclick="subSeekBy(5)" title="Forward 5 seconds">+5s</button>
+                    <div class="sub-scrub-wrap">
+                      <input type="range" class="sub-scrub" id="sub_scrub" min="0" max="1000" value="0" step="1" data-nodirty="true" aria-label="Playback position">
+                      <div class="sub-scrub-track"><span class="sub-scrub-fill" id="sub_scrub_fill"></span></div>
+                    </div>
+                    <span class="sub-player-clock" id="sub_player_clock">0:00 / 0:00</span>
+                    <button type="button" class="sub-pill-btn" id="sub_speed" onclick="subCycleSpeed()" title="Playback speed">1×</button>
+                    <button type="button" class="sub-pill-btn" id="sub_cc_toggle" onclick="subToggleCaptions()" aria-pressed="true" hidden title="Toggle video subtitles">CC</button>
+                  </div>
+                </div>
+              </li>
+              <li class="row block">
+                <div class="sub-toolbar" id="sub_toolbar">
+                  <div class="sub-tool-row">
+                    <div class="sub-search-wrap">
+                      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                      <input type="text" id="sub_search" placeholder="Search lines… click any line to edit" data-nodirty="true" autocomplete="off" spellcheck="false">
+                      <span class="sub-search-meta"><span id="sub_search_count"></span><button type="button" class="sub-search-clear" id="sub_search_clear" onclick="subClearSearch()" hidden aria-label="Clear search">×</button></span>
+                    </div>
+                    <button type="button" class="sub-pill-btn" id="sub_replace_toggle" onclick="subToggleReplace()" aria-pressed="false">Replace</button>
+                    <div class="sub-nudge" title="Shift all subtitle timestamps">
+                      <button type="button" class="sub-skip-btn" onclick="subNudge(-500)">-0.5s</button>
+                      <button type="button" class="sub-skip-btn" onclick="subNudge(-100)">-0.1s</button>
+                      <span class="sub-nudge-val" id="sub_nudge_val">0.0s</span>
+                      <button type="button" class="sub-skip-btn" onclick="subNudge(100)">+0.1s</button>
+                      <button type="button" class="sub-skip-btn" onclick="subNudge(500)">+0.5s</button>
+                    </div>
+                    <button type="button" class="sub-pill-btn" id="sub_expand" onclick="subToggleExpand()" aria-pressed="false">Expand</button>
+                    <button type="button" class="btn tertiary small" id="sub_undo" onclick="subUndo()" hidden>Undo</button>
+                    <button type="button" class="btn tertiary small" id="sub_reset_edits" onclick="subResetEdits()" hidden>Reset edits</button>
+                  </div>
+                  <div class="sub-replace-bar" id="sub_replace_bar" hidden>
+                    <input type="text" id="sub_replace_input" placeholder="Replace matching text with…" data-nodirty="true" autocomplete="off" spellcheck="false">
+                    <button type="button" class="btn secondary small" onclick="subApplyReplace()">Replace all</button>
+                  </div>
+                </div>
+                <p class="sub-made" id="sub_made"></p>
+                <ol class="cue-list" id="sub_cues" aria-label="Timed lines"></ol>
+                <p class="sub-plain" id="sub_plain" hidden></p>
+              </li>
+            </ul>
+            <p class="sect-foot" id="sub_result_foot">Click any timestamp to hear that moment, or click any line to edit it. Downloads update immediately.</p>
+          </section>
+
+          <section class="sect" id="sub_file_sect" aria-labelledby="h_sub_file">
+            <div class="sect-label"><h2 id="h_sub_file">Recording</h2><span class="sect-note">Audio or video, up to 2 hours</span></div>
+            <ul class="group">
+              <li class="row block">
+                <button type="button" class="dropzone" id="sub_drop" aria-describedby="sub_drop_hint">
+                  <span class="dropzone-icon" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span>
+                  <span class="dropzone-title" id="sub_drop_title">Drop a recording here, or choose a file</span>
+                  <span class="dropzone-hint" id="sub_drop_hint">Audio or video stays private in your chosen engine</span>
+                  <span class="dropzone-formats" aria-hidden="true"><span>MP3</span><span>M4A</span><span>WAV</span><span>MP4</span><span>MOV</span><span>MKV</span><span>WebM</span><span>OGG</span><span>FLAC</span></span>
+                </button>
+                <input type="file" id="sub_file" hidden data-nodirty="true" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.mov,.mkv,.webm,.ogg,.oga,.opus,.flac,.aac,.aiff,.caf,.wma,.amr">
+              </li>
+              <li class="row block">
+                <div class="row-grid">
+                  <div id="sub_model_field" hidden>
+                    <label class="field-label" for="sub_model">Local model</label>
+                    <div class="cselect">
+                      <select id="sub_model" data-nodirty="true"></select>
+                    </div>
+                  </div>
+                  <div>
+                    <label class="field-label" for="sub_language">Spoken language</label>
+                    <div class="cselect">
+                      <select id="sub_language" data-nodirty="true">
+                        <option value="auto" selected>Detect automatically</option>
+                        <option value="en">English</option>
+                        <option value="hi">Hindi</option>
+                        <option value="ar">Arabic</option>
+                        <option value="bn">Bengali</option>
+                        <option value="zh">Chinese</option>
+                        <option value="nl">Dutch</option>
+                        <option value="fr">French</option>
+                        <option value="de">German</option>
+                        <option value="gu">Gujarati</option>
+                        <option value="id">Indonesian</option>
+                        <option value="it">Italian</option>
+                        <option value="ja">Japanese</option>
+                        <option value="ko">Korean</option>
+                        <option value="mr">Marathi</option>
+                        <option value="pa">Punjabi</option>
+                        <option value="pl">Polish</option>
+                        <option value="pt">Portuguese</option>
+                        <option value="ru">Russian</option>
+                        <option value="es">Spanish</option>
+                        <option value="ta">Tamil</option>
+                        <option value="te">Telugu</option>
+                        <option value="th">Thai</option>
+                        <option value="tr">Turkish</option>
+                        <option value="uk">Ukrainian</option>
+                        <option value="ur">Urdu</option>
+                        <option value="vi">Vietnamese</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+                <div class="sub-file-foot">
+                  <p class="note" id="sub_file_note"></p>
+                  <button type="button" class="sub-vocab-pill" id="sub_vocab_pill" onclick="showView('speech')" hidden></button>
+                </div>
+              </li>
+            </ul>
+          </section>
+
+          <section class="sect" id="sub_engine_sect" aria-labelledby="h_sub_engine">
+            <div class="sect-label"><h2 id="h_sub_engine">Speech engine</h2><span class="sect-note" id="sub_engine_note"></span></div>
+            <ul class="group" id="sub_engines" role="radiogroup" aria-labelledby="h_sub_engine">
+              <li class="row sub-eng-empty"><p class="note" id="sub_engines_state">Loading the speech engines…</p></li>
+            </ul>
+            <p class="sub-where-bar" id="sub_where" aria-live="polite" hidden></p>
+            <p class="sect-foot">Cloud engines use the keys on the <button type="button" class="inline-link" onclick="showView('connections')">Connections</button> page. Odicto never changes your engine without asking.</p>
+          </section>
+        </section>
+
         <section class="view" id="view-controls" aria-labelledby="h_controls">
           <header class="page-head">
             <h1 id="h_controls">Shortcuts</h1>
@@ -1643,6 +2144,8 @@ function showView(name) {
   if (!view || view.hidden) name = 'overview';
   CURRENT_VIEW = name;
   if (name === "polish") refreshPolishModels();
+  if (name === "subtitles") loadSubEngines();
+  if (name === "speech") loadLocalModels();
   var views = document.querySelectorAll('.view');
   for (var i = 0; i < views.length; i++) {
     views[i].classList.toggle('active', views[i].id === 'view-' + name);
@@ -3820,6 +4323,1518 @@ function initLeafPreview() {
   Promise.race([fontReady, new Promise(function (r) { setTimeout(r, 2500); })]).catch(function () {}).then(go);
 }
 
+// --------------------------------------------------------------- subtitles
+// Every engine, model, label, price-free billing line and timing comes from /subtitles/engines and
+// /local-models. Nothing below names an engine or a model: a new one in the registries shows up here.
+var SUB = { job: '', upload: null, uploadId: '', timer: 0, name: '', result: null, file: null, warned: false,
+  engines: [], defaultId: '', engineId: '', modelId: '', pending: null, failed: null, countdown: 0, loaded: false,
+  cancelling: null, checking: null, vocabCount: 0, mediaFile: null, mediaUrl: '', mediaEl: null, mediaIsVideo: false,
+  ccOn: true, speedIdx: 1, cues: [], origCues: [], undoState: null, shiftMs: 0, query: '', playingIdx: -1,
+  editingIdx: -1, startedAt: 0, elapsedTimer: 0 };
+var SUB_SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+var SUB_VIDEO_EXT = /\.(mp4|m4v|mov|mkv|webm|ogv|avi|wmv)$/i;
+var SUB_LANGS = [];
+var SUB_STAGES = {
+  uploading: 'Uploading', starting: 'Starting', decoding: 'Reading the audio',
+  downloading: 'Downloading the speech model', loading: 'Loading the speech model', transcribing: 'Transcribing',
+  waiting: 'Waiting'
+};
+var SUB_ERRORS = {
+  unsupported: 'This file could not be read. Try an MP3, M4A, WAV or MP4 file.',
+  no_audio: 'This file has no sound track.',
+  too_long: 'This recording is longer than 2 hours. Split it into shorter parts, then try again.',
+  too_large: 'This file is larger than 2 GB. Export the audio alone, then try again.',
+  closing: 'Setup is closing. Open it again, then try again.',
+  empty: 'This file is empty.',
+  bad_option: 'That engine, model or language is not available. Reload the page and try again.',
+  destination_changed: 'The address this engine sends audio to changed since this page loaded. Reload the page, then try again.',
+  redirected: 'The engine’s address tried to send the recording somewhere else, so Odicto stopped and sent nothing more. Check the saved address on the Connections page, then try again.',
+  model_in_use: 'That local model is being downloaded or deleted right now. Wait for it to finish, then try again.',
+  key_missing: 'No key is saved for this engine. Add one on the Connections page, then try again.',
+  key_rejected: 'The engine refused the saved key. Check it on the Connections page, then try again.',
+  rate_limited: 'The engine’s usage limit was reached.',
+  part_too_large: 'The engine refused a part of this recording as too large.',
+  network: 'The engine could not be reached. Check the internet connection, then try again.',
+  engine_unavailable: 'This engine is not available on this computer.',
+  model_download: 'The speech model could not be downloaded. Check the internet connection, then try again.',
+  model_load: 'The speech model could not start. Try another local model.',
+  busy: 'Another recording is still being transcribed. Wait for it, or cancel it.',
+  elevated: 'Setup is running as administrator. Close it, open Setup normally, then try again.',
+  disk_full: 'There is not enough free disk space for this file.',
+  interrupted: 'The upload stopped before the whole file arrived. Try again.',
+  cancelled: 'Transcription cancelled.',
+  stale: 'Setup restarted since this page opened. Reload the page, then try again.',
+  failed: 'Transcription failed. Try again, or choose another engine.'
+};
+var SUB_TIMING = { word: 'word timings', segment: 'phrase timings', none: 'no timings returned' };
+function subBusy() { return !!(SUB.upload || SUB.job || SUB.pending || SUB.cancelling || SUB.checking); }
+// The user's own choice stays, even after it stops being ready; only a first choice is made for them.
+function subPickEngine(engines, defaultId, currentId) {
+  if (currentId) return currentId;
+  var list = engines || [], i;
+  for (i = 0; i < list.length; i++) if (list[i].id === defaultId && list[i].ready) return list[i].id;
+  for (i = 0; i < list.length; i++) if (list[i].ready) return list[i].id;
+  return '';
+}
+// A local model the user can really run: the one they picked, else the default, else the first one that is available.
+function subPickModel(engine, currentId) {
+  var rows = (engine && engine.kind === 'local' ? engine.models || [] : []).filter(function (m) { return m.available; });
+  var ids = rows.map(function (m) { return m.id; });
+  if (ids.indexOf(currentId) >= 0) return currentId;
+  if (engine && ids.indexOf(engine.default_model) >= 0) return engine.default_model;
+  return ids.length ? ids[0] : '';
+}
+// Why Start is off, or '' when it can go. The page never swaps the engine to make it go.
+function subStartBlocked(engine, modelId) {
+  if (!engine) return 'Choose a speech engine first.';
+  if (!engine.ready) return engine.label + ' is not ready. ' + (engine.reason || '') + ' Choose another engine to continue.';
+  if (engine.kind === 'local' && !modelId) return 'No local model is available on this computer.';
+  return '';
+}
+function subClock(ms) {
+  var t = Math.max(0, Math.round(ms / 100));
+  var tenths = t % 10; t = Math.floor(t / 10);
+  var s = t % 60; t = Math.floor(t / 60);
+  var m = t % 60; var h = Math.floor(t / 60);
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(s).padStart(2, '0') + '.' + tenths;
+}
+function fmtBytes(n) {
+  n = Math.max(0, Number(n) || 0);
+  if (n === 0) return '0 MB';
+  if (n >= 1e9) return (Math.round(n / 1e8) / 10) + ' GB';
+  return Math.max(1, Math.round(n / 1e6)) + ' MB';
+}
+function mmss(seconds) {
+  seconds = Math.max(0, Math.round(seconds));
+  return Math.floor(seconds / 60) + ':' + String(seconds % 60).padStart(2, '0');
+}
+function mk(tag, cls, text) {
+  var node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+function postJson(url, params) {
+  return fetch(url, { method: 'POST', body: new URLSearchParams(params || {}) })
+    .then(function (r) { return r.json().catch(function () { return { ok: false, error: 'failed' }; }); });
+}
+function subEngine(id) {
+  for (var i = 0; i < SUB.engines.length; i++) if (SUB.engines[i].id === id) return SUB.engines[i];
+  return null;
+}
+function subModel(engine, id) {
+  var list = (engine && engine.models) || [];
+  for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i];
+  return null;
+}
+function subModelText(engine, id) {
+  var m = subModel(engine, id);
+  return m ? m.label + (m.family ? ' · ' + m.family : '') : (id || (engine && engine.model) || '');
+}
+// One consent per engine AND per address the audio goes to: a moved API address asks again.
+function subConsentId(engine) { return engine.id + '@' + (engine.destination || ''); }
+function subConsentKey(id) { return 'odicto.subtitles.sends-audio.' + id; }
+function subConsented(id) {
+  try { return window.localStorage.getItem(subConsentKey(id)) === '1'; } catch (e) { return false; }
+}
+function subRemember(id) {
+  try { window.localStorage.setItem(subConsentKey(id), '1'); } catch (e) {}
+}
+// What the user is asked about is frozen when the question is asked. The prompt text, the consent that is
+// remembered and the destination the upload names are all read from this copy and from nothing else, so a refresh
+// of the engine list that lands while the prompt is open can never change what "Yes" agrees to.
+function subSnapshot(engine) {
+  return Object.freeze({ id: engine.id, kind: engine.kind, label: engine.label || '', provider: engine.provider || '',
+    destination: engine.destination || '', privacy: engine.privacy || '', bills: engine.bills || '' });
+}
+// Whether the fresh engine list still sends audio to the origin the open question named.
+function subSnapshotHolds(snapshot, engines) {
+  for (var i = 0; i < (engines || []).length; i++) {
+    var e = engines[i];
+    if (e.id === snapshot.id) return e.kind === snapshot.kind && (e.destination || '') === snapshot.destination;
+  }
+  return false;
+}
+function subView(state) {
+  el('sub_consent_sect').hidden = state !== 'consent';
+  el('sub_progress_sect').hidden = state !== 'running';
+  el('sub_fail_sect').hidden = state !== 'failed';
+  el('sub_result_sect').hidden = state !== 'done';
+}
+function loadSubEngines() {
+  if (subBusy()) return;
+  postJson('/subtitles/engines').then(subEnginesLoaded)
+    .catch(function () { el('sub_engines_state').textContent = 'The speech engines could not be loaded. Reload the page.'; });
+}
+function subEnginesLoaded(reply) {
+  if (!reply.ok) { el('sub_engines_state').textContent = 'The speech engines could not be loaded. Reload the page.'; return; }
+  if (SUB.upload || SUB.job || SUB.cancelling || SUB.checking) return;  // a running job is not redrawn from a late answer
+  var fresh = reply.engines || [];
+  if (SUB.pending && !subSnapshotHolds(SUB.pending.snapshot, fresh)) {
+    // The address changed while the question was open. The answer given would be for the old one, so the question
+    // closes and the user starts again to see the new address.
+    SUB.pending = null;
+    subView('idle');
+    el('sub_file').value = '';
+    toast('err', 'The address this engine sends audio to changed while you were deciding. Nothing was sent. Choose the file again to see the new address.');
+  }
+  SUB.engines = fresh;
+  SUB.defaultId = reply.default || '';
+  SUB.engineId = subPickEngine(SUB.engines, SUB.defaultId, SUB.engineId);
+  SUB.vocabCount = Number(reply.vocabulary_count) || 0;
+  SUB.loaded = true;
+  subRenderEngines();
+}
+function subRenderEngines() {
+  var list = el('sub_engines');
+  list.textContent = '';
+  var chosen = subEngine(SUB.engineId);
+  if (chosen && chosen.kind === 'local') SUB.modelId = subPickModel(chosen, SUB.modelId);
+  for (var i = 0; i < SUB.engines.length; i++) {
+    (function (engine) {
+      var li = mk('li');
+      var on = engine.id === SUB.engineId;
+      var btn = mk('button', 'choice' + (engine.ready ? '' : ' off'));
+      btn.type = 'button';
+      btn.setAttribute('role', 'radio');
+      btn.setAttribute('aria-checked', on ? 'true' : 'false');
+      if (!engine.ready) btn.setAttribute('aria-disabled', 'true');
+      btn.tabIndex = on || (!SUB.engineId && i === 0) ? 0 : -1;
+      btn.setAttribute('data-engine', engine.id);
+      var head = mk('span', 'sub-eng-head');
+      head.appendChild(mk('span', 'sub-eng-name', engine.label));
+      head.appendChild(mk('span', 'choice-mark'));
+      btn.appendChild(head);
+      var chips = mk('span', 'sub-eng-chips');
+      if (engine.same_as_dictation) chips.appendChild(mk('span', 'chip', 'Same as dictation'));
+      if (engine.kind === 'cloud') chips.appendChild(mk('span', engine.ready ? 'chip muted' : 'chip warn', engine.ready ? 'Key saved' : (engine.needs_key ? 'No key' : 'Not ready')));
+      if (engine.destination_custom) chips.appendChild(mk('span', 'chip warn', 'Custom address'));
+      if (on && !engine.ready && engine.kind !== 'cloud') chips.appendChild(mk('span', 'chip warn', 'Not ready'));
+      if (engine.kind === 'local' && engine.ready) {
+        var picked = subModel(engine, SUB.modelId) || subModel(engine, engine.default_model);
+        if (picked) chips.appendChild(mk('span', 'chip muted', picked.label + (picked.downloaded ? ' · downloaded' : ' · downloads first')));
+      }
+      if (chips.childNodes.length) btn.appendChild(chips);
+      var line = engine.ready ? (engine.privacy + ' ' + engine.bills) : (engine.reason + (engine.needs_key ? ' Add one on Connections.' : ''));
+      btn.appendChild(mk('span', 'choice-desc', line));
+      var meta = mk('span', 'sub-eng-meta');
+      var facts = [];
+      if (engine.timing_text) facts.push(engine.timing_text.charAt(0).toUpperCase() + engine.timing_text.slice(1));
+      if (engine.part_minutes) facts.push(engine.part_minutes + '-min parts');
+      if (engine.note) facts.push(engine.note);
+      meta.appendChild(mk('span', '', engine.ready ? facts.join(' · ') : (engine.needs_key ? 'Key required' : 'Unavailable')));
+      btn.appendChild(meta);
+      btn.addEventListener('click', function () { subSelectEngine(engine.id, false); });
+      btn.addEventListener('keydown', function (e) {
+        var keys = ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'];
+        if (keys.indexOf(e.key) < 0) return;
+        e.preventDefault();
+        var ready = SUB.engines.filter(function (x) { return x.ready; });
+        var idx = 0;
+        for (var j = 0; j < ready.length; j++) if (ready[j].id === engine.id) idx = j;
+        var forward = e.key === 'ArrowDown' || e.key === 'ArrowRight';
+        if (ready.length) subSelectEngine(ready[(idx + (forward ? 1 : -1) + ready.length) % ready.length].id, true);
+      });
+      li.appendChild(btn);
+      if (!engine.ready && engine.needs_key) {
+        var addKey = mk('button', 'sub-eng-action', 'Add key →');
+        addKey.type = 'button';
+        addKey.addEventListener('click', function () { showView('connections'); });
+        li.appendChild(addKey);
+      }
+      list.appendChild(li);
+    })(SUB.engines[i]);
+  }
+  var def = subEngine(SUB.defaultId);
+  var activeEngine = subEngine(SUB.engineId);
+  var blocked = subStartBlocked(activeEngine, SUB.modelId);
+  el('sub_engine_note').textContent = blocked || (def && def.ready && def.id === SUB.engineId ? 'Starts with your dictation engine' : '');
+  var vp = el('sub_vocab_pill');
+  if (vp) {
+    var usesVocab = !!(activeEngine && activeEngine.ready && activeEngine.supports_vocabulary);
+    vp.hidden = !(SUB.vocabCount > 0 && usesVocab);
+    if (!vp.hidden) vp.textContent = 'Using ' + SUB.vocabCount + (SUB.vocabCount === 1 ? ' vocabulary term' : ' vocabulary terms');
+  }
+  subRenderOptions();
+  subRenderWhere();
+  subControls(subBusy());
+}
+function subSelectEngine(id, focus) {
+  if (subBusy()) return;
+  var engine = subEngine(id);
+  if (!engine) return;
+  if (!engine.ready) { toast('neutral', engine.label + ' needs a key. Add one on the Connections page.'); return; }
+  SUB.engineId = id;
+  subRenderEngines();
+  if (focus) {
+    var btn = el('sub_engines').querySelector('[data-engine="' + id + '"]');
+    if (btn) btn.focus();
+  }
+}
+function subRenderWhere() {
+  var engine = subEngine(SUB.engineId);
+  var line = el('sub_where');
+  line.textContent = '';
+  line.hidden = !engine;
+  if (!engine) return;
+  line.appendChild(mk('span', 'dot info'));
+  line.appendChild(document.createTextNode(' '));
+  line.appendChild(mk('strong', '', engine.label));
+  line.appendChild(document.createTextNode(' · ' + (engine.ready ? engine.privacy + ' ' + engine.bills : (engine.reason || 'Not ready.') + ' Nothing is sent until you choose an engine that is ready.') + ' '));
+  if (engine.pricing_url && /^https:\/\//.test(engine.pricing_url)) {
+    var a = mk('a', 'inline-link', 'Pricing');
+    a.href = engine.pricing_url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+    line.appendChild(a);
+  }
+}
+function subRenderOptions() {
+  var engine = subEngine(SUB.engineId);
+  var field = el('sub_model_field'), sel = el('sub_model');
+  var models = engine && engine.kind === 'local' ? (engine.models || []).filter(function (m) { return m.available; }) : [];
+  field.hidden = models.length < 2;
+  sel.textContent = '';
+  if (engine && engine.kind === 'local') SUB.modelId = subPickModel(engine, SUB.modelId);
+  for (var i = 0; i < models.length; i++) {
+    var o = document.createElement('option');
+    o.value = models[i].id;
+    o.textContent = models[i].label + ' · ' + models[i].family + ' · ' + fmtBytes(models[i].approx_bytes)
+      + (models[i].downloaded ? '' : ' · downloads first');
+    if (models[i].id === SUB.modelId) o.selected = true;
+    sel.appendChild(o);
+  }
+  refreshCustomSelect(sel);
+  // Languages: the page's own list, narrowed to what the chosen model can transcribe.
+  var picked = subModel(engine, SUB.modelId);
+  var allowed = picked && picked.languages ? picked.languages : null;
+  var lang = el('sub_language'), keep = lang.value;
+  lang.textContent = '';
+  for (var j = 0; j < SUB_LANGS.length; j++) {
+    if (allowed && SUB_LANGS[j].value !== 'auto' && allowed.indexOf(SUB_LANGS[j].value) < 0) continue;
+    var lo = document.createElement('option');
+    lo.value = SUB_LANGS[j].value; lo.textContent = SUB_LANGS[j].text;
+    if (lo.value === keep) lo.selected = true;
+    lang.appendChild(lo);
+  }
+  refreshCustomSelect(lang);
+  var note = '';
+  if (engine && engine.kind === 'local') note = 'The first use of each local model downloads it once. ' + (engine.note || '') + ' Keep this tab open.';
+  else if (engine) note = 'Only the audio track is uploaded' + (engine.part_minutes ? ', in parts of up to ' + engine.part_minutes + ' minutes' : '') + '. Keep this tab open.';
+  el('sub_file_note').textContent = note;
+}
+function subControls(running) {
+  el('sub_drop').disabled = running || !!subStartBlocked(subEngine(SUB.engineId), SUB.modelId);
+  el('sub_cancel').hidden = !running;
+  el('sub_retry').hidden = running;
+  if (!SUB.cancelling) { el('sub_cancel').disabled = false; el('sub_cancel').textContent = 'Cancel'; }
+}
+function subStart(file, engineId) {
+  if (!file || subBusy()) return;
+  var engine = subEngine(engineId || SUB.engineId);
+  var blocked = subStartBlocked(engine, SUB.modelId);
+  if (blocked) { toast('err', blocked); el('sub_file').value = ''; return; }
+  if (typeof subReleaseMedia === 'function') subReleaseMedia();
+  SUB.file = file;
+  SUB.mediaFile = file;
+  SUB.name = file.name || 'recording';
+  SUB.result = null; SUB.failed = null; SUB.warned = false;
+  clearInterval(SUB.countdown);
+  var snapshot = subSnapshot(engine);
+  if (snapshot.kind === 'cloud' && !subConsented(subConsentId(snapshot))) {
+    SUB.pending = { file: file, snapshot: snapshot };
+    el('sub_consent_file').textContent = SUB.name;
+    el('sub_consent_title').textContent = 'Send this recording’s audio to ' + (snapshot.destination || snapshot.provider) + '?';
+    el('sub_consent_text').textContent = snapshot.privacy + ' ' + snapshot.bills;
+    subView('consent');
+    return;
+  }
+  subBegin(file, snapshot);
+}
+function subConsentYes() {
+  var pending = SUB.pending;
+  SUB.pending = null;
+  if (!pending) return;
+  subRemember(subConsentId(pending.snapshot));
+  subBegin(pending.file, pending.snapshot);
+}
+function subConsentNo() {
+  SUB.pending = null;
+  subView('idle');
+  el('sub_file').value = '';
+}
+function subBegin(file, engine) {  // ``engine`` is the snapshot the user was shown, never a live list entry
+  var sizeTag = file && file.size ? ' · ' + fmtBytes(file.size) : '';
+  el('sub_file_name').textContent = SUB.name + sizeTag;
+  if (typeof subReleaseMedia === 'function') subReleaseMedia();
+  if (typeof subStartElapsed === 'function') subStartElapsed();
+  subControls(true);
+  subView('running');
+  subShow('Uploading', null, 'info', engine.kind === 'cloud'
+    ? 'Only the audio track is sent to ' + (engine.destination || engine.provider) + ', never the video. Keep this tab open.'
+    : 'Keep this tab open until the subtitles are ready.');
+  var bytes = new Uint8Array(16);
+  crypto.getRandomValues(bytes);
+  SUB.uploadId = Array.prototype.map.call(bytes, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
+  var query = 'engine=' + encodeURIComponent(engine.id) + '&model=' + encodeURIComponent(engine.kind === 'local' ? SUB.modelId : '')
+    + '&language=' + encodeURIComponent(el('sub_language').value) + '&upload=' + SUB.uploadId
+    + '&destination=' + encodeURIComponent(engine.kind === 'cloud' ? (engine.destination || '') : '');
+  var abort = new AbortController();
+  SUB.upload = abort;
+  fetch('/transcribe/upload?' + query, {
+    method: 'POST', body: file, signal: abort.signal,
+    headers: { 'Content-Type': 'application/octet-stream' }
+  }).then(function (r) {
+    return r.json().catch(function () { return {}; }).then(function (reply) { return { status: r.status, reply: reply }; });
+  }).then(function (res) {
+    if (SUB.upload !== abort) return;
+    SUB.upload = null;
+    // Any reply that names a job is followed by the normal poll until the server says it settled, Cancel visible
+    // meanwhile: an accepted upload, and a start that failed after its worker existed (that worker may still run).
+    if (typeof res.reply.job === 'string' && res.reply.job) { SUB.job = res.reply.job; subShow('Starting', null, 'info'); subPoll(); }
+    else if (res.reply.error || res.status === 403) {  // the server answered, and the answer is a refusal: no job runs
+      subWarnCleanup(res.reply);
+      subFail(res.reply.error || 'stale');
+    } else subUploadUnknown();  // no usable answer: the server may have started the job
+  }).catch(function () {
+    if (SUB.upload === abort) { SUB.upload = null; subUploadUnknown(); }
+  });
+}
+// The answer to an upload was lost (network error, or a reply the page cannot read), so the server may have
+// started the job. The page asks the server for it by the upload id it made, keeps Cancel visible, and reports
+// the upload as interrupted only when the server says no job exists. It never forgets a job that may be running.
+var SUB_CHECK_PAUSE_MS = 1000, SUB_CHECK_QUIET_TRIES = 10;
+function subUploadUnknown() {
+  SUB.checking = { uploadId: SUB.uploadId };
+  subControls(true);
+  subShow('Checking', null, 'info', 'The answer to the upload did not arrive. Odicto is asking Setup whether the transcription started. Keep this tab open.');
+  subCheckUpload(SUB.uploadId, 0);
+}
+function subCheckUpload(uploadId, tries) {
+  if (!SUB.checking || SUB.checking.uploadId !== uploadId || SUB.cancelling) return;
+  fetch('/transcribe/status', { method: 'POST', body: new URLSearchParams({ upload: uploadId }) })
+    .then(function (r) { return r.status === 403 ? { ok: false, stale: true } : r.json(); })
+    .then(function (s) {
+      if (!SUB.checking || SUB.checking.uploadId !== uploadId || SUB.cancelling) return;
+      if (s && s.stale) { subFail('stale'); return; }
+      if (s && s.ok === true && s.job) { SUB.checking = null; SUB.job = s.job; subShow('Starting', null, 'info'); subPoll(); return; }
+      if (s && s.ok === false && s.state === 'missing') { subUploadMissing(uploadId, tries); return; }
+      subCheckAgain(uploadId, tries);
+    })
+    .catch(function () { subCheckAgain(uploadId, tries); });
+}
+function subCheckAgain(uploadId, tries) {
+  if (!SUB.checking || SUB.checking.uploadId !== uploadId || SUB.cancelling) return;
+  if (tries + 1 === SUB_CHECK_QUIET_TRIES) {
+    subShow('Checking', null, 'info', 'Odicto cannot reach Setup right now, so it cannot tell whether the transcription started. It keeps trying. If Setup closed, nothing is being sent.');
+  }
+  setTimeout(function () { subCheckUpload(uploadId, tries + 1); }, SUB_CHECK_PAUSE_MS);
+}
+function subUploadMissing(uploadId, tries) {
+  // The server knows no job for this upload. Tell it to refuse the upload if it still arrives late; only then is
+  // the upload interrupted. If a job appeared in between, the cancel stops it, and the page waits for that.
+  postJson('/transcribe/cancel', { job: '', upload: uploadId }).then(function (reply) {
+    if (!SUB.checking || SUB.checking.uploadId !== uploadId || SUB.cancelling) return;
+    if (!reply || reply.ok !== true) { subCheckAgain(uploadId, tries); return; }
+    SUB.checking = null;
+    if (reply.job) {
+      SUB.cancelling = { job: reply.job, uploadId: uploadId };
+      subShow('Cancelling', null, 'info', 'Waiting for Odicto to confirm that nothing more is being sent. Keep this tab open.');
+      subCancelSettled(reply.job, SUB_CANCEL_POLLS);
+      return;
+    }
+    subFail('interrupted');
+  }).catch(function () { subCheckAgain(uploadId, tries); });
+}
+function subStartElapsed() {
+  clearInterval(SUB.elapsedTimer);
+  SUB.startedAt = Date.now();
+  var node = el('sub_elapsed');
+  if (node) { node.hidden = false; node.textContent = '0:00'; }
+  SUB.elapsedTimer = setInterval(function () {
+    var n = el('sub_elapsed');
+    if (n && SUB.startedAt) n.textContent = mmss((Date.now() - SUB.startedAt) / 1000);
+  }, 1000);
+}
+function subStopElapsed() {
+  clearInterval(SUB.elapsedTimer);
+  SUB.elapsedTimer = 0;
+  SUB.startedAt = 0;
+}
+function subStepIndex(stage) {
+  var low = String(stage || '').toLowerCase();
+  if (low.indexOf('upload') === 0 || low.indexOf('start') === 0 || low.indexOf('check') === 0) return 0;
+  if (low.indexOf('reading') === 0 || low.indexOf('download') === 0 || low.indexOf('load') === 0) return 1;
+  if (low.indexOf('transcrib') === 0 || low.indexOf('wait') === 0) return 2;
+  return -1;
+}
+function subShow(stage, progress, tone, detail) {
+  el('sub_progress_sect').hidden = false;
+  el('sub_stage').textContent = stage;
+  if (detail !== undefined) el('sub_detail').textContent = detail;
+  el('sub_dot').className = 'dot' + (tone ? ' ' + tone : '');
+  var bar = el('sub_bar');
+  bar.hidden = tone === 'err';
+  var busy = progress === null;
+  bar.classList.toggle('busy', busy);
+  var pct = el('sub_pct');
+  if (busy) {
+    bar.removeAttribute('aria-valuenow');
+    el('sub_bar_fill').style.transform = '';
+    if (pct) pct.hidden = true;
+  } else {
+    var p = Math.max(0, Math.min(1, progress));
+    var whole = Math.round(p * 100);
+    bar.setAttribute('aria-valuenow', String(whole));
+    el('sub_bar_fill').style.transform = 'scaleX(' + p + ')';
+    if (pct) { pct.hidden = tone === 'err'; pct.textContent = whole + '%'; }
+  }
+  var steps = el('sub_steps');
+  if (steps) {
+    var active = tone === 'err' ? -1 : subStepIndex(stage);
+    steps.hidden = tone === 'err' || active < 0;
+    var nodes = steps.children;
+    for (var i = 0; i < nodes.length; i++) {
+      nodes[i].classList.toggle('done', active >= 0 && i < active);
+      nodes[i].classList.toggle('active', i === active);
+    }
+  }
+  if (tone === 'err') subStopElapsed();
+}
+function subPoll() {
+  var job = SUB.job;
+  if (!job || SUB.cancelling) return;
+  fetch('/transcribe/status', { method: 'POST', body: new URLSearchParams({ job: job }) })
+    .then(function (r) { return r.status === 403 ? { ok: false, stale: true } : r.json(); })
+    .then(function (s) {
+      if (SUB.job !== job || SUB.cancelling) return;
+      if (!s.ok) { subFail(s.stale ? 'stale' : 'failed'); return; }
+      subWarnCleanup(s);
+      if (s.state === 'done') { subDone(s); return; }
+      if ((s.state === 'error' || s.state === 'cancelled') && s.settled !== true) {
+        // The job is over as far as its result goes, but its worker may still be running and sending. It is kept
+        // (and Cancel stays) until the server says it settled: the same rule for an upload the page started
+        // and for one it recovered after a lost answer.
+        subShow('Stopping', null, 'info', 'Waiting for Odicto to confirm that the transcription has stopped. Keep this tab open.');
+        SUB.timer = setTimeout(subPoll, 700);
+        return;
+      }
+      if (s.state === 'error') { subFailJob(s); return; }
+      if (s.state === 'cancelled') { subReset(); return; }
+      var engine = subEngine(s.engine);
+      var label = engine ? engine.label : 'the engine';
+      var exact = s.state === 'transcribing' && s.progress > 0;
+      var stage = SUB_STAGES[s.state] || 'Working';
+      if (s.state === 'transcribing' && engine && engine.kind === 'cloud') {
+        stage = 'Transcribing with ' + label + (s.parts > 1 ? ' · part ' + s.part + ' of ' + s.parts : '');
+      }
+      if (s.state === 'waiting') {
+        stage = 'Waiting for ' + (engine ? engine.provider : 'the provider') + '\u2019s limit' + (s.parts > 1 ? ' · part ' + s.part + ' of ' + s.parts : '');
+      }
+      var detail;
+      if (s.state === 'waiting') detail = 'Continuing with ' + label + ' in about ' + Math.ceil(s.retry_in || 0) + ' seconds. Nothing is sent anywhere else.';
+      else if (s.state === 'downloading') detail = 'This happens once for each local model. Keep this tab open.';
+      else if (engine && engine.kind === 'cloud') detail = 'Only the audio track is sent to ' + (engine.destination || engine.provider) + ', never the video. Keep this tab open.';
+      subShow(stage, exact ? s.progress : null, 'info', detail);
+      SUB.timer = setTimeout(subPoll, 700);
+    })
+    .catch(function () { if (SUB.job === job && !SUB.cancelling) SUB.timer = setTimeout(subPoll, 1500); });
+}
+function subWarnCleanup(reply) {
+  if (!reply || !reply.cleanup_pending || SUB.warned) return;
+  SUB.warned = true;
+  toast('err', 'Odicto could not delete its temporary copy of a recording yet. It tries again, and when Setup closes.');
+}
+// What the result screen says about the temporary copy: only the truth the server reported. "Keeps no copy" is
+// said only once the delete is confirmed; while a delete has failed, the copy is still on disk and is retried.
+function subCopyNote(cleanupPending) {
+  return cleanupPending
+    ? 'Odicto’s temporary copy of the recording is not deleted yet. It keeps trying, and tries again when Setup closes'
+    : 'Odicto keeps no copy of the recording';
+}
+// A watcher belongs to the result it was started for: it asks, and it writes, only while that job's result is the
+// one on screen. A late answer for an older result never changes the line of a newer one.
+function subWatchResultCleanup(job, tries) {
+  if (tries <= 0) return;
+  setTimeout(function () {
+    if (!SUB.result || SUB.result.job !== job) return;
+    postJson('/transcribe/status', { job: job }).then(function (s) {
+      if (!SUB.result || SUB.result.job !== job) return;
+      if (!s || s.ok !== true || !el('sub_copy_note')) return;  // the job is gone: the line stays as it was
+      if (s.cleanup_pending) subWatchResultCleanup(job, tries - 1);
+      else el('sub_copy_note').textContent = subCopyNote(false);
+    }).catch(function () { subWatchResultCleanup(job, tries - 1); });
+  }, 2000);
+}
+function subWatchCleanup(job, tries) {
+  // A cancelled upload is deleted once its writer or worker lets go; say so if that fails, and
+  // say so too when the page cannot find out.
+  if (tries <= 0) {
+    if (!SUB.warned) { SUB.warned = true; toast('err', 'Odicto could not confirm that it deleted its temporary copy of the recording. It deletes it when Setup closes.'); }
+    return;
+  }
+  setTimeout(function () {
+    fetch('/transcribe/status', { method: 'POST', body: new URLSearchParams({ job: job }) })
+      .then(function (r) { return r.json(); })
+      .then(function (s) {
+        if (!s.ok) return;  // the job is gone, and with it its folder
+        if (s.settled) subWarnCleanup(s);
+        else subWatchCleanup(job, tries - 1);
+      })
+      .catch(function () { subWatchCleanup(job, tries - 1); });
+  }, 500);
+}
+function subFail(code) {
+  clearTimeout(SUB.timer);
+  SUB.job = '';
+  SUB.checking = null;
+  subControls(false);
+  subView('running');
+  subShow('Not transcribed', 0, 'err', (SUB_ERRORS[code] || SUB_ERRORS.failed));
+  if (code === 'key_missing') loadSubEngines();
+}
+function subFailJob(s) {
+  // A job that started and then stopped: one generic screen for every engine and every reason.
+  clearTimeout(SUB.timer);
+  subStopElapsed();
+  SUB.job = '';
+  SUB.failed = s;
+  subControls(false);
+  var engine = subEngine(s.engine);
+  var label = engine ? engine.label : 'The engine';
+  var group = el('sub_fail_group');
+  group.textContent = '';
+  el('sub_fail_file').textContent = SUB.name;
+  var kept = s.partial_cues && s.partial_cues.length;
+  var keptText = !kept && s.partial_text && s.partial_files && s.partial_files.txt;
+  var li = mk('li', 'row');
+  var text = mk('div', 'row-text');
+  var h = mk('h3');
+  h.appendChild(mk('span', 'dot ' + (s.error === 'rate_limited' ? 'warn' : 'err')));
+  h.appendChild(mk('span', '', s.parts > 1 && s.part ? label + ' stopped at part ' + s.part + ' of ' + s.parts : label + ' could not finish'));
+  text.appendChild(h);
+  text.appendChild(mk('p', '', (SUB_ERRORS[s.error] || SUB_ERRORS.failed) + ((kept || keptText) ? ' What finished before it stopped is kept below.' : ' Nothing was kept.')));
+  li.appendChild(text);
+  group.appendChild(li);
+  var canRerun = !!SUB.file;
+  if (canRerun && engine && ['key_rejected', 'key_missing', 'bad_option', 'engine_unavailable'].indexOf(s.error) < 0) {
+    var wait = s.retry_after && s.error === 'rate_limited' ? s.retry_after : 0;
+    var btn = mk('button', 'btn primary small', wait ? 'Continue in ' + mmss(wait) : 'Try again');
+    btn.type = 'button';
+    btn.addEventListener('click', function () { subRerun(engine.id); });
+    var sub = wait ? engine.label + ' asks you to wait about ' + mmss(wait) + '. The recording starts again from the beginning.'
+      : 'Starts again from the beginning.';
+    group.appendChild(subFailRow((wait ? 'Wait and continue with ' : 'Try again with ') + label, sub, btn));
+    if (wait) {
+      btn.disabled = true;
+      var left = Math.ceil(wait);
+      clearInterval(SUB.countdown);
+      SUB.countdown = setInterval(function () {
+        left -= 1;
+        if (left <= 0) { clearInterval(SUB.countdown); btn.disabled = false; btn.textContent = 'Try again'; }
+        else btn.textContent = 'Continue in ' + mmss(left);
+      }, 1000);
+    }
+  }
+  for (var i = 0; canRerun && i < SUB.engines.length; i++) {
+    (function (other) {
+      if (!other.ready || (engine && other.id === engine.id)) return;
+      var b = mk('button', 'btn secondary small', 'Use ' + other.label);
+      b.type = 'button';
+      b.addEventListener('click', function () { subRerun(other.id); });
+      group.appendChild(subFailRow('Run again with ' + other.label, other.privacy + ' Starts from the beginning.', b));
+    })(SUB.engines[i]);
+  }
+  if (kept) {
+    var box = mk('div', 'row-ctl sub-downloads');
+    [['srt', 'SRT'], ['vtt', 'VTT'], ['txt', 'Text']].forEach(function (f) {
+      var b = mk('button', 'btn secondary small', f[1]);
+      b.type = 'button';
+      b.addEventListener('click', function () { subDownload(f[0], s.partial_files); });
+      box.appendChild(b);
+    });
+    group.appendChild(subFailRow('Download what finished', s.partial_cues.length + (s.partial_cues.length === 1 ? ' line' : ' lines') + ' from the parts that were done.', box));
+  }
+  if (keptText) {
+    var textBtn = mk('button', 'btn secondary small', 'Text');
+    textBtn.type = 'button';
+    textBtn.addEventListener('click', function () { subDownload('txt', s.partial_files); });
+    group.appendChild(subFailRow('Download what finished', 'The text from the parts that were done. This engine returned no timings, so there is no SRT or VTT.', textBtn));
+  }
+  var discard = mk('button', 'btn tertiary small', 'Discard');
+  discard.type = 'button';
+  discard.addEventListener('click', subReset);
+  group.appendChild(subFailRow('Discard', 'Forget this recording and start over.', discard));
+  subView('failed');
+}
+function subFailRow(title, detail, control) {
+  var li = mk('li', 'row');
+  var text = mk('div', 'row-text');
+  text.appendChild(mk('h3', '', title));
+  text.appendChild(mk('p', '', detail));
+  li.appendChild(text);
+  if (control.tagName === 'BUTTON') { var ctl = mk('div', 'row-ctl'); ctl.appendChild(control); li.appendChild(ctl); }
+  else li.appendChild(control);
+  return li;
+}
+function subRerun(engineId) {
+  var file = SUB.file;
+  if (!file) { subReset(); return; }
+  clearInterval(SUB.countdown);
+  SUB.failed = null;
+  SUB.engineId = engineId;
+  subRenderEngines();
+  subView('idle');
+  subStart(file, engineId);
+}
+function subReset() {
+  clearTimeout(SUB.timer);
+  clearInterval(SUB.countdown);
+  subStopElapsed();
+  subReleaseMedia();
+  SUB.job = '';
+  SUB.upload = null;
+  SUB.pending = null;
+  SUB.failed = null;
+  SUB.file = null;
+  SUB.mediaFile = null;
+  SUB.result = null;
+  SUB.cues = [];
+  SUB.origCues = [];
+  SUB.undoState = null;
+  SUB.shiftMs = 0;
+  SUB.query = '';
+  SUB.playingIdx = -1;
+  SUB.editingIdx = -1;
+  SUB.cancelling = null;
+  SUB.checking = null;
+  subControls(false);
+  subView('idle');
+  el('sub_file').value = '';
+  if (el('sub_search')) el('sub_search').value = '';
+  if (el('sub_replace_input')) el('sub_replace_input').value = '';
+  if (el('sub_replace_bar')) el('sub_replace_bar').hidden = true;
+  if (el('sub_replace_toggle')) el('sub_replace_toggle').setAttribute('aria-pressed', 'false');
+  loadSubEngines();
+}
+// Cancel is not done until the server says so. The page keeps the job, says "Cancelling", and forgets it only
+// once the cancel was accepted AND the job reports settled (its worker has exited). If that cannot be
+// confirmed, it says so and keeps a retry, because the worker may still be sending audio.
+var SUB_CANCEL_POLLS = 40;
+function subCancel() {
+  var held = SUB.cancelling;
+  var job = held ? held.job : SUB.job, uploadId = held ? held.uploadId : SUB.uploadId;
+  var upload = SUB.upload;
+  SUB.upload = null;
+  SUB.checking = null;  // a cancel by upload id covers a job the lookup has not found yet
+  if (upload) upload.abort();
+  if (!job && !uploadId) { subReset(); toast('neutral', 'Transcription cancelled.'); return; }
+  clearTimeout(SUB.timer);
+  SUB.cancelling = { job: job, uploadId: uploadId };
+  subShow('Cancelling', null, 'info', 'Waiting for Odicto to confirm that nothing more is being sent. Keep this tab open.');
+  el('sub_cancel').disabled = true;
+  el('sub_cancel').textContent = 'Cancelling…';
+  postJson('/transcribe/cancel', { job: job, upload: uploadId }).then(function (reply) {
+    if (!SUB.cancelling) return;
+    if (!reply || reply.ok !== true) { subCancelUnconfirmed(); return; }
+    subWarnCleanup(reply);
+    var id = reply.job || job;
+    SUB.cancelling.job = id;
+    if (!id) { subCancelConfirmed(); return; }  // no job existed yet: the server refuses the upload when it arrives
+    subCancelSettled(id, SUB_CANCEL_POLLS);
+  }).catch(subCancelUnconfirmed);
+}
+function subCancelSettled(id, tries) {
+  postJson('/transcribe/status', { job: id }).then(function (s) {
+    if (!SUB.cancelling) return;
+    if (s && s.ok !== true && s.state === 'missing') { subCancelConfirmed(); return; }  // the job is gone, and its worker with it
+    if (!s || s.ok !== true) { subCancelUnconfirmed(); return; }
+    subWarnCleanup(s);
+    if (s.settled) { subCancelConfirmed(); return; }
+    if (tries <= 1) { subCancelUnconfirmed(); return; }
+    setTimeout(function () { subCancelSettled(id, tries - 1); }, 500);
+  }).catch(subCancelUnconfirmed);
+}
+function subCancelConfirmed() {
+  var held = SUB.cancelling;
+  SUB.cancelling = null;
+  subReset();
+  toast('neutral', 'Transcription cancelled.');
+}
+function subCancelUnconfirmed() {
+  if (!SUB.cancelling) return;
+  subShow('Cancel not confirmed', 0, 'err', 'Odicto could not confirm that the transcription stopped, so audio may still be going to the engine. Try cancelling again. If it keeps failing, close Setup to stop it.');
+  el('sub_cancel').disabled = false;
+  el('sub_cancel').textContent = 'Cancel again';
+}
+// Pure client-side subtitle formatters and studio transforms (parity with app/subtitles.py).
+function subCleanText(text) {
+  return String(text || '').replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+function subWrap(text) {
+  var limit = 42;
+  if (text.length <= limit) return text;
+  var best = null;
+  for (var i = 0; i < text.length; i++) {
+    if (text.charAt(i) !== ' ') continue;
+    var top = text.slice(0, i), bottom = text.slice(i + 1);
+    if (top.length <= limit && bottom.length <= limit) {
+      var score = Math.abs(top.length - bottom.length);
+      if (best === null || score < best.score) best = { score: score, out: top + '\n' + bottom };
+    }
+  }
+  if (best !== null) return best.out;
+  if (text.length <= 2 * limit) {
+    var mid = Math.floor((text.length + 1) / 2);
+    return text.slice(0, mid).replace(/\s+$/, '') + '\n' + text.slice(mid).replace(/^\s+/, '');
+  }
+  var lines = [];
+  for (var j = 0; j < text.length; j += limit) lines.push(text.slice(j, j + limit));
+  return lines.join('\n');
+}
+function subSrtTime(ms, sep) {
+  var v = Math.max(0, Math.round(Number(ms) || 0));
+  var h = Math.floor(v / 3600000); v %= 3600000;
+  var m = Math.floor(v / 60000); v %= 60000;
+  var s = Math.floor(v / 1000);
+  var r = v % 1000;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + sep + String(r).padStart(3, '0');
+}
+function subShortClock(ms) {
+  var total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  var h = Math.floor(total / 3600), rest = total % 3600;
+  var m = Math.floor(rest / 60), s = rest % 60;
+  return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0')
+    : String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+function subFormatSrt(cues) {
+  var blocks = [];
+  for (var i = 0; i < (cues || []).length; i++) {
+    var c = cues[i];
+    var clean = subCleanText(c.text);
+    var wrapped = clean ? subWrap(clean).replace(/</g, '\u2039').replace(/>/g, '\u203a') : '';
+    blocks.push((i + 1) + '\n' + subSrtTime(c.start_ms, ',') + ' --> ' + subSrtTime(c.end_ms, ',') + '\n' + wrapped);
+  }
+  return blocks.length ? blocks.join('\n\n') + '\n' : '';
+}
+function subFormatVtt(cues) {
+  var blocks = [];
+  for (var i = 0; i < (cues || []).length; i++) {
+    var c = cues[i];
+    var clean = subCleanText(c.text);
+    var wrapped = clean ? subWrap(clean).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;') : '';
+    blocks.push(subSrtTime(c.start_ms, '.') + ' --> ' + subSrtTime(c.end_ms, '.') + '\n' + wrapped);
+  }
+  return blocks.length ? 'WEBVTT\n\n' + blocks.join('\n\n') + '\n' : 'WEBVTT\n';
+}
+function subFormatTxt(cues) {
+  var lines = [];
+  for (var i = 0; i < (cues || []).length; i++) {
+    var t = subCleanText(cues[i].text);
+    if (t) lines.push(t);
+  }
+  return lines.length ? lines.join('\n') + '\n' : '';
+}
+function subFormatTimedTxt(cues) {
+  var lines = [];
+  for (var i = 0; i < (cues || []).length; i++) {
+    var t = subCleanText(cues[i].text);
+    if (t) lines.push('[' + subShortClock(cues[i].start_ms) + '] ' + t);
+  }
+  return lines.length ? lines.join('\n') + '\n' : '';
+}
+function subShiftCues(cues, deltaMs) {
+  var d = Math.round(Number(deltaMs) || 0), out = [];
+  for (var i = 0; i < (cues || []).length; i++) {
+    var c = cues[i];
+    var start = Math.max(0, (Number(c.start_ms) || 0) + d);
+    var end = Math.max(start + 1, (Number(c.end_ms) || 0) + d);
+    out.push({ start_ms: start, end_ms: end, text: c.text });
+  }
+  return out;
+}
+function subReplaceAll(cues, find, replace) {
+  var needle = String(find || ''), withText = String(replace || '');
+  if (!needle) return { cues: cues || [], count: 0 };
+  var re = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  var count = 0, out = [];
+  for (var i = 0; i < (cues || []).length; i++) {
+    var c = cues[i], src = String(c.text || ''), hits = 0;
+    var built = src.replace(re, function () { hits += 1; return withText; });
+    var cleaned = subCleanText(built);
+    if (hits > 0 && cleaned) {
+      count += hits;
+      out.push({ start_ms: c.start_ms, end_ms: c.end_ms, text: cleaned });
+    } else {
+      out.push({ start_ms: c.start_ms, end_ms: c.end_ms, text: c.text });
+    }
+  }
+  return { cues: out, count: count };
+}
+function subActiveCueIndex(cues, timeMs) {
+  var list = cues || [], t = Number(timeMs) || 0;
+  for (var i = 0; i < list.length; i++) {
+    if (t >= list[i].start_ms && t < list[i].end_ms) return i;
+  }
+  return -1;
+}
+function subStats(cues, durationSec, plainText) {
+  var list = cues || [], words = 0;
+  if (list.length) {
+    for (var i = 0; i < list.length; i++) {
+      var clean = subCleanText(list[i].text);
+      if (clean) words += clean.split(' ').length;
+    }
+  } else if (plainText) {
+    var p = subCleanText(plainText);
+    if (p) words = p.split(' ').length;
+  }
+  var dur = Math.max(0, Number(durationSec) || 0);
+  var wpm = dur >= 5 && words > 0 ? Math.round(words / (dur / 60)) : 0;
+  return { lines: list.length, words: words, durationSec: dur, wpm: wpm };
+}
+function subHasEdits() {
+  if (SUB.shiftMs !== 0) return true;
+  if (SUB.cues.length !== SUB.origCues.length) return true;
+  for (var i = 0; i < SUB.cues.length; i++) {
+    if (SUB.cues[i].text !== SUB.origCues[i].text) return true;
+  }
+  return false;
+}
+function subLiveFiles() {
+  if (!SUB.result) return null;
+  if (SUB.result.timing === 'none') {
+    var plain = SUB.result.files && SUB.result.files.txt ? SUB.result.files.txt : ((SUB.result.text || '').trim() ? (SUB.result.text || '').trim() + '\n' : '');
+    return { srt: '', vtt: '', txt: plain, timed: '' };
+  }
+  if (!subHasEdits() && SUB.result.files) {
+    return { srt: SUB.result.files.srt, vtt: SUB.result.files.vtt, txt: SUB.result.files.txt, timed: subFormatTimedTxt(SUB.cues) };
+  }
+  return { srt: subFormatSrt(SUB.cues), vtt: subFormatVtt(SUB.cues), txt: subFormatTxt(SUB.cues), timed: subFormatTimedTxt(SUB.cues) };
+}
+function subRenderStats() {
+  var box = el('sub_stats');
+  if (!box || !SUB.result) return;
+  box.textContent = '';
+  var s = SUB.result, textOnly = s.timing === 'none';
+  var stats = subStats(textOnly ? [] : SUB.cues, s.duration || 0, textOnly ? s.text : '');
+  function addStat(num, unit, accent) {
+    var chip = mk('span', 'sub-stat' + (accent ? ' accent' : ''));
+    chip.appendChild(mk('span', 'num', String(num)));
+    if (unit) chip.appendChild(document.createTextNode(' ' + unit));
+    box.appendChild(chip);
+  }
+  if (stats.durationSec > 0) addStat(mmss(stats.durationSec), 'duration', false);
+  if (!textOnly) addStat(stats.lines, stats.lines === 1 ? 'line' : 'lines', false);
+  if (stats.words > 0) addStat(stats.words.toLocaleString(), stats.words === 1 ? 'word' : 'words', false);
+  if (stats.wpm > 0) addStat(stats.wpm, 'wpm', false);
+  var language = '';
+  try { language = s.language ? new Intl.DisplayNames(['en'], { type: 'language' }).of(s.language) : ''; } catch (e) { language = s.language || ''; }
+  if (language) addStat(language, '', false);
+  var edited = subHasEdits();
+  if (edited) addStat('Edited', '', true);
+  if (el('sub_reset_edits')) el('sub_reset_edits').hidden = !edited;
+  var nv = el('sub_nudge_val');
+  if (nv) {
+    var sec = (SUB.shiftMs / 1000).toFixed(1);
+    nv.textContent = (SUB.shiftMs > 0 ? '+' : '') + sec + 's';
+    nv.classList.toggle('shifted', SUB.shiftMs !== 0);
+  }
+}
+function subAppendHighlighted(parent, text, query) {
+  if (!query) { parent.textContent = text; return; }
+  var re = new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'gi');
+  var pos = 0, m;
+  parent.textContent = '';
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > pos) parent.appendChild(document.createTextNode(text.slice(pos, m.index)));
+    parent.appendChild(mk('mark', 'cue-hit', m[0]));
+    pos = m.index + m[0].length;
+    if (!m[0].length) break;
+  }
+  if (pos < text.length) parent.appendChild(document.createTextNode(text.slice(pos)));
+}
+function subRenderCues() {
+  var list = el('sub_cues');
+  if (!list) return;
+  list.textContent = '';
+  var cues = SUB.cues || [], query = (SUB.query || '').trim(), lowQ = query.toLowerCase();
+  var shown = 0;
+  for (var i = 0; i < cues.length; i++) {
+    if (lowQ && String(cues[i].text || '').toLowerCase().indexOf(lowQ) < 0) continue;
+    shown += 1;
+    (function (idx, cue) {
+      var li = document.createElement('li');
+      li.setAttribute('data-cue', String(idx));
+      if (idx === SUB.playingIdx) li.classList.add('playing');
+      if (SUB.origCues[idx] && cue.text !== SUB.origCues[idx].text) li.classList.add('edited');
+      li.appendChild(mk('span', 'cue-idx', String(idx + 1)));
+      var timeBtn = mk('button', 'cue-time', subClock(cue.start_ms) + ' – ' + subClock(cue.end_ms));
+      timeBtn.type = 'button';
+      timeBtn.title = SUB.mediaEl ? 'Jump to ' + subClock(cue.start_ms) : subClock(cue.start_ms);
+      timeBtn.addEventListener('click', function () { subJumpToCue(idx); });
+      li.appendChild(timeBtn);
+      var textSpan = mk('span', 'cue-text');
+      textSpan.tabIndex = 0;
+      textSpan.title = 'Click to edit';
+      subAppendHighlighted(textSpan, cue.text, query);
+      textSpan.addEventListener('click', function () { subBeginEditCue(idx, li, textSpan); });
+      textSpan.addEventListener('keydown', function (e) {
+        if (e.key === 'Enter') { e.preventDefault(); subBeginEditCue(idx, li, textSpan); }
+      });
+      li.appendChild(textSpan);
+      var copyBtn = mk('button', 'cue-copy', 'Copy');
+      copyBtn.type = 'button';
+      copyBtn.title = 'Copy this line';
+      copyBtn.addEventListener('click', function () {
+        if (!navigator.clipboard) return;
+        navigator.clipboard.writeText(cue.text).then(function () { toast('ok', 'Line copied.'); }, function () {});
+      });
+      li.appendChild(copyBtn);
+      list.appendChild(li);
+    })(i, cues[i]);
+  }
+  var countEl = el('sub_search_count'), clearEl = el('sub_search_clear');
+  if (countEl) countEl.textContent = query ? (shown + ' of ' + cues.length) : '';
+  if (clearEl) clearEl.hidden = !query;
+  if (!cues.length) {
+    var empty = mk('li', 'cue-empty', 'No speech was found in this recording.');
+    list.appendChild(empty);
+  } else if (!shown) {
+    list.appendChild(mk('li', 'cue-empty', 'No lines match “' + query + '”.'));
+  }
+}
+function subBeginEditCue(idx, li, textSpan) {
+  if (SUB.editingIdx === idx || !SUB.cues[idx]) return;
+  SUB.editingIdx = idx;
+  var ta = document.createElement('textarea');
+  ta.className = 'cue-edit';
+  ta.rows = 1;
+  ta.setAttribute('data-nodirty', 'true');
+  ta.value = SUB.cues[idx].text;
+  function fit() { ta.style.height = 'auto'; ta.style.height = Math.max(30, ta.scrollHeight) + 'px'; }
+  var finished = false;
+  function restoreInPlace() {
+    subAppendHighlighted(textSpan, SUB.cues[idx].text, (SUB.query || '').trim());
+    li.classList.toggle('edited', !!(SUB.origCues[idx] && SUB.cues[idx].text !== SUB.origCues[idx].text));
+    ta.replaceWith(textSpan);
+  }
+  function commit(advance) {
+    if (finished) return;
+    finished = true;
+    SUB.editingIdx = -1;
+    var next = subCleanText(ta.value);
+    if (next && next !== SUB.cues[idx].text) {
+      SUB.undoState = { cues: SUB.cues.map(function (c) { return { start_ms: c.start_ms, end_ms: c.end_ms, text: c.text }; }), shiftMs: SUB.shiftMs };
+      SUB.cues[idx] = { start_ms: SUB.cues[idx].start_ms, end_ms: SUB.cues[idx].end_ms, text: next };
+      if (el('sub_undo')) el('sub_undo').hidden = false;
+      subRenderStats();
+      subSyncOverlay();
+    }
+    restoreInPlace();
+    if (advance && idx + 1 < SUB.cues.length) {
+      var nextRow = el('sub_cues').querySelector('li[data-cue="' + (idx + 1) + '"] .cue-text');
+      if (nextRow) nextRow.click();
+    }
+  }
+  function cancel() {
+    if (finished) return;
+    finished = true;
+    SUB.editingIdx = -1;
+    restoreInPlace();
+  }
+  ta.addEventListener('input', fit);
+  ta.addEventListener('blur', function () { commit(false); });
+  ta.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); cancel(); }
+    else if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); commit(true); }
+  });
+  textSpan.replaceWith(ta);
+  fit();
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+}
+function subClearSearch() {
+  SUB.query = '';
+  if (el('sub_search')) el('sub_search').value = '';
+  subRenderCues();
+}
+function subToggleReplace() {
+  var bar = el('sub_replace_bar'), btn = el('sub_replace_toggle');
+  if (!bar || !btn) return;
+  bar.hidden = !bar.hidden;
+  btn.setAttribute('aria-pressed', bar.hidden ? 'false' : 'true');
+  if (!bar.hidden && el('sub_replace_input')) el('sub_replace_input').focus();
+}
+function subApplyReplace() {
+  var find = (el('sub_search') ? el('sub_search').value : '').trim();
+  var withText = el('sub_replace_input') ? el('sub_replace_input').value : '';
+  if (!find) { toast('neutral', 'Type the word or phrase to find in the search box first.'); if (el('sub_search')) el('sub_search').focus(); return; }
+  var prev = { cues: SUB.cues.map(function (c) { return { start_ms: c.start_ms, end_ms: c.end_ms, text: c.text }; }), shiftMs: SUB.shiftMs };
+  var res = subReplaceAll(SUB.cues, find, withText);
+  if (!res.count) { toast('neutral', 'No matching text found.'); return; }
+  SUB.undoState = prev;
+  SUB.cues = res.cues;
+  if (el('sub_undo')) el('sub_undo').hidden = false;
+  subRenderCues();
+  subRenderStats();
+  subSyncOverlay();
+  toast('ok', 'Replaced ' + res.count + (res.count === 1 ? ' match.' : ' matches.'));
+}
+function subUndo() {
+  if (!SUB.undoState) return;
+  SUB.cues = SUB.undoState.cues;
+  SUB.shiftMs = SUB.undoState.shiftMs;
+  SUB.undoState = null;
+  if (el('sub_undo')) el('sub_undo').hidden = true;
+  subRenderCues();
+  subRenderStats();
+  subSyncOverlay();
+  toast('neutral', 'Undid last edit.');
+}
+function subNudge(deltaMs) {
+  if (!SUB.cues.length) return;
+  SUB.shiftMs += deltaMs;
+  SUB.cues = subShiftCues(SUB.origCues.map(function (c, i) {
+    return { start_ms: c.start_ms, end_ms: c.end_ms, text: SUB.cues[i] ? SUB.cues[i].text : c.text };
+  }), SUB.shiftMs);
+  subRenderCues();
+  subRenderStats();
+  subSyncOverlay();
+}
+function subResetEdits() {
+  SUB.undoState = { cues: SUB.cues.map(function (c) { return { start_ms: c.start_ms, end_ms: c.end_ms, text: c.text }; }), shiftMs: SUB.shiftMs };
+  SUB.shiftMs = 0;
+  SUB.cues = SUB.origCues.map(function (c) { return { start_ms: c.start_ms, end_ms: c.end_ms, text: c.text }; });
+  if (el('sub_undo')) el('sub_undo').hidden = false;
+  subRenderCues();
+  subRenderStats();
+  subSyncOverlay();
+  toast('neutral', 'Restored original subtitles.');
+}
+function subToggleExpand() {
+  var list = el('sub_cues'), btn = el('sub_expand');
+  if (!list || !btn) return;
+  var on = list.classList.toggle('expanded');
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.textContent = on ? 'Compact' : 'Expand';
+}
+// Local browser-only media preview (ObjectURL from the dropped File; never touches the server or disk).
+function subSetPlayIcon(playing) {
+  var svg = el('sub_play_ico'), btn = el('sub_play');
+  if (!svg || !btn) return;
+  while (svg.firstChild) svg.removeChild(svg.firstChild);
+  var ns = 'http://www.w3.org/2000/svg';
+  if (playing) {
+    var r1 = document.createElementNS(ns, 'rect'); r1.setAttribute('x', '6'); r1.setAttribute('y', '4'); r1.setAttribute('width', '4'); r1.setAttribute('height', '16'); r1.setAttribute('rx', '1');
+    var r2 = document.createElementNS(ns, 'rect'); r2.setAttribute('x', '14'); r2.setAttribute('y', '4'); r2.setAttribute('width', '4'); r2.setAttribute('height', '16'); r2.setAttribute('rx', '1');
+    svg.appendChild(r1); svg.appendChild(r2);
+    btn.setAttribute('aria-label', 'Pause');
+  } else {
+    var poly = document.createElementNS(ns, 'polygon'); poly.setAttribute('points', '6,4 20,12 6,20');
+    svg.appendChild(poly);
+    btn.setAttribute('aria-label', 'Play');
+  }
+}
+function subReleaseMedia() {
+  var m = SUB.mediaEl, u = SUB.mediaUrl;
+  SUB.mediaUrl = '';
+  SUB.mediaEl = null;
+  SUB.mediaIsVideo = false;
+  SUB.playingIdx = -1;
+  if (m) {
+    try { m.pause(); m.removeAttribute('src'); m.load(); } catch (e) {}
+  }
+  if (u && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+    try { URL.revokeObjectURL(u); } catch (e) {}
+  }
+  if (el('sub_media_row')) el('sub_media_row').hidden = true;
+  if (el('sub_video_frame')) el('sub_video_frame').hidden = true;
+  if (el('sub_overlay')) el('sub_overlay').textContent = '';
+  subSetPlayIcon(false);
+}
+function subSyncOverlay() {
+  var ov = el('sub_overlay');
+  if (!ov) return;
+  if (!SUB.mediaIsVideo || !SUB.ccOn || SUB.playingIdx < 0 || !SUB.cues[SUB.playingIdx]) {
+    ov.textContent = '';
+    return;
+  }
+  ov.textContent = subWrap(subCleanText(SUB.cues[SUB.playingIdx].text));
+}
+function subOnMediaTime() {
+  var m = SUB.mediaEl;
+  if (!m) return;
+  var cur = m.currentTime || 0, dur = (m.duration && isFinite(m.duration)) ? m.duration : ((SUB.result && SUB.result.duration) || 0);
+  if (el('sub_player_clock')) el('sub_player_clock').textContent = mmss(cur) + ' / ' + mmss(dur);
+  var frac = dur > 0 ? Math.max(0, Math.min(1, cur / dur)) : 0;
+  if (el('sub_scrub_fill')) el('sub_scrub_fill').style.transform = 'scaleX(' + frac + ')';
+  if (el('sub_scrub')) el('sub_scrub').value = String(Math.round(frac * 1000));
+  var idx = subActiveCueIndex(SUB.cues, cur * 1000);
+  if (idx !== SUB.playingIdx) {
+    var prev = SUB.playingIdx;
+    SUB.playingIdx = idx;
+    var list = el('sub_cues');
+    if (list) {
+      if (prev >= 0) { var pRow = list.querySelector('li[data-cue="' + prev + '"]'); if (pRow) pRow.classList.remove('playing'); }
+      if (idx >= 0) {
+        var nRow = list.querySelector('li[data-cue="' + idx + '"]');
+        if (nRow) {
+          nRow.classList.add('playing');
+          if (SUB.editingIdx < 0 && !SUB.query) {
+            var top = nRow.offsetTop - list.offsetTop;
+            if (top < list.scrollTop || top + nRow.offsetHeight > list.scrollTop + list.clientHeight) {
+              list.scrollTo({ top: Math.max(0, top - list.clientHeight / 3), behavior: 'smooth' });
+            }
+          }
+        }
+      }
+    }
+    subSyncOverlay();
+  }
+}
+function subSetupMedia(file) {
+  subReleaseMedia();
+  if (!file || typeof URL === 'undefined' || !URL.createObjectURL) return;
+  var videoEl = el('sub_video'), audioEl = el('sub_audio'), row = el('sub_media_row');
+  if (!videoEl || !audioEl || !row) return;
+  var isVideo = (file.type && file.type.indexOf('video/') === 0) || SUB_VIDEO_EXT.test(file.name || '');
+  SUB.mediaUrl = URL.createObjectURL(file);
+  SUB.mediaIsVideo = isVideo;
+  SUB.mediaEl = isVideo ? videoEl : audioEl;
+  SUB.ccOn = true;
+  SUB.speedIdx = 1;
+  if (el('sub_speed')) el('sub_speed').textContent = '1×';
+  if (el('sub_cc_toggle')) { el('sub_cc_toggle').hidden = !isVideo; el('sub_cc_toggle').setAttribute('aria-pressed', 'true'); }
+  el('sub_video_frame').hidden = !isVideo;
+  row.hidden = false;
+  SUB.mediaEl.playbackRate = 1;
+  SUB.mediaEl.src = SUB.mediaUrl;
+  var dur = (SUB.result && SUB.result.duration) || 0;
+  if (el('sub_player_clock')) el('sub_player_clock').textContent = '0:00 / ' + mmss(dur);
+  if (el('sub_scrub_fill')) el('sub_scrub_fill').style.transform = 'scaleX(0)';
+  if (el('sub_scrub')) el('sub_scrub').value = '0';
+}
+function subTogglePlay() {
+  var m = SUB.mediaEl;
+  if (!m) return;
+  if (m.paused) m.play().catch(function () {});
+  else m.pause();
+}
+function subSeekBy(sec) {
+  var m = SUB.mediaEl;
+  if (!m) return;
+  var dur = (m.duration && isFinite(m.duration)) ? m.duration : ((SUB.result && SUB.result.duration) || 0);
+  m.currentTime = Math.max(0, Math.min(dur || 0, (m.currentTime || 0) + sec));
+  subOnMediaTime();
+}
+function subJumpToCue(idx) {
+  var m = SUB.mediaEl, cue = SUB.cues[idx];
+  if (!m || !cue) return;
+  m.currentTime = Math.max(0, cue.start_ms / 1000);
+  subOnMediaTime();
+  m.play().catch(function () {});
+}
+function subCycleSpeed() {
+  SUB.speedIdx = (SUB.speedIdx + 1) % SUB_SPEEDS.length;
+  var rate = SUB_SPEEDS[SUB.speedIdx];
+  if (SUB.mediaEl) SUB.mediaEl.playbackRate = rate;
+  if (el('sub_speed')) el('sub_speed').textContent = rate + '×';
+}
+function subToggleCaptions() {
+  SUB.ccOn = !SUB.ccOn;
+  if (el('sub_cc_toggle')) el('sub_cc_toggle').setAttribute('aria-pressed', SUB.ccOn ? 'true' : 'false');
+  subSyncOverlay();
+}
+function subDone(s) {
+  clearTimeout(SUB.timer);
+  subStopElapsed();
+  // Tell the server the result reached this page, so it need not keep it for a retry.
+  fetch('/transcribe/status', { method: 'POST', body: new URLSearchParams({ job: s.job, ack: '1' }) }).catch(function () {});
+  SUB.job = '';
+  SUB.result = s;
+  SUB.file = null;
+  SUB.shiftMs = 0;
+  SUB.query = '';
+  SUB.undoState = null;
+  SUB.playingIdx = -1;
+  SUB.editingIdx = -1;
+  subControls(false);
+  el('sub_file').value = '';
+  if (el('sub_search')) el('sub_search').value = '';
+  if (el('sub_replace_bar')) el('sub_replace_bar').hidden = true;
+  if (el('sub_replace_toggle')) el('sub_replace_toggle').setAttribute('aria-pressed', 'false');
+  if (el('sub_undo')) el('sub_undo').hidden = true;
+  var textOnly = s.timing === 'none';
+  var cues = (s.cues || []).map(function (c) { return { start_ms: c.start_ms, end_ms: c.end_ms, text: c.text }; });
+  SUB.cues = cues;
+  SUB.origCues = cues.map(function (c) { return { start_ms: c.start_ms, end_ms: c.end_ms, text: c.text }; });
+  var list = el('sub_cues');
+  subRenderCues();
+  var none = textOnly ? !s.text : !cues.length;
+  var buttons = document.querySelectorAll('[data-sub-format], #sub_copy, #sub_copy_timed, #sub_copy_srt');
+  for (var j = 0; j < buttons.length; j++) {
+    var fmt = buttons[j].getAttribute('data-sub-format');
+    var timedOnly = fmt === 'srt' || fmt === 'vtt' || fmt === 'timed' || buttons[j].id === 'sub_copy_timed' || buttons[j].id === 'sub_copy_srt';
+    buttons[j].disabled = none || (textOnly && timedOnly);
+  }
+  if (el('sub_toolbar')) el('sub_toolbar').hidden = textOnly || none;
+  var language = '';
+  try { language = s.language ? new Intl.DisplayNames(['en'], { type: 'language' }).of(s.language) : ''; } catch (e) { language = s.language || ''; }
+  var count = cues.length + (cues.length === 1 ? ' line' : ' lines');
+  el('sub_summary').textContent = none ? 'No speech found' : (textOnly ? 'Text only · no timings' : count + (language ? ' · ' + language : ''));
+  if (s.partial) toast('err', 'Part of this file is damaged. The subtitles stop at ' + subClock((s.duration || 0) * 1000) + '.');
+  var engine = subEngine(s.engine);
+  var made = el('sub_made');
+  made.textContent = '';
+  made.appendChild(document.createTextNode('Made with '));
+  made.appendChild(mk('strong', '', engine ? engine.label : 'a speech engine'));
+  var model = engine && engine.kind === 'local' ? subModelText(engine, s.model) : (s.model || '');
+  if (model) made.appendChild(document.createTextNode(' (' + model + ')'));
+  made.appendChild(document.createTextNode((s.parts > 1 ? ' · ' + s.parts + ' parts' : '') + ' · ' + (SUB_TIMING[s.timing] || SUB_TIMING.word) + ' · '));
+  var copy = mk('span', '', subCopyNote(!!s.cleanup_pending));
+  copy.id = 'sub_copy_note';
+  made.appendChild(copy);
+  if (s.cleanup_pending) subWatchResultCleanup(s.job, 30);
+  var better = SUB.engines.filter(function (e) { return e.ready && (e.timing === 'word' || e.timing === 'segment') && (!engine || e.id !== engine.id); })
+    .map(function (e) { return e.label; });
+  el('sub_download_note').textContent = textOnly
+    ? 'This engine returned text without timings, so SRT, VTT and Timed are off.' + (better.length ? ' Run it again with ' + better.join(', ') + ' for subtitles.' : '')
+    : 'SRT works in most video editors and players. VTT is for web video. Timed is great for notes.';
+  el('sub_result_foot').hidden = textOnly;
+  list.hidden = textOnly;
+  var plain = el('sub_plain');
+  plain.hidden = !textOnly;
+  plain.textContent = textOnly ? (s.text || '') : '';
+  subRenderStats();
+  if (!none) subSetupMedia(SUB.mediaFile);
+  else subReleaseMedia();
+  subView('done');
+  loadSubEngines();  // a model the job just downloaded now shows as downloaded
+}
+function subBaseName() {
+  var name = SUB.name.replace(/\.[^.]+$/, '') || 'subtitles';
+  return name.replace(/[\\/:*?"<>|]+/g, '_');
+}
+function subDownload(format, files) {
+  files = files || subLiveFiles();
+  if (!files || !files[format]) return;
+  var types = { srt: 'application/x-subrip', vtt: 'text/vtt', txt: 'text/plain', timed: 'text/plain' };
+  var ext = format === 'timed' ? 'timed.txt' : format;
+  var blob = new Blob([files[format]], { type: (types[format] || 'text/plain') + ';charset=utf-8' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url; a.download = subBaseName() + '.' + ext;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+}
+function subCopy() {
+  subCopyFormat('txt');
+}
+function subCopyFormat(format) {
+  var files = subLiveFiles();
+  if (!files || !files[format]) return;
+  var labels = { txt: 'Text copied.', timed: 'Timestamped text copied.', srt: 'SRT copied.' };
+  navigator.clipboard.writeText(files[format]).then(
+    function () { toast('ok', labels[format] || 'Copied.'); },
+    function () { toast('err', 'The browser did not allow copying. Use the download button instead.'); });
+}
+function initSubtitles() {
+  var drop = el('sub_drop'), input = el('sub_file'), view = el('view-subtitles');
+  if (!drop || !input) return;
+  var options = el('sub_language').options;
+  for (var k = 0; k < options.length; k++) SUB_LANGS.push({ value: options[k].value, text: options[k].textContent });
+  el('sub_model').addEventListener('change', function () { SUB.modelId = el('sub_model').value; subRenderEngines(); });
+  drop.addEventListener('click', function () { if (!subBusy()) input.click(); });
+  input.addEventListener('change', function () { subStart(input.files && input.files[0]); });
+  ['dragenter', 'dragover'].forEach(function (name) {
+    drop.addEventListener(name, function (e) { e.preventDefault(); if (!subBusy()) drop.classList.add('over'); });
+  });
+  ['dragleave', 'dragend'].forEach(function (name) {
+    drop.addEventListener(name, function () { drop.classList.remove('over'); });
+  });
+  drop.addEventListener('drop', function (e) {
+    e.preventDefault();
+    drop.classList.remove('over');
+    if (view) view.classList.remove('drag-over');
+    subStart(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+  // Full-view drag highlight and safe drop anywhere on Subtitles (never lets the browser leave Setup).
+  var dragDepth = 0;
+  window.addEventListener('dragenter', function (e) {
+    if (CURRENT_VIEW !== 'subtitles' || subBusy()) return;
+    dragDepth += 1;
+    if (view) view.classList.add('drag-over');
+  });
+  window.addEventListener('dragleave', function () {
+    if (CURRENT_VIEW !== 'subtitles') return;
+    dragDepth = Math.max(0, dragDepth - 1);
+    if (dragDepth === 0 && view) view.classList.remove('drag-over');
+  });
+  window.addEventListener('dragover', function (e) { if (CURRENT_VIEW === 'subtitles') e.preventDefault(); });
+  window.addEventListener('drop', function (e) {
+    if (CURRENT_VIEW !== 'subtitles') return;
+    e.preventDefault();
+    dragDepth = 0;
+    if (view) view.classList.remove('drag-over');
+    if (e.target !== drop && !drop.contains(e.target) && !subBusy() && e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]) {
+      subStart(e.dataTransfer.files[0]);
+    }
+  });
+  var formats = document.querySelectorAll('[data-sub-format]');
+  for (var i = 0; i < formats.length; i++) {
+    (function (btn) { btn.addEventListener('click', function () { subDownload(btn.getAttribute('data-sub-format')); }); })(formats[i]);
+  }
+  if (el('sub_search')) {
+    el('sub_search').addEventListener('input', function () { SUB.query = el('sub_search').value; subRenderCues(); });
+    el('sub_search').addEventListener('keydown', function (e) { if (e.key === 'Enter') e.preventDefault(); });
+  }
+  if (el('sub_replace_input')) {
+    el('sub_replace_input').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); subApplyReplace(); } });
+  }
+  if (el('sub_play')) el('sub_play').addEventListener('click', subTogglePlay);
+  if (el('sub_video')) el('sub_video').addEventListener('click', subTogglePlay);
+  if (el('sub_scrub')) {
+    el('sub_scrub').addEventListener('input', function () {
+      var m = SUB.mediaEl;
+      if (!m) return;
+      var dur = (m.duration && isFinite(m.duration)) ? m.duration : ((SUB.result && SUB.result.duration) || 0);
+      if (dur > 0) m.currentTime = (Number(el('sub_scrub').value) / 1000) * dur;
+      subOnMediaTime();
+    });
+  }
+  ['sub_video', 'sub_audio'].forEach(function (id) {
+    var m = el(id);
+    if (!m) return;
+    m.addEventListener('timeupdate', subOnMediaTime);
+    m.addEventListener('loadedmetadata', function () {
+      // A container labelled video with no decodable picture falls back to the audio bar cleanly.
+      if (id === 'sub_video' && m.videoWidth === 0) {
+        SUB.mediaIsVideo = false;
+        if (el('sub_video_frame')) el('sub_video_frame').hidden = true;
+        if (el('sub_cc_toggle')) el('sub_cc_toggle').hidden = true;
+      }
+      subOnMediaTime();
+    });
+    m.addEventListener('play', function () { subSetPlayIcon(true); });
+    m.addEventListener('pause', function () { subSetPlayIcon(false); });
+    m.addEventListener('ended', function () { subSetPlayIcon(false); });
+    m.addEventListener('error', function () {
+      if (SUB.mediaEl === m && SUB.mediaUrl) subReleaseMedia();
+    });
+  });
+  document.addEventListener('keydown', function (e) {
+    if (CURRENT_VIEW !== 'subtitles' || !SUB.mediaEl || el('sub_result_sect').hidden) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    var tag = e.target && e.target.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || tag === 'BUTTON' || (e.target && (e.target.isContentEditable || (e.target.getAttribute && e.target.getAttribute('role') === 'link')))) return;
+    if (e.code === 'Space') { e.preventDefault(); subTogglePlay(); }
+  });
+  window.addEventListener('unload', subReleaseMedia);
+  window.addEventListener('beforeunload', function (e) {
+    if (!(SUB.upload || SUB.job || SUB.cancelling || SUB.checking)) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
+  if (CURRENT_VIEW === 'subtitles') loadSubEngines();
+}
+
+// ------------------------------------------------------------ local models (Speech page)
+var LM = { data: null, timer: 0, confirm: '', busy: false };
+function loadLocalModels() {
+  clearTimeout(LM.timer);
+  postJson('/local-models').then(function (reply) {
+    if (!reply.ok) { el('lm_list').textContent = ''; el('lm_list').appendChild(mk('li', 'row', 'The local models could not be loaded.')); return; }
+    LM.data = reply;
+    renderLocalModels();
+    if (reply.job && reply.job.state === 'downloading') LM.timer = setTimeout(loadLocalModels, 1000);
+  }).catch(function () { LM.timer = setTimeout(loadLocalModels, 3000); });
+}
+function renderLocalModels() {
+  var d = LM.data, list = el('lm_list');
+  if (!d) return;
+  list.textContent = '';
+  var job = d.job || {};
+  el('lm_total').textContent = fmtBytes(d.bytes_on_disk) + ' on this disk · ' + d.downloaded + ' downloaded';
+  var meter = el('lm_meter'), fill = el('lm_meter_fill');
+  if (meter && fill) {
+    var totalCap = 0;
+    for (var t = 0; t < d.models.length; t++) totalCap += Number(d.models[t].approx_bytes) || 0;
+    var frac = totalCap > 0 ? Math.min(1, (Number(d.bytes_on_disk) || 0) / totalCap) : 0;
+    meter.hidden = !d.bytes_on_disk;
+    fill.style.transform = 'scaleX(' + frac + ')';
+  }
+  for (var i = 0; i < d.models.length; i++) {
+    (function (m) {
+      var li = mk('li', 'row');
+      var text = mk('div', 'row-text');
+      var h = mk('h3');
+      h.appendChild(document.createTextNode(m.label + ' '));
+      h.appendChild(mk('span', 'chip muted', m.family));
+      h.appendChild(mk('span', 'chip muted', m.id));
+      h.appendChild(mk('span', m.downloaded ? 'chip' : 'chip muted', m.downloaded ? 'Downloaded' : (m.bytes_on_disk ? 'Partly downloaded' : 'Not downloaded')));
+      if (m.used_by_dictation) h.appendChild(mk('span', 'chip muted', 'Used by dictation'));
+      text.appendChild(h);
+      var size = m.downloaded ? fmtBytes(m.bytes_on_disk) + ' on disk. ' : 'About ' + fmtBytes(m.approx_bytes) + '. ';
+      text.appendChild(mk('p', '', m.available ? size + (m.note ? m.note + ' ' : '') + m.memory_note : (m.reason || 'Not available on this computer.')));
+      var downloading = job.state === 'downloading' && job.model === m.id;
+      if (downloading) {
+        // The hub writes a large file to disk only once it has it all, so bytes on disk lag the real
+        // download. The bar sweeps (no false percentage) and the figure says what is saved so far.
+        var bar = mk('div', 'sub-bar busy');
+        bar.setAttribute('role', 'progressbar');
+        bar.setAttribute('aria-label', 'Downloading ' + m.label);
+        bar.appendChild(mk('span', 'sub-bar-fill'));
+        text.appendChild(bar);
+        text.appendChild(mk('p', 'row-sub', 'Downloading. ' + fmtBytes(job.bytes) + ' saved so far, of about ' + fmtBytes(job.total) + '.'));
+      }
+      if (job.state === 'error' && job.model === m.id) text.appendChild(mk('p', 'row-sub', 'The download did not finish. Check the internet connection, then try again.'));
+      var confirming = LM.confirm === m.id;
+      if (confirming) text.appendChild(mk('p', 'row-sub', (m.delete_warning ? m.delete_warning + ' ' : '') + 'Deleting frees ' + fmtBytes(m.bytes_on_disk) + '.'));
+      li.appendChild(text);
+      var ctl = mk('div', 'row-ctl');
+      if (!m.available) { /* no actions */ }
+      else if (downloading) {
+        var cancel = mk('button', 'btn secondary small', 'Cancel');
+        cancel.type = 'button'; cancel.addEventListener('click', lmCancel); ctl.appendChild(cancel);
+      } else if (confirming) {
+        var keep = mk('button', 'btn secondary small', 'Keep');
+        keep.type = 'button'; keep.addEventListener('click', function () { LM.confirm = ''; renderLocalModels(); });
+        var del = mk('button', 'btn danger small', 'Delete');
+        del.type = 'button'; del.addEventListener('click', function () { lmDelete(m, true); });
+        ctl.appendChild(keep); ctl.appendChild(del);
+      } else if (m.downloaded) {
+        var d1 = mk('button', 'btn tertiary small', 'Delete');
+        d1.type = 'button'; d1.addEventListener('click', function () { LM.confirm = m.id; renderLocalModels(); });
+        ctl.appendChild(d1);
+      } else {
+        var get = mk('button', 'btn secondary small', m.bytes_on_disk ? 'Resume' : 'Download');
+        get.type = 'button';
+        get.disabled = job.state === 'downloading';
+        get.addEventListener('click', function () { lmDownload(m); });
+        ctl.appendChild(get);
+      }
+      li.appendChild(ctl);
+      list.appendChild(li);
+    })(d.models[i]);
+  }
+}
+function lmDownload(m) {
+  postJson('/local-models/download', { model: m.id }).then(function (reply) {
+    if (!reply.ok) toast('err', reply.message || 'The download could not start.');
+    loadLocalModels();
+  }).catch(function () { toast('err', 'The download could not start.'); });
+}
+function lmCancel() {
+  postJson('/local-models/cancel').then(function () { loadLocalModels(); }).catch(function () {});
+}
+function lmDelete(m, confirmed) {
+  postJson('/local-models/delete', { model: m.id, confirm: confirmed ? '1' : '' }).then(function (reply) {
+    LM.confirm = '';
+    if (!reply.ok) toast('err', reply.message || 'The model could not be deleted.');
+    else toast('ok', m.label + ' deleted.');
+    loadLocalModels();
+  }).catch(function () { toast('err', 'The model could not be deleted.'); });
+}
+
 // -------------------------------------------------------------------- boot
 initMotion();
 initNav();
@@ -3842,6 +5857,7 @@ initKeyInputs();
 initDirtyTracking();
 initServerToasts();
 initAdminToggle();
+initSubtitles();
 var updateClicked = false;
 function showUpdateState(dot, label) {
   el('updates_dot').hidden = !dot;
