@@ -92,36 +92,71 @@ def _taskkill(pid: int, tree: bool) -> None:
             raise PermissionError(f"Windows refused to stop Odicto PID {pid} (exit {result.returncode})")
 
 
-def _stop_owners_above(owners: list, lineage: list) -> None:
+def _non_owner_branch(farthest_owner: int, lineage: list, owner_set: set) -> set:
+    """Return the caller, every non-owner ancestor below ``farthest_owner``, and their
+    descendants, without descending through any owner in ``owner_set``."""
+    chain = [base._own_pid(), *lineage[:lineage.index(farthest_owner)]]
+    keep = set(chain)
+    stack = [pid for pid in chain if pid not in owner_set]
+    visited = set(stack)
+    while stack:
+        pid = stack.pop()
+        try:
+            children = psutil.Process(pid).children(recursive=False)
+        except psutil.NoSuchProcess:
+            continue
+        for child in children:
+            if child.pid in owner_set or child.pid in visited:
+                continue
+            visited.add(child.pid)
+            keep.add(child.pid)
+            stack.append(child.pid)
+    return keep
+
+
+def _stop_owners_above(owners: list, lineage: list) -> list:
     """End the owners that are ancestors of this process, and their other descendants.
 
     Setup started from an owner's tray is inside that owner's tree; ``taskkill /T`` would end
-    the Setup whose Save asked for this restart. Every descendant is read before anything is
-    stopped: a venv launcher stub holds its interpreter in a kill-on-close job, so stopping the
-    stub first ends the interpreter at once, and its other children could no longer be found.
-    Descendants end through their own handles (psutil refuses a handle whose PID was reused);
-    a refusal cancels the restart, as a refused owner does. The owners end last, nearest
-    first, each without ``/T``."""
-    descendants = {}
-    for pid in owners:
-        try:
-            for child in psutil.Process(pid).children(recursive=True):
-                descendants.setdefault(child.pid, child)
-        except psutil.NoSuchProcess:
-            pass
+    the Setup whose Save asked for this restart. Every live owner's descendants are read before
+    anything is stopped: a venv launcher stub holds its interpreter in a kill-on-close job, so
+    stopping the stub first ends the interpreter at once, and its other children could no longer
+    be found. The kept set preserves the caller, every non-owner ancestor below the farthest
+    owner, and their descendants without descending into any owner being stopped. Descendants
+    end through their own handles (psutil refuses a handle whose PID was reused, and distinct
+    handles for a reused PID are both kept); a refusal cancels the restart, as a refused owner
+    does. Live owners end last, nearest first, each without ``/T``; owners that already exited
+    are skipped so a reused PID is never killed."""
     nearest = sorted(owners, key=lineage.index)
-    keep = base.caller_branch(nearest[0], lineage) | set(owners)
-    for pid, child in descendants.items():
-        if pid in keep:
+    live_descendants = []
+    for pid in nearest:
+        try:
+            children = psutil.Process(pid).children(recursive=True)
+        except psutil.NoSuchProcess:
             continue
+        live_descendants.append((pid, children))
+    if not live_descendants:
+        return []
+    owner_set = set(owners)
+    keep = _non_owner_branch(nearest[-1], lineage, owner_set) | owner_set
+    to_kill = []
+    seen = set()
+    for _pid, children in live_descendants:
+        for child in children:
+            if child.pid in keep or child in seen:
+                continue
+            seen.add(child)
+            to_kill.append(child)
+    for child in to_kill:
         try:
             child.kill()
         except psutil.NoSuchProcess:
             pass
         except psutil.AccessDenied as error:
-            raise PermissionError(f"Windows refused to stop PID {pid} under Odicto") from error
-    for pid in nearest:
+            raise PermissionError(f"Windows refused to stop PID {child.pid} under Odicto") from error
+    for pid, _children in live_descendants:
         _taskkill(pid, tree=False)
+    return [pid for pid, _children in live_descendants]
 
 
 def kill_other_odicto_processes(pid_file: Optional[str] = None) -> list:
@@ -185,12 +220,12 @@ def kill_other_odicto_processes(pid_file: Optional[str] = None) -> list:
             raise RuntimeError(f"Could not stop Odicto PID {pid}: {e}; restart cancelled") from e
     if above:
         try:
-            _stop_owners_above(above, lineage)
+            stopped_above = _stop_owners_above(above, lineage)
         except PermissionError:
             raise
         except Exception as e:
             raise RuntimeError(f"Could not stop Odicto PIDs {above}: {e}; restart cancelled") from e
-        killed = sorted(killed + above)
+        killed = sorted(killed + stopped_above)
 
     if killed:
         # taskkill can return before the tree has exited. Direct native PID
