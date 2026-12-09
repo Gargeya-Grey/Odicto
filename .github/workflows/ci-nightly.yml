@@ -1,0 +1,69 @@
+name: CI Nightly
+
+on:
+  schedule:
+    # Run once a day off the top of the hour (07:17 UTC) so slow/secondary
+    # platform runners do not block patch releases.
+    - cron: '17 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  macos-intel:
+    name: platform-macos-26-intel
+    timeout-minutes: 40
+    runs-on: macos-26-intel
+    env:
+      ODICTO_RUNNER_LABEL: macos-26-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install supported Python
+        shell: bash
+        run: |
+          for try in 1 2 3; do
+            uv python install 3.12 && exit 0
+            echo "uv python install failed (try $try of 3)"
+            [ "$try" = 3 ] || sleep 30
+          done
+          exit 1
+      - name: Fresh committed archive, real installer, native smoke and test gate
+        shell: pwsh
+        run: |
+          uv run --no-project --python 3.12 tools/ci_platform_smoke.py --root "$env:RUNNER_TEMP/odicto-installed" --evidence "$env:RUNNER_TEMP/odicto-evidence" --sha $env:GITHUB_SHA
+          if ($LASTEXITCODE -ne 0) { throw 'Fresh installation or installed test gate failed' }
+      - name: Retain exact OS, install, test and smoke evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-macos-26-intel
+          path: ${{ runner.temp }}/odicto-evidence/
+          if-no-files-found: error
+
+  latest-linux:
+    name: platform-ubuntu-26.10-vm
+    timeout-minutes: 45
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install isolated VM tools
+        run: |
+          bash tools/ci_apt_install.sh qemu-system-x86 qemu-utils cloud-image-utils ovmf acl
+      - name: Fresh-install and test real Ubuntu 26.10 guest
+        run: bash tools/ci_latest_linux.sh
+      - name: Retain actual guest OS/kernel and installation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: platform-ubuntu-26.10-vm
+          path: ${{ runner.temp }}/odicto-ubuntu2610-evidence/
+          if-no-files-found: error

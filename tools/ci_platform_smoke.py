@@ -55,11 +55,14 @@ def os_report() -> dict:
 
 
 def validate_platform(label: str, report: dict) -> None:
-    if label in ("macos-26", "macos-26-intel"):
-        major = "26"
+    if label.startswith("macos-"):
+        parts = label.split("-")
+        if len(parts) not in (2, 3) or not parts[1].isdigit() or (len(parts) == 3 and parts[2] != "intel"):
+            raise RuntimeError("Unexpected platform runner label or OS")
+        major = parts[1]
         if report.get("system") != "Darwin" or report.get("macos_version", "").split(".")[0] != major:
             raise RuntimeError("Runner does not provide the requested macOS major version")
-        expected_arch = "x86_64" if label == "macos-26-intel" else "arm64"
+        expected_arch = "x86_64" if len(parts) == 3 else "arm64"
         if report.get("machine") != expected_arch:
             raise RuntimeError("Runner does not provide the requested Mac architecture")
     elif label in ("ubuntu-26.04", "ubuntu-26.10-vm"):
