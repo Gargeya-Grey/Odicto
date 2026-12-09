@@ -109,8 +109,9 @@ GATE = {
     # cue text cut from the segment's own text (9), and the timing label by the weakest segment (4): 2460.
     # Plus 16 for the Subtitle Studio upgrade & review fixes: timed text export (1), personal vocabulary in
     # local/Groq/Gemini (4), engine vocabulary capability (1), /subtitles/engines vocabulary count (1), client-side
-    # studio formatters/editing/nudge/replace/playback/no-dirty/form-submit-guard in Node (9): 2476.
-    "floor": 2476,
+    # studio formatters/editing/nudge/replace/playback/no-dirty/form-submit-guard in Node (9).
+    # Smallest CI platform count: Linux discovers 2475 (macOS 2476).
+    "floor": 2475,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.
