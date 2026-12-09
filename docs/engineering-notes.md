@@ -873,8 +873,9 @@ block 1024. Every figure below is a measurement on that one machine.
   so empty is a miss); an empty whole clip means no speech and stays empty. Pieces get one fixed
   grace period after the whole clip answers or fails: 1.5 s, never past `STT_DEADLINE_SECONDS`
   less 0.5 s (the stage deadline is never shorter). A piece that fails, is late, is empty or names
-  no language leaves the whole clip's text. A failed whole clip uses the pieces only when every
-  piece has text inside the grace period; the first piece that cannot ends that wait. When both
+  no language leaves the whole clip's text, and the first piece that cannot be used ends the wait.
+  A failed whole clip uses the pieces only when every piece has text inside the grace period; its
+  failure still goes to provider health, so a rate limit keeps its cooldown. When both
   fail, the existing failover and local fallback run with their time intact. Rejected: passing the
   stage deadline into the transcriber; it touches the pipeline, failover and about 8 test files to
   close a gap only a Groq answer slower than about 19 s opens. The whole clip waits only on the
@@ -892,3 +893,13 @@ block 1024. Every figure below is a measurement on that one machine.
 - **Limit.** A switch with no pause of 0.45 s stays in one piece and keeps the old behaviour.
   Intra-sentence Hinglish already works in one piece (Whisper detects Hindi and keeps the English
   words in Latin script).
+- **Known gaps, left on purpose.** Each class below came back in three review rounds, so it waits for
+  evidence instead of another patch.
+  - A lead-in quieter than the room but above digital silence (for example -80 dBFS) sets the quiet
+    floor low and can hide a later pause; the clip then stays whole. No real capture has shown it
+    yet. Measure lead-ins on real microphones before the floor rule changes.
+  - A piece that holds only a cough or a click comes back empty, and an empty piece stops the split
+    (an empty piece is a miss, because treating it as silence dropped real words in round 1).
+  - A stalled whole clip waits for its HTTP timeout even when every piece has answered, and the
+    grace period counts from the request deadline, not from what is left of the stage deadline.
+    The cost is a fallback only when Groq takes about 19 s or more.

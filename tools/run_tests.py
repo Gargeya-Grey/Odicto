@@ -85,8 +85,8 @@ GATE = {
     # Plus 2 for the printed Setup fallback and idle recovery from a partial model cache.
     # 1.9.0 (provider health & failover +49, STT resilience +24, AI/app resilience +24, pipeline/HUD/tray +34, setup free tier +7): 1984.
     # 1.9.1 (Setup update check on open, GET /updates, token & cache guards, and the Updates nav dot +21): 2005.
-    # Plus 32 portable checks for Groq speech that keeps each spoken language (tests/test_speech_pieces.py): 2037.
-    "floor": 2037,
+    # Plus 34 portable checks for Groq speech that keeps each spoken language (tests/test_speech_pieces.py): 2039.
+    "floor": 2039,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

@@ -941,6 +941,9 @@ class CloudTranscriber(_LocalWhisperFallback):
         self._whisper: Optional[WhisperTranscriber] = None
         self._whisper_lock = threading.Lock()
         self._prewarmer = Prewarmer()
+        # The whole clip's failure when pause pieces carried the last text; provider
+        # health records it, so a rate limit keeps its cooldown.
+        self.rescued_error: Optional[BaseException] = None
 
     def _whisper_fallback(
         self, audio: Union[str, np.ndarray], reason: str, allow: bool = True,
@@ -1000,6 +1003,7 @@ class CloudTranscriber(_LocalWhisperFallback):
         running local Whisper; the pipeline then owns the single fallback run.
         """
         del mode
+        self.rescued_error = None
         if isinstance(audio, np.ndarray) and audio.size == 0:
             return ""
         url, api_key, model = self._endpoint()
@@ -1022,6 +1026,7 @@ class CloudTranscriber(_LocalWhisperFallback):
                 audio, pieces, audio_bytes, audio_format, url, api_key, model
             )
             if text is not None:
+                self.rescued_error = error
                 return text
             reason = (str(error) or type(error).__name__) if error is not None else "missing or invalid transcript"
             return self._whisper_fallback(audio, reason, allow_local_fallback, error=error)
@@ -1082,7 +1087,7 @@ class CloudTranscriber(_LocalWhisperFallback):
         Whisper decodes each request in one language. The whole clip keeps the
         best punctuation; a piece that hears another language means the whole
         clip translated or dropped that part, so the joined pieces win.
-        Returns ``(text, None)`` or ``(None, error of the whole clip)``.
+        Returns ``(text, error of the whole clip or None)``; text is None when nothing usable came back.
         """
         flat = _mono(audio)
         rate = int(Config.SAMPLE_RATE or 16000)
@@ -1113,14 +1118,10 @@ class CloudTranscriber(_LocalWhisperFallback):
         whole_text = _transcript_from_payload(whole) if whole is not None else None
         if whole_text == "":
             return "", None  # the whole clip heard no speech; pieces never add any
-        # Fixed bounds, so the pipeline's failover and fallback keep their turn. The
-        # per-request deadline is never longer than the stage deadline.
+        # A fixed bound, so the pipeline's failover and fallback keep their turn. The
+        # wait ends early once a piece cannot be used, because the split can no longer win.
         left = deadline - (time.monotonic() - started) - PIECE_DEADLINE_MARGIN_SECONDS
-        grace = max(0.0, min(PIECE_GRACE_SECONDS, left))
-        if whole_text is not None:
-            futures_wait(piece_futures, timeout=grace)
-        else:
-            _wait_for_usable_pieces(piece_futures, grace)
+        _wait_for_usable_pieces(piece_futures, max(0.0, min(PIECE_GRACE_SECONDS, left)))
         piece_texts = [_piece_text(f) for f in piece_futures]
         usable = all(piece_texts)
         if whole_text is not None:
@@ -1130,7 +1131,7 @@ class CloudTranscriber(_LocalWhisperFallback):
             return whole_text, None
         if usable:
             print(f"Groq STT used {len(pieces)} pieces (whole clip failed)", flush=True)
-            return join_pieces(piece_texts), None
+            return join_pieces(piece_texts), whole_error
         return None, whole_error
 
 
@@ -1422,7 +1423,11 @@ def transcribe_cloud_with_failover(
             if not err.is_failover_eligible:
                 break
             continue
-        health.record_success("stt", name)
+        rescued = getattr(engine, "rescued_error", None)
+        if isinstance(rescued, BaseException):
+            health.record_failure("stt", name, classify_provider_error(rescued))
+        else:
+            health.record_success("stt", name)
         route["used"] = name
         route["failover"] = name != primary
         return text or "", route
