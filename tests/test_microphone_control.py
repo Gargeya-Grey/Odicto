@@ -122,6 +122,27 @@ class TestMicrophoneDiscoveryAndResolution(unittest.TestCase):
         # Two different full names on the same preferred API: never guess.
         self.assertEqual([r["name"] for r in rows], ["Microphone (Yeti Stereo Microph"])
 
+    def test_list_input_devices_expands_a_cut_that_ended_in_a_space(self):
+        devices = [
+            {"index": 0, "name": "Headset Microphone (Jabra Link ", "hostapi": 0, "max_input_channels": 1},
+            {"index": 1, "name": "Headset Microphone (Jabra Link 380)", "hostapi": 2, "max_input_channels": 1},
+        ]
+
+        def query_devices(device=None, kind=None):
+            if kind == "input":
+                return dict(devices[0])
+            if device is None:
+                return [dict(d) for d in devices]
+            return dict(devices[int(device)])
+
+        fake_default = MagicMock()
+        fake_default.device = [0, 4]
+        with patch.object(recorder.sd, "query_devices", side_effect=query_devices), \
+                patch.object(recorder.sd, "query_hostapis", side_effect=_fake_sd_query_hostapis), \
+                patch.object(recorder.sd, "default", fake_default):
+            rows = list_input_devices()
+        self.assertEqual([r["name"] for r in rows], ["Headset Microphone (Jabra Link 380)"])
+
     def test_list_input_devices_never_raises_when_portaudio_fails(self):
         with patch.object(recorder.sd, "query_devices", side_effect=RuntimeError("no audio")):
             self.assertEqual(list_input_devices(), [])

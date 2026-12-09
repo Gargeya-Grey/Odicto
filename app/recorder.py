@@ -38,7 +38,9 @@ def _full_device_name(name: str, host_api_name: str, devices, hostapis=None) -> 
     matches keep the original name. Metadata only; never raises.
     """
     try:
-        if host_api_name != "MME" or not isinstance(name, str) or len(name) != _MME_NAME_LIMIT:
+        # A cut that ends in a space arrives stripped, so 29 or 30 characters can also be a cut.
+        if host_api_name != "MME" or not isinstance(name, str) or not (
+                _MME_NAME_LIMIT - 2 <= len(name) <= _MME_NAME_LIMIT):
             return name
         prefix = name.strip().lower()
         if not prefix:
