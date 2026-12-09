@@ -334,6 +334,46 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         local.assert_called_once()
         self.assertLess(elapsed, 2.0)
 
+    def test_failed_piece_ends_the_wait_when_the_whole_clip_answered(self):
+        release = threading.Event()
+        with patch.object(transcriber, "PIECE_GRACE_SECONDS", 3.0):
+            try:
+                started = time.monotonic()
+                text, _fake, _local = self._run({
+                    "whole": {"text": "whole text", "language": "English"},
+                    self.first: RuntimeError("HTTP 500"),
+                    self.second: lambda: release.wait(5) and {"text": "late", "language": "Hindi"},
+                })
+                elapsed = time.monotonic() - started
+            finally:
+                release.set()
+        self.assertEqual(text, "whole text")
+        self.assertLess(elapsed, 1.5)
+
+    def test_pieces_that_rescue_a_rate_limited_whole_clip_keep_the_cooldown(self):
+        from provider_health import provider_health
+
+        limited = RuntimeError("HTTP 429 rate limit")
+        limited.status_code = 429
+        fake = _FakeGroq(self.audio.size, {
+            "whole": limited,
+            self.first: {"text": "one", "language": "English"},
+            self.second: {"text": "two", "language": "English"},
+        })
+        backend = transcriber.CloudTranscriber("groq")
+        backend._endpoint = lambda: ("https://example.invalid/transcribe", "synthetic-key", "whisper-large-v3-turbo")
+        health = provider_health()
+        health.reset()
+        self.addCleanup(health.reset)
+        with patch.object(transcriber, "_post_bytes", side_effect=fake.post), patch.object(
+            transcriber, "encode_upload_audio", side_effect=fake.encode
+        ), patch.object(Config, "GEMINI_TRANSCRIBE_LANGUAGE", ""), patch.object(
+            Config, "GEMINI_TRANSCRIBE_VOCABULARY", ""
+        ):
+            text, route = transcriber.transcribe_cloud_with_failover(backend, self.audio, allow_failover=False)
+        self.assertEqual((text, route["used"]), ("one two", "groq"))
+        self.assertFalse(health.is_available("stt", "groq"))
+
     def test_grace_period_stays_inside_the_speech_deadline(self):
         release = threading.Event()
         with patch.object(Config, "STT_DEADLINE_SECONDS", 0.7):
