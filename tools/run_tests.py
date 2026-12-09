@@ -93,8 +93,8 @@ GATE = {
     # Plus 5 for waiting out a short provider limit on the same engine (live Gemini free tier).
     # Plus 42 for the engines review round 1, +45 for round 2, +72 for round 3, +3 for text-matched word alignment,
     # +30 for round 4, +16 for the Subtitle Studio upgrade & review fixes.
-    # Smallest CI platform count: Linux discovers 2509 (macOS 2510).
-    "floor": 2509,
+    # Smallest CI platform count: Linux discovers 2510 (macOS 2511).
+    "floor": 2510,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

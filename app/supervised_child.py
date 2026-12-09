@@ -89,6 +89,7 @@ class SupervisedChild:
         self._observed = False
         self._done = threading.Event()  # set once the callback has returned
         self._stop_wanted = False
+        self._stopping = 0  # active blocking stop_process() calls in flight
         self._attempts = 0
         self._last_attempt = 0.0
         self._said = False
@@ -188,17 +189,33 @@ class SupervisedChild:
         """Ask the child to end and keep asking (the observer and ``poll()`` repeat it) until its exit is seen.
         With ``wait`` it blocks one terminate-then-kill round. True if the process has exited; the owner is told
         through ``poll()``, never from here."""
-        self._stop_wanted = True
+        signal_now = False
+        force = False
+        with self._lock:
+            self._stop_wanted = True
+            if wait:
+                self._stopping += 1
+                self._attempts += 1
+                self._last_attempt = time.monotonic()
+            elif self._stopping == 0:
+                self._attempts += 1
+                self._last_attempt = time.monotonic()
+                signal_now = True
+                force = self._attempts > 1
         try:
             if self.proc.stdin is not None:
                 self.proc.stdin.close()  # a worker that reads stdin sees EOF and ends by itself
         except (OSError, ValueError):
             pass
         if wait:
-            self._attempts += 1
-            stop_process(self.proc)
-        else:
-            self._attempt()
+            try:
+                stop_process(self.proc)
+            finally:
+                with self._lock:
+                    self._stopping -= 1
+                    self._last_attempt = time.monotonic()
+        elif signal_now:
+            self._signal(force)
         return self._exited()
 
     def _exited(self) -> bool:
@@ -207,11 +224,9 @@ class SupervisedChild:
         except Exception:
             return False
 
-    def _attempt(self) -> None:
-        self._attempts += 1
-        self._last_attempt = time.monotonic()
+    def _signal(self, force: bool) -> None:
         try:
-            if self._attempts > 1:
+            if force:
                 self.proc.kill()
             else:
                 self.proc.terminate()
@@ -219,9 +234,18 @@ class SupervisedChild:
             pass
 
     def _retry_stop(self) -> None:
-        if not self._stop_wanted or time.monotonic() - self._last_attempt < STOP_RETRY_S:
-            return
-        self._attempt()
-        if self._attempts >= 3 and not self._said:
-            self._said = True
+        with self._lock:
+            if not self._stop_wanted or self._stopping > 0:
+                return
+            now = time.monotonic()
+            if now - self._last_attempt < STOP_RETRY_S:
+                return
+            self._attempts += 1
+            self._last_attempt = now
+            force = self._attempts > 1
+            announce = self._attempts >= 3 and not self._said
+            if announce:
+                self._said = True
+        self._signal(force)
+        if announce:
             say("Odicto could not stop a background process yet; it keeps trying.")

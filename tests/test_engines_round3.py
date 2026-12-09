@@ -243,6 +243,31 @@ class TestSupervisedChild(unittest.TestCase):
         self.assertTrue(child.wait_observed(5))
         self.assertEqual(order, [("exit", [b"one\n", b"two\n", b"three\n"])])
 
+    def test_poll_does_not_retry_kill_while_a_blocking_stop_is_in_flight(self):
+        proc = StubbornProc()
+        child = sc.SupervisedChild(proc, lambda c: None)
+        entered, release = threading.Event(), threading.Event()
+
+        def slow_stop(p):
+            entered.set()
+            release.wait(5)
+            return False
+
+        with mock.patch.object(sc, "stop_process", slow_stop):
+            stopper = threading.Thread(target=child.stop, daemon=True)
+            stopper.start()
+            self.assertTrue(entered.wait(2))
+            child.poll()
+            time.sleep(0.05)  # past STOP_RETRY_S while stop_process is still running
+            child.poll()
+            self.assertEqual((proc.terminated, proc.killed), (0, 0),
+                             "poll must not bypass an active stop_process with a premature kill")
+            release.set()
+            stopper.join(2)
+        time.sleep(0.05)
+        child.poll()
+        self.assertEqual(proc.killed, 1, "once stop_process returns, retries resume if still alive")
+
 
 class TestAJobKeepsItsWorkerUntilTheExitIsSeen(unittest.TestCase):
     def setUp(self):
