@@ -115,24 +115,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # consent, progress, failure and result screens, downloads) and the Speech view's Local models section, with their
 # script. Every list in them is filled from /subtitles/engines and /local-models. Before rebasing, the previous
 # template reproduced every old golden. Every state changed by the same 1055 lines and nothing else.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': 'c7d18745bb32eec3036a9e7c5237b80cbb6b6eade7bb5ce452bcd996938fe9d5',
- 'provider_meta': '9d1f138d34122a9f81c98da751e26dd45c531d63a788b724313af5b5ab17965f',
- 'provider_openrouter': '7a5cda992891046f4498676aabee99b144c9f0a08a59429c37f28ab61f9dc60c',
- 'provider_gemini': '18a5c56668c21ce5479f82d89b7fdfe197bae50da238d39c8c4f4684ee096b40',
- 'provider_ollama': 'aab1a1e12cbe891db19a989543af7fe800c50f213382c8928519177dcff32eca',
- 'provider_none': 'c7d18745bb32eec3036a9e7c5237b80cbb6b6eade7bb5ce452bcd996938fe9d5',
- 'provider_groq': '5c9ace69cd3bc43a2c82d46cbc756c3939fc8491184351380c613a4e15cbfefc',
- 'polish_enabled': '2e1b0abff241e2c25bca0b13d758cd34f31caaf9c151b7e061faaff2498a2916',
- 'history_and_custom': '7a548ddb57118aca630d26e6f90524b93838ad53d68761219d485a3fb8a2321e',
- 'hotkey_short': 'a6f3042bf08921679c108a96f748c86ea5dd730ee590ae2f0f3d6edd43e34695',
- 'stt_gemini': '8132ad5a6ab7f4e7028653b5a4528dddaaa231dd7cbdf5ab9da937a89f3aebc2',
- 'prompt_from_file': 'e9be34c294c984c0383b81467a7bce86e61cee061524eae60cdd301ad6500720',
- 'prompt_from_inline_env': '8826c304f291215a911e24927a7c242691e06b100a8f1d1fb727fee57c813ff9',
- 'msg_ok': '2a54887f07bc5779701171935975e7ea69d01e2b66fc53b2a4b0741e65604fa3',
- 'msg_err': '196b34f186223522a6bc97a4037ef1f04c5ba326e439956b84cf4a0f748883bd',
- 'msg_neutral': 'ed700960e4b2fffc17a057d55cb10c7d7be1aa750d34169ac72de7cf16dfa6e3',
- 'admin_on': '30879c1c9e763c0a7e1e2f4fa8110cb6bb559d13b72bb00e968818c782080d6f',
- 'admin_unavailable': '4496f5d56618c237ca78f0f0cb96b379a856087174afb7d984737c4c760320e1'}
+# 2026-12-09: Speech > Whisper gained the "Use Whisper when the cloud fails" switch (LOCAL_SPEECH_BACKUP,
+# hidden while Whisper is the engine), the section note says "Optional backup", and its help text says audio
+# stays in memory to retry later (no background auto-retry). Every state changed only on those lines.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': 'b9d86463422f5aacfe62dbe22f5a8ae1064f9a902566702925c404bbd2add142',
+ 'provider_meta': '49e2e890c9422f61725775e9a74ba71bfe981663250b1649bfdea1b9a1f4e21c',
+ 'provider_openrouter': '86b78eacc5a865dba228aa65690661c35d9a51d70cd9825e9054004ec1b3907d',
+ 'provider_gemini': 'ef87f1e74422ede064f60bbb6f1154334f0f17f639c9e025f8d73a1b1a26516b',
+ 'provider_ollama': 'ae93930b5daf64f5cec68effe44bedce03a19b900ce8013c4fad3ca49623dcfd',
+ 'provider_none': 'b9d86463422f5aacfe62dbe22f5a8ae1064f9a902566702925c404bbd2add142',
+ 'provider_groq': '199f8086e285e64f64a7e48e44dfc744ce3f86c3816040303302671b23e59de1',
+ 'polish_enabled': '02f8b2c30aba0b99e6c6ef6073ad6cee6975fd34d6863b114cec8bf626e156f7',
+ 'history_and_custom': '13f12135dca4a6fa1d7df3c45fb9c9cdc536bef0b2a06c399abc8dca0b4566f3',
+ 'hotkey_short': '7ae67e8a9ff3ca27a573ce6507e25d31fea350d96d201cc7b8e407448de1d45d',
+ 'stt_gemini': '66651482d1e59ac535dd26eef9de9d82ffef565cf0ac12142966c0a475210f84',
+ 'prompt_from_file': 'a927cad0cc309efa0268d24d91bd67dcd633de3955b3f9c98b391acbaee81c4f',
+ 'prompt_from_inline_env': '5848e3f338f5c8dc4cebb2e9505038ffa642b0078b97038e71b2c7aaa005ca13',
+ 'msg_ok': 'c2a63ff8d3b5c0b06443c461db327f2830db6f07e1b5e9a10a5e72bd40b22f37',
+ 'msg_err': '5098e80e6d7f1d0ad042945a27bf5ebba98e251811fc1bc0232d4fdf3137ab6a',
+ 'msg_neutral': '991dac2926aac6f1a839f09b4ceb410b10275f0df40fc712a434c790eb528634',
+ 'admin_on': 'b61c3c660516870fe155138566a059c6dcfa77cf3b2294e67c1be4f974c45a43',
+ 'admin_unavailable': '39beff80b7a553da6cbba10812a198bf8c84209025da7365d720a184892f5ffa'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

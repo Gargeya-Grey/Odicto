@@ -11,6 +11,7 @@ the owner's hands plus `log_report.py`, and what proves it.
 | F7 live dictation | [live-f7.md](live-f7.md) | interim captions in the pill; one insert at stop |
 | Vocabulary and Polish | [vocabulary-polish.md](vocabulary-polish.md) | spelling hints reach STT, F8 applies editing guidance to a selection or supported field |
 | Managed installation, migration and updates | [managed-install.md](managed-install.md) | Setup confirms Mac permission grants, due update checks leave startup available, a ready update applies on the next start |
+| Words never lost (F9) | [words-never-lost.md](words-never-lost.md) | Wi-Fi off: audio kept, no Whisper; Wi-Fi on: text arrives in its scripts; F9 brings it back |
 | Cancel (Esc) | [cancel.md](cancel.md) | `Cancelled. Nothing inserted.`; nothing pasted |
 | The leaf HUD | [hud-leaf.md](hud-leaf.md) | offscreen renders of every state at 100 % and 200 %; owner accepts the look; `hud_lag` ≤ 1 s |
 | Setup shell (agent alone) | [setup-shell.md](setup-shell.md) | isolated Setup loads, views switch, run card reads "Not running" |

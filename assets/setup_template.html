@@ -1492,8 +1492,15 @@ button.cue-time:active { transform: scale(0.97); }
           </section>
 
           <section class="sect" aria-labelledby="h_whisper">
-            <div class="sect-label"><h2 id="h_whisper">Whisper on this computer</h2><span class="sect-note" id="stt-whisper-fallback-note"__STT_WHISPER_HIDDEN_SECOND__>Fallback for the cloud engine</span></div>
+            <div class="sect-label"><h2 id="h_whisper">Whisper on this computer</h2><span class="sect-note" id="stt-whisper-fallback-note"__STT_WHISPER_HIDDEN_SECOND__>Optional backup for the cloud engine</span></div>
             <ul class="group">
+              <li class="row" id="stt-local-backup-row"__STT_WHISPER_HIDDEN_SECOND__>
+                <div class="row-text"><h3 id="t_local_backup">Use Whisper when the cloud fails</h3><p>Off: Odicto keeps your audio in memory only so you can retry it later, and no model is downloaded or loaded. On: Whisper downloads its model and runs on this computer when every cloud service fails.</p></div>
+                <div class="row-ctl">
+                  <label class="switch"><input type="checkbox" data-select="LOCAL_SPEECH_BACKUP" aria-labelledby="t_local_backup"__BACKUP_CHECKED__><span class="switch-track"><span class="switch-thumb"></span></span></label>
+                  <select name="LOCAL_SPEECH_BACKUP" id="LOCAL_SPEECH_BACKUP" class="visually-hidden" tabindex="-1" aria-hidden="true"><option value="false"__BACKUP_OFF__>Off</option><option value="true"__BACKUP_ON__>On</option></select>
+                </div>
+              </li>
               <li class="row block">
                 <div class="row-grid">
                   <div>
@@ -2902,6 +2909,8 @@ function syncSttProvider() {
   });
   var note = el('stt-whisper-fallback-note');
   if (note) note.hidden = (v === 'whisper');
+  var backupRow = el('stt-local-backup-row');
+  if (backupRow) backupRow.hidden = (v === 'whisper');
   var choices = document.querySelectorAll('.choice[data-stt]');
   for (var i = 0; i < choices.length; i++) {
     var value = choices[i].getAttribute('data-stt');

@@ -12,8 +12,13 @@ from theme import PRESETS as THEME_PRESETS, parse_theme
 load_dotenv(DATA_ROOT / ".env", override=True)
 
 
+def parse_bool(value: str) -> bool:
+    """How every boolean .env value reads: true, 1 or yes, in any case."""
+    return (value or "").strip().lower() in ("true", "1", "yes")
+
+
 def _env_bool(name: str, default: str = "true") -> bool:
-    return os.getenv(name, default).lower() in ("true", "1", "yes")
+    return parse_bool(os.getenv(name, default))
 
 
 # Human-readable notes about bad or out-of-range env values, filled while the
@@ -146,6 +151,9 @@ ENV_DEFAULTS: dict[str, str] = {
     "GEMINI_TRANSCRIBE_MODE": "smart",
     "GEMINI_TRANSCRIBE_LANGUAGE": "",
     "GEMINI_TRANSCRIBE_VOCABULARY": "",
+    # true = local Whisper runs when every cloud speech service fails. false keeps the
+    # audio in RAM so the recovery key (F9) or tray can retry it without loading a model.
+    "LOCAL_SPEECH_BACKUP": "false",
     # Cloud speech-to-text. The same provider and model serve raw dictation,
     # AI mode, and (when LIVE_STT_PROVIDER=auto) the F7 tap.
     "GROQ_API_KEY": "",
@@ -197,6 +205,7 @@ ENV_DEFAULTS: dict[str, str] = {
     "STT_DEADLINE_SECONDS": "20",
     "LLM_DEADLINE_SECONDS": "30",
     "CANCEL_HOTKEY": "esc",
+    "RECOVER_HOTKEY": "f9",
     "LOG_TRANSCRIPTS": "false",
     "POLISH_MAX_CHARS": "1200",
     "PLAY_AUDIO_CUES": "true",
@@ -644,6 +653,9 @@ class Config:
     LLM_DEADLINE_SECONDS: float = _env_float("LLM_DEADLINE_SECONDS", 3.0, 600.0)
     # Key that cancels a running PROCESSING stage. Never suppressed. Blank disables.
     CANCEL_HOTKEY: str = _default_env("CANCEL_HOTKEY").strip().lower()
+    # Key that brings back what you said: retries kept speech or pastes the last spoken text.
+    RECOVER_HOTKEY: str = _default_env("RECOVER_HOTKEY").strip().lower()
+    LOCAL_SPEECH_BACKUP: bool = _env_bool("LOCAL_SPEECH_BACKUP", _def("LOCAL_SPEECH_BACKUP"))
     # false = dictation.log records only lengths and timings, never text.
     LOG_TRANSCRIPTS: bool = _env_bool("LOG_TRANSCRIPTS", _def("LOG_TRANSCRIPTS"))
     # Polish is skipped for transcripts longer than this. 0 = no limit.
@@ -923,11 +935,14 @@ class Config:
     def live_key_rejected_stt_provider(cls) -> str:
         """Speech backend that makes the text when Google refused the Gemini Live key.
 
-        A batch call with the same key is refused too, so Gemini gives way to local Whisper.
-        The pipeline and the HUD's message both read this.
+        A batch call with the same key is refused too, so Gemini gives way to local Whisper
+        when LOCAL_SPEECH_BACKUP is on; otherwise "" (no service: the audio is kept for the
+        recovery key). The pipeline and the HUD's message both read this.
         """
         provider = cls.effective_stt_provider()
-        return "whisper" if provider == "gemini" else provider
+        if provider != "gemini":
+            return provider
+        return "whisper" if cls.LOCAL_SPEECH_BACKUP else ""
 
     @classmethod
     def effective_live_stt_provider(cls) -> str:
@@ -1034,6 +1049,33 @@ class Config:
                 raise
             return ""
         return value
+
+    @classmethod
+    def effective_recover_hotkey(cls) -> str:
+        """RECOVER_HOTKEY, or "" when it is blank, invalid or shares a primary key with another shortcut."""
+        value = cls.RECOVER_HOTKEY
+        if not value:
+            return ""
+        others = [cls.HOTKEY, cls.AI_HOTKEY, cls.LIVE_HOTKEY, cls.RESET_CONTEXT_HOTKEY,
+                  cls.CANCEL_HOTKEY, cls.POLISH_HOTKEY, *cls.CTRL_KEEP_CONTEXT_KEYS]
+        if not cls.AI_HOTKEY and cls.AI_MODIFIER:
+            others.append(cls.AI_MODIFIER)
+        try:
+            modifiers, primary = parse_hold_hotkey(value)
+            for modifier in modifiers:
+                normalize_modifier_name(modifier)  # raises for an unknown modifier
+            taken = {parse_hold_hotkey(key)[1] for key in others if key}
+        except ValueError:
+            modifiers, primary, taken = (), "", set()
+        # Without a modifier only a function key: any other key (a letter, space, enter, an
+        # arrow) is part of normal typing, and the hook would swallow it.
+        typing_key = not modifiers and not re.fullmatch(r"f([1-9]|1[0-9]|2[0-4])", primary)
+        if primary and primary not in taken and not typing_key:
+            return value
+        warning = f"RECOVER_HOTKEY '{value}' is invalid or already bound; the recovery key is disabled."
+        if warning not in cls.CONFIG_WARNINGS:
+            _warn_config(warning)
+        return ""
 
     @classmethod
     def effective_polish_hotkey(cls):
@@ -1305,6 +1347,7 @@ class Config:
             cls.effective_stt_provider(),
             _source_of("STT_PROVIDER"),
         )
+        add("Speech to text", "Local backup", cls.LOCAL_SPEECH_BACKUP, _source_of("LOCAL_SPEECH_BACKUP"))
         add("Speech to text", "Live STT provider", cls.LIVE_STT_PROVIDER, _source_of("LIVE_STT_PROVIDER"))
         add(
             "Speech to text",
@@ -1368,6 +1411,7 @@ class Config:
         add("Timing", "STT deadline (s)", cls.STT_DEADLINE_SECONDS, _source_of("STT_DEADLINE_SECONDS"))
         add("Timing", "LLM deadline (s)", cls.LLM_DEADLINE_SECONDS, _source_of("LLM_DEADLINE_SECONDS"))
         add("Timing", "Cancel hotkey", cls.CANCEL_HOTKEY or "(disabled)", _source_of("CANCEL_HOTKEY"))
+        add("Timing", "Recovery hotkey", cls.effective_recover_hotkey() or "(disabled)", _source_of("RECOVER_HOTKEY"))
         add("Timing", "Log transcripts", cls.LOG_TRANSCRIPTS, _source_of("LOG_TRANSCRIPTS"))
         add("Timing", "Polish max chars", cls.POLISH_MAX_CHARS, _source_of("POLISH_MAX_CHARS"))
         add("Timing", "Audio cues", cls.PLAY_AUDIO_CUES, _source_of("PLAY_AUDIO_CUES"))

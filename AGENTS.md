@@ -151,8 +151,9 @@ supplied it) with:
   When the Live call fails while you speak, the leaf says "Captions off" and, with no captions
   on the card yet, the card says why and that the text still arrives. A rejected
   Gemini key names the service that makes the text, `Config.live_key_rejected_stt_provider()`
-  (Groq, OpenRouter or local Whisper; Gemini gives way to local Whisper), the same call
-  `_run_stt` makes. F7 leaves its final text on the clipboard outside terminals; no
+  (Groq, OpenRouter or local Whisper; Gemini gives way to local Whisper only with
+  `LOCAL_SPEECH_BACKUP=true`, else `""` and the card says the words are kept for the
+  recovery key), the same call `_run_stt` makes. F7 leaves its final text on the clipboard outside terminals; no
   caret worker, tail replacement or delayed clipboard restoration remains.
   Keyboard lib name for `` ` `` is `grave`.
   Avoid Alt chords (browser focus loss on Alt release).
@@ -187,9 +188,16 @@ supplied it) with:
   speech models are selected there by slug (for example `x-ai/grok-stt-1.0`).
   `GEMINI_TRANSCRIBE_MODE=smart|verbatim` applies only when the
   speech backend is Gemini. `auto` uses Gemini when a Gemini key is saved,
-  otherwise Whisper. A cloud choice with no key, and any speech error, falls
-  back to Whisper. First Whisper load downloads model weights (~75MB for
-  `tiny.en`) only when Whisper is the active or fallback backend.
+  otherwise Whisper. A cloud choice with no key uses Whisper. When every cloud
+  speech service fails, `LOCAL_SPEECH_BACKUP=false` (default) keeps the audio in
+  RAM (`app/speech_recovery.py`, at most 5 captures, 10 minutes each) and shows
+  "Speech failed · F9 to retry" (or "see tray" when no recovery key bound). `true` runs local
+  Whisper instead (the old behaviour). `RECOVER_HOTKEY=f9` brings back what you said: it
+  acts on the newest capture — retrying kept audio now and pasting it (Esc cancels), or pasting
+  the last spoken text of the last 10 minutes (raw, F7, and AI mode all preserve spoken words
+  before paste). The tray also offers "Retry kept speech" without pasting. Audio and text never
+  reach disk or the log. First Whisper load downloads model weights (~75MB for
+  `tiny.en`) only when Whisper is the active or chosen backup backend.
 - **HUD style:** five keys choose how the HUD leaf looks: `HUD_WAVEFORM=reach|stream`,
   `HUD_TEXTURE=veins|plain`, `HUD_EDGE=rim|soft`, `HUD_SHAPE=leaf|capsule` and
   `HUD_SIZE=1x|1.3x|1.5x` (the first value of each is the default). A blank or unknown value
@@ -438,7 +446,8 @@ CPU when its bounded CUDA probe fails, and always on macOS. `SAMPLE_RATE` must b
 - **Recorder:** an overflow or callback gap keeps the audio, processes it, and flags the HUD
   (`Mic gap · check text`). Only a dead stream with no audio errors. Reconnect refreshes
   PortAudio and falls back to the default device.
-- **Pipeline:** cloud STT that errors or times out falls back to local Whisper. An AI timeout
+- **Pipeline:** cloud STT that errors or times out keeps the audio for a cloud retry, or runs
+  local Whisper with `LOCAL_SPEECH_BACKUP=true`. An AI timeout
   keeps the raw text. Cancel and late results never paste. Init retries with backoff and leaves
   no zombie. Shutdown removes hooks before it takes the lifecycle lock (3 s timeout) and ends
   an in-progress paste's restore wait early. In toggle mode the AI selection probe starts at capture start. Whisper

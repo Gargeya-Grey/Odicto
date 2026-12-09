@@ -97,7 +97,7 @@ class TestSelectionProtection(_Base):
                 self.assertEqual(status_label(GuiState.ERROR, last_status=app.last_status,
                                               notice_detail=app.last_notice_detail), label)
                 kept = app.recent_dictations()
-                self.assertEqual([(e["text"], e["mode"]) for e in kept], [("hello world", "ai")])
+                self.assertEqual([(e["text"], e["mode"]) for e in kept], [("hello world", "spoken")])
 
     def test_ai_timeout_with_a_selection_keeps_it(self):
         app = self._ai_app(selection="Highlighted text.")
@@ -235,6 +235,8 @@ class TestCloudSpeechFailover(_Base):
     def setUp(self):
         super().setUp()
         self.stack.enter_context(patch.object(Config, "effective_stt_provider", return_value="groq"))
+        # The opt-in local backup; tests/test_words_never_lost.py covers the default.
+        self.stack.enter_context(patch.object(Config, "LOCAL_SPEECH_BACKUP", True))
 
     def _run(self, primary, backups=None, keys=("GROQ_API_KEY",)):
         for key in keys:
@@ -290,6 +292,7 @@ class TestCloudSpeechFailover(_Base):
 class TestLiveRateLimit(_Base):
     def setUp(self):
         super().setUp()
+        self.stack.enter_context(patch.object(Config, "LOCAL_SPEECH_BACKUP", True))
         self.stack.enter_context(patch.object(Config, "effective_stt_provider", return_value="gemini"))
         self.stack.enter_context(patch.object(Config, "effective_live_stt_provider",
                                               return_value="gemini"))
@@ -523,6 +526,23 @@ class TestTray(_QtCase):
         self.assertEqual([c.args[0] for c in write.call_args_list], [long_text, "newest & best"])
         actions[-1].trigger()
         self.assertEqual(app.recent_dictations(), [])
+        self.assertFalse(hud._recent_menu.isEnabled())
+
+    def test_kept_audio_alone_offers_a_retry_and_clear_history(self):
+        import time
+        import speech_recovery
+        app, hud = self._hud([])
+        app._speech_keeper = speech_recovery.SpeechKeeper()
+        app._speech_keeper.keep(np.ones(1600, dtype=np.float32), now=time.monotonic())
+        hud._refresh_tray()
+        self.assertTrue(hud._recent_menu.isEnabled())
+        actions = [a for a in hud._recent_menu.actions() if not a.isSeparator()]
+        self.assertEqual([a.text() for a in actions], ["Retry kept speech", "Clear history"])
+        with patch.object(app, "retry_kept_speech_now", return_value=True) as retry:
+            actions[0].trigger()
+        retry.assert_called_once_with()
+        actions[1].trigger()
+        self.assertEqual(app.kept_speech_count(), 0)
         self.assertFalse(hud._recent_menu.isEnabled())
 
     def test_tooltip_names_the_active_providers(self):

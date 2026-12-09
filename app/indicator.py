@@ -316,6 +316,8 @@ SUCCESS_NOTICE_LABELS = {
     "ai_rate_limited": "AI limit hit · raw text",
     "ai_key_rejected": "AI key rejected · Setup",
     "ai_failover": "Backup AI used",
+    # Kept speech was transcribed later and pasted.
+    "speech_recovered": "Speech recovered",
 }
 SUCCESS_STATUSES = ("success",) + tuple(SUCCESS_NOTICE_LABELS)
 # Nothing was inserted. "init_error" stays up until init succeeds.
@@ -331,13 +333,17 @@ ERROR_STATUS_LABELS = {
     "ai_kept_selection": "AI failed · text kept",
     "polish_rate_limited": "Polish limit hit · try again",
     "polish_key_rejected": "Polish key rejected · Setup",
+    # Every speech service failed: the audio is kept in RAM (app.last_notice_detail names the key).
+    "speech_kept": "Speech failed · audio kept",
+    "speech_ready": "Text ready · see tray",
+    "nothing_to_recover": "Nothing to bring back",
 }
 ERROR_STATUSES = ("error", "init_error", "preflight") + tuple(ERROR_STATUS_LABELS)
 # Notices whose label app.last_notice_detail may replace with provider names.
 DETAIL_NOTICES = frozenset({
     "stt_rate_limited", "stt_key_rejected", "stt_failover",
     "ai_rate_limited", "ai_key_rejected", "ai_failover", "ai_kept_selection",
-    "polish_rate_limited", "polish_key_rejected",
+    "polish_rate_limited", "polish_key_rejected", "speech_kept", "speech_ready",
 })
 _NOTICE_DETAIL_MAX = 40
 
@@ -388,10 +394,25 @@ def _format_hotkey_label(chord: str, fallback: str = "F7") -> str:
     return "+".join(parts) if parts else fallback
 
 
-def live_failure_message(status: Optional[str], provider: str, live_hotkey: Optional[str] = None) -> str:
-    """The caption card's text for a failed Live call; empty for any other status."""
+def hotkey_label(chord: str) -> str:
+    """A configured shortcut as the HUD writes it (``ctrl+f9`` -> ``Ctrl+F9``); "" when blank."""
+    return _format_hotkey_label(chord, fallback="")
+
+
+def live_failure_message(status: Optional[str], provider: str, live_hotkey: Optional[str] = None,
+                         recover_hotkey: Optional[str] = None) -> str:
+    """The caption card's text for a failed Live call; empty for any other status.
+
+    ``recover_hotkey``: the recovery shortcut that bound ("" none); None reads the config.
+    """
     key_label = _format_hotkey_label(Config.LIVE_HOTKEY if live_hotkey is None else live_hotkey)
     if status == "live_key_rejected":
+        if not provider:
+            recover = hotkey_label(Config.effective_recover_hotkey() if recover_hotkey is None
+                                   else recover_hotkey)
+            # Kept audio lives in RAM only, so the restart a Setup save does drops it.
+            kept = f"{recover} retries your kept words" if recover else "Your words are kept"
+            return f"Gemini key rejected. {kept}; saving in Setup restarts Odicto and drops them."
         service = _SPEECH_SERVICE_NAMES.get(provider, _SPEECH_SERVICE_NAMES["whisper"])
         return f"Gemini key rejected. Your text still goes through {service} when you tap {key_label}."
     if status == "live_unavailable":
@@ -469,7 +490,8 @@ def hud_screen():
 
 
 _RECENT_PREVIEW_MAX = 48
-_RECENT_MODE_TAGS = {"dictation": "Dictation", "ai": "AI", "live": "Live", "polish": "Polish"}
+_RECENT_MODE_TAGS = {"dictation": "Dictation", "ai": "AI", "live": "Live", "polish": "Polish",
+                     "spoken": "Spoken"}
 
 
 def recent_entry_label(entry: Any) -> str:
@@ -700,18 +722,39 @@ class DictationIndicator(QWidget):
         if menu is None:
             return
         entries = self._recent_entries()
+        kept = self._kept_speech_count() > 0  # audio kept for a retry is history too
         self._copy_last_action.setEnabled(bool(entries))
         menu.clear()
-        menu.setEnabled(bool(entries))
+        menu.setEnabled(bool(entries) or kept)
         for index, entry in enumerate(entries[:10]):
             action = QAction(recent_entry_label(entry), menu)
             action.triggered.connect(lambda _=False, i=index: self._copy_recent(i))
             menu.addAction(action)
-        if entries:
-            menu.addSeparator()
+        if entries or kept:
+            if entries:
+                menu.addSeparator()
+            if kept:  # audio that still waits for text: retry it now; the text lands here
+                retry = QAction("Retry kept speech", menu)
+                retry.triggered.connect(self._retry_kept_speech)
+                menu.addAction(retry)
             clear = QAction("Clear history", menu)
             clear.triggered.connect(self._clear_recent)
             menu.addAction(clear)
+
+    def _retry_kept_speech(self) -> None:
+        retry = getattr(self.app, "retry_kept_speech_now", None)
+        try:
+            if callable(retry):
+                retry()
+        except Exception as e:
+            print(f"Warning: could not retry kept speech: {type(e).__name__}", flush=True)
+
+    def _kept_speech_count(self) -> int:
+        count = getattr(self.app, "kept_speech_count", None)
+        try:
+            return int(count()) if callable(count) else 0
+        except Exception:
+            return 0
 
     def _copy_recent(self, index: int) -> bool:
         copy = getattr(self.app, "copy_recent_dictation", None)
@@ -1319,7 +1362,9 @@ class DictationIndicator(QWidget):
     def _live_failure_text(self) -> str:
         status = getattr(self.app, "last_status", None)
         if self._fail_text[0] != status:
-            message = live_failure_message(status, Config.live_key_rejected_stt_provider())
+            bound = getattr(self.app, "recover_hotkey", None)
+            message = live_failure_message(status, Config.live_key_rejected_stt_provider(),
+                                           recover_hotkey=bound if isinstance(bound, str) else None)
             self._fail_text = (status, message)
         return self._fail_text[1]
 

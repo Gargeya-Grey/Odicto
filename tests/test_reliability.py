@@ -458,7 +458,10 @@ class TestReliability(unittest.TestCase):
                 with patch.object(app, "_live_transcribe", return_value="words" if outcome == "success" else "",
                                   side_effect=RuntimeError("STT failed") if outcome == "error" else None), patch(
                     "main.paste_text", side_effect=paste
-                ), patch.object(Config, "POLISH_DICTATION", False):
+                ), patch.object(Config, "POLISH_DICTATION", False), patch.object(
+                    Config, "effective_stt_provider", return_value="whisper"
+                ), patch.object(Config, "effective_live_stt_provider", return_value="whisper"):
+                    # Pinned engines: the "error" exit must not depend on the machine's .env.
                     app.process_and_paste(np.zeros(10), False, live=True)
                 self.assertEqual(app.last_status, outcome)
                 self.assertEqual(app.state, AppState.IDLE)
@@ -582,6 +585,7 @@ class TestReliability(unittest.TestCase):
                 app.transcriber.local_fallback.return_value = "local words"
                 with patch.object(Config, "effective_stt_provider", return_value=effective), \
                         patch.object(Config, "effective_live_stt_provider", return_value="gemini"), \
+                        patch.object(Config, "LOCAL_SPEECH_BACKUP", True), \
                         patch("main.paste_text"):
                     named = Config.live_key_rejected_stt_provider()
                     app.process_and_paste(np.zeros(10), False, live=True, live_key_rejected=True)
@@ -595,11 +599,34 @@ class TestReliability(unittest.TestCase):
         app.transcriber.local_fallback.return_value = "local words"
         with patch.object(Config, "effective_stt_provider", return_value="gemini"), patch.object(
             Config, "effective_live_stt_provider", return_value="gemini"
-        ), patch.object(app, "_live_transcribe") as live, patch("main.paste_text") as paste:
+        ), patch.object(Config, "LOCAL_SPEECH_BACKUP", True), patch.object(
+            app, "_live_transcribe"
+        ) as live, patch("main.paste_text") as paste:
             app.process_and_paste(np.zeros(10), False, live=True, live_key_rejected=True)
         live.assert_not_called()
         app.transcriber.transcribe.assert_not_called()
         paste.assert_called_once_with("local words", restore_clipboard=False)
+
+    def test_rejected_live_key_without_a_local_backup_keeps_the_words(self):
+        from indicator import live_failure_message
+
+        app = app_fixture()
+        with patch.object(Config, "effective_stt_provider", return_value="gemini"), patch.object(
+            Config, "effective_live_stt_provider", return_value="gemini"
+        ), patch.object(Config, "LOCAL_SPEECH_BACKUP", False), patch.object(
+            Config, "RECOVER_HOTKEY", "f9"
+        ), patch("main.paste_text") as paste:
+            named = Config.live_key_rejected_stt_provider()
+            message = live_failure_message("live_key_rejected", named)
+            app.process_and_paste(np.ones(1600, dtype=np.float32), False, live=True,
+                                  live_key_rejected=True)
+        self.assertEqual(named, "")
+        self.assertEqual(message, "Gemini key rejected. F9 retries your kept words; "
+                                  "saving in Setup restarts Odicto and drops them.")
+        app.transcriber.transcribe.assert_not_called()
+        app.transcriber.local_fallback.assert_not_called()
+        paste.assert_not_called()
+        self.assertEqual((app.last_status, len(app._keeper())), ("speech_kept", 1))
 
     def test_explicit_live_provider_is_used_and_cached(self):
         app = app_fixture()

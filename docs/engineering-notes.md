@@ -1223,3 +1223,57 @@ Built on top of the verified backend without weakening any privacy, ownership, o
   find-and-replace + undo, global timing nudge, and live SRT/VTT/Text/Timed-Text exports whose client-side formatters
   match `app/subtitles.py` byte-for-byte (verified in Node). Every studio surface uses Odicto's OKLCH theme tokens so
   every theme color keeps WCAG 4.5:1 text contrast.
+
+## Your words are never lost (December)
+
+- **Need.** A user who spoke for a minute and got no text, or a bad AI answer, felt the whole
+  effort was wasted. The owner's rule: the raw transcript in the spoken language must always be
+  recoverable without speaking again. A cloud user may have little RAM and must not get a local
+  model unasked.
+- **Before.** Every cloud failure loaded local Whisper (and downloaded it on first use). The
+  default `tiny.en`/`base.en` models are English-only, so a Hindi speaker got bad English. In AI
+  mode the recent ring kept only the AI reply, and a raw/F7 paste error lost the transcript.
+- **Design.** `LOCAL_SPEECH_BACKUP=false` (default): when every cloud provider fails (after
+  cloud failover on both ordinary and F7 captures), `_run_stt` keeps the audio in `SpeechKeeper`
+  (`app/speech_recovery.py`, RAM only, at most 5 captures, 10-minute lifetime) and raises
+  `speech_kept`. The HUD says "Speech failed · F9 to retry" (or "see tray" when no recovery key
+  bound). There is no background retry scheduler. `RECOVER_HOTKEY` (F9) acts on the newest
+  capture (ordered by one shared monotonic sequence number `_speech_seq`): retrying kept audio
+  now through the normal pipeline (Esc cancels, pastes at the cursor) or pasting the last spoken
+  text of the last 10 minutes. Raw dictation, F7, and AI mode all preserve spoken words in RAM
+  before paste, so a paste failure or a bad AI reply never loses what was said. The tray offers
+  "Retry kept speech" (transcribes into Recent dictations as "Spoken" without pasting) for users
+  without a bound recovery key.
+- **Rejected.**
+  - **Automatic paste of late text** into "the window the user spoke into" (two review rounds,
+    9 Dec): focus can change between any check and the keystroke, macOS names only the app, and
+    the caret may have moved inside the same window.
+  - **Automatic background retry without auto-paste** (four review rounds, 9 Dec): once
+    auto-paste was removed, the user still had to press F9 to paste, yet the background scheduler
+    and async claims accounted for 16 of 38 review findings (waking races, stale ready notices,
+    F9 skipping a claimed capture, Clear history races). Dropping the scheduler keeps one F9
+    press, removes the background thread, and keeps the code maintainable across all three OSes.
+  - **Requiring two F9 presses on kept audio** (round 4): pressing F9 on kept audio is an
+    explicit user action at the cursor with `Thinking` on the HUD and `Esc` to cancel, identical
+    to normal dictation.
+  - **Writing audio to disk** (personal data at rest), **clipboard-only delivery** without a
+    request, and **Cohere as the only local engine** (no Hindi; see
+    `docs/plans/local-speech-and-cloud-backup.md`).
+- **Safety rules.** One shared monotonic `_speech_seq` orders spoken entries and kept audio
+  without comparing clocks. One `_history_epoch` counter (under `_RECENT_LOCK`) plus cancelling
+  active recovery cycles in `clear_recent_dictations()` coordinates Clear history with recovery
+  delivery, and history/consumption commits before `paste_text()` so a cleared item never pastes
+  or reappears and a paste failure never loses a transcript. `SpeechKeeper.remaining()` and
+  `consume()` enforce the 10-minute lifetime even on claimed items, capping the STT deadline to
+  the remaining lifetime and discarding expired results. A user whose own engine is local
+  Whisper gets it as before; kept audio runs only when Whisper would load unasked. A kept F7
+  capture keeps F7's clipboard behaviour (also when recovered through the tray and pasted via
+  F9) and tries cloud failover before keeping audio. An empty or punctuation-only answer keeps
+  the audio (`_has_words`). A Setup save keeps a blank `RECOVER_HOTKEY` or `CANCEL_HOTKEY`
+  blank. `effective_recover_hotkey()` checks legacy `AI_MODIFIER` when `AI_HOTKEY` is blank,
+  requires a function key when unmodified, and leaves dictation bound if the OS rejects the
+  shortcut.
+- **Limits.** Kept audio dies with the process, and a Setup save restarts Odicto, so a rejected
+  key cannot be fixed without losing kept words (the card says so). A cloud choice with no saved
+  key still resolves to local Whisper (a setup gap, not a failure). AI mode is not rerun on
+  recovered speech: the user gets their words, not a late reply.

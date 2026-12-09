@@ -309,6 +309,7 @@ The Home hero and the Appearance preview draw the leaf with one painter (the `le
 | `app/speech_engines.py` | Registry of Subtitles engines (`ENGINES`: this computer, Groq, Gemini, OpenRouter), the cloud adapters, `engine_states` (what the page draws; never a key) and `run_engine` (refuses an origin the user did not approve or that is not https, cuts a cloud recording into parts at quiet moments, keeps each upload under the provider's limit, joins the answers, keeps finished parts on any failure) | `ENGINES`, `Engine`, `engine_states`, `default_engine`, `run_engine`, `plan_parts` |
 | `app/supervised_child.py` | The one owner of every child process Setup starts: holds the `Popen`; its `on_exit_observed` runs exactly once, after the exit was seen and the output read, and is the only place a job or download releases its slot, folder and model lease; the exit is looked for by an observer thread and by `poll()` on every status poll, sweep and shutdown; stop and kill are retried on a timer, independent of the child's output | `SupervisedChild` |
 | `app/model_jobs.py` | Setup's one local-model download at a time: a child process Cancel can end, progress read from the disk; holds the model's lease until its process has exited; `maintain()` is the same tick | `ModelJobs` |
+| `app/speech_recovery.py` | Speech no service could transcribe yet: RAM only, bounded expiry, single-owner claims. Pure, no I/O | `SpeechKeeper`, `KeptSpeech` |
 | `app/speech_pieces.py` | Pause cuts for Groq speech, so a language switch keeps each language. Numpy only, no VAD model | `split_at_pauses`, `join_pieces` |
 | `app/transcriber.py` | Whisper, Gemini Live, and batch Groq / OpenRouter speech | `WhisperTranscriber`, `CloudTranscriber`, `GeminiTranscriber`, `GeminiLiveSession`, `float32_to_wav_bytes` |
 | `app/typer.py` | Clipboard snapshot/restore, paste chords, terminal typing, selection probe | `paste_text`, `get_selected_text`, `get_clipboard_image` |
@@ -657,9 +658,12 @@ graph TD
     Reply --> Pasted
 
     CloudSTT["Cloud STT chosen"] --> CloudOK{"Transcribe ok?"}
-    CloudOK -->|no| Whisper["Fall back to local Whisper"]
+    CloudOK -->|no| Backup{"LOCAL_SPEECH_BACKUP?"}
+    Backup -->|true| Whisper["Fall back to local Whisper"]
+    Backup -->|false| Kept["Keep audio in RAM<br/>F9 or tray retries"]
     CloudOK -->|yes| Done["Transcript ready"]
     Whisper --> Done
+    Kept --> Done
     WhisperFail["Whisper unavailable on the AI chord"] --> GeminiVerbatim["Fall back to Gemini verbatim"]
     GeminiVerbatim --> Done
 ```
@@ -706,7 +710,9 @@ value can still override F7.
 | `openrouter` | `OPENROUTER_STT_MODEL` (Grok speech models included, by slug) | same model, batch on release |
 | `auto` | Gemini when a key is saved, else Whisper | the same resolution |
 
-A cloud call with no key, or any speech error, falls back to local Whisper.
+A cloud choice with no key uses local Whisper. When every cloud provider fails, the
+audio stays in RAM for a background cloud retry and the recovery key
+(`app/speech_recovery.py`); local Whisper runs only with `LOCAL_SPEECH_BACKUP=true`.
 `WHISPER_DEVICE=cuda` loads that fallback (or the active local model) into GPU
 memory at startup and runs one silent warmup so the first hotkey is not cold.
 
