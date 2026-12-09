@@ -77,8 +77,11 @@ class TestReleasePlatformGate(unittest.TestCase):
         triggers = workflow.get("on", workflow.get(True))
         self.assertIn("schedule", triggers)
         self.assertIn("workflow_dispatch", triggers)
-        names = {job["name"] for job in workflow["jobs"].values()}
-        self.assertEqual(names, {"platform-macos-26-intel", "platform-ubuntu-26.10-vm"})
+        jobs = workflow["jobs"]
+        matrix = jobs["macos-secondary"]["strategy"]["matrix"]["os"]
+        names = {f"platform-{os}" for os in matrix}
+        names.add(jobs["latest-linux"]["name"])
+        self.assertEqual(names, {"platform-macos-26", "platform-macos-26-intel", "platform-ubuntu-26.10-vm"})
 
     def test_fresh_installer_never_runs_on_an_ordinary_machine(self):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}), patch.object(smoke, "run") as run:

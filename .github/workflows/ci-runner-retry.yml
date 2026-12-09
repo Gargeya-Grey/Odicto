@@ -6,7 +6,7 @@ name: CI runner retry
 
 on:
   workflow_run:
-    workflows: [CI]
+    workflows: [CI, CI Nightly]
     types: [completed]
   workflow_dispatch:
     inputs:

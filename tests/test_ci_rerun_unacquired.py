@@ -41,6 +41,11 @@ class TestDecide(unittest.TestCase):
         plan = retry.decide(run(), jobs, {2}, 5)
         self.assertEqual(("rerun", ("platform-macos-26",)), (plan.action, plan.jobs))
 
+    def test_nightly_workflow_unacquired_job_is_rerun(self):
+        jobs = [passed(1, "platform-ubuntu-26.10-vm"), unacquired(2, "platform-macos-26")]
+        plan = retry.decide(run(path=".github/workflows/ci-nightly.yml"), jobs, {2}, 5)
+        self.assertEqual(("rerun", ("platform-macos-26",)), (plan.action, plan.jobs))
+
     def test_two_unacquired_jobs_rerun_together(self):
         jobs = [unacquired(2), unacquired(3, "platform-xcode-27")]
         plan = retry.decide(run(), jobs, {2, 3}, 5)
