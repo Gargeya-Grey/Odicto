@@ -859,7 +859,8 @@ block 1024. Every figure below is a measurement on that one machine.
 - **Fix.** With no language hint, `CloudTranscriber` cuts a Groq clip at pauses of 0.45 s or more
   (`app/speech_pieces.py`: frame energy, no VAD model, at most 4 pieces of 2.5 s or more). The quiet
   floor is the quietest 0.2 s window that holds no digital silence, so one short pause in a long,
-  even clip still counts. It
+  even clip still counts. Exact zeros inside the clip (a noise-gated microphone) are a pause; zeros
+  at either edge (padding) never form a cut. It
   sends the whole clip and the pieces in parallel with `verbose_json`, which names the detected
   language. When every piece hears the whole clip's language, the whole clip's text is used, so
   a single-language dictation is unchanged. When a piece hears another language, the pieces are
@@ -868,17 +869,20 @@ block 1024. Every figure below is a measurement on that one machine.
   The whole clip keeps the best punctuation, so it stays the default answer.
 - **Rejected: a fixed language or a multilingual prompt.** `language=hi` wrote Spanish in
   Devanagari. A mixed-script prompt helped English and Hindi and mangled Spanish.
-- **Failures.** A piece that fails, is late (1.5 s after the whole clip answers), is empty or names
-  no language leaves the whole clip's text. A failed whole clip uses the pieces when all of them
-  answered; the first failed piece ends that wait. When both fail, the existing failover and local
+- **Failures.** One rule for empty text: a piece counts only with non-empty text (it holds sound,
+  so empty is a miss); an empty whole clip means no speech and stays empty. A piece that fails, is
+  late (1.5 s after the whole clip answers, never past the speech deadline less 0.5 s), is empty or
+  names no language leaves the whole clip's text. A failed whole clip uses the pieces only when
+  every piece has text; the first piece that cannot ends that wait. When both fail, the existing failover and local
   fallback run. The whole clip waits only on the HTTP timeouts, as the single request does, so the
   pipeline's longer deadline for long recordings still applies. Uploads run on daemon threads, so
   a slow one never holds the process at exit.
 - **Cost.** A split clip costs 1 + pieces requests (up to 5). Groq's free tier allows 20 requests
   a minute and bills each request at least 10 s of audio. A split runs only while every Groq speech
   request of the last minute, plus the split, stays within 12 (`SPLIT_REQUEST_BUDGET`); otherwise
-  the clip is one request and the log says so. A piece that hits a rate limit pauses splitting for
-  its Retry-After (45 s without one); the whole clip's own result still feeds provider health.
+  the clip is one request and the log says so. Any split upload that hits a rate limit, the whole
+  clip or a piece, even one that answers too late to be used, pauses splitting for its Retry-After
+  (45 s without one); the whole clip's own result still feeds provider health.
   Clips under 5 s, clips with no clear pause, and clips with `GEMINI_TRANSCRIBE_LANGUAGE` set stay
   one request.
 - **Limit.** A switch with no pause of 0.45 s stays in one piece and keeps the old behaviour.

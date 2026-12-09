@@ -13,7 +13,7 @@ import threading
 import time
 import wave
 from collections import deque
-from concurrent.futures import FIRST_EXCEPTION, Future
+from concurrent.futures import FIRST_COMPLETED, Future
 from concurrent.futures import wait as futures_wait
 from typing import Callable, List, Optional, Tuple, Union
 
@@ -831,6 +831,8 @@ def _transcript_from_payload(payload: dict) -> Optional[str]:
 
 # After the whole clip answers, pieces get this long to finish before the whole clip wins.
 PIECE_GRACE_SECONDS = 1.5
+# The grace period never runs into the last half second of the speech deadline.
+PIECE_DEADLINE_MARGIN_SECONDS = 0.5
 # Pieces are extra requests. Split only while every Groq speech request of the last minute,
 # plus this split, stays within this budget (the free tier allows 20 a minute).
 SPLIT_REQUEST_BUDGET = 12
@@ -1095,8 +1097,12 @@ class CloudTranscriber(_LocalWhisperFallback):
             data, fmt = encode_upload_audio(flat[start:end], rate, prefer_flac=True)
             return post(data, fmt)
 
+        started = time.monotonic()
         whole_future = _start_daemon(post, whole_bytes, whole_format)
         piece_futures = [_start_daemon(post_piece, start, end) for start, end in pieces]
+        # Every upload's rate limit counts, also one whose answer is no longer needed.
+        for future in [whole_future] + piece_futures:
+            future.add_done_callback(_watch_split_rate_limit)
         whole: Optional[dict] = None
         whole_error: Optional[BaseException] = None
         try:
@@ -1104,35 +1110,51 @@ class CloudTranscriber(_LocalWhisperFallback):
             whole = whole_future.result()
         except Exception as e:  # any failure moves to the pieces
             whole_error = e
-        if whole is not None:
-            futures_wait(piece_futures, timeout=PIECE_GRACE_SECONDS)
-        else:
-            # One failed piece makes the pieces useless: return the whole clip's error at once.
-            futures_wait(piece_futures, return_when=FIRST_EXCEPTION)
-        piece_payloads: List[Optional[dict]] = []
-        for future in piece_futures:
-            if not future.done():
-                piece_payloads.append(None)
-                continue
-            error = future.exception()
-            if error is not None:
-                _pause_split_on_rate_limit(error)
-                piece_payloads.append(None)
-                continue
-            piece_payloads.append(future.result())
-
         whole_text = _transcript_from_payload(whole) if whole is not None else None
-        piece_texts = [_transcript_from_payload(p) if p is not None else None for p in piece_payloads]
+        if whole_text == "":
+            return "", None  # the whole clip heard no speech; pieces never add any
         if whole_text is not None:
-            # Every piece holds speech, so an empty piece is a miss, never a reason to drop words.
-            if all(piece_texts) and _languages_differ(whole, piece_payloads):
+            left = deadline - (time.monotonic() - started) - PIECE_DEADLINE_MARGIN_SECONDS
+            futures_wait(piece_futures, timeout=max(0.0, min(PIECE_GRACE_SECONDS, left)))
+        else:
+            _wait_for_usable_pieces(piece_futures)
+        piece_texts = [_piece_text(f) for f in piece_futures]
+        usable = all(piece_texts)
+        if whole_text is not None:
+            if usable and _languages_differ(whole, [f.result() for f in piece_futures]):
                 print(f"Groq STT kept a language switch ({len(pieces)} pieces)", flush=True)
                 return join_pieces(piece_texts), None
             return whole_text, None
-        if all(t is not None for t in piece_texts) and any(piece_texts):
+        if usable:
             print(f"Groq STT used {len(pieces)} pieces (whole clip failed)", flush=True)
             return join_pieces(piece_texts), None
         return None, whole_error
+
+
+def _piece_text(future: Future) -> Optional[str]:
+    """A finished piece's non-empty text; None for a failed, late, invalid or empty piece.
+
+    Every piece holds sound, so an empty piece is a miss and never stands for silence.
+    """
+    if not future.done() or future.cancelled() or future.exception() is not None:
+        return None
+    payload = future.result()
+    text = _transcript_from_payload(payload) if isinstance(payload, dict) else None
+    return text or None
+
+
+def _wait_for_usable_pieces(futures: List[Future]) -> None:
+    """Wait until every piece is usable, or stop at the first that cannot be."""
+    pending = set(futures)
+    while pending:
+        done, pending = futures_wait(pending, return_when=FIRST_COMPLETED)
+        if any(_piece_text(f) is None for f in done):
+            return
+
+
+def _watch_split_rate_limit(future: Future) -> None:
+    if not future.cancelled() and future.exception() is not None:
+        _pause_split_on_rate_limit(future.exception())
 
 
 def _pause_split_on_rate_limit(error: BaseException) -> None:

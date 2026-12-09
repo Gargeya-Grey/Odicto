@@ -86,6 +86,14 @@ class TestSplitAtPauses(unittest.TestCase):
                                 _clip(("s", 3.0), ("p", 1.0), ("s", 3.0))])
         self.assertEqual(len(speech_pieces.split_at_pauses(audio, RATE)), 2)
 
+    def test_noise_gated_interior_silence_cuts_but_edge_padding_does_not(self):
+        rng = np.random.default_rng(3)
+        gated = np.concatenate([_speech(3.0, rng), np.zeros(RATE, dtype=np.float32), _speech(3.0, rng)])
+        self.assertEqual(len(speech_pieces.split_at_pauses(gated, RATE)), 2)
+        padded = np.concatenate([np.zeros(RATE, dtype=np.float32), _speech(6.0, rng),
+                                 np.zeros(RATE, dtype=np.float32)])
+        self.assertEqual(speech_pieces.split_at_pauses(padded, RATE), [(0, padded.size)])
+
     def test_rejects_unusable_input(self):
         self.assertEqual(speech_pieces.split_at_pauses(np.zeros((10, 2), dtype=np.float32), RATE), [(0, 20)])
         self.assertEqual(speech_pieces.split_at_pauses(np.zeros(10, dtype=np.float32), 0), [(0, 10)])
@@ -269,6 +277,86 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         self.assertEqual((text, len(fake.bodies)), ("whole text", 3))
         text, fake, _local = self._run(replies)
         self.assertEqual((text, len(fake.bodies)), ("whole text", 1))
+
+    def test_failed_whole_clip_with_an_empty_piece_is_a_failure(self):
+        text, _fake, local = self._run({
+            "whole": RuntimeError("HTTP 500"),
+            self.first: {"text": "", "language": "English"},
+            self.second: {"text": "two", "language": "English"},
+        })
+        self.assertEqual(text, "local text")
+        local.assert_called_once()
+
+    def test_empty_whole_clip_stays_empty(self):
+        text, _fake, _local = self._run({
+            "whole": {"text": "", "language": "English"},
+            self.first: {"text": "Thank you.", "language": "English"},
+            self.second: {"text": "धन्यवाद", "language": "Hindi"},
+        })
+        self.assertEqual(text, "")
+
+    def test_invalid_piece_ends_the_wait_for_a_hung_piece(self):
+        release = threading.Event()
+        try:
+            started = time.monotonic()
+            text, _fake, _local = self._run({
+                "whole": RuntimeError("HTTP 500"),
+                self.first: {"error": "no text"},
+                self.second: lambda: release.wait(5) and {"text": "late", "language": "Hindi"},
+            })
+            elapsed = time.monotonic() - started
+        finally:
+            release.set()
+        self.assertEqual(text, "local text")
+        self.assertLess(elapsed, 2.0)
+
+    def test_grace_period_stays_inside_the_speech_deadline(self):
+        release = threading.Event()
+        with patch.object(Config, "STT_DEADLINE_SECONDS", 0.7):
+            try:
+                started = time.monotonic()
+                text, _fake, _local = self._run({
+                    "whole": {"text": "whole text", "language": "English"},
+                    self.first: {"text": "one", "language": "English"},
+                    self.second: lambda: release.wait(5) and {"text": "late", "language": "Hindi"},
+                })
+                elapsed = time.monotonic() - started
+            finally:
+                release.set()
+        self.assertEqual(text, "whole text")
+        self.assertLess(elapsed, 0.7)
+
+    def test_rate_limit_from_any_upload_pauses_splitting(self):
+        limited = RuntimeError("HTTP 429 rate limit")
+        limited.status_code = 429
+        replies = {"whole": limited,
+                   self.first: {"text": "one", "language": "English"},
+                   self.second: {"text": "two", "language": "English"}}
+        text, fake, _local = self._run(replies)
+        self.assertEqual((text, len(fake.bodies)), ("one two", 3))
+        text, fake, _local = self._run(replies)
+        self.assertEqual(len(fake.bodies), 1)
+
+    def test_late_piece_rate_limit_still_pauses_splitting(self):
+        limited = RuntimeError("HTTP 429 rate limit")
+        limited.status_code = 429
+        finished = threading.Event()
+
+        def late_limit():
+            time.sleep(0.2)
+            finished.set()
+            return limited
+
+        with patch.object(transcriber, "PIECE_GRACE_SECONDS", 0.01):
+            text, _fake, _local = self._run({
+                "whole": {"text": "whole text", "language": "English"},
+                self.first: {"text": "one", "language": "English"},
+                self.second: late_limit,
+            })
+        self.assertEqual(text, "whole text")
+        self.assertTrue(finished.wait(2))
+        time.sleep(0.05)
+        self.assertFalse(transcriber._split_budget.try_take(1))
 
     def test_uploads_run_on_daemon_threads(self):
         self.assertTrue(transcriber._start_daemon(lambda: threading.current_thread().daemon).result(timeout=2))

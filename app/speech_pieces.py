@@ -88,18 +88,22 @@ def split_at_pauses(audio: np.ndarray, sample_rate: int) -> List[Tuple[int, int]
     if levels.size < window:
         return whole
     kernel = np.ones(window) / window
+    digital_frames = levels <= DIGITAL_SILENCE_DB
     smooth = np.convolve(levels, kernel, mode="valid")
-    digital = np.convolve((levels <= DIGITAL_SILENCE_DB).astype(np.float64), kernel, mode="valid")
+    digital = np.convolve(digital_frames.astype(np.float64), kernel, mode="valid")
     heard = smooth[digital < 1e-9]
     if heard.size == 0:
         return whole
     floor = float(heard.min())
     loud = float(np.percentile(levels, 95))
-    if loud - floor < MIN_DYNAMIC_RANGE_DB:
-        return whole
-    threshold = floor + PAUSE_LEVEL_SHARE * (loud - floor)
+    if loud - floor >= MIN_DYNAMIC_RANGE_DB:
+        quiet = (levels < floor + PAUSE_LEVEL_SHARE * (loud - floor)) | digital_frames
+    else:
+        # A noise-gated microphone: only exact silence marks a pause. Edge padding never
+        # forms a cut, because a pause must have sound on both sides.
+        quiet = digital_frames
     min_frames = max(1, int(round(MIN_PAUSE_SECONDS / FRAME_SECONDS)))
-    runs = _pauses(levels < threshold, min_frames)
+    runs = _pauses(quiet, min_frames)
     # Longest pause first: long pauses are sentence ends, where switches happen.
     runs.sort(key=lambda run: (run[0] - run[1], run[0]))
     cuts: List[int] = []
