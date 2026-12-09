@@ -468,7 +468,7 @@ def restart_odicto() -> RestartMessage:
 
     Setup itself is ``odicto.py setup`` and is never a stop target. A Setup started by an
     older owner's tray runs inside that owner's process tree; the stop spares the branch
-    that leads back to Setup (``platforms.base.branch_to_caller``), so this page stays up.
+    that leads back to Setup (``platforms.base.caller_branch``), so this page stays up.
     Returns a short status line for the save banner.
     """
     if sys.platform.startswith("linux") or sys.platform == "darwin":

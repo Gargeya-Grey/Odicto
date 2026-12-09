@@ -90,14 +90,13 @@ def enumerate_odicto_pids(exclude_pid: Optional[int] = None, include_parent: boo
     return found
 
 
-def kill_process_tree(pid: int, spare: Optional[int] = None) -> None:
+def kill_process_tree(pid: int, lineage: Optional[list] = None) -> None:
     """Request termination, propagating any unconfirmed or denied operation.
 
-    ``spare`` is a child process that stays running with everything under it: the branch
-    that leads back to the caller when the caller is inside this tree (see
-    ``base.branch_to_caller``)."""
-    # The parent is a target only as an owner above the caller, and then the caller is spared.
-    if pid == os.getpid() or (spare is None and pid in _self_and_parent_pids()):
+    ``lineage`` is the caller's ancestry when ``pid`` is in it: the caller's branch
+    (``base.caller_branch``, read after this tree's descendants) then stays running."""
+    # The parent is a target only as an owner above the caller, and then the caller is kept.
+    if pid == os.getpid() or (lineage is None and pid in _self_and_parent_pids()):
         return
     if psutil is None:
         raise RuntimeError("Cannot verify process ownership without psutil")
@@ -109,13 +108,9 @@ def kill_process_tree(pid: int, spare: Optional[int] = None) -> None:
                 raise RuntimeError("Process identity changed because its PID was reused")
             return
         children = proc.children(recursive=True)
-        if spare is not None:
-            spared = {spare}
-            try:
-                spared |= {child.pid for child in psutil.Process(spare).children(recursive=True)}
-            except psutil.NoSuchProcess:
-                pass
-            children = [child for child in children if child.pid not in spared]
+        if lineage is not None:
+            keep = base.caller_branch(pid, lineage) or {os.getpid()}
+            children = [child for child in children if child.pid not in keep]
     except psutil.NoSuchProcess:
         return
     for child in children:
@@ -179,11 +174,10 @@ def kill_other_odicto_processes(pid_file: Optional[str] = None) -> list:
     for pid in sorted(pids):
         print(f"Stopping Odicto process (PID {pid})...")
         try:
-            spare = base.branch_to_caller(pid, lineage)
-            if spare is None:
-                kill_process_tree(pid)
+            if pid in lineage:
+                kill_process_tree(pid, lineage=lineage)
             else:
-                kill_process_tree(pid, spare=spare)
+                kill_process_tree(pid)
             killed.append(pid)
         except Exception as error:
             raise RuntimeError(f"Could not stop Odicto PID {pid}; restart cancelled: {error}") from error

@@ -99,19 +99,14 @@ def _stop_owner(pid: int, lineage: list) -> None:
     would end the Setup whose Save asked for this restart. The other descendants are ended
     through their own process handles (psutil refuses a handle whose PID was reused), and a
     refusal cancels the restart, as a refused owner does."""
-    spared = base.branch_to_caller(pid, lineage)
-    if spared is None:
+    if pid not in lineage:
         _taskkill(pid, tree=True)
         return
     try:
         descendants = psutil.Process(pid).children(recursive=True)
     except psutil.NoSuchProcess:
         return
-    keep = {spared}
-    try:
-        keep |= {child.pid for child in psutil.Process(spared).children(recursive=True)}
-    except psutil.NoSuchProcess:
-        pass
+    keep = base.caller_branch(pid, lineage)
     for child in descendants:
         if child.pid in keep:
             continue

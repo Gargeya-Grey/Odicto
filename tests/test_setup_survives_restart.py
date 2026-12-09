@@ -16,7 +16,8 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 import psutil
 
@@ -132,14 +133,46 @@ class TestStopSparesItsCaller(unittest.TestCase):
 
 
 class TestBranchToCaller(unittest.TestCase):
-    def test_names_the_child_on_the_way_down(self):
+    def test_keeps_the_caller_and_everything_between_it_and_the_owner(self):
         from platforms import base
 
-        with patch.object(base, "_own_pid", return_value=10):
-            self.assertEqual(base.branch_to_caller(30, [20, 30, 1]), 20)
-            self.assertEqual(base.branch_to_caller(20, [20, 30, 1]), 10)
-            self.assertIsNone(base.branch_to_caller(40, [20, 30, 1]))
-            self.assertIsNone(base.branch_to_caller(40, []))
+        tree = {10: [11], 20: [10, 11, 21], 30: [20, 10, 11, 21, 31]}
+        lookup = lambda pid: SimpleNamespace(children=lambda recursive=True: [SimpleNamespace(pid=p) for p in tree[pid]])
+        with patch.object(base, "_own_pid", return_value=10), patch("psutil.Process", side_effect=lookup):
+            self.assertEqual(base.caller_branch(20, [20, 30, 1]), {10, 11})
+            self.assertEqual(base.caller_branch(30, [20, 30, 1]), {10, 11, 20, 21})
+            self.assertIsNone(base.caller_branch(40, [20, 30, 1]))
+            self.assertIsNone(base.caller_branch(40, []))
+
+    def test_a_member_that_exits_meanwhile_stays_kept(self):
+        """The branch between caller and owner can exit; the caller must not become a target."""
+        from platforms import base
+
+        def lookup(pid):
+            if pid == 20:
+                raise psutil.NoSuchProcess(pid)
+            return SimpleNamespace(children=lambda recursive=True: [])
+        with patch.object(base, "_own_pid", return_value=10), patch("psutil.Process", side_effect=lookup):
+            self.assertEqual(base.caller_branch(30, [20, 30, 1]), {10, 20})
+
+    def test_posix_stop_never_kills_the_caller_when_its_branch_exits(self):
+        from platforms import _posix, base
+
+        caller, branch, sibling = MagicMock(pid=10), MagicMock(pid=20), MagicMock(pid=21)
+        owner = MagicMock()
+        owner.is_running.return_value = True
+        owner.children.return_value = [branch, caller, sibling]
+
+        def lookup(pid):
+            if pid == 20:
+                raise psutil.NoSuchProcess(pid)  # the branch exited after the owner's tree was read
+            return SimpleNamespace(children=lambda recursive=True: [])
+        with patch.object(base, "_own_pid", return_value=10), patch("psutil.Process", side_effect=lookup):
+            _posix.kill_process_tree(_posix._VerifiedPid(30, owner), lineage=[20, 30, 1])
+        caller.kill.assert_not_called()
+        branch.kill.assert_not_called()
+        sibling.kill.assert_called_once()
+        owner.kill.assert_called_once()
 
     def test_lineage_is_this_process_ancestry(self):
         from platforms import base

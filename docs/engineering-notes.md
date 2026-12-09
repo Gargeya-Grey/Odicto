@@ -1313,9 +1313,11 @@ Two changes, each enough for its own case:
 - The tray starts Setup through `platforms.base.spawn_independent`: a short-lived Python starts
   Setup and exits, so Setup's parent is gone and no tree stop of the owner reaches it (on macOS
   and Linux it also gets its own session).
-- The stop spares its caller's branch (`base.branch_to_caller`): when an owner it stops is an
-  ancestor of the caller, it stops that owner alone plus the owner's other children, and leaves the
-  child on the way down to the caller running with everything under it. This covers a Setup that an
+- The stop spares its caller's branch (`base.caller_branch`): when an owner it stops is an
+  ancestor of the caller, it stops that owner alone plus its other descendants, and leaves running
+  the caller, every process between the caller and that owner (named from the ancestry read at the
+  start, so one that exits meanwhile cannot drop the caller out of the kept set), and their
+  descendants, read after the owner's descendants. This covers a Setup that an
   owner older than 1.11.1 started from its tray, and any other caller inside an owner's tree.
   On Windows those other descendants end through their own psutil handles (a reused PID is
   refused), and any refusal cancels the restart and keeps the PID file, as a refused owner does.

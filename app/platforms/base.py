@@ -137,15 +137,27 @@ def caller_lineage() -> list:
     return [parent.pid for parent in psutil.Process(_own_pid()).parents()]
 
 
-def branch_to_caller(pid: int, lineage: list) -> Optional[int]:
-    """The child of ``pid`` on the way down to this process, or None when ``pid`` is no ancestor.
+def caller_branch(pid: int, lineage: list) -> Optional[set]:
+    """The PIDs a stop of ``pid`` must leave running, or None when ``pid`` is no ancestor.
 
-    A stop of ``pid`` must leave that child and everything under it running."""
+    They are this process, every process between it and ``pid`` (taken from ``lineage``, so a
+    member that exits meanwhile is still named), and the descendants of each, read now. Call it
+    after reading the owner's descendants: a child born in between is then still seen here.
+    Any error but an exited member propagates, and the caller cancels the stop."""
     try:
         index = lineage.index(pid)
     except ValueError:
         return None
-    return lineage[index - 1] if index else _own_pid()
+    import psutil
+
+    chain = [_own_pid(), *lineage[:index]]
+    keep = set(chain)
+    for member in chain:
+        try:
+            keep |= {child.pid for child in psutil.Process(member).children(recursive=True)}
+        except psutil.NoSuchProcess:
+            pass
+    return keep
 
 
 def caller_may_stop_parent() -> bool:
