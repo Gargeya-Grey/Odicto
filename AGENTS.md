@@ -177,6 +177,11 @@ supplied it) with:
   `LIVE_STT_PROVIDER=auto` follows the same provider. Gemini STT reuses
   `GEMINI_API_KEY` and does **not** require `LLM_PROVIDER=gemini`. Groq uses
   `GROQ_API_KEY` and `GROQ_STT_MODEL` (default `whisper-large-v3-turbo`).
+  Whisper decodes one language per window, so with no language hint a Groq clip
+  that has pauses is also cut at them (`app/speech_pieces.py`) and the pieces
+  go in parallel with the whole clip. A piece that hears another language wins
+  over the whole clip, which would translate or drop that part
+  (`docs/engineering-notes.md`, "Speech keeps the spoken language").
   OpenRouter speech uses `OPENROUTER_API_KEY` and `OPENROUTER_STT_MODEL`
   (default `openai/whisper-large-v3`), separate from the chat model. Grok
   speech models are selected there by slug (for example `x-ai/grok-stt-1.0`).
