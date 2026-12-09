@@ -845,3 +845,61 @@ block 1024. Every figure below is a measurement on that one machine.
   reconnect path uses it too.
 - **Limit.** Heavy starvation still loses audio (8 threads lost it at every setting). The gap flag
   and "Mic gap · check text" still report it. The probe ran on one machine and one microphone.
+
+## Speech keeps the spoken language (December)
+
+- **Symptom.** With Groq speech, a dictation that mixed languages came back in one language. The
+  owner reported Hindi turned into poor English.
+- **Cause (measured 9 Dec, synthetic edge-tts clips).** Whisper decodes each request in one
+  language, chosen from the start of the audio. Groq offers only Whisper models. A clip that
+  started in English and switched to Hindi came back with the Hindi translated to English
+  (`whisper-large-v3`) or dropped (`whisper-large-v3-turbo` with no prompt). An English, Hindi,
+  Spanish clip came back fully in Spanish once. Single-language clips (Hindi, Hinglish, Tamil,
+  Spanish) kept their language and script.
+- **Fix.** With no language hint, `CloudTranscriber` cuts a Groq clip at pauses of 0.45 s or more
+  (`app/speech_pieces.py`: frame energy, no VAD model, at most 4 pieces of 2.5 s or more). The quiet
+  floor is the quietest 0.2 s window that holds no digital silence, so one short pause in a long,
+  even clip still counts. Exact zeros inside the clip (a noise-gated microphone) are a pause; zeros
+  at either edge (padding) never form a cut. It
+  sends the whole clip and the pieces in parallel with `verbose_json`, which names the detected
+  language. When every piece hears the whole clip's language, the whole clip's text is used, so
+  a single-language dictation is unchanged. When a piece hears another language, the pieces are
+  joined in order.
+- **Rejected: pieces alone.** A cut at a comma pause adds a sentence break ("next week. Because").
+  The whole clip keeps the best punctuation, so it stays the default answer.
+- **Rejected: a fixed language or a multilingual prompt.** `language=hi` wrote Spanish in
+  Devanagari. A mixed-script prompt helped English and Hindi and mangled Spanish.
+- **Failures.** One rule for empty text: a piece counts only with non-empty text (it holds sound,
+  so empty is a miss); an empty whole clip means no speech and stays empty. Pieces get one fixed
+  grace period after the whole clip answers or fails: 1.5 s, never past `STT_DEADLINE_SECONDS`
+  less 0.5 s (the stage deadline is never shorter). A piece that fails, is late, is empty or names
+  no language leaves the whole clip's text, and the first piece that cannot be used ends the wait.
+  A failed whole clip uses the pieces only when every piece has text inside the grace period; its
+  failure still goes to provider health, so a rate limit keeps its cooldown. When both
+  fail, the existing failover and local fallback run with their time intact. Rejected: passing the
+  stage deadline into the transcriber; it touches the pipeline, failover and about 8 test files to
+  close a gap only a Groq answer slower than about 19 s opens. The whole clip waits only on the
+  HTTP timeouts, as the single request does, so the
+  pipeline's longer deadline for long recordings still applies. Uploads run on daemon threads, so
+  a slow one never holds the process at exit.
+- **Cost.** A split clip costs 1 + pieces requests (up to 5). Groq's free tier allows 20 requests
+  a minute and bills each request at least 10 s of audio. A split runs only while every Groq speech
+  request of the last minute, plus the split, stays within 12 (`SPLIT_REQUEST_BUDGET`); otherwise
+  the clip is one request and the log says so. Any split upload that hits a rate limit, the whole
+  clip or a piece, even one that answers too late to be used, pauses splitting for its Retry-After
+  (45 s without one); the whole clip's own result still feeds provider health.
+  Clips under 5 s, clips with no clear pause, and clips with `GEMINI_TRANSCRIBE_LANGUAGE` set stay
+  one request.
+- **Limit.** A switch with no pause of 0.45 s stays in one piece and keeps the old behaviour.
+  Intra-sentence Hinglish already works in one piece (Whisper detects Hindi and keeps the English
+  words in Latin script).
+- **Known gaps, left on purpose.** Each class below came back in three review rounds, so it waits for
+  evidence instead of another patch.
+  - A lead-in quieter than the room but above digital silence (for example -80 dBFS) sets the quiet
+    floor low and can hide a later pause; the clip then stays whole. No real capture has shown it
+    yet. Measure lead-ins on real microphones before the floor rule changes.
+  - A piece that holds only a cough or a click comes back empty, and an empty piece stops the split
+    (an empty piece is a miss, because treating it as silence dropped real words in round 1).
+  - A stalled whole clip waits for its HTTP timeout even when every piece has answered, and the
+    grace period counts from the request deadline, not from what is left of the stage deadline.
+    The cost is a fallback only when Groq takes about 19 s or more.

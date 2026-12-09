@@ -12,11 +12,15 @@ import sys
 import threading
 import time
 import wave
+from collections import deque
+from concurrent.futures import FIRST_COMPLETED, Future
+from concurrent.futures import wait as futures_wait
 from typing import Callable, List, Optional, Tuple, Union
 
 import numpy as np
 
 from config import Config
+from speech_pieces import join_pieces, split_at_pauses
 from http_clients import error_summary
 from provider_health import ProviderError, classify_provider_error, provider_health
 from http_clients import (
@@ -825,6 +829,105 @@ def _transcript_from_payload(payload: dict) -> Optional[str]:
     return None
 
 
+# After the whole clip answers or fails, pieces get at most this long to finish.
+PIECE_GRACE_SECONDS = 1.5
+# The grace period never runs into the last half second of the speech deadline.
+PIECE_DEADLINE_MARGIN_SECONDS = 0.5
+# Pieces are extra requests. Split only while every Groq speech request of the last minute,
+# plus this split, stays within this budget (the free tier allows 20 a minute).
+SPLIT_REQUEST_BUDGET = 12
+SPLIT_WINDOW_SECONDS = 60.0
+# A piece that hits a rate limit without Retry-After pauses splitting this long.
+SPLIT_RATE_LIMIT_PAUSE_SECONDS = 45.0
+
+
+class _GroqSplitBudget:
+    """Rolling count of Groq speech requests, so pause pieces never spend the quota."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._stamps: deque = deque()
+        self._paused_until = 0.0
+
+    def _prune(self, now: float) -> None:
+        while self._stamps and now - self._stamps[0] >= SPLIT_WINDOW_SECONDS:
+            self._stamps.popleft()
+
+    def note(self, count: int = 1) -> None:
+        now = time.monotonic()
+        with self._lock:
+            self._prune(now)
+            self._stamps.extend([now] * count)
+
+    def try_take(self, count: int) -> bool:
+        now = time.monotonic()
+        with self._lock:
+            self._prune(now)
+            if now < self._paused_until or len(self._stamps) + count > SPLIT_REQUEST_BUDGET:
+                return False
+            self._stamps.extend([now] * count)
+            return True
+
+    def pause(self, seconds: float) -> None:
+        with self._lock:
+            self._paused_until = max(self._paused_until, time.monotonic() + seconds)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._stamps.clear()
+            self._paused_until = 0.0
+
+
+_split_budget = _GroqSplitBudget()
+
+
+def _start_daemon(fn: Callable, *args) -> Future:
+    """Run ``fn`` on a daemon thread: a slow upload never holds the process at exit."""
+    future: Future = Future()
+
+    def run() -> None:
+        if not future.set_running_or_notify_cancel():
+            return
+        try:
+            future.set_result(fn(*args))
+        except BaseException as e:  # handed to the waiter
+            future.set_exception(e)
+
+    threading.Thread(target=run, name="odicto-stt-piece", daemon=True).start()
+    return future
+
+
+def _groq_body(model: str, audio_bytes: bytes, audio_format: str, response_format: str, language: str) -> tuple:
+    """Multipart body for Groq ``/audio/transcriptions``: (body, content_type)."""
+    fields = {"model": model, "response_format": response_format}
+    vocabulary = Config.speech_vocabulary_prompt()
+    if vocabulary:
+        fields["prompt"] = vocabulary
+    if language:
+        fields["language"] = language
+    return _encode_multipart(
+        fields,
+        "file",
+        f"clip.{audio_format}",
+        audio_bytes,
+        file_content_type=f"audio/{audio_format}",
+    )
+
+
+def _languages_differ(whole: dict, pieces: List[Optional[dict]]) -> bool:
+    """True when a piece detected a language other than the whole clip's (``verbose_json``)."""
+
+    def lang(payload: Optional[dict]) -> str:
+        value = payload.get("language") if isinstance(payload, dict) else None
+        return value.strip().lower() if isinstance(value, str) else ""
+
+    whole_lang = lang(whole)
+    piece_langs = [lang(p) for p in pieces]
+    if not whole_lang or not all(piece_langs):
+        return False
+    return any(p != whole_lang for p in piece_langs)
+
+
 class CloudTranscriber(_LocalWhisperFallback):
     """Batch speech-to-text for Groq and OpenRouter.
 
@@ -838,6 +941,9 @@ class CloudTranscriber(_LocalWhisperFallback):
         self._whisper: Optional[WhisperTranscriber] = None
         self._whisper_lock = threading.Lock()
         self._prewarmer = Prewarmer()
+        # The whole clip's failure when pause pieces carried the last text; provider
+        # health records it, so a rate limit keeps its cooldown.
+        self.rescued_error: Optional[BaseException] = None
 
     def _whisper_fallback(
         self, audio: Union[str, np.ndarray], reason: str, allow: bool = True,
@@ -897,6 +1003,7 @@ class CloudTranscriber(_LocalWhisperFallback):
         running local Whisper; the pipeline then owns the single fallback run.
         """
         del mode
+        self.rescued_error = None
         if isinstance(audio, np.ndarray) and audio.size == 0:
             return ""
         url, api_key, model = self._endpoint()
@@ -913,6 +1020,16 @@ class CloudTranscriber(_LocalWhisperFallback):
         if not audio_bytes:
             return ""
         language = Config.stt_language_hint()
+        pieces = self._language_pieces(audio, language)
+        if len(pieces) > 1:
+            text, error = self._transcribe_split(
+                audio, pieces, audio_bytes, audio_format, url, api_key, model
+            )
+            if text is not None:
+                self.rescued_error = error
+                return text
+            reason = (str(error) or type(error).__name__) if error is not None else "missing or invalid transcript"
+            return self._whisper_fallback(audio, reason, allow_local_fallback, error=error)
         headers = {"Authorization": f"Bearer {api_key}"}
         try:
             if self.kind == "openrouter":
@@ -931,22 +1048,9 @@ class CloudTranscriber(_LocalWhisperFallback):
                 body = json.dumps(payload).encode("utf-8")
                 headers["Content-Type"] = "application/json"
             else:
-                fields = {"model": model}
-                if self.kind == "groq":
-                    fields["response_format"] = "json"
-                    vocabulary = Config.speech_vocabulary_prompt()
-                    if vocabulary:
-                        fields["prompt"] = vocabulary
-                if language:
-                    fields["language"] = language
-                body, content_type = _encode_multipart(
-                    fields,
-                    "file",
-                    f"clip.{audio_format}",
-                    audio_bytes,
-                    file_content_type=f"audio/{audio_format}",
-                )
+                body, content_type = _groq_body(model, audio_bytes, audio_format, "json", language)
                 headers["Content-Type"] = content_type
+                _split_budget.note(1)
             result = _post_bytes(url, body, headers, timeout=stt_deadline_seconds())
         except Exception as e:
             return self._whisper_fallback(audio, str(e) or type(e).__name__, allow_local_fallback, error=e)
@@ -954,6 +1058,128 @@ class CloudTranscriber(_LocalWhisperFallback):
         if text is not None:
             return text
         return self._whisper_fallback(audio, "missing or invalid transcript", allow_local_fallback)
+
+    def _language_pieces(self, audio: Union[str, np.ndarray], language: str) -> List[Tuple[int, int]]:
+        """Pause cuts for Groq auto-language speech; one piece means a single request."""
+        if self.kind != "groq" or language or not isinstance(audio, np.ndarray):
+            return [(0, 0)]
+        try:
+            pieces = split_at_pauses(_mono(audio), int(Config.SAMPLE_RATE or 16000))
+        except Exception:
+            return [(0, 0)]
+        if len(pieces) > 1 and not _split_budget.try_take(len(pieces) + 1):
+            print("Groq STT kept one request (split request budget in use)", flush=True)
+            return [(0, 0)]
+        return pieces
+
+    def _transcribe_split(
+        self,
+        audio: np.ndarray,
+        pieces: List[Tuple[int, int]],
+        whole_bytes: bytes,
+        whole_format: str,
+        url: str,
+        api_key: str,
+        model: str,
+    ) -> Tuple[Optional[str], Optional[BaseException]]:
+        """Send the whole clip and its pause pieces in parallel.
+
+        Whisper decodes each request in one language. The whole clip keeps the
+        best punctuation; a piece that hears another language means the whole
+        clip translated or dropped that part, so the joined pieces win.
+        Returns ``(text, error of the whole clip or None)``; text is None when nothing usable came back.
+        """
+        flat = _mono(audio)
+        rate = int(Config.SAMPLE_RATE or 16000)
+        deadline = stt_deadline_seconds()
+        headers = {"Authorization": f"Bearer {api_key}"}
+
+        def post(data: bytes, fmt: str) -> dict:
+            body, content_type = _groq_body(model, data, fmt, "verbose_json", "")
+            return _post_bytes(url, body, dict(headers, **{"Content-Type": content_type}), timeout=deadline)
+
+        def post_piece(start: int, end: int) -> dict:
+            data, fmt = encode_upload_audio(flat[start:end], rate, prefer_flac=True)
+            return post(data, fmt)
+
+        started = time.monotonic()
+        whole_future = _start_daemon(post, whole_bytes, whole_format)
+        piece_futures = [_start_daemon(post_piece, start, end) for start, end in pieces]
+        # Every upload's rate limit counts, also one whose answer is no longer needed.
+        for future in [whole_future] + piece_futures:
+            future.add_done_callback(_watch_split_rate_limit)
+        whole: Optional[dict] = None
+        whole_error: Optional[BaseException] = None
+        try:
+            # Bounded by the HTTP timeouts, exactly as the single-request path.
+            whole = whole_future.result()
+        except Exception as e:  # any failure moves to the pieces
+            whole_error = e
+        whole_text = _transcript_from_payload(whole) if whole is not None else None
+        if whole_text == "":
+            return "", None  # the whole clip heard no speech; pieces never add any
+        # A fixed bound, so the pipeline's failover and fallback keep their turn. The
+        # wait ends early once a piece cannot be used, because the split can no longer win.
+        left = deadline - (time.monotonic() - started) - PIECE_DEADLINE_MARGIN_SECONDS
+        _wait_for_usable_pieces(piece_futures, max(0.0, min(PIECE_GRACE_SECONDS, left)))
+        piece_texts = [_piece_text(f) for f in piece_futures]
+        usable = all(piece_texts)
+        if whole_text is not None:
+            if usable and _languages_differ(whole, [f.result() for f in piece_futures]):
+                print(f"Groq STT kept a language switch ({len(pieces)} pieces)", flush=True)
+                return join_pieces(piece_texts), None
+            return whole_text, None
+        if usable:
+            print(f"Groq STT used {len(pieces)} pieces (whole clip failed)", flush=True)
+            return join_pieces(piece_texts), whole_error
+        return None, whole_error
+
+
+def _mono(audio: np.ndarray) -> np.ndarray:
+    """One channel for pause cuts: frames x channels averaged, as the upload encoder does."""
+    if audio.ndim == 2:
+        return audio.mean(axis=1, dtype=np.float32)
+    return np.ravel(audio)
+
+
+def _piece_text(future: Future) -> Optional[str]:
+    """A finished piece's non-empty text; None for a failed, late, invalid or empty piece.
+
+    Every piece holds sound, so an empty piece is a miss and never stands for silence.
+    """
+    if not future.done() or future.cancelled() or future.exception() is not None:
+        return None
+    payload = future.result()
+    text = _transcript_from_payload(payload) if isinstance(payload, dict) else None
+    return text or None
+
+
+def _wait_for_usable_pieces(futures: List[Future], timeout: float) -> None:
+    """Wait until every piece is usable, the first that cannot be, or ``timeout``."""
+    end = time.monotonic() + timeout
+    pending = set(futures)
+    while pending:
+        left = end - time.monotonic()
+        if left <= 0:
+            return
+        done, pending = futures_wait(pending, timeout=left, return_when=FIRST_COMPLETED)
+        if any(_piece_text(f) is None for f in done):
+            return
+
+
+def _watch_split_rate_limit(future: Future) -> None:
+    if not future.cancelled() and future.exception() is not None:
+        _pause_split_on_rate_limit(future.exception())
+
+
+def _pause_split_on_rate_limit(error: BaseException) -> None:
+    """A piece's 429 stops further splits; the whole-clip path keeps its own health record."""
+    try:
+        kind = classify_provider_error(error)
+    except Exception:
+        return
+    if kind.kind in ("rate_limit", "quota"):
+        _split_budget.pause(kind.retry_after_s or SPLIT_RATE_LIMIT_PAUSE_SECONDS)
 
 
 def _transcription_config_payload(mode: str) -> dict:
@@ -1197,7 +1423,11 @@ def transcribe_cloud_with_failover(
             if not err.is_failover_eligible:
                 break
             continue
-        health.record_success("stt", name)
+        rescued = getattr(engine, "rescued_error", None)
+        if isinstance(rescued, BaseException):
+            health.record_failure("stt", name, classify_provider_error(rescued))
+        else:
+            health.record_success("stt", name)
         route["used"] = name
         route["failover"] = name != primary
         return text or "", route
