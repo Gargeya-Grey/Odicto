@@ -829,7 +829,7 @@ def _transcript_from_payload(payload: dict) -> Optional[str]:
     return None
 
 
-# After the whole clip answers, pieces get this long to finish before the whole clip wins.
+# After the whole clip answers or fails, pieces get at most this long to finish.
 PIECE_GRACE_SECONDS = 1.5
 # The grace period never runs into the last half second of the speech deadline.
 PIECE_DEADLINE_MARGIN_SECONDS = 0.5
@@ -1113,11 +1113,14 @@ class CloudTranscriber(_LocalWhisperFallback):
         whole_text = _transcript_from_payload(whole) if whole is not None else None
         if whole_text == "":
             return "", None  # the whole clip heard no speech; pieces never add any
+        # Fixed bounds, so the pipeline's failover and fallback keep their turn. The
+        # per-request deadline is never longer than the stage deadline.
+        left = deadline - (time.monotonic() - started) - PIECE_DEADLINE_MARGIN_SECONDS
+        grace = max(0.0, min(PIECE_GRACE_SECONDS, left))
         if whole_text is not None:
-            left = deadline - (time.monotonic() - started) - PIECE_DEADLINE_MARGIN_SECONDS
-            futures_wait(piece_futures, timeout=max(0.0, min(PIECE_GRACE_SECONDS, left)))
+            futures_wait(piece_futures, timeout=grace)
         else:
-            _wait_for_usable_pieces(piece_futures)
+            _wait_for_usable_pieces(piece_futures, grace)
         piece_texts = [_piece_text(f) for f in piece_futures]
         usable = all(piece_texts)
         if whole_text is not None:
@@ -1150,11 +1153,15 @@ def _piece_text(future: Future) -> Optional[str]:
     return text or None
 
 
-def _wait_for_usable_pieces(futures: List[Future]) -> None:
-    """Wait until every piece is usable, or stop at the first that cannot be."""
+def _wait_for_usable_pieces(futures: List[Future], timeout: float) -> None:
+    """Wait until every piece is usable, the first that cannot be, or ``timeout``."""
+    end = time.monotonic() + timeout
     pending = set(futures)
     while pending:
-        done, pending = futures_wait(pending, return_when=FIRST_COMPLETED)
+        left = end - time.monotonic()
+        if left <= 0:
+            return
+        done, pending = futures_wait(pending, timeout=left, return_when=FIRST_COMPLETED)
         if any(_piece_text(f) is None for f in done):
             return
 

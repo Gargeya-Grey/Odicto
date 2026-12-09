@@ -870,11 +870,15 @@ block 1024. Every figure below is a measurement on that one machine.
 - **Rejected: a fixed language or a multilingual prompt.** `language=hi` wrote Spanish in
   Devanagari. A mixed-script prompt helped English and Hindi and mangled Spanish.
 - **Failures.** One rule for empty text: a piece counts only with non-empty text (it holds sound,
-  so empty is a miss); an empty whole clip means no speech and stays empty. A piece that fails, is
-  late (1.5 s after the whole clip answers, never past the speech deadline less 0.5 s), is empty or
-  names no language leaves the whole clip's text. A failed whole clip uses the pieces only when
-  every piece has text; the first piece that cannot ends that wait. When both fail, the existing failover and local
-  fallback run. The whole clip waits only on the HTTP timeouts, as the single request does, so the
+  so empty is a miss); an empty whole clip means no speech and stays empty. Pieces get one fixed
+  grace period after the whole clip answers or fails: 1.5 s, never past `STT_DEADLINE_SECONDS`
+  less 0.5 s (the stage deadline is never shorter). A piece that fails, is late, is empty or names
+  no language leaves the whole clip's text. A failed whole clip uses the pieces only when every
+  piece has text inside the grace period; the first piece that cannot ends that wait. When both
+  fail, the existing failover and local fallback run with their time intact. Rejected: passing the
+  stage deadline into the transcriber; it touches the pipeline, failover and about 8 test files to
+  close a gap only a Groq answer slower than about 19 s opens. The whole clip waits only on the
+  HTTP timeouts, as the single request does, so the
   pipeline's longer deadline for long recordings still applies. Uploads run on daemon threads, so
   a slow one never holds the process at exit.
 - **Cost.** A split clip costs 1 + pieces requests (up to 5). Groq's free tier allows 20 requests
