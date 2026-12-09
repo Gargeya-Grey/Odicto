@@ -317,6 +317,23 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         self.assertEqual(text, "local text")
         self.assertLess(elapsed, 2.0)
 
+    def test_failed_whole_clip_waits_a_hung_piece_only_for_the_grace_period(self):
+        release = threading.Event()
+        with patch.object(transcriber, "PIECE_GRACE_SECONDS", 0.2):
+            try:
+                started = time.monotonic()
+                text, _fake, local = self._run({
+                    "whole": RuntimeError("HTTP 500"),
+                    self.first: {"text": "one", "language": "English"},
+                    self.second: lambda: release.wait(5) and {"text": "late", "language": "Hindi"},
+                })
+                elapsed = time.monotonic() - started
+            finally:
+                release.set()
+        self.assertEqual(text, "local text")
+        local.assert_called_once()
+        self.assertLess(elapsed, 2.0)
+
     def test_grace_period_stays_inside_the_speech_deadline(self):
         release = threading.Event()
         with patch.object(Config, "STT_DEADLINE_SECONDS", 0.7):
