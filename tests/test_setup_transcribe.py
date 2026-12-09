@@ -56,6 +56,10 @@ class SetupTranscribeTests(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
+        # Windows CI runs as administrator; the dedicated elevation test overrides this to True.
+        elev = mock.patch.object(windows_admin, "caller_is_elevated", return_value=False)
+        elev.start()
+        self.addCleanup(elev.stop)
         self.spool = Path(self.tmp.name) / "spool"
         self.use_launcher(_launcher(DONE))
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)

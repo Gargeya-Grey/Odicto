@@ -52,6 +52,10 @@ class SpeechModelRouteTests(unittest.TestCase):
         env = mock.patch.object(setup_web, "read_env_raw", side_effect=lambda: dict(self.saved_env))
         env.start()
         self.addCleanup(env.stop)
+        # Windows CI runs as administrator; individual elevation tests override this to True.
+        elev = mock.patch.object(windows_admin, "caller_is_elevated", return_value=False)
+        elev.start()
+        self.addCleanup(elev.stop)
         self.leases = local_models.ModelLeases()
         self.downloads = _download_launcher()
         self.model_jobs = mj.ModelJobs(self.downloads, leases=self.leases)

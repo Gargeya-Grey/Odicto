@@ -88,7 +88,7 @@ class TestPageHelpersRunInNode(unittest.TestCase):
 
     def run_node(self, body: str) -> str:
         source = "\n".join(self.helper(n) for n in ("fmtBytes", "mmss", "subClock")) + "\n" + body
-        out = subprocess.run(["node", "-e", source], capture_output=True, text=True, timeout=20)
+        out = subprocess.run(["node", "-e", source], capture_output=True, text=True, encoding="utf-8", timeout=20)
         self.assertEqual(out.returncode, 0, out.stderr)
         return out.stdout.strip()
 
@@ -120,7 +120,7 @@ class TestPageLogicRunsInNode(unittest.TestCase):
     def run_node(self, names, body: str):
         import json
 
-        out = subprocess.run(["node", "-e", self.source(names, body)], capture_output=True, text=True, timeout=30)
+        out = subprocess.run(["node", "-e", self.source(names, body)], capture_output=True, text=True, encoding="utf-8", timeout=30)
         self.assertEqual(out.returncode, 0, out.stderr)
         return json.loads(out.stdout.strip().splitlines()[-1])
 
@@ -647,7 +647,7 @@ class TestSubtitleStudioHelpersInNode(unittest.TestCase):
             match = re.search(r"function %s\(.*?\n}\n" % name, SCRIPT, re.S)
             self.assertIsNotNone(match, name)
             parts.append(match.group(0))
-        out = subprocess.run(["node", "-e", "\n".join(parts) + "\n" + body], capture_output=True, text=True, timeout=20)
+        out = subprocess.run(["node", "-e", "\n".join(parts) + "\n" + body], capture_output=True, text=True, encoding="utf-8", timeout=20)
         self.assertEqual(out.returncode, 0, out.stderr)
         return json.loads(out.stdout.strip().splitlines()[-1])
 

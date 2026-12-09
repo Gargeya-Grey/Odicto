@@ -124,13 +124,22 @@ GATE = {
                   # POSIX permission bits on each private upload folder.
                   "tests.test_transcription_jobs.TestTranscriptionJobs.test_each_upload_gets_a_new_private_folder",
                   # The Hugging Face cache links each snapshot file to a blob, and making a link needs a
-                  # privilege on Windows (the six model-cache tests in test_local_models).
+                  # privilege on Windows (the model-cache tests in test_local_models and test_engines_round2).
                   "tests.test_local_models.TestFasterWhisperFamily.test_a_complete_model_is_downloaded_and_its_size_counts_each_blob_once",
                   "tests.test_local_models.TestFasterWhisperFamily.test_a_file_the_hub_keeps_in_its_shared_store_counts_for_the_model_that_links_to_it",
                   "tests.test_local_models.TestFasterWhisperFamily.test_a_model_missing_a_required_file_is_not_downloaded_but_its_bytes_show",
                   "tests.test_local_models.TestFasterWhisperFamily.test_a_spec_that_is_a_repository_id_is_found_where_its_repository_lives",
                   "tests.test_local_models.TestFasterWhisperFamily.test_delete_removes_the_files_through_the_hub_and_leaves_other_models",
-                  "tests.test_local_models.TestFasterWhisperFamily.test_a_file_the_operating_system_will_not_release_is_a_busy_model"],
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_file_the_operating_system_will_not_release_is_a_busy_model",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_delete_that_removes_only_some_files_is_reported_as_busy",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_file_the_hub_skips_without_raising_is_reported_as_busy_not_deleted",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_plan_that_reaches_outside_the_selected_repository_deletes_nothing",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_delete_keeps_a_repository_that_shares_the_commit_hash_even_when_it_is_scanned_first",
+                  "tests.test_engines_round2.TestDeleteChecksTheModelsOwnFolder.test_a_folder_that_cannot_be_read_back_is_a_failure_not_a_success",
+                  "tests.test_engines_round2.TestDeleteChecksTheModelsOwnFolder.test_a_repository_the_scanner_omits_is_not_reported_as_deleted",
+                  "tests.test_engines_round2.TestDeleteChecksTheModelsOwnFolder.test_a_scan_that_fails_while_the_folder_exists_is_a_failure_not_a_success",
+                  # POSIX chmod 0o000 unreadable directory check.
+                  "tests.test_engines_round3.TestAnUnreadableFolderIsNotDeleted.test_a_real_folder_behind_a_directory_that_cannot_be_entered_is_not_reported_deleted"],
         "other": [
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_helpers_parse_without_execution",
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_task_ownership_with_fake_objects",
