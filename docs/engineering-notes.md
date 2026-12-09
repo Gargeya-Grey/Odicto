@@ -845,3 +845,33 @@ block 1024. Every figure below is a measurement on that one machine.
   reconnect path uses it too.
 - **Limit.** Heavy starvation still loses audio (8 threads lost it at every setting). The gap flag
   and "Mic gap · check text" still report it. The probe ran on one machine and one microphone.
+
+## Speech keeps the spoken language (December)
+
+- **Symptom.** With Groq speech, a dictation that mixed languages came back in one language. The
+  owner reported Hindi turned into poor English.
+- **Cause (measured 9 Dec, synthetic edge-tts clips).** Whisper decodes each request in one
+  language, chosen from the start of the audio. Groq offers only Whisper models. A clip that
+  started in English and switched to Hindi came back with the Hindi translated to English
+  (`whisper-large-v3`) or dropped (`whisper-large-v3-turbo` with no prompt). An English, Hindi,
+  Spanish clip came back fully in Spanish once. Single-language clips (Hindi, Hinglish, Tamil,
+  Spanish) kept their language and script.
+- **Fix.** With no language hint, `CloudTranscriber` cuts a Groq clip at pauses of 0.45 s or more
+  (`app/speech_pieces.py`: frame energy, no VAD model, at most 4 pieces of 2.5 s or more). It
+  sends the whole clip and the pieces in parallel with `verbose_json`, which names the detected
+  language. When every piece hears the whole clip's language, the whole clip's text is used, so
+  a single-language dictation is unchanged. When a piece hears another language, the pieces are
+  joined in order.
+- **Rejected: pieces alone.** A cut at a comma pause adds a sentence break ("next week. Because").
+  The whole clip keeps the best punctuation, so it stays the default answer.
+- **Rejected: a fixed language or a multilingual prompt.** `language=hi` wrote Spanish in
+  Devanagari. A mixed-script prompt helped English and Hindi and mangled Spanish.
+- **Failures.** A piece that fails, is late (1.5 s after the whole clip answers) or names no
+  language leaves the whole clip's text. A failed whole clip uses the pieces when all of them
+  answered. When both fail, the existing failover and local fallback run.
+- **Cost.** A split clip costs 1 + pieces requests (up to 5). Groq's free tier allows 20 requests
+  a minute and bills each request at least 10 s of audio. Clips under 5 s, clips with no clear
+  pause, and clips with `GEMINI_TRANSCRIBE_LANGUAGE` set stay one request.
+- **Limit.** A switch with no pause of 0.45 s stays in one piece and keeps the old behaviour.
+  Intra-sentence Hinglish already works in one piece (Whisper detects Hindi and keeps the English
+  words in Latin script).

@@ -1,0 +1,228 @@
+"""Groq speech keeps the spoken language: pause pieces and the parallel decision; no network."""
+import base64
+import json
+import re
+import threading
+import time
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from config import Config
+import speech_pieces
+import transcriber
+
+RATE = 16000
+
+
+def _speech(seconds, rng):
+    t = np.arange(int(seconds * RATE)) / RATE
+    return (0.3 * np.sin(2 * np.pi * 220 * t) + rng.normal(0, 0.02, t.size)).astype(np.float32)
+
+
+def _quiet(seconds, rng):
+    return rng.normal(0, 0.002, int(seconds * RATE)).astype(np.float32)
+
+
+def _clip(*parts):
+    """("s", 3.0) speech, ("p", 1.0) pause."""
+    rng = np.random.default_rng(7)
+    return np.concatenate([_speech(s, rng) if kind == "s" else _quiet(s, rng) for kind, s in parts])
+
+
+class TestSplitAtPauses(unittest.TestCase):
+    def assertCovers(self, pieces, audio):
+        self.assertEqual(pieces[0][0], 0)
+        self.assertEqual(pieces[-1][1], audio.size)
+        for (a_start, a_end), (b_start, _b_end) in zip(pieces, pieces[1:]):
+            self.assertEqual(a_end, b_start)
+
+    def test_cuts_in_the_middle_of_long_pauses(self):
+        audio = _clip(("s", 3.0), ("p", 1.0), ("s", 3.0), ("p", 1.0), ("s", 3.0))
+        pieces = speech_pieces.split_at_pauses(audio, RATE)
+        self.assertEqual(len(pieces), 3)
+        self.assertCovers(pieces, audio)
+        self.assertAlmostEqual(pieces[0][1] / RATE, 3.5, delta=0.05)
+        self.assertAlmostEqual(pieces[1][1] / RATE, 7.5, delta=0.05)
+
+    def test_short_pause_short_clip_and_steady_noise_stay_whole(self):
+        cases = {
+            "short pause": _clip(("s", 3.0), ("p", 0.3), ("s", 3.0)),
+            "short clip": _clip(("s", 2.0), ("p", 1.0), ("s", 1.5)),
+            "no dynamic range": np.random.default_rng(1).normal(0, 0.1, 10 * RATE).astype(np.float32),
+            "silence": np.zeros(10 * RATE, dtype=np.float32),
+        }
+        for name, audio in cases.items():
+            with self.subTest(name):
+                self.assertEqual(speech_pieces.split_at_pauses(audio, RATE), [(0, audio.size)])
+
+    def test_piece_count_and_length_are_bounded(self):
+        parts = []
+        for _ in range(12):
+            parts += [("s", 1.0), ("p", 0.6)]
+        audio = _clip(*parts, ("s", 1.0))
+        pieces = speech_pieces.split_at_pauses(audio, RATE)
+        self.assertLessEqual(len(pieces), speech_pieces.MAX_PIECES)
+        self.assertGreater(len(pieces), 1)
+        self.assertCovers(pieces, audio)
+        for start, end in pieces:
+            self.assertGreaterEqual(end - start, int(speech_pieces.MIN_PIECE_SECONDS * RATE))
+
+    def test_longest_pause_wins_when_pieces_would_be_too_short(self):
+        audio = _clip(("s", 3.0), ("p", 0.5), ("s", 0.5), ("p", 1.5), ("s", 3.0))
+        pieces = speech_pieces.split_at_pauses(audio, RATE)
+        self.assertEqual(len(pieces), 2)
+        self.assertAlmostEqual(pieces[0][1] / RATE, 4.75, delta=0.05)
+
+    def test_rejects_unusable_input(self):
+        self.assertEqual(speech_pieces.split_at_pauses(np.zeros((10, 2), dtype=np.float32), RATE), [(0, 20)])
+        self.assertEqual(speech_pieces.split_at_pauses(np.zeros(10, dtype=np.float32), 0), [(0, 10)])
+
+
+class TestJoinPieces(unittest.TestCase):
+    def test_joins_with_one_space_and_skips_empty_pieces(self):
+        self.assertEqual(speech_pieces.join_pieces([" Okay, ready. ", "", "लेकिन रुको।", None, "Y luego."]),
+                         "Okay, ready. लेकिन रुको। Y luego.")
+
+    def test_no_space_between_no_space_scripts(self):
+        self.assertEqual(speech_pieces.join_pieces(["今日は", "晴れです"]), "今日は晴れです")
+        self.assertEqual(speech_pieces.join_pieces(["今日は", "OK"]), "今日は OK")
+
+
+class _FakeGroq:
+    """Answers each upload by its audio length; ``encode_upload_audio`` is patched to tag it."""
+
+    def __init__(self, whole_samples, replies):
+        self.whole_samples = whole_samples
+        self.replies = replies  # samples -> payload dict, Exception, or callable
+        self.bodies = []
+        self.lock = threading.Lock()
+
+    @staticmethod
+    def encode(audio, _rate, prefer_flac=False):
+        return f"samples={np.ravel(audio).size}".encode(), "flac" if prefer_flac else "wav"
+
+    def post(self, _url, body, _headers, timeout=None):
+        with self.lock:
+            self.bodies.append(body)
+        match = re.search(rb"samples=(\d+)", body)
+        if match is None:  # OpenRouter: base64 audio inside JSON
+            match = re.search(rb"samples=(\d+)", base64.b64decode(json.loads(body)["input_audio"]["data"]))
+        samples = int(match.group(1))
+        reply = self.replies["whole" if samples == self.whole_samples else samples]
+        if callable(reply):
+            reply = reply()
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+class TestGroqKeepsSpokenLanguage(unittest.TestCase):
+    def setUp(self):
+        self.audio = _clip(("s", 3.0), ("p", 1.0), ("s", 4.0))
+        self.pieces = speech_pieces.split_at_pauses(self.audio, RATE)
+        self.assertEqual(len(self.pieces), 2)
+        self.first, self.second = (end - start for start, end in self.pieces)
+        self.assertNotEqual(self.first, self.second)
+
+    def _run(self, replies, kind="groq", language="", allow_local_fallback=True):
+        fake = _FakeGroq(self.audio.size, replies)
+        backend = transcriber.CloudTranscriber(kind)
+        backend._endpoint = lambda: ("https://example.invalid/transcribe", "synthetic-key", "whisper-large-v3-turbo")
+        with patch.object(transcriber, "_post_bytes", side_effect=fake.post), patch.object(
+            transcriber, "encode_upload_audio", side_effect=fake.encode
+        ), patch.object(Config, "GEMINI_TRANSCRIBE_LANGUAGE", language), patch.object(
+            Config, "GEMINI_TRANSCRIBE_VOCABULARY", ""
+        ), patch.object(backend, "local_fallback", return_value="local text") as local:
+            text = backend.transcribe(self.audio, allow_local_fallback=allow_local_fallback)
+        return text, fake, local
+
+    def test_one_language_keeps_the_whole_clip_text(self):
+        text, fake, local = self._run({
+            "whole": {"text": "I think we should ship by next week because users wait.", "language": "English"},
+            self.first: {"text": "I think we should ship by next week.", "language": "English"},
+            self.second: {"text": "Because users wait.", "language": "english"},
+        })
+        self.assertEqual(text, "I think we should ship by next week because users wait.")
+        self.assertEqual(len(fake.bodies), 3)
+        for body in fake.bodies:
+            self.assertIn(b"verbose_json", body)
+            self.assertNotIn(b'name="language"', body)
+        local.assert_not_called()
+
+    def test_a_language_switch_uses_the_pieces_in_order(self):
+        text, _fake, _local = self._run({
+            "whole": {"text": "So the release is ready. But I think we should test once more.", "language": "English"},
+            self.first: {"text": "So the release is ready.", "language": "English"},
+            self.second: {"text": "लेकिन मुझे लगता है कि एक बार और टेस्ट करना चाहिए।", "language": "Hindi"},
+        })
+        self.assertEqual(text, "So the release is ready. लेकिन मुझे लगता है कि एक बार और टेस्ट करना चाहिए।")
+
+    def test_failed_whole_clip_uses_the_pieces(self):
+        text, _fake, local = self._run({
+            "whole": RuntimeError("HTTP 500"),
+            self.first: {"text": "one", "language": "English"},
+            self.second: {"text": "two", "language": "English"},
+        })
+        self.assertEqual(text, "one two")
+        local.assert_not_called()
+
+    def test_failed_piece_keeps_the_whole_clip(self):
+        text, _fake, _local = self._run({
+            "whole": {"text": "whole text", "language": "English"},
+            self.first: RuntimeError("HTTP 429 rate limit"),
+            self.second: {"text": "दो", "language": "Hindi"},
+        })
+        self.assertEqual(text, "whole text")
+
+    def test_missing_piece_language_keeps_the_whole_clip(self):
+        text, _fake, _local = self._run({
+            "whole": {"text": "whole text", "language": "English"},
+            self.first: {"text": "one"},
+            self.second: {"text": "दो", "language": "Hindi"},
+        })
+        self.assertEqual(text, "whole text")
+
+    def test_everything_failing_goes_to_the_existing_fallback(self):
+        replies = {"whole": RuntimeError("HTTP 503"), self.first: RuntimeError("x"), self.second: RuntimeError("y")}
+        text, _fake, local = self._run(replies)
+        self.assertEqual(text, "local text")
+        local.assert_called_once()
+        with self.assertRaises(transcriber.LocalFallbackDisabled):
+            self._run(replies, allow_local_fallback=False)
+
+    def test_slow_piece_does_not_hold_the_whole_clip(self):
+        release = threading.Event()
+
+        def slow():
+            release.wait(5)
+            return {"text": "late", "language": "Hindi"}
+
+        with patch.object(transcriber, "PIECE_GRACE_SECONDS", 0.2):
+            started = time.monotonic()
+            try:
+                text, _fake, _local = self._run({
+                    "whole": {"text": "whole text", "language": "English"},
+                    self.first: {"text": "one", "language": "English"},
+                    self.second: slow,
+                })
+            finally:
+                release.set()
+            elapsed = time.monotonic() - started
+        self.assertEqual(text, "whole text")
+        self.assertLess(elapsed, 2.0)
+
+    def test_language_hint_and_openrouter_send_one_request(self):
+        whole = {"whole": {"text": "one request", "language": "Hindi"}}
+        text, fake, _local = self._run(whole, language="hi")
+        self.assertEqual(text, "one request")
+        self.assertEqual(len(fake.bodies), 1)
+        self.assertIn(b'name="language"', fake.bodies[0])
+        self.assertIn(b"\r\n\r\njson\r\n", fake.bodies[0])
+        text, fake, _local = self._run(whole, kind="openrouter")
+        self.assertEqual((text, len(fake.bodies)), ("one request", 1))
+
+
+if __name__ == "__main__":
+    unittest.main()

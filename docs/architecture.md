@@ -302,6 +302,7 @@ The Home hero and the Appearance preview draw the leaf with one painter (the `le
 | `app/theme.py` | The `THEME_COLOR` maths. No Qt. Presets, OKLab/OKLCH with a gamut clamp that lowers chroma, `hud_palette` (the leaf colours of a theme) and `page_theme` (`--h`, `--k` for the setup page). Forest is today's constants, not a computed colour | `parse_theme`, `hud_palette`, `page_theme`, `theme_hue_k`, `PRESETS`, `FOREST`, `Palette` |
 | `app/refiner.py` | LLM clients and the refine call, conversation history, provider ping | `TextRefiner`, `test_provider`, `openrouter_effort_for_model`, `build_system_prompt_with_context` |
 | `app/setup_web.py` | Loopback setup page server; reads/writes `.env` and `prompt.txt` atomically | `run_server`, `_page`, `merge_env`, `validate_provider_requirements` |
+| `app/speech_pieces.py` | Pause cuts for Groq speech, so a language switch keeps each language. Numpy only, no VAD model | `split_at_pauses`, `join_pieces` |
 | `app/transcriber.py` | Whisper, Gemini Live, and batch Groq / OpenRouter speech | `WhisperTranscriber`, `CloudTranscriber`, `GeminiTranscriber`, `GeminiLiveSession`, `float32_to_wav_bytes` |
 | `app/typer.py` | Clipboard snapshot/restore, paste chords, terminal typing, selection probe | `paste_text`, `get_selected_text`, `get_clipboard_image` |
 | `app/recorder.py` | Persistent capture stream, pre-roll, level/waveform, beeps | `AudioRecorder`, `play_beep` |
@@ -673,7 +674,7 @@ value can still override F7.
 |---|---|---|
 | `whisper` | local Whisper | local Whisper, batch on release |
 | `gemini` | Gemini Transcribe (`smart` or `verbatim`) | Gemini Live |
-| `groq` | Groq `GROQ_STT_MODEL` | same model, batch on release |
+| `groq` | Groq `GROQ_STT_MODEL`; with no language hint, pause pieces keep a language switch | same model, batch on release |
 | `openrouter` | `OPENROUTER_STT_MODEL` (Grok speech models included, by slug) | same model, batch on release |
 | `auto` | Gemini when a key is saved, else Whisper | the same resolution |
 
