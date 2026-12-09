@@ -53,7 +53,7 @@ def _self_and_parent_pids() -> set:
     return pids
 
 
-def enumerate_odicto_pids(exclude_pid: Optional[int] = None) -> set:
+def enumerate_odicto_pids(exclude_pid: Optional[int] = None, include_parent: bool = False) -> set:
     """PIDs running this install's ``main.py`` (best-effort via psutil).
 
     Matches both absolute command lines (``.../Odicto/main.py``) and relative
@@ -61,7 +61,8 @@ def enumerate_odicto_pids(exclude_pid: Optional[int] = None) -> set:
     working directory, which the start scripts set to the install root.
     """
     found = set()
-    protected = _self_and_parent_pids()
+    # include_parent: a caller that is no owner may find (and stop) an owner that is its parent.
+    protected = {os.getpid()} if include_parent else _self_and_parent_pids()
     if exclude_pid is not None:
         protected.add(exclude_pid)
     if psutil is None:
@@ -89,9 +90,14 @@ def enumerate_odicto_pids(exclude_pid: Optional[int] = None) -> set:
     return found
 
 
-def kill_process_tree(pid: int) -> None:
-    """Request termination, propagating any unconfirmed or denied operation."""
-    if pid in _self_and_parent_pids():
+def kill_process_tree(pid: int, spare: Optional[int] = None) -> None:
+    """Request termination, propagating any unconfirmed or denied operation.
+
+    ``spare`` is a child process that stays running with everything under it: the branch
+    that leads back to the caller when the caller is inside this tree (see
+    ``base.branch_to_caller``)."""
+    # The parent is a target only as an owner above the caller, and then the caller is spared.
+    if pid == os.getpid() or (spare is None and pid in _self_and_parent_pids()):
         return
     if psutil is None:
         raise RuntimeError("Cannot verify process ownership without psutil")
@@ -103,6 +109,13 @@ def kill_process_tree(pid: int) -> None:
                 raise RuntimeError("Process identity changed because its PID was reused")
             return
         children = proc.children(recursive=True)
+        if spare is not None:
+            spared = {spare}
+            try:
+                spared |= {child.pid for child in psutil.Process(spare).children(recursive=True)}
+            except psutil.NoSuchProcess:
+                pass
+            children = [child for child in children if child.pid not in spared]
     except psutil.NoSuchProcess:
         return
     for child in children:
@@ -126,7 +139,12 @@ def kill_other_odicto_processes(pid_file: Optional[str] = None) -> list:
         raise RuntimeError("Cannot verify Odicto process ownership without psutil")
     protected = _self_and_parent_pids()
     pids = set()
-    verified_pids = enumerate_odicto_pids()
+    include_parent = base.caller_may_stop_parent()
+    verified_pids = enumerate_odicto_pids(include_parent=True) if include_parent else enumerate_odicto_pids()
+    parent = os.getppid()
+    if include_parent and parent in verified_pids:
+        # Setup started by an owner that is its direct parent must still stop that owner.
+        protected.discard(parent)
     saved_pid_text = None
     old_pid = None
     if pid_file and os.path.exists(pid_file):
@@ -152,10 +170,20 @@ def kill_other_odicto_processes(pid_file: Optional[str] = None) -> list:
     pids |= verified_pids
     pids -= protected
     killed = []
+    lineage: list = []
+    if pids:
+        try:
+            lineage = base.caller_lineage()
+        except Exception as error:
+            raise RuntimeError(f"Could not read this process's ancestry; restart cancelled: {error}") from error
     for pid in sorted(pids):
         print(f"Stopping Odicto process (PID {pid})...")
         try:
-            kill_process_tree(pid)
+            spare = base.branch_to_caller(pid, lineage)
+            if spare is None:
+                kill_process_tree(pid)
+            else:
+                kill_process_tree(pid, spare=spare)
             killed.append(pid)
         except Exception as error:
             raise RuntimeError(f"Could not stop Odicto PID {pid}; restart cancelled: {error}") from error

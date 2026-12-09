@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import hashlib
 import os
+import subprocess
+import sys
 from paths import ROOT, DATA_ROOT
 from typing import Optional
 
@@ -108,6 +110,81 @@ def is_odicto_command(argv, cwd=None) -> bool:
         return isinstance(record, dict) and record.get("directory") == relative.parts[0]
     except (ValueError, OSError):
         return False
+
+
+# --- Stopping an owner from inside its own process tree ---------------------
+# Setup's Save restarts Odicto. A Setup that the owner's tray started is inside that
+# owner's process tree, and a tree stop of the owner would end the Setup that asked for
+# it. A stop therefore spares the branch of the tree that leads back to the caller.
+
+
+# Read once: tests patch os.getpid to stand in for other processes, and a lookup of the real
+# process table must never use that stand-in.
+_own_pid_reader = os.getpid
+
+
+def _own_pid() -> int:
+    return _own_pid_reader()
+
+
+def caller_lineage() -> list:
+    """This process's ancestors as PIDs, nearest first. Raises when they cannot be read.
+
+    A stop that cannot tell whether an owner is an ancestor must not stop it as if it were
+    unrelated: a tree stop of an ancestor would end this process."""
+    import psutil
+
+    return [parent.pid for parent in psutil.Process(_own_pid()).parents()]
+
+
+def branch_to_caller(pid: int, lineage: list) -> Optional[int]:
+    """The child of ``pid`` on the way down to this process, or None when ``pid`` is no ancestor.
+
+    A stop of ``pid`` must leave that child and everything under it running."""
+    try:
+        index = lineage.index(pid)
+    except ValueError:
+        return None
+    return lineage[index - 1] if index else _own_pid()
+
+
+def caller_may_stop_parent() -> bool:
+    """Whether an owner that is this process's direct parent may be stopped.
+
+    A stop always spared its own parent: on Windows a venv's python is a launcher stub that
+    runs the real interpreter as its child, so an owner's parent runs the same owner command.
+    A caller that is no owner (Setup started from a macOS or Linux tray is the owner's direct
+    child) must still stop the owner it runs under. Read from this process's own arguments,
+    so no other process is asked anything."""
+    return not is_odicto_command([sys.executable or "python", *sys.argv], os.getcwd())
+
+
+# The short-lived launcher of spawn_independent: it starts the command and exits at once.
+_INDEPENDENT_LAUNCH = (
+    "import subprocess, sys; windows = sys.platform == 'win32'; "
+    "subprocess.Popen(sys.argv[1:], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, "
+    "stderr=subprocess.DEVNULL, close_fds=True, creationflags=0x08000000 if windows else 0, "
+    "start_new_session=not windows)"
+)
+
+
+def spawn_independent(args, timeout: float = 30.0) -> None:
+    """Start ``args`` as a process outside this process's tree, or raise.
+
+    A short-lived Python starts the command and exits, so the command's parent is gone: a
+    tree stop of this process (``taskkill /T``, ``children(recursive=True)``) never reaches
+    it, and on macOS and Linux it has its own session, so no terminal signal to this
+    process group reaches it either. The command inherits this environment."""
+    if not sys.executable:
+        raise RuntimeError("no Python interpreter to start the process with")
+    windows = sys.platform == "win32"
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", _INDEPENDENT_LAUNCH, *args],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        creationflags=0x08000000 if windows else 0, timeout=timeout,
+    )
+    if done.returncode:
+        raise RuntimeError(f"the launcher exited with code {done.returncode}")
 
 
 def clipboard_read() -> str:

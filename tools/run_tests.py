@@ -100,7 +100,9 @@ GATE = {
     # and rejected-key / tray cases): 2566.
     # Plus 12 portable checks for preferred microphone control, hijack immunity, live mic health,
     # tray tooltip mic, and Setup F9 editor (tests/test_microphone_control.py): 2578.
-    "floor": 2578,
+    # Plus 10 portable checks that Setup survives the restart its own Save asks for
+    # (tests/test_setup_survives_restart.py): 2588.
+    "floor": 2588,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

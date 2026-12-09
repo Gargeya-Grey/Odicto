@@ -158,5 +158,52 @@ class TestWindowsStop(unittest.TestCase):
         self.run.assert_not_called()
 
 
+    def _tree(self, owner_children, spared_children):
+        """psutil.Process double: the owner 123456 and the spared branch 777 under it."""
+        import psutil
+        owner = MagicMock()
+        owner.children.return_value = owner_children
+        spared = MagicMock()
+        spared.children.return_value = spared_children
+
+        def lookup(pid):
+            if pid == 123456:
+                return owner
+            if pid == 777:
+                return spared
+            raise psutil.NoSuchProcess(pid)
+        return lookup
+
+    def test_owner_above_the_caller_is_stopped_without_the_callers_branch(self):
+        # Setup opened from this owner's tray: the branch 777 leads down to the caller.
+        branch, under_branch, sibling = MagicMock(pid=777), MagicMock(pid=778), MagicMock(pid=555)
+        lookup = self._tree([branch, under_branch, sibling], [under_branch])
+        with patch.object(self.backend.base, "caller_lineage", return_value=[777, 123456]), \
+                patch("psutil.Process", side_effect=lookup):
+            self.assertEqual(self.backend.kill_other_odicto_processes(self.path), [123456])
+        sibling.kill.assert_called_once()
+        branch.kill.assert_not_called()
+        under_branch.kill.assert_not_called()
+        self.run.assert_called_once()
+        self.assertEqual(self.run.call_args.args[0], ["taskkill", "/F", "/PID", "123456"])
+
+    def test_refused_child_of_an_owner_above_the_caller_cancels_restart(self):
+        import psutil
+        sibling = MagicMock(pid=555)
+        sibling.kill.side_effect = psutil.AccessDenied(555)
+        lookup = self._tree([MagicMock(pid=777), sibling], [])
+        with patch.object(self.backend.base, "caller_lineage", return_value=[777, 123456]), \
+                patch("psutil.Process", side_effect=lookup):
+            with self.assertRaises(PermissionError):
+                self.backend.kill_other_odicto_processes(self.path)
+        self.run.assert_not_called()
+        self.assert_preserved()
+
+    def test_unrelated_owner_keeps_the_tree_stop(self):
+        with patch.object(self.backend.base, "caller_lineage", return_value=[4242, 1]):
+            self.assertEqual(self.backend.kill_other_odicto_processes(self.path), [123456])
+        self.assertEqual(self.run.call_args.args[0], ["taskkill", "/F", "/T", "/PID", "123456"])
+
+
 if __name__ == "__main__":
     unittest.main()
