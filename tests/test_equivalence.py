@@ -121,24 +121,32 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09: v1.11.0 adds the Microphone picker section on Speech (loaded from /audio/devices), updates the
 # Speech subtitle for F9 recovery + opt-in local backup, and adds the Bring back speech (RECOVER_HOTKEY) row
 # on Shortcuts. Every state changed only on those lines and the VERSION badge.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '36cb6e608a315f7bffc7a5f9a14fe64f71488ffe3bce5f152aa371578f1664ee',
- 'provider_meta': '533bf59650524dcd9b99522998c926374a7a9f222cd276e18551d88b702b07c0',
- 'provider_openrouter': 'c9a5e61d0091ce2da4a4126a2255c56c5dee81bf856c619d2106bb1c89bff158',
- 'provider_gemini': 'b12fa2aebfe878734d9f58767053b35c0cf3c8865bb094bfe36f2b50c3ce08cf',
- 'provider_ollama': '9a64dfe775c1e286b9047a37bd26ef1b83953230b52b7623ebf1b1ba260039b9',
- 'provider_none': '36cb6e608a315f7bffc7a5f9a14fe64f71488ffe3bce5f152aa371578f1664ee',
- 'provider_groq': 'd371f3f8316037d6b3fe6858c8ea4ab08366fe76f601924da789a2d6bcbe3c6e',
- 'polish_enabled': 'eed7d95a1e0846d574c1bbed41a5ea6f528d7344a6d70e0eab12c100296eb9ac',
- 'history_and_custom': '482719687c6decba7d164f2629d9fc29284b6d6a3d4bfcedf609e2255294eba9',
- 'hotkey_short': '9d08eaf2b51ec387168e46f7302f5b8522a7ad4aa5d8c3c468ff8e3335a587d1',
- 'stt_gemini': 'ffab38a5a112f7458eee88bbaaf1799106ad3aa0a88050d76cc1c0f143e61d5c',
- 'prompt_from_file': 'e6addd42156c29802a0be4d627c81fd8333c8d7240b4a453ef5ec72873d88f3f',
- 'prompt_from_inline_env': 'c659eb558418c32313aaad75d279b83967971d9cf11268c33811adc1dc0c1d83',
- 'msg_ok': '5570878a5555697419ea7e5c32defeeb699399d7d34de278cd695841d18ee8ea',
- 'msg_err': '29e31ae9442f297ed99378ec7e39e3e40debcd81266b54656d638293f43ea9cb',
- 'msg_neutral': '1bcbb9efbae5ab1ed7f95ca94ccda0e283c582b6949431ea71d6eb5ba752e16a',
- 'admin_on': 'ea3849ceec37af540c1323e5867833cf391ca6dd7e89f9221dd6c0df05dd87a9',
- 'admin_unavailable': 'c1f59de5c09f2d8886d69f2e450e4fda08017977c5c886c3ec473fdbadbfc8a7'}
+# 2026-12-09, setup clarity: Shortcuts lists all eight keys in three groups (Polish and Bring back move to it, Cancel,
+# Keep and Clear AI memory are shown from the config), Polish keeps a pointer row, Home gains Polish and Bring back cards
+# and a strip for the other keys, Try dictation is numbered steps, Personal vocabulary is chips over the same hidden field,
+# and long notes became a bold lead plus short bullets. Every state changed by the same lines and nothing else.
+# 2026-12-09, setup clarity: Shortcuts lists all eight keys in three groups (Polish and Bring back move to it, Cancel,
+# Keep and Clear AI memory are shown from the config), Polish keeps a pointer row, Home gains Polish and Bring back cards
+# and a strip for the other keys, Try dictation is numbered steps, Personal vocabulary is chips over the same hidden field,
+# and long notes became a bold lead plus short bullets. Every state changed by the same lines and nothing else.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': 'd6ccc030d1dc686958a18e4effa40d75cb61eb0a81261a8e10d8d51a6ff6306a',
+ 'provider_meta': '0e387b7a418e97a756d4dd8ad5091f21e3e1bd3a997ea15ff81e9a3ac93adcae',
+ 'provider_openrouter': 'bf6442dc14fe215c6c86d4bca05bfa9dfe33a6fb8a00b280bd0191b4056df24f',
+ 'provider_gemini': '950774181250aeb8389ee482943d0f54f13ca061e5f7b012bcd5d40cb9e888ac',
+ 'provider_ollama': 'd13489410efc91853ce443a9f32ed578eb4a91e0d7bb7272b54910eef7a67fab',
+ 'provider_none': 'd6ccc030d1dc686958a18e4effa40d75cb61eb0a81261a8e10d8d51a6ff6306a',
+ 'provider_groq': '9a259ccd74fd8fc9173e3f4abc18446879d0785ea0737510c7300157e82803c7',
+ 'polish_enabled': '1fbd86ed2f4a8367127fabd0f1fd18f379c8562c96a14b4e98b0a5304f6429e7',
+ 'history_and_custom': '318a0e200ff284fecc45c549aa4b9dd3aebf619f7c4ae2c40d16626ed2f171fe',
+ 'hotkey_short': 'b64fd5cd289502625d98ba8a2a5377b9752e24b74843106ff72fa20734f64226',
+ 'stt_gemini': 'dfd75ca788f5881606303a35977281009a8f70b64f63fe1d676f5ebb30cbee4f',
+ 'prompt_from_file': 'c7105b1d5f5108a1e9e7c5b2d7b28d6b5537786c612d59b150536e13e6bf2c0c',
+ 'prompt_from_inline_env': '3c5cd95b79ed2abb240b234dbe67f3805c611dbc922c6a432a38104401d2d2e3',
+ 'msg_ok': '5746296f1a36b4b1efced379b20d01c11fc63c534b7d905fd5c2c2f43844d7b4',
+ 'msg_err': 'f05b6321ae10321ee80d289f4d5b9153ebf53efa67f95b6e5ab39c4cd4da4062',
+ 'msg_neutral': '1865253dd659fcb67e813cffd3444e603bcb3c0bb7d2c45bd3f97c2a193e62c8',
+ 'admin_on': '4cf6c9943751d0a50493d24a64ea2c41de3b5d352867a95c6c03f2a54a581062',
+ 'admin_unavailable': '45cc319e6771b5e496c3f8e8a9b4a9dbf379b0bd32d0bf7636bef03ab7526b89'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

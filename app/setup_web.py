@@ -709,6 +709,10 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         except ValueError:
             recover_hotkey = ""
 
+    def env_shown(key: str) -> str:
+        """A key the page only shows: a saved blank means off, an unset key shows its default."""
+        return env_raw(key) if key in current else ENV_DEFAULTS[key]
+
     audio_input_device = env_raw("AUDIO_INPUT_DEVICE")
     audio_device_extra = (
         f'<option value="{html.escape(audio_input_device)}" selected>'
@@ -914,6 +918,9 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__OPENROUTER_STT_MODEL__": html.escape(env_or("OPENROUTER_STT_MODEL")),
         "__AUDIO_INPUT_DEVICE_EXTRA__": audio_device_extra,
         "__RECOVER_HOTKEY__": html.escape(recover_hotkey),
+        "__CANCEL_HOTKEY__": html.escape(env_shown("CANCEL_HOTKEY")),
+        "__RESET_CONTEXT_HOTKEY__": html.escape(env_shown("RESET_CONTEXT_HOTKEY")),
+        "__KEEP_CONTEXT_KEYS__": html.escape(env_shown("CTRL_KEEP_CONTEXT_KEYS")),
         "__HOTKEY__": html.escape(hotkey),
         "__AI_HOTKEY__": html.escape(ai_hotkey),
         "__LIVE_HOTKEY__": html.escape(live_hotkey),
