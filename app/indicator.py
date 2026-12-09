@@ -363,7 +363,7 @@ LIVE_FAILURE_LABELS = {
     "live_unavailable": "Captions off",
 }
 # What serves the text when the captions are off (Config.live_key_rejected_stt_provider).
-_SPEECH_SERVICE_NAMES = {"groq": "Groq", "openrouter": "OpenRouter", "whisper": "local Whisper"}
+_SPEECH_SERVICE_NAMES = {"groq": "Groq", "openrouter": "OpenRouter", "cohere": "Cohere Nano", "whisper": "local Whisper"}
 
 
 def _format_hotkey_label(chord: str, fallback: str = "F7") -> str:

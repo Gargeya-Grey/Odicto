@@ -121,24 +121,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09: v1.11.0 adds the Microphone picker section on Speech (loaded from /audio/devices), updates the
 # Speech subtitle for F9 recovery + opt-in local backup, and adds the Bring back speech (RECOVER_HOTKEY) row
 # on Shortcuts. Every state changed only on those lines and the VERSION badge.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': '36cb6e608a315f7bffc7a5f9a14fe64f71488ffe3bce5f152aa371578f1664ee',
- 'provider_meta': '533bf59650524dcd9b99522998c926374a7a9f222cd276e18551d88b702b07c0',
- 'provider_openrouter': 'c9a5e61d0091ce2da4a4126a2255c56c5dee81bf856c619d2106bb1c89bff158',
- 'provider_gemini': 'b12fa2aebfe878734d9f58767053b35c0cf3c8865bb094bfe36f2b50c3ce08cf',
- 'provider_ollama': '9a64dfe775c1e286b9047a37bd26ef1b83953230b52b7623ebf1b1ba260039b9',
- 'provider_none': '36cb6e608a315f7bffc7a5f9a14fe64f71488ffe3bce5f152aa371578f1664ee',
- 'provider_groq': 'd371f3f8316037d6b3fe6858c8ea4ab08366fe76f601924da789a2d6bcbe3c6e',
- 'polish_enabled': 'eed7d95a1e0846d574c1bbed41a5ea6f528d7344a6d70e0eab12c100296eb9ac',
- 'history_and_custom': '482719687c6decba7d164f2629d9fc29284b6d6a3d4bfcedf609e2255294eba9',
- 'hotkey_short': '9d08eaf2b51ec387168e46f7302f5b8522a7ad4aa5d8c3c468ff8e3335a587d1',
- 'stt_gemini': 'ffab38a5a112f7458eee88bbaaf1799106ad3aa0a88050d76cc1c0f143e61d5c',
- 'prompt_from_file': 'e6addd42156c29802a0be4d627c81fd8333c8d7240b4a453ef5ec72873d88f3f',
- 'prompt_from_inline_env': 'c659eb558418c32313aaad75d279b83967971d9cf11268c33811adc1dc0c1d83',
- 'msg_ok': '5570878a5555697419ea7e5c32defeeb699399d7d34de278cd695841d18ee8ea',
- 'msg_err': '29e31ae9442f297ed99378ec7e39e3e40debcd81266b54656d638293f43ea9cb',
- 'msg_neutral': '1bcbb9efbae5ab1ed7f95ca94ccda0e283c582b6949431ea71d6eb5ba752e16a',
- 'admin_on': 'ea3849ceec37af540c1323e5867833cf391ca6dd7e89f9221dd6c0df05dd87a9',
- 'admin_unavailable': 'c1f59de5c09f2d8886d69f2e450e4fda08017977c5c886c3ec473fdbadbfc8a7'}
+# 2026-12-09: Added Cohere Transcribe 2 Nano (local ONNX) to Speech engine radio/select and Live engine select.
+_GOLDEN_PAGE_HASHES = {
+    "fresh_empty_env": "5cf636b20dba3ee70c22c66c1039d6a3b3a28ec3c95b178b2d4bd62355a466f8",
+    "provider_meta": "a327a941425199b27d67dd7bf58ed6d30cbff58c614f86229f24d957a53d5fec",
+    "provider_openrouter": "297008032784f08564f8765499df8e998834fcad5015f34476284c2a189b9f68",
+    "provider_gemini": "080f23ad88f9e1c48c35fd3c2b3804712ce3faaf73ff9fed20731be3859a9082",
+    "provider_ollama": "67b5fd04a3feb8318fee477ba63f2a646dd02915ff7062bf1e8e984418b79f0b",
+    "provider_none": "5cf636b20dba3ee70c22c66c1039d6a3b3a28ec3c95b178b2d4bd62355a466f8",
+    "provider_groq": "6509f45ecd7b689b76687d9937c032b14049f933d54e09e551f0b85ba009e61b",
+    "polish_enabled": "ae26a53555941893d9d927214db81d906207470528c074b4905d46bfa07b3266",
+    "history_and_custom": "06305cf52f3619a5c1182f80718c1c0e09b1e9489e91600eca8a100f6d195414",
+    "hotkey_short": "04e6c8dff4f787cb28b317f938e7040fd52324e00b6185e3bb48fd703bd03dae",
+    "stt_gemini": "681f28223cce84367e0b71e07974fe2a357d620abd279224f53398b37ae36b3b",
+    "prompt_from_file": "4d08ab467b158749b53076e565bc6364a9acfa1164b8ab5ff427d87f956d0b8b",
+    "prompt_from_inline_env": "31b0dd0e12bf87594adf54967efe456e9ff3d355bee0192757831fa7377a1979",
+    "msg_ok": "d8fbb09a5abbabe765ca380995af429d690ccf285058905afb754a1d3e714afb",
+    "msg_err": "652922267fec739d404e60e964b252f910883bd7dbab10c4b71c3c82353cef16",
+    "msg_neutral": "8e34749d1ce4ac935e446c0560643f60dc8dfd1d4a662926cd47ff75410bc97b",
+    "admin_on": "4baf73e6e06cf8e0f724a14edb674737a35d28b5de986c8419dce94719b3a248",
+    "admin_unavailable": "26c77056accc4b06f78db98f54d98c102cd7a9bef888c12d38b2c888a1a56619",
+}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

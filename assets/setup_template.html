@@ -1438,6 +1438,7 @@ button.cue-time:active { transform: scale(0.97); }
             <div class="sect-label"><h2 id="h_engine">Speech engine</h2></div>
             <ul class="group" role="radiogroup" aria-labelledby="h_engine">
               <li><button type="button" class="choice" role="radio" data-stt="whisper" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Whisper <span class="chip muted">On this computer</span></span><span class="choice-desc">Offline and free. Speed depends on your hardware.</span></span><span id="stt_state_whisper"></span></button></li>
+              <li><button type="button" class="choice" role="radio" data-stt="cohere" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Cohere Transcribe 2 Nano <span class="chip muted">On this computer</span></span><span class="choice-desc">Fast offline ONNX model with live local captions (14 languages; no Hindi/Tamil).</span></span><span id="stt_state_cohere"></span></button></li>
               <li><button type="button" class="choice" role="radio" data-stt="groq" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Groq Whisper</span><span class="choice-desc">Whisper large in the cloud. Very fast.</span></span><span id="stt_state_groq"></span></button></li>
               <li><button type="button" class="choice" role="radio" data-stt="gemini" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Gemini Transcribe</span><span class="choice-desc">Smart mode removes filler words and applies your corrections.</span></span><span id="stt_state_gemini"></span></button></li>
               <li><button type="button" class="choice" role="radio" data-stt="openrouter" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">OpenRouter</span><span class="choice-desc">Speech models hosted on OpenRouter, including Grok speech.</span></span><span id="stt_state_openrouter"></span></button></li>
@@ -1445,6 +1446,7 @@ button.cue-time:active { transform: scale(0.97); }
             </ul>
             <select name="STT_PROVIDER" id="STT_PROVIDER" class="visually-hidden" tabindex="-1" aria-hidden="true" onchange="syncSttProvider()">
               <option value="whisper"__STT_WHISPER_SELECTED__>whisper - local, offline</option>
+              <option value="cohere"__STT_COHERE_SELECTED__>cohere - Cohere Transcribe 2 Nano (local, offline)</option>
               <option value="gemini"__STT_GEMINI_SELECTED__>gemini - Gemini 3.5 Transcribe (cloud)</option>
               <option value="groq"__STT_GROQ_SELECTED__>groq - Groq Whisper (cloud)</option>
               <option value="openrouter"__STT_OPENROUTER_SELECTED__>openrouter - OpenRouter speech-to-text</option>
@@ -1575,6 +1577,7 @@ button.cue-time:active { transform: scale(0.97); }
                       <option value="groq"__LIVE_STT_GROQ_SELECTED__>groq - Groq, same model, on release</option>
                       <option value="openrouter"__LIVE_STT_OPENROUTER_SELECTED__>openrouter - OpenRouter, same model, on release</option>
                       <option value="whisper"__LIVE_STT_WHISPER_SELECTED__>whisper - local Whisper, on release</option>
+                      <option value="cohere"__LIVE_STT_COHERE_SELECTED__>cohere - Cohere Transcribe 2 Nano (local real-time captions)</option>
                     </select>
                   </div>
                 </div>
