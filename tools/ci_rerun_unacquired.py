@@ -6,7 +6,7 @@ annotation "The job was not acquired by Runner of type hosted even after multipl
 It never ran, so it says nothing about the code.
 
 Rules:
-- Only runs of `.github/workflows/ci.yml` are touched (never Release or any other workflow).
+- Only runs of `.github/workflows/ci.yml` and `.github/workflows/ci-nightly.yml` are touched (never Release or any other workflow).
 - A job counts as unacquired only when all three hold: conclusion `cancelled`, no runner and
   no steps, and GitHub's "not acquired by Runner" annotation.
 - Only `success` counts as passed. If any other job did not pass (a real failure, a timeout,
@@ -31,6 +31,7 @@ import urllib.request
 
 
 CI_WORKFLOW_PATH = ".github/workflows/ci.yml"
+CI_WORKFLOW_PATHS = frozenset({CI_WORKFLOW_PATH, ".github/workflows/ci-nightly.yml"})
 UNACQUIRED_MESSAGE = re.compile(r"not acquired by runner", re.IGNORECASE)
 RUN_ID = re.compile(r"[1-9][0-9]{0,19}")
 MAX_PAGES = 10
@@ -61,8 +62,8 @@ def is_unacquired_annotation(annotations: list[dict]) -> bool:
 def decide(run: dict, jobs: list[dict], unacquired_ids: set, max_attempts: int) -> Plan:
     """Pure decision for one CI run. `unacquired_ids` holds the job ids whose annotations
     carry GitHub's "not acquired by Runner" message."""
-    if run.get("path") != CI_WORKFLOW_PATH:
-        return Plan("none", f"run belongs to {run.get('path')!r}, not {CI_WORKFLOW_PATH}")
+    if run.get("path") not in CI_WORKFLOW_PATHS:
+        return Plan("none", f"run belongs to {run.get('path')!r}, not {sorted(CI_WORKFLOW_PATHS)}")
     if run.get("status") != "completed":
         return Plan("wait", "run is still in progress")
     if run.get("conclusion") == "success":
@@ -151,7 +152,7 @@ class GitHub:
 
 def plan_for(api, run_id: int, max_attempts: int) -> tuple[dict, list[dict], Plan]:
     run = api.run(run_id)
-    if run.get("path") != CI_WORKFLOW_PATH or run.get("status") != "completed":
+    if run.get("path") not in CI_WORKFLOW_PATHS or run.get("status") != "completed":
         return run, [], decide(run, [], set(), max_attempts)
     jobs = api.jobs(run_id)
     unacquired_ids = {job["id"] for job in jobs if has_unacquired_shape(job)

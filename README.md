@@ -256,8 +256,8 @@ unmigrated checkout, after stopping the installed app.
 | Platform | Requirements and verification |
 | --- | --- |
 | Windows | A working microphone. Enable Admin mode in Setup if you dictate into elevated windows. |
-| macOS | Grant Accessibility and Input Monitoring when requested. Whisper runs on CPU. Native CI covers macOS 26 ARM/Intel and macOS 27.0.1. |
-| Linux | Use a desktop X11 session as your normal user. Ubuntu/Debian native dependencies are handled by the installer; other distributions receive prerequisite instructions. Native CI covers Ubuntu 26.04 and a real Ubuntu 26.10 QEMU guest. |
+| macOS | Grant Accessibility and Input Monitoring when requested. Whisper runs on CPU. Native CI covers macOS 15 ARM on every release, plus macOS 26 ARM/Intel nightly. |
+| Linux | Use a desktop X11 session as your normal user. Ubuntu/Debian native dependencies are handled by the installer; other distributions receive prerequisite instructions. Native CI covers Ubuntu 26.04 on every release, plus a real Ubuntu 26.10 QEMU guest nightly. |
 
 Wayland is unsupported. Native CI checks installation, local speech decoding, Qt,
 Setup HTTP, automated behavior and updates/rollback. It does not establish physical

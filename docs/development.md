@@ -666,7 +666,9 @@ bash scripts/posix/run_debug.sh
 - To release: bump `VERSION`, add its `CHANGELOG.md` section, merge to `main`, then run
   the **Release** workflow from the Actions tab. It refuses a version that already has a
   tag, waits (up to 100 minutes) while CI on that commit runs or waits for the CI runner
-  retry below, requires all 6 platform jobs to pass, runs the test gate, and publishes `Odicto-v<version>.zip` with its `.sha256`
+  retry below, requires the 3 primary platform jobs (`windows-2025`, `macos-15`, `ubuntu-26.04`)
+  to pass (secondary platforms `macos-26`, `macos-26-intel`, and `ubuntu-26.10-vm` run nightly in
+  **CI Nightly**), runs the test gate, and publishes `Odicto-v<version>.zip` with its `.sha256`
   file. The release notes are the changelog section plus
   [`tools/release/release-notes.md`](../tools/release/release-notes.md).
 - Downloads: [GitHub Releases](https://github.com/Gargeya-Grey/Odicto/releases).
@@ -674,7 +676,7 @@ bash scripts/posix/run_debug.sh
   runner took it (no runner, no steps, annotation "not acquired by Runner"). The **CI runner
   retry** workflow (`.github/workflows/ci-runner-retry.yml`) then re-runs that job, up to 5
   attempts in total, and waits for each attempt. It never re-runs a real failure, a timeout,
-  a cancel by a person, or any workflow other than CI. Logic and tests:
+  a cancel by a person, or any workflow other than CI and CI Nightly. Logic and tests:
   `tools/ci_rerun_unacquired.py`, `tests/test_ci_rerun_unacquired.py`. To retry an older
   run by hand, start the workflow from the Actions tab with its run id.
 

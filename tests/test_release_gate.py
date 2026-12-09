@@ -69,8 +69,19 @@ class TestReleasePlatformGate(unittest.TestCase):
         jobs = yaml.safe_load(source)["jobs"]
         matrix = jobs["test"]["strategy"]["matrix"]["os"]
         expected = {f"platform-{os}" for os in matrix}
-        expected.add(jobs["latest-linux"]["name"])
         self.assertEqual(gate.REQUIRED_JOBS, expected)
+
+    def test_nightly_workflow_covers_secondary_platforms(self):
+        source = (path.parents[2] / ".github" / "workflows" / "ci-nightly.yml").read_text(encoding="utf-8")
+        workflow = yaml.safe_load(source)
+        triggers = workflow.get("on", workflow.get(True))
+        self.assertIn("schedule", triggers)
+        self.assertIn("workflow_dispatch", triggers)
+        jobs = workflow["jobs"]
+        matrix = jobs["macos-secondary"]["strategy"]["matrix"]["os"]
+        names = {f"platform-{os}" for os in matrix}
+        names.add(jobs["latest-linux"]["name"])
+        self.assertEqual(names, {"platform-macos-26", "platform-macos-26-intel", "platform-ubuntu-26.10-vm"})
 
     def test_fresh_installer_never_runs_on_an_ordinary_machine(self):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": "false"}), patch.object(smoke, "run") as run:
@@ -96,6 +107,12 @@ class TestReleasePlatformGate(unittest.TestCase):
                 smoke.installed(Path(temp), Path(temp), "a" * 40)
 
     def test_requested_mac_os_and_architecture_are_enforced(self):
+        report_15 = dict(system="Darwin", macos_version="15.4.1", machine="arm64")
+        smoke.validate_platform("macos-15", report_15)
+        with self.assertRaises(RuntimeError):
+            smoke.validate_platform("macos-15", dict(report_15, macos_version="26.0.1"))
+        with self.assertRaises(RuntimeError):
+            smoke.validate_platform("macos-15", dict(report_15, machine="x86_64"))
         report = dict(system="Darwin", macos_version="26.6.2", machine="arm64")
         smoke.validate_platform("macos-26", report)
         smoke.validate_platform("macos-26-intel", dict(report, machine="x86_64"))

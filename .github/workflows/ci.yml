@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2025, macos-26, macos-26-intel, ubuntu-26.04]
+        os: [windows-2025, macos-15, ubuntu-26.04]
     runs-on: ${{ matrix.os }}
     env:
       ODICTO_RUNNER_LABEL: ${{ matrix.os }}
@@ -84,23 +84,4 @@ jobs:
         with:
           name: platform-${{ matrix.os }}
           path: ${{ runner.temp }}/odicto-evidence/
-          if-no-files-found: error
-
-  latest-linux:
-    name: platform-ubuntu-26.10-vm
-    timeout-minutes: 45
-    runs-on: ubuntu-26.04
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install isolated VM tools
-        run: |
-          bash tools/ci_apt_install.sh qemu-system-x86 qemu-utils cloud-image-utils ovmf acl
-      - name: Fresh-install and test real Ubuntu 26.10 guest
-        run: bash tools/ci_latest_linux.sh
-      - name: Retain actual guest OS/kernel and installation evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: platform-ubuntu-26.10-vm
-          path: ${{ runner.temp }}/odicto-ubuntu2610-evidence/
           if-no-files-found: error
