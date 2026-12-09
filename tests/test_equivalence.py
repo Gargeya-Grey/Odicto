@@ -111,24 +111,28 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-06, v1.9.1: the Updates nav item gained a hidden update dot (#updates_dot, accent colour) and the page
 # checks GET /updates once on open, then shows the dot, the status and the button label. Before rebasing, the previous
 # template reproduced every old golden. Every state changed by the same 28 lines (1 CSS, 1 nav, 26 script) and nothing else.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': 'f13c98c772fcf29590c5c466285035cb3a3c952b236099cdd861e103e9c37b3e',
- 'provider_meta': '4d545708bb30674f4f5b8a6a633c2046fc4a03fbc60e8d6fdb7ebd1c54a294ba',
- 'provider_openrouter': '2c9ac46337c80f34b838b7ba812b32b1b2aaac632f5ff073d0d12175e58196e4',
- 'provider_gemini': '033f98458415f680df02ca2a5c5229a1dd07546957408130c2df9e1dbfe34e25',
- 'provider_ollama': 'd67cb3240bd77236a5aa0f89a00e822e05a5dd54ae4db905fac31511175a1203',
- 'provider_none': 'f13c98c772fcf29590c5c466285035cb3a3c952b236099cdd861e103e9c37b3e',
- 'provider_groq': '88350b6f5b0c87ad21bdc14ef3bc6b71793e582c020817472a87806dc8c7e675',
- 'polish_enabled': '3bb2c0c927489859aef17c2994f462d3404124a18aa9014910fb763d6d54e6cf',
- 'history_and_custom': '550226977330f900ab1f0a2a690278fd89fb15bb0780507dd2773b1f72007971',
- 'hotkey_short': 'a09afcbdaf1339dabee26a94227c5b0ff47707db1a874905f249b0d4638de7f7',
- 'stt_gemini': 'e3325bdf0da70ebb304ebfacd7d6a5cee46b5b9c84b3027c2d26d54a9df7f01d',
- 'prompt_from_file': '2de11cae9f9aa12be6b13fa4d3e17136f306b1a63f42231bd24a7776a998cef9',
- 'prompt_from_inline_env': '063edd0eff66385d3b3f36426a407b7b32e9f97dd90de4ba6d23b883cf7267e1',
- 'msg_ok': 'b866a96511443ef35e50a133804b4741ddc012a3725e3970ee233443171e34f1',
- 'msg_err': '125095e0ebafc8a36c961981f6f8046359aede8fe52811b55001ae4e2c92da29',
- 'msg_neutral': '628da949fc1cf6ee77012b178d4e66a6a65a869c558811bcaf5e6436505fb7e6',
- 'admin_on': '2ff18164b54dd2581a9fb5960accea2a546dd4e29b172250a92b24569c8404c4',
- 'admin_unavailable': '307af669b2aa3cb45baccb7ecdda24474f1b6463d42d27c1038014964fa1e366'}
+# 2026-12-09: the Subtitles view (nav item, speech engine list, local model picker, drop target, language picker,
+# consent, progress, failure and result screens, downloads) and the Speech view's Local models section, with their
+# script. Every list in them is filled from /subtitles/engines and /local-models. Before rebasing, the previous
+# template reproduced every old golden. Every state changed by the same 1055 lines and nothing else.
+_GOLDEN_PAGE_HASHES = {'fresh_empty_env': 'c7d18745bb32eec3036a9e7c5237b80cbb6b6eade7bb5ce452bcd996938fe9d5',
+ 'provider_meta': '9d1f138d34122a9f81c98da751e26dd45c531d63a788b724313af5b5ab17965f',
+ 'provider_openrouter': '7a5cda992891046f4498676aabee99b144c9f0a08a59429c37f28ab61f9dc60c',
+ 'provider_gemini': '18a5c56668c21ce5479f82d89b7fdfe197bae50da238d39c8c4f4684ee096b40',
+ 'provider_ollama': 'aab1a1e12cbe891db19a989543af7fe800c50f213382c8928519177dcff32eca',
+ 'provider_none': 'c7d18745bb32eec3036a9e7c5237b80cbb6b6eade7bb5ce452bcd996938fe9d5',
+ 'provider_groq': '5c9ace69cd3bc43a2c82d46cbc756c3939fc8491184351380c613a4e15cbfefc',
+ 'polish_enabled': '2e1b0abff241e2c25bca0b13d758cd34f31caaf9c151b7e061faaff2498a2916',
+ 'history_and_custom': '7a548ddb57118aca630d26e6f90524b93838ad53d68761219d485a3fb8a2321e',
+ 'hotkey_short': 'a6f3042bf08921679c108a96f748c86ea5dd730ee590ae2f0f3d6edd43e34695',
+ 'stt_gemini': '8132ad5a6ab7f4e7028653b5a4528dddaaa231dd7cbdf5ab9da937a89f3aebc2',
+ 'prompt_from_file': 'e9be34c294c984c0383b81467a7bce86e61cee061524eae60cdd301ad6500720',
+ 'prompt_from_inline_env': '8826c304f291215a911e24927a7c242691e06b100a8f1d1fb727fee57c813ff9',
+ 'msg_ok': '2a54887f07bc5779701171935975e7ea69d01e2b66fc53b2a4b0741e65604fa3',
+ 'msg_err': '196b34f186223522a6bc97a4037ef1f04c5ba326e439956b84cf4a0f748883bd',
+ 'msg_neutral': 'ed700960e4b2fffc17a057d55cb10c7d7be1aa750d34169ac72de7cf16dfa6e3',
+ 'admin_on': '30879c1c9e763c0a7e1e2f4fa8110cb6bb559d13b72bb00e968818c782080d6f',
+ 'admin_unavailable': '4496f5d56618c237ca78f0f0cb96b379a856087174afb7d984737c4c760320e1'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

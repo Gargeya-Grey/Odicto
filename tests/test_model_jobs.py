@@ -1,0 +1,190 @@
+"""One local-model download at a time, in a child process the page can cancel."""
+
+from __future__ import annotations
+
+import io
+import sys
+import time
+import unittest
+from contextlib import redirect_stderr
+from pathlib import Path
+from unittest import mock
+
+import local_models
+import model_jobs as mj
+from tests import speech_fakes as fakes
+
+
+def _wait(predicate, timeout=10.0):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.02)
+    return False
+
+
+def _launcher(code: str):
+    procs = []
+
+    def launch(model_id):
+        import subprocess
+
+        proc = subprocess.Popen([sys.executable, "-c", code, model_id], stdin=subprocess.PIPE)
+        procs.append(proc)
+        return proc
+
+    launch.procs = procs
+    return launch
+
+
+SLEEP = "import time; time.sleep(60)"
+OK = "pass"
+FAIL = "import sys; sys.exit(1)"
+
+
+class TestModelJobs(unittest.TestCase):
+    def setUp(self):
+        registry = fakes.registered()
+        self.family = registry.__enter__()
+        self.addCleanup(registry.__exit__, None, None, None)
+        self.one = local_models.get_model("fake-1")
+
+    def jobs(self, code):
+        launcher = _launcher(code)
+        jobs = mj.ModelJobs(launcher)
+        self.addCleanup(jobs.shutdown)
+        jobs.launcher = launcher
+        return jobs
+
+    def test_idle_by_default(self):
+        self.assertEqual(self.jobs(SLEEP).status(), {"state": "idle", "model": "", "bytes": 0, "total": 0, "error": ""})
+
+    def test_a_download_reports_the_bytes_on_disk_against_the_expected_size(self):
+        jobs = self.jobs(SLEEP)
+        self.assertEqual(jobs.start(self.one), "started")
+        self.family.on_disk["fake-1"] = 41_000_000
+        status = jobs.status()
+        self.assertEqual((status["state"], status["model"], status["bytes"], status["total"]),
+                         ("downloading", "fake-1", 41_000_000, 123_000_000))
+        self.assertEqual(jobs.active_model(), "fake-1")
+
+    def test_only_one_download_runs_at_a_time(self):
+        jobs = self.jobs(SLEEP)
+        self.assertEqual(jobs.start(self.one), "started")
+        self.assertEqual(jobs.start(local_models.get_model("fake-2")), "busy")
+        self.assertEqual(len(jobs.launcher.procs), 1)
+
+    def test_a_finished_download_returns_to_idle_when_the_model_is_there(self):
+        jobs = self.jobs(OK)
+        self.family.complete.add("fake-1")  # what the child's download leaves behind
+        jobs.start(self.one)
+        self.assertTrue(_wait(lambda: jobs.status()["state"] == "idle"))
+        self.assertIsNone(jobs.active_model())
+
+    def test_a_download_that_exits_cleanly_but_leaves_no_model_is_a_failure(self):
+        jobs = self.jobs(OK)
+        jobs.start(self.one)
+        self.assertTrue(_wait(lambda: jobs.status()["state"] == "error"))
+        self.assertEqual(jobs.status()["error"], "download_failed")
+
+    def test_a_failed_download_shows_its_error_until_it_is_cleared_or_retried(self):
+        jobs = self.jobs(FAIL)
+        jobs.start(self.one)
+        self.assertTrue(_wait(lambda: jobs.status()["state"] == "error"))
+        self.assertEqual(jobs.status()["model"], "fake-1")
+        self.assertTrue(jobs.cancel(), "clearing the error counts as something done")
+        self.assertEqual(jobs.status()["state"], "idle")
+        self.assertFalse(jobs.cancel(), "nothing left to clear")
+        self.assertEqual(jobs.start(self.one), "started", "a retry is allowed")
+
+    def test_cancel_ends_the_process_and_leaves_no_error(self):
+        jobs = self.jobs(SLEEP)
+        jobs.start(self.one)
+        proc = jobs.launcher.procs[0]
+        started = time.monotonic()
+        self.assertTrue(jobs.cancel())
+        self.assertIsNotNone(proc.poll(), "the download process is gone")
+        self.assertLess(time.monotonic() - started, 5)
+        self.assertTrue(_wait(lambda: jobs.status()["state"] == "idle"))
+        self.assertEqual(jobs.status()["error"], "")
+        self.assertEqual(jobs.start(self.one), "started", "the slot is free again")
+
+    def test_a_process_that_will_not_start_is_reported_and_the_slot_stays_free(self):
+        jobs = mj.ModelJobs(mock.Mock(side_effect=OSError("no process")))
+        self.assertEqual(jobs.start(self.one), "failed")
+        self.assertEqual(jobs.status()["state"], "error")
+        jobs.cancel()
+        self.assertEqual(jobs.status()["state"], "idle")
+
+    def test_shutdown_ends_a_running_download_and_refuses_new_ones(self):
+        jobs = self.jobs(SLEEP)
+        jobs.start(self.one)
+        proc = jobs.launcher.procs[0]
+        jobs.shutdown()
+        self.assertIsNotNone(proc.poll())
+        self.assertEqual(jobs.start(self.one), "busy")
+
+    def test_the_child_command_names_only_the_model_id_and_keeps_stdin_open(self):
+        with mock.patch.object(mj.subprocess, "Popen") as popen:
+            mj.start_download("fake-1")
+        self.assertEqual(popen.call_args.args[0], [sys.executable, str(mj.CHILD), "download", "fake-1"])
+        self.assertEqual(popen.call_args.kwargs["stdin"], mj.subprocess.PIPE)
+        self.assertEqual(Path(mj.CHILD).name, "local_models.py")
+
+    def test_the_tick_sees_a_download_exit_nobody_looked_for_and_gives_the_model_back(self):
+        import supervised_child as sc
+
+        jobs = self.jobs(OK)
+        key = mj._lease_key(self.one)
+        with mock.patch.object(sc.SupervisedChild, "_watch", lambda child: None):  # the observer thread never looks
+            self.assertEqual(jobs.start(self.one), "started")
+            proc = jobs.launcher.procs[0]
+            self.assertTrue(_wait(lambda: proc.poll() is not None))
+            time.sleep(0.2)
+            self.assertFalse(jobs.leases.acquire(key, "probe"), "still held: its exit was never seen")
+            jobs.maintain()
+        self.assertTrue(jobs.leases.acquire(key, "probe"), "the tick released it")
+
+    def test_the_tick_with_nothing_running_does_nothing(self):
+        jobs = self.jobs(SLEEP)
+        jobs.maintain()
+        self.assertEqual(jobs.status()["state"], "idle")
+
+
+class TestDownloadChild(unittest.TestCase):
+    def setUp(self):
+        registry = fakes.registered()
+        self.family = registry.__enter__()
+        self.addCleanup(registry.__exit__, None, None, None)
+        patcher = mock.patch.object(local_models.threading, "Thread")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def test_it_downloads_the_named_model_through_its_family(self):
+        self.assertEqual(local_models._download_main(["download", "fake-1"]), 0)
+        self.assertEqual(self.family.fetched, ["fake-1"])
+
+    def test_bad_arguments_and_unknown_models_are_refused(self):
+        with redirect_stderr(io.StringIO()):
+            for argv in ([], ["download"], ["delete", "fake-1"], ["download", "nope"], ["download", "a", "b"]):
+                self.assertEqual(local_models._download_main(argv), 2, argv)
+        self.assertEqual(self.family.fetched, [])
+
+    def test_a_failure_exits_non_zero_and_prints_only_the_error_type(self):
+        err = io.StringIO()
+        with mock.patch.object(self.family, "download", side_effect=RuntimeError("secret path /Users/x")), \
+                redirect_stderr(err):
+            self.assertEqual(local_models._download_main(["download", "fake-1"]), 1)
+        self.assertIn("RuntimeError", err.getvalue())
+        self.assertNotIn("secret", err.getvalue())
+
+    def test_the_child_watches_its_parent_through_stdin(self):
+        with mock.patch.object(local_models.threading, "Thread") as thread:
+            local_models._download_main(["download", "fake-1"])
+        self.assertEqual(thread.call_args.kwargs["name"], "odicto-model-parent")
+        self.assertTrue(thread.call_args.kwargs["daemon"])
+
+
+if __name__ == "__main__":
+    unittest.main()

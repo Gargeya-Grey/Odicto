@@ -209,6 +209,72 @@ supplied it) with:
   The HUD reads the theme once at start, so a change applies after the restart that Save does. The Appearance
   view's Colour panel picks it (five leaf swatches and a custom colour) and changes the page and the preview at
   once; its JavaScript maths equals `app/theme.py` (`tests/test_theme.py`).
+- **Subtitles (Setup page):** a user drops an audio or video file on Setup's Subtitles view and gets
+  timed lines plus SRT, VTT and text downloads. The user picks the speech engine: **On this computer**
+  (a local model chosen from a picker) or a cloud engine whose key is saved (Groq, Gemini, OpenRouter).
+  The page shows before the upload where the audio goes (the origin, `scheme://host[:port]`, that the saved API
+  address names, from `GROQ_API_BASE`, `OPENROUTER_API_BASE` or Gemini's `GOOGLE_GEMINI_BASE_URL`; never a user
+  name, path or query) and who bills it, asks once per cloud engine **and origin** in the browser before its first
+  upload (a moved address asks again). Audio and keys go over https only: an address that is not https makes the
+  engine not ready ("This address is not encrypted (https)...") and nothing runs. The upload carries `destination`
+  (the origin the user approved); the server refuses a stale one, passes it to the worker in its stdin job line,
+  and the worker compares it with the origin its own fresh settings give, refusing (`destination_changed`)
+  before it sends a byte or a key. Every cloud request goes through one guarded HTTP client
+  (`speech_engines.guarded_client`): it never follows a redirect, refuses before sending any request whose origin
+  is not the approved https origin, and treats any 3xx answer as an error (`redirected`), so a redirect can
+  never carry audio or a key to another host. Gemini's Subtitles client is built for the Gemini API at that origin,
+  uses that same guarded client, and ignores the SDK's Vertex and enterprise environment switches. The consent
+  prompt is a frozen snapshot of the engine (id, origin, label, provider): its text, the remembered consent and
+  the upload's `destination` come from it alone, and an engine-list refresh that finds another origin closes
+  the prompt. Starts on
+  the dictation engine when that is ready, and never switches engine unless the user clicks: an engine that
+  stops being ready stays selected, shown as not ready, with Start off (a failure offers each other ready
+  engine as a button). Cancel is done only when the server accepted it and the job reports settled (its
+  worker has exited, which was seen: a worker that ignores terminate and kill keeps the job unsettled and its
+  model leased while the server keeps trying); until then the page says "Cancelling" and a failed cancel offers
+  "Cancel again". Every child process (a worker, a download) has one owner, `supervised_child.SupervisedChild`:
+  only its `on_exit_observed` releases the slot, folder and model lease, the exit is also checked on every
+  status poll, sweep and shutdown, and stop and kill are retried on a timer whether or not the child's output is
+  open. Setup's once-a-second lifetime loop also calls `TranscriptionJobs.maintain()` and `ModelJobs.maintain()`
+  (exit looked for, a wanted stop repeated, a failed delete or a crash leftover retried every 5 s at most), so
+  ownership never depends on a page polling. A page job that reports `cancelled` or `error` is polled until `settled`,
+  for a recovered upload too, and so is any upload reply that names a job: a start that failed after its worker
+  existed answers `{"ok": false, "error": ..., "job": id}` and the page follows and can cancel that job. When the answer to an upload is lost the page shows "Checking", asks `POST /transcribe/status`
+  for the job by its upload id, retries, and says the upload was interrupted only when the server has no job. Engines
+  and models are data: `app/speech_engines.py` (`ENGINES`, one row and one adapter per cloud engine) and
+  `app/local_models.py` (`LOCAL_MODELS` rows; `FAMILIES` classes). The page draws every list from
+  `POST /subtitles/engines` and `POST /local-models`, so it names no engine or model. A cloud recording is
+  cut at quiet moments into parts under the provider's size limit; text-only answers give a text file
+  and no SRT or VTT; a failure after some parts (of any kind) keeps their lines for download; words or segments
+  that do not spell all of the provider's text never replace it (the whole text stays as one phrase over the
+  part). One rule in `subtitles.build_cues` serves every engine, local too: a segment's word times are used
+  only when the words, joined, reproduce the segment's text exactly apart from white space (case, punctuation
+  and symbols count); otherwise the segment's own text and timing are used. Even then the cue text is always cut from
+  the segment's own text (each word is mapped to its character span there and gives only its times), so spacing,
+  digits and symbols stay as written (`Pay $10.50 now.` is never `Pay $ 10 .`), and a cue never starts inside a
+  token the text has no space in. The timing label is the weakest segment with text: `word` only when all have usable
+  words, `segment` when one has only a time span, else `none`. The result screen says "keeps no
+  copy of the recording" only once the server reports the temporary copy deleted (`cleanup_pending` false); while
+  it is true the line says the copy is not deleted yet and is retried. Local models are managed
+  on the Speech page (`/local-models/download|cancel|delete`; a download is one child process; delete
+  goes through the family, warns when dictation uses the model, and is refused while a job or download holds
+  the model's lease: a Subtitles job holds it until its worker has exited, a download until its process has; a
+  lease has one holder with its own token and is not re-entrant, so a second delete is refused too).
+  A delete plan is made from the selected repository alone and checked before it runs, and the outcome is read
+  back from that repository's own folder (not the scanner's view), so a locked file, or a folder that cannot be
+  examined (an access error is not "absent"), is reported as busy or failed, never as done.
+  The worker gets its job as one JSON line on stdin and reads keys from its own `.env`: no key is ever in
+  a command line, a log or a page payload. `POST /transcribe/upload` is the one route with a raw file body
+  (`X-Odicto-Token` header checked before any byte is read; 2 GiB cap; every other route keeps the 1 MiB
+  cap) and takes `engine`, `model`, `language` and (for a cloud engine) `destination`; a local model
+  this computer cannot run is refused before the file is stored. Each upload gets a new private folder under
+  `DATA_ROOT/transcribe-spool/` (0700; on Windows a protected access list from
+  `tools.distribution.manager.private_directory`), deleted when the job ends. A folder that cannot be
+  deleted yet is retried on every status poll and at shutdown, and the page says so; Setup start sweeps
+  the rest. The page sends its own upload id, so Cancel reaches a job whose id it never received.
+  One job at a time runs in its own process (`app/file_transcription.py`), which exits when Setup's pipe
+  closes. PyAV opens only an allow-list of demuxers, so playlist and concat scripts cannot read other files.
+  An elevated Setup refuses uploads, downloads and deletes. Transcripts live in memory only and are never logged.
 - First Ollama pull downloads the LLM (size depends on model). Odicto only
   starts/calls Ollama when `LLM_PROVIDER=ollama`.
 - **Config cascade:** generic `LLM_*` keys (`LLM_MODEL`, `LLM_MAX_TOKENS`,

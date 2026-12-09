@@ -4,6 +4,12 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.10.0] - 2026-12-09
+
+- **Subtitle Studio from a recording:** Setup has a new **Subtitles** page. Drop an audio or video file (up to 2 hours and 2 GB), or choose one. Watch live 4-step progress, preview and play your recording right in the browser with a synced audio/video player and live video caption overlay, click any timestamp to jump straight to that moment, edit any line inline, search and replace across all lines with undo, nudge timing globally, and download **SRT**, **VTT**, **Text**, or **Timed** (`[00:04]`) files or copy them in one click. Choose the spoken language, or let Odicto detect it.
+- **You pick the engine for Subtitles:** Transcribe **on this computer** with any local model, or with a cloud engine whose key you saved (Groq, Gemini, or OpenRouter). Saved **Personal vocabulary** terms automatically guide local Whisper, Groq, and Gemini for better accuracy on names and brands. Before it starts, the page shows where the audio goes and who bills it, uses HTTPS only with no redirects, and asks once per cloud engine and address before its first upload. It starts on your dictation engine and never changes engine unless you click. Long cloud recordings are split at quiet moments, partial results survive mid-file failures, and an engine without timings produces a text file with SRT, VTT, and Timed off.
+- **Local models, managed in Setup:** The Speech page has a **Local models** section with a disk usage meter: download a model, cancel a download, or delete one to free disk space. It shows each model's disk and memory footprint, marks the model dictation uses, and warns before deleting it. Odicto deletes its temporary copy of a recording when the job ends.
+
 ## [1.9.1] - 2026-12-06
 
 - On managed installs, Setup checks for updates by itself when it opens. The Updates view shows whether a newer version is available or already downloaded, and a dot on the Updates item marks it. You no longer need to press **Check for updates** first. When you are offline, the view stays quiet.

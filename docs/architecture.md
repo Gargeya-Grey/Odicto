@@ -302,6 +302,13 @@ The Home hero and the Appearance preview draw the leaf with one painter (the `le
 | `app/theme.py` | The `THEME_COLOR` maths. No Qt. Presets, OKLab/OKLCH with a gamut clamp that lowers chroma, `hud_palette` (the leaf colours of a theme) and `page_theme` (`--h`, `--k` for the setup page). Forest is today's constants, not a computed colour | `parse_theme`, `hud_palette`, `page_theme`, `theme_hue_k`, `PRESETS`, `FOREST`, `Palette` |
 | `app/refiner.py` | LLM clients and the refine call, conversation history, provider ping | `TextRefiner`, `test_provider`, `openrouter_effort_for_model`, `build_system_prompt_with_context` |
 | `app/setup_web.py` | Loopback setup page server; reads/writes `.env` and `prompt.txt` atomically | `run_server`, `_page`, `merge_env`, `validate_provider_requirements` |
+| `app/subtitles.py` | Subtitle cues from timed words (two lines of 42 characters, 6 s, split at pauses and sentence ends), the SRT, WebVTT and text files, and the shared result types: `TranscribeResult` (segments, plain text, timing `word`/`segment`/`none`), `EngineError` (a code, an optional wait, what finished) and `merge_results`. Pure, stdlib only | `build_cues`, `format_srt`, `format_vtt`, `format_txt`, `format_timed_txt`, `Cue`, `Segment`, `Word`, `TranscribeResult`, `EngineError`, `merge_results` |
+| `app/file_transcription.py` | The Subtitles worker process: bounded PyAV decode (demuxer and protocol allow-list, 2 h cap), then one `run_engine` call, then cues; reads its job as one JSON line on stdin, answers in JSON events on stdout, exits when its stdin closes | `run_job`, `decode_audio`, `main` |
+| `app/transcription_jobs.py` | Setup's one Subtitles slot: the private upload spool, the worker process, its state (engine, model, part, timing, a failure's wait and kept lines); cancel and shutdown stop it and delete the upload; a job holds its model's lease until its worker's exit was seen; the approved destination origin goes to the worker in its job line; `job_for_upload` finds a job for a page that lost the upload's answer; `maintain()` is Setup's once-a-second tick (exit seen, a wanted stop repeated, failed deletes retried every 5 s at most) | `TranscriptionJobs`, `start_worker` |
+| `app/local_models.py` | Registry of speech models that run on this computer (`LOCAL_MODELS` rows) and their families (`FAMILIES`; the `ModelFamily` methods: `available`, `inspect`, `download`, `delete`, `used_by_dictation`, `delete_warning`, `memory_note`, `languages`, `transcribe`). The faster-whisper family reads and deletes through the Hugging Face cache API, planning a delete from the selected repository alone and checking the outcome. `ModelLeases` (`LEASES`) is the one answer to "is anything using this model": one holder per model, each with its own token, never re-entrant. A delete is verified against the model's own folder. Also `python local_models.py download <id>`, the child process a download runs in | `LOCAL_MODELS`, `FAMILIES`, `inventory`, `ModelState`, `ModelBusy`, `ModelLeases` |
+| `app/speech_engines.py` | Registry of Subtitles engines (`ENGINES`: this computer, Groq, Gemini, OpenRouter), the cloud adapters, `engine_states` (what the page draws; never a key) and `run_engine` (refuses an origin the user did not approve or that is not https, cuts a cloud recording into parts at quiet moments, keeps each upload under the provider's limit, joins the answers, keeps finished parts on any failure) | `ENGINES`, `Engine`, `engine_states`, `default_engine`, `run_engine`, `plan_parts` |
+| `app/supervised_child.py` | The one owner of every child process Setup starts: holds the `Popen`; its `on_exit_observed` runs exactly once, after the exit was seen and the output read, and is the only place a job or download releases its slot, folder and model lease; the exit is looked for by an observer thread and by `poll()` on every status poll, sweep and shutdown; stop and kill are retried on a timer, independent of the child's output | `SupervisedChild` |
+| `app/model_jobs.py` | Setup's one local-model download at a time: a child process Cancel can end, progress read from the disk; holds the model's lease until its process has exited; `maintain()` is the same tick | `ModelJobs` |
 | `app/speech_pieces.py` | Pause cuts for Groq speech, so a language switch keeps each language. Numpy only, no VAD model | `split_at_pauses`, `join_pieces` |
 | `app/transcriber.py` | Whisper, Gemini Live, and batch Groq / OpenRouter speech | `WhisperTranscriber`, `CloudTranscriber`, `GeminiTranscriber`, `GeminiLiveSession`, `float32_to_wav_bytes` |
 | `app/typer.py` | Clipboard snapshot/restore, paste chords, terminal typing, selection probe | `paste_text`, `get_selected_text`, `get_clipboard_image` |
@@ -391,11 +398,32 @@ graph LR
     hud_leaf --> theme
     openrouter_catalog --> config
     setup_web --> config
+    setup_web --> local_models
+    setup_web --> model_jobs
     setup_web --> openrouter_catalog
     setup_web --> paths
     setup_web --> platforms
     setup_web --> refiner
+    setup_web --> speech_engines
     setup_web --> theme
+    setup_web --> transcription_jobs
+    transcription_jobs --> local_models
+    transcription_jobs --> subtitles
+    transcription_jobs --> supervised_child
+    file_transcription --> local_models
+    file_transcription --> speech_engines
+    file_transcription --> subtitles
+    local_models --> config
+    local_models --> subtitles
+    local_models --> transcriber
+    speech_engines --> config
+    speech_engines --> local_models
+    speech_engines --> paths
+    speech_engines --> subtitles
+    speech_engines --> transcriber
+    model_jobs --> local_models
+    model_jobs --> speech_engines
+    model_jobs --> supervised_child
 ```
 <!-- END GENERATED: module-graph -->
 
@@ -716,6 +744,10 @@ serve` (only when `LLM_PROVIDER=ollama`), plus `powershell` from the start scrip
 | change a theme colour or add a preset (`THEME_COLOR`) | `app/theme.py` (`PRESETS`, `hud_palette`, `page_theme`). The setup page repeats the maths in the `THEME` block of `assets/setup_template.html` (`THEME_PRESETS`, `THEME_FOREST`, the matrices), and `tests/test_theme.py` keeps the two equal. The page seeds `--h` and `--k` in `setup_web._theme_tokens`; the Colour panel is in the Appearance view. The painter reads colours only from `HudStyle.palette`, so a new HUD colour is a new `Palette` field plus its row in `THEME_FOREST` (the preview) |
 | add or change a HUD style choice (`HUD_WAVEFORM`, `HUD_TEXTURE`, `HUD_EDGE`, `HUD_SHAPE`, `HUD_SIZE`) | `app/hud_leaf.py` (`HUD_STYLE_CHOICES`, `HudStyle`) and `app/config.py` (`HUD_CHOICES`, `ENV_DEFAULTS`), `.env.example`, and the setup page's Appearance view in `assets/setup_template.html` (its buttons, and the preview's `LEAF_*` tables, which `tests/test_leaf_preview_parity.py` keeps equal to the painter). The widget reads them once, in `DictationIndicator.__init__` |
 | change the setup page | `assets/setup_template.html` for markup/CSS/JS; `app/setup_web.py` only for tokens and handlers |
+| change Subtitles (file transcription) | cue rules and file formats in `app/subtitles.py`; decoding and the job in `app/file_transcription.py`; the engine call, part planning, cloud adapters and the one guarded HTTP client (`guarded_client`: no redirects, only the approved https origin) in `app/speech_engines.py`; the child process owner in `app/supervised_child.py`; the slot, spool and worker in `app/transcription_jobs.py`; the routes `/transcribe/upload`, `/transcribe/status`, `/transcribe/cancel`, `/subtitles/engines` in `app/setup_web.py`; the view in `assets/setup_template.html` (`view-subtitles`, `SUB_*`). Proof: `tests/test_subtitles.py`, `test_file_transcription.py`, `test_transcription_jobs.py`, `test_setup_transcribe.py`, `test_speech_engines.py`, `test_engines_round3.py`, `test_setup_speech_models.py`, and the verify-odicto Subtitles journey |
+| add a local model (an existing family) | one `LocalModel` row in `LOCAL_MODELS` (`app/local_models.py`): `id`, `family`, `label`, `spec` (what that family needs, for faster-whisper the size name or a repository id), `approx_bytes`, `note`. Nothing else: the model shows in the Subtitles picker, the Local models list, the worker and the status payload. Check: the registry test that every row is complete, and `test_every_registered_spec_is_known_to_the_installed_library`. Then run the live check in `features/local-models.md` |
+| add a local model family (ONNX, MLX, ggml, anything not faster-whisper) | one class with the `ModelFamily` methods (see `FasterWhisperFamily` in `app/local_models.py`), one entry in `FAMILIES`, and rows in `LOCAL_MODELS` that name it. `download` runs in a child process; `delete` raises `ModelBusy` when the system refuses; `transcribe` returns a `TranscribeResult`. Prove it the way `tests/test_engine_registries.py` does: register a fake family only in a test and follow it through inventory, engine states, the worker and the status payload |
+| add a cloud engine for Subtitles | one `Engine` row in `ENGINES` (`app/speech_engines.py`: label, provider, who bills, pricing link, `key_setting`, `model_setting`, part length, payload cap, upload format, timing) and one adapter `adapter(PartCall) -> TranscribeResult` that turns the provider's answer into segments with times clamped to the part and raises `EngineError` with a code (`classify_status` does HTTP). Add the key and model settings to `ENV_DEFAULTS` and `.env.example`. Prove it with recorded answer shapes in `tests/test_speech_engines.py`, then run it with a real key on a file long enough for two parts |
 | change what the AI is told | `prompt.txt` (private, gitignored); the shipped default is `prompt.txt.example` **and** `DEFAULT_SYSTEM_PROMPT` — keep both in sync |
 | change paste behaviour | `typer.paste_text` and the clipboard helpers |
 | add a per-OS behaviour | `app/platforms/base.py` if OS-agnostic, otherwise the backend, and add the name to that backend's `__all__` |

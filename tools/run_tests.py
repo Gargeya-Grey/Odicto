@@ -86,7 +86,15 @@ GATE = {
     # 1.9.0 (provider health & failover +49, STT resilience +24, AI/app resilience +24, pipeline/HUD/tray +34, setup free tier +7): 1984.
     # 1.9.1 (Setup update check on open, GET /updates, token & cache guards, and the Updates nav dot +21): 2005.
     # Plus 34 portable checks for Groq speech that keeps each spoken language (tests/test_speech_pieces.py): 2039.
-    "floor": 2039,
+    # Subtitles from a recording (cues and exports +24, the worker +19, the job slot +30, the setup routes +22): +95.
+    # Subtitles engines and local models (registries and families +26, engines, parts and adapters +52, the
+    # fake family and engine through the whole pipeline +7, model downloads +14, the setup routes +21, the page +14,
+    # and +29 in the existing Subtitles suites): +163.
+    # Plus 5 for waiting out a short provider limit on the same engine (live Gemini free tier).
+    # Plus 42 for the engines review round 1, +45 for round 2, +72 for round 3, +3 for text-matched word alignment,
+    # +30 for round 4, +16 for the Subtitle Studio upgrade & review fixes.
+    # Smallest CI platform count: Linux discovers 2510 (macOS 2511).
+    "floor": 2510,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.
@@ -95,7 +103,26 @@ GATE = {
         "win32": ["tests.test_clipboard_safety.TestWindowsRoundTrip.*",
                   "tests.test_installer.TestWindowsInstaller.test_move_aside_refuses_a_venv_program_started_through_a_short_path",
                   "tests.test_installer.TestWindowsInstaller.test_move_aside_refuses_python_running_main_py_through_a_short_path",
-                  "tests.test_installer.TestWindowsInstaller.test_other_spellings_in_the_process_list_are_recognised"],
+                  "tests.test_installer.TestWindowsInstaller.test_other_spellings_in_the_process_list_are_recognised",
+                  # POSIX permission bits on each private upload folder.
+                  "tests.test_transcription_jobs.TestTranscriptionJobs.test_each_upload_gets_a_new_private_folder",
+                  # The Hugging Face cache links each snapshot file to a blob, and making a link needs a
+                  # privilege on Windows (the model-cache tests in test_local_models and test_engines_round2).
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_complete_model_is_downloaded_and_its_size_counts_each_blob_once",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_file_the_hub_keeps_in_its_shared_store_counts_for_the_model_that_links_to_it",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_model_missing_a_required_file_is_not_downloaded_but_its_bytes_show",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_spec_that_is_a_repository_id_is_found_where_its_repository_lives",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_delete_removes_the_files_through_the_hub_and_leaves_other_models",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_file_the_operating_system_will_not_release_is_a_busy_model",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_delete_that_removes_only_some_files_is_reported_as_busy",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_file_the_hub_skips_without_raising_is_reported_as_busy_not_deleted",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_a_plan_that_reaches_outside_the_selected_repository_deletes_nothing",
+                  "tests.test_local_models.TestFasterWhisperFamily.test_delete_keeps_a_repository_that_shares_the_commit_hash_even_when_it_is_scanned_first",
+                  "tests.test_engines_round2.TestDeleteChecksTheModelsOwnFolder.test_a_folder_that_cannot_be_read_back_is_a_failure_not_a_success",
+                  "tests.test_engines_round2.TestDeleteChecksTheModelsOwnFolder.test_a_repository_the_scanner_omits_is_not_reported_as_deleted",
+                  "tests.test_engines_round2.TestDeleteChecksTheModelsOwnFolder.test_a_scan_that_fails_while_the_folder_exists_is_a_failure_not_a_success",
+                  # POSIX chmod 0o000 unreadable directory check.
+                  "tests.test_engines_round3.TestAnUnreadableFolderIsNotDeleted.test_a_real_folder_behind_a_directory_that_cannot_be_entered_is_not_reported_deleted"],
         "other": [
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_helpers_parse_without_execution",
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_task_ownership_with_fake_objects",

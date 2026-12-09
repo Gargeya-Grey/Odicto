@@ -483,18 +483,78 @@ class WatchLifetimeTests(unittest.TestCase):
             shutdown=mock.Mock(),
         )
 
-    def _watch(self, server, wait_s=0.3) -> None:
+    def _watch(self, server, wait_s=0.3, **extra) -> None:
         stop = threading.Event()
         thread = threading.Thread(
             target=setup_web._watch_lifetime,
             args=(server, stop, 60.0, 1.0),
-            kwargs={"live_s": 30.0, "poll_s": 0.01},
+            kwargs={"live_s": 30.0, "poll_s": 0.01, **extra},
             daemon=True,
         )
         thread.start()
         thread.join(timeout=wait_s)
         stop.set()
         thread.join(timeout=2)
+
+    def test_every_tick_runs_the_maintenance_and_one_that_fails_does_not_end_the_watch(self) -> None:
+        enough = threading.Event()
+        calls = 0
+
+        def boom_then_count() -> None:
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise RuntimeError("boom")
+            if calls >= 4:
+                enough.set()
+
+        server = self._server(last_ago=0.0)
+        stop = threading.Event()
+        thread = threading.Thread(
+            target=setup_web._watch_lifetime,
+            args=(server, stop, 60.0, 1.0),
+            kwargs={"live_s": 30.0, "poll_s": 0.01, "tick": boom_then_count},
+            daemon=True,
+        )
+        thread.start()
+        try:
+            self.assertTrue(enough.wait(timeout=2.0), "the loop kept going after the first tick raised")
+        finally:
+            stop.set()
+            thread.join(timeout=2)
+        self.assertGreater(calls, 3, "the loop kept going after the first tick raised")
+        server.shutdown.assert_not_called()
+
+    def test_the_server_starts_its_watch_with_the_job_maintenance(self) -> None:
+        server = self._server(last_ago=0.0)
+        stop = threading.Event()
+        enough = threading.Event()
+        calls = 0
+
+        def count() -> None:
+            nonlocal calls
+            calls += 1
+            if calls >= 4:
+                enough.set()
+
+        with mock.patch.object(setup_web, "_maintain_jobs", side_effect=count) as maintain:
+            thread = setup_web._lifetime_thread(server, stop, poll_s=0.01)
+            thread.start()
+            try:
+                self.assertTrue(enough.wait(timeout=2.0), "lifetime thread ran job maintenance repeatedly")
+            finally:
+                stop.set()
+                thread.join(timeout=2)
+        self.assertGreater(maintain.call_count, 3)
+
+    def test_the_maintenance_ticks_both_slots_and_one_failing_does_not_skip_the_other(self) -> None:
+        transcriptions, downloads = mock.Mock(), mock.Mock()
+        transcriptions.maintain.side_effect = RuntimeError("boom")
+        with mock.patch.object(setup_web, "_TRANSCRIPTIONS", transcriptions), \
+                mock.patch.object(setup_web, "_MODEL_JOBS", downloads):
+            setup_web._maintain_jobs()
+        transcriptions.maintain.assert_called_once_with()
+        downloads.maintain.assert_called_once_with()
 
     def test_goodbye_from_the_last_page_stops_after_the_grace(self) -> None:
         server = self._server(last_ago=5.0, bye_ago=2.0)

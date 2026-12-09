@@ -46,3 +46,6 @@ work/verify/
 # Build
 dist/
 build/
+
+# File transcription uploads (setup page)
+transcribe-spool/
