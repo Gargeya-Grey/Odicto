@@ -82,6 +82,127 @@ def caller_is_elevated() -> bool:
         return True
 
 
+# Rights on the copied shell token that CreateProcessWithTokenW needs:
+# TOKEN_ASSIGN_PRIMARY | TOKEN_DUPLICATE | TOKEN_QUERY | TOKEN_ADJUST_DEFAULT | TOKEN_ADJUST_SESSIONID.
+_PRIMARY_TOKEN_ACCESS = 0x0001 | 0x0002 | 0x0008 | 0x0080 | 0x0100
+_CREATE_UNICODE_ENVIRONMENT = 0x00000400
+_CREATE_NO_WINDOW = 0x08000000
+_WAIT_OBJECT_0 = 0
+
+
+def shell_launch_command(args) -> str:
+    """The command line that starts ``args`` through the short-lived independent launcher."""
+    from platforms.base import _INDEPENDENT_LAUNCH
+
+    return subprocess.list2cmdline([sys.executable, "-I", "-c", _INDEPENDENT_LAUNCH, *args])
+
+
+def environment_block(environ) -> str:
+    """A CreateProcess Unicode environment block: ``KEY=VALUE`` entries, each ended by NUL, then NUL."""
+    entries = [f"{key}={value}" for key, value in sorted(environ.items(), key=lambda kv: kv[0].upper())
+               if key and "=" not in key and "\0" not in key and "\0" not in str(value)]
+    return "".join(entry + "\0" for entry in entries) + "\0"
+
+
+def spawn_independent_as_shell_user(args, timeout: float = 30.0) -> None:
+    """Start ``args`` outside this process tree with the desktop shell's normal-rights token, or raise.
+
+    An elevated owner (admin mode) would otherwise hand its administrator token to Setup, and
+    an elevated Setup refuses to change model files or read recordings. Explorer's token is the
+    same user at normal integrity. The token must belong to this process's user and must not be
+    elevated; otherwise this raises and the caller decides what to do. The child is the same
+    short-lived launcher that ``platforms.base.spawn_independent`` runs, so Setup's parent is gone.
+    """
+    if not _is_windows():
+        raise RuntimeError("only Windows has a shell token")
+    import ctypes
+    from ctypes import wintypes
+
+    w = _win32()
+    ct = w.ctypes
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    user32.GetShellWindow.argtypes = []
+    user32.GetShellWindow.restype = wintypes.HWND
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+    adv = w.adv
+    adv.DuplicateTokenEx.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.c_void_p, ctypes.c_int,
+                                     ctypes.c_int, ctypes.POINTER(wintypes.HANDLE)]
+    adv.DuplicateTokenEx.restype = wintypes.BOOL
+
+    class StartupInfo(ctypes.Structure):
+        _fields_ = [("cb", wintypes.DWORD), ("lpReserved", wintypes.LPWSTR), ("lpDesktop", wintypes.LPWSTR),
+                    ("lpTitle", wintypes.LPWSTR), ("dwX", wintypes.DWORD), ("dwY", wintypes.DWORD),
+                    ("dwXSize", wintypes.DWORD), ("dwYSize", wintypes.DWORD),
+                    ("dwXCountChars", wintypes.DWORD), ("dwYCountChars", wintypes.DWORD),
+                    ("dwFillAttribute", wintypes.DWORD), ("dwFlags", wintypes.DWORD),
+                    ("wShowWindow", wintypes.WORD), ("cbReserved2", wintypes.WORD),
+                    ("lpReserved2", ctypes.c_void_p), ("hStdInput", wintypes.HANDLE),
+                    ("hStdOutput", wintypes.HANDLE), ("hStdError", wintypes.HANDLE)]
+
+    class ProcessInformation(ctypes.Structure):
+        _fields_ = [("hProcess", wintypes.HANDLE), ("hThread", wintypes.HANDLE),
+                    ("dwProcessId", wintypes.DWORD), ("dwThreadId", wintypes.DWORD)]
+
+    adv.CreateProcessWithTokenW.argtypes = [wintypes.HANDLE, wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPWSTR,
+                                            wintypes.DWORD, ctypes.c_void_p, wintypes.LPCWSTR,
+                                            ctypes.POINTER(StartupInfo), ctypes.POINTER(ProcessInformation)]
+    adv.CreateProcessWithTokenW.restype = wintypes.BOOL
+    w.k32.GetExitCodeProcess.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]
+    w.k32.GetExitCodeProcess.restype = wintypes.BOOL
+
+    shell = user32.GetShellWindow()
+    if not shell:
+        raise RuntimeError("no desktop shell window")
+    shell_pid = wintypes.DWORD(0)
+    user32.GetWindowThreadProcessId(shell, ct.byref(shell_pid))
+    if not shell_pid.value:
+        raise RuntimeError("the desktop shell has no process id")
+    handles = []
+    try:
+        process = w.k32.OpenProcess(0x1000, False, shell_pid.value)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not process:
+            raise ct.WinError(ct.get_last_error())
+        handles.append(process)
+        shell_token = wintypes.HANDLE()
+        if not adv.OpenProcessToken(process, 0x0002 | 0x0008, ct.byref(shell_token)):  # DUPLICATE | QUERY
+            raise ct.WinError(ct.get_last_error())
+        handles.append(shell_token)
+        if _token_user_sid(shell_token) != _current_user_sid():
+            raise RuntimeError("the desktop shell runs as another user")
+        if _token_is_elevated(shell_token):
+            raise RuntimeError("the desktop shell itself runs as administrator")
+        primary = wintypes.HANDLE()
+        if not adv.DuplicateTokenEx(shell_token, _PRIMARY_TOKEN_ACCESS, None, 2, 1, ct.byref(primary)):
+            raise ct.WinError(ct.get_last_error())  # SecurityImpersonation, TokenPrimary
+        handles.append(primary)
+        line = shell_launch_command(args)
+        if len(line) >= 1024:  # CreateProcessWithTokenW's documented command-line limit
+            raise RuntimeError("the launch command is too long for CreateProcessWithTokenW")
+        command = ct.create_unicode_buffer(line)
+        env = ct.create_unicode_buffer(environment_block(os.environ))
+        startup = StartupInfo()
+        startup.cb = ct.sizeof(StartupInfo)
+        info = ProcessInformation()
+        if not adv.CreateProcessWithTokenW(primary, 0, None, command,
+                                           _CREATE_NO_WINDOW | _CREATE_UNICODE_ENVIRONMENT,
+                                           ct.cast(env, ct.c_void_p), os.getcwd(),
+                                           ct.byref(startup), ct.byref(info)):
+            raise ct.WinError(ct.get_last_error())
+        handles.extend([info.hProcess, info.hThread])
+        if w.k32.WaitForSingleObject(info.hProcess, int(timeout * 1000)) != _WAIT_OBJECT_0:
+            raise RuntimeError("the launcher did not finish")
+        code = wintypes.DWORD(0)
+        if not w.k32.GetExitCodeProcess(info.hProcess, ct.byref(code)):
+            raise ct.WinError(ct.get_last_error())
+        if code.value:
+            raise RuntimeError(f"the launcher exited with code {code.value}")
+    finally:
+        for handle in reversed(handles):
+            if handle:
+                w.k32.CloseHandle(handle)
+
+
 def _say(text: str) -> None:
     """Print one line. A missing or broken console (pythonw) must never raise."""
     try:
@@ -210,6 +331,36 @@ def _win32() -> _Win32:
     return _win32_cache
 
 
+def _token_user_sid(token) -> str:
+    """The SID string of the user that ``token`` (opened with TOKEN_QUERY) belongs to."""
+    w = _win32()
+    ct = w.ctypes
+    needed = w.wintypes.DWORD(0)
+    w.adv.GetTokenInformation(token, 1, None, 0, ct.byref(needed))  # TokenUser
+    buffer = ct.create_string_buffer(needed.value)
+    if not w.adv.GetTokenInformation(token, 1, buffer, needed, ct.byref(needed)):
+        raise ct.WinError(ct.get_last_error())
+    sid_pointer = ct.cast(buffer, ct.POINTER(ct.c_void_p))[0]  # TOKEN_USER.User.Sid
+    text = w.wintypes.LPWSTR()
+    if not w.adv.ConvertSidToStringSidW(sid_pointer, ct.byref(text)):
+        raise ct.WinError(ct.get_last_error())
+    try:
+        return text.value
+    finally:
+        w.k32.LocalFree(ct.cast(text, ct.c_void_p))
+
+
+def _token_is_elevated(token) -> bool:
+    """TokenElevation of ``token`` (opened with TOKEN_QUERY)."""
+    w = _win32()
+    ct = w.ctypes
+    value = w.wintypes.DWORD(0)
+    needed = w.wintypes.DWORD(0)
+    if not w.adv.GetTokenInformation(token, 20, ct.byref(value), ct.sizeof(value), ct.byref(needed)):
+        raise ct.WinError(ct.get_last_error())
+    return bool(value.value)
+
+
 def _current_user_sid() -> str:
     """The SID string of the user this process runs as."""
     w = _win32()
@@ -218,19 +369,7 @@ def _current_user_sid() -> str:
     if not w.adv.OpenProcessToken(w.k32.GetCurrentProcess(), 0x0008, ct.byref(token)):  # TOKEN_QUERY
         raise ct.WinError(ct.get_last_error())
     try:
-        needed = w.wintypes.DWORD(0)
-        w.adv.GetTokenInformation(token, 1, None, 0, ct.byref(needed))  # TokenUser
-        buffer = ct.create_string_buffer(needed.value)
-        if not w.adv.GetTokenInformation(token, 1, buffer, needed, ct.byref(needed)):
-            raise ct.WinError(ct.get_last_error())
-        sid_pointer = ct.cast(buffer, ct.POINTER(ct.c_void_p))[0]  # TOKEN_USER.User.Sid
-        text = w.wintypes.LPWSTR()
-        if not w.adv.ConvertSidToStringSidW(sid_pointer, ct.byref(text)):
-            raise ct.WinError(ct.get_last_error())
-        try:
-            return text.value
-        finally:
-            w.k32.LocalFree(ct.cast(text, ct.c_void_p))
+        return _token_user_sid(token)
     finally:
         w.k32.CloseHandle(token)
 

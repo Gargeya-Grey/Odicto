@@ -1337,3 +1337,22 @@ PIDs, not consoles or groups. `tests/test_setup_survives_restart.py` proves it w
 in a private fixture root: a fake owner, one ordinary child (stopped) and one child that calls the
 real stop (survives and reports the owner stopped). Before the fix it failed on macOS with the
 owner left running.
+
+## Setup from an admin-mode tray opens with normal rights (December, v1.11.x)
+
+Owner report: deleting a local model from Setup said "Setup is running as administrator".
+Cause: with admin mode on, the owner runs elevated, and the tray started Setup as its own
+(independent) child, so Setup inherited the administrator token. The refusal itself stays:
+an administrator process that deletes or writes folders can be steered by a planted junction
+into system folders, and an elevated worker would parse an untrusted upload with full rights.
+
+Chosen: fix the launch, not the guard. `windows_admin.spawn_independent_as_shell_user` copies
+the desktop shell's (Explorer's) primary token, checks it is the same user and not elevated,
+and starts the usual short-lived launcher with `CreateProcessWithTokenW` and this environment.
+On any failure the tray falls back to the old elevated launch and logs why; the page then shows
+`ELEVATED_SETUP_MESSAGE`.
+
+Rejected: allowing deletes when elevated (reopens the junction risk); a second "Odicto Setup"
+logon task at limited rights (needs `admin_mode.ps1` changes and a switch re-toggle on every
+install); `IShellDispatch2::ShellExecute` through the shell's COM view (more moving parts, same
+result). Proof on Windows is by hand: admin mode on, tray → Setup, delete a model.

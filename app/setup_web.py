@@ -1086,6 +1086,10 @@ _CLIENTS_LOCK = threading.Lock()
 # the page from the elevated owner). An Odicto it started now would run elevated with
 # no logon task and no quit event, and a normal stop could not end it.
 _SPAWN_BLOCKED = threading.Event()
+# An administrator process that deletes or downloads folders can be steered by a planted link
+# into system folders, so an elevated Setup leaves model files and recordings alone.
+ELEVATED_SETUP_MESSAGE = ("Setup has administrator rights here, so it leaves model files alone for safety. "
+                          "Close this tab, open Odicto Setup from the Start menu, then try again.")
 _SPAWN_BLOCKED_MESSAGE = "This setup page runs as administrator. Start Odicto with start_dictation.bat."
 
 
@@ -1772,7 +1776,7 @@ class _Handler(BaseHTTPRequestHandler):
             return
         # Download and delete change files, and the family reads and writes them as this account.
         if caller_is_elevated():
-            refuse("elevated", "Setup is running as administrator. Close it, open Setup normally, then try again.")
+            refuse("elevated", ELEVATED_SETUP_MESSAGE)
             return
         model = local_models.get_model((form.get("model") or [""])[0])
         family = local_models.family_of(model) if model else None
