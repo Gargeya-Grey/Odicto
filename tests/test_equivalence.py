@@ -125,28 +125,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # Keep and Clear AI memory are shown from the config), Polish keeps a pointer row, Home gains Polish and Bring back cards
 # and a strip for the other keys, Try dictation is numbered steps, Personal vocabulary is chips over the same hidden field,
 # and long notes became a bold lead plus short bullets. Every state changed by the same lines and nothing else.
-# 2026-12-09, setup clarity: Shortcuts lists all eight keys in three groups (Polish and Bring back move to it, Cancel,
-# Keep and Clear AI memory are shown from the config), Polish keeps a pointer row, Home gains Polish and Bring back cards
-# and a strip for the other keys, Try dictation is numbered steps, Personal vocabulary is chips over the same hidden field,
-# and long notes became a bold lead plus short bullets. Every state changed by the same lines and nothing else.
-_GOLDEN_PAGE_HASHES = {'fresh_empty_env': 'd6ccc030d1dc686958a18e4effa40d75cb61eb0a81261a8e10d8d51a6ff6306a',
- 'provider_meta': '0e387b7a418e97a756d4dd8ad5091f21e3e1bd3a997ea15ff81e9a3ac93adcae',
- 'provider_openrouter': 'bf6442dc14fe215c6c86d4bca05bfa9dfe33a6fb8a00b280bd0191b4056df24f',
- 'provider_gemini': '950774181250aeb8389ee482943d0f54f13ca061e5f7b012bcd5d40cb9e888ac',
- 'provider_ollama': 'd13489410efc91853ce443a9f32ed578eb4a91e0d7bb7272b54910eef7a67fab',
- 'provider_none': 'd6ccc030d1dc686958a18e4effa40d75cb61eb0a81261a8e10d8d51a6ff6306a',
- 'provider_groq': '9a259ccd74fd8fc9173e3f4abc18446879d0785ea0737510c7300157e82803c7',
- 'polish_enabled': '1fbd86ed2f4a8367127fabd0f1fd18f379c8562c96a14b4e98b0a5304f6429e7',
- 'history_and_custom': '318a0e200ff284fecc45c549aa4b9dd3aebf619f7c4ae2c40d16626ed2f171fe',
- 'hotkey_short': 'b64fd5cd289502625d98ba8a2a5377b9752e24b74843106ff72fa20734f64226',
- 'stt_gemini': 'dfd75ca788f5881606303a35977281009a8f70b64f63fe1d676f5ebb30cbee4f',
- 'prompt_from_file': 'c7105b1d5f5108a1e9e7c5b2d7b28d6b5537786c612d59b150536e13e6bf2c0c',
- 'prompt_from_inline_env': '3c5cd95b79ed2abb240b234dbe67f3805c611dbc922c6a432a38104401d2d2e3',
- 'msg_ok': '5746296f1a36b4b1efced379b20d01c11fc63c534b7d905fd5c2c2f43844d7b4',
- 'msg_err': 'f05b6321ae10321ee80d289f4d5b9153ebf53efa67f95b6e5ab39c4cd4da4062',
- 'msg_neutral': '1865253dd659fcb67e813cffd3444e603bcb3c0bb7d2c45bd3f97c2a193e62c8',
- 'admin_on': '4cf6c9943751d0a50493d24a64ea2c41de3b5d352867a95c6c03f2a54a581062',
- 'admin_unavailable': '45cc319e6771b5e496c3f8e8a9b4a9dbf379b0bd32d0bf7636bef03ab7526b89'}
+# 2026-12-09, setup clarity: the elevated-Setup refusal text names the Start menu Setup. Only that line changed.
+_GOLDEN_PAGE_HASHES = {'admin_on': '093848ba6e33cc2309d88b5643d54679da23029dbf9fade24a2f0b98bc919e29',
+ 'admin_unavailable': 'd77fdd74d1db6b6a1ea484477a89358ba9226c54c40e1f0f5529e554135cb725',
+ 'fresh_empty_env': 'ed08358f24da26c4f7d9b2445085f4daba3291e420b450d335bf0c5fa0c69fc9',
+ 'history_and_custom': 'c7241080805677178361c2b57685eef8dc38535bbc51a6e6e373fae0d5ba9c01',
+ 'hotkey_short': 'b0696fd50abaa3c4ef221139699be1d1736d18ee3263fdfc3c2d656e96333b0b',
+ 'msg_err': '73abb916e834b771a9e10cfa4101f266750bae51383585f618db1c12ce64ef31',
+ 'msg_neutral': '457e6ca3b5e5742d0b72789551e95c475c0510090d975a5105084a1826bf7c13',
+ 'msg_ok': 'e51778497ad60a52e613b9030e6a7ed9d626b5fd22c97ba657c1a0e7a9826d15',
+ 'polish_enabled': '8e9d4e97a545929216d3bf5083f87381b732b165005aa38a0f2f7d0ad9682d51',
+ 'prompt_from_file': 'dc15b5f1f3c0070d2ea333519974569bc2ecf921406ff12cd9c90c5ef1673ce9',
+ 'prompt_from_inline_env': 'cfd139270e74d2678483fd4d435cf5c41ce3fd9a397a793fb45e2621fc160818',
+ 'provider_gemini': 'f886a2cab4346fe6d0a87ed3b12febc805e04a3f6c698d06ef6a030563ea4aa9',
+ 'provider_groq': '78f8651c1531c31b1bfa1a3226d71ba7f25d3943954fd78d967c799dc87bdcb2',
+ 'provider_meta': '9127eafd496e11d09a85622587100877d9532e4d088b4114cfa72b986a61a484',
+ 'provider_none': 'ed08358f24da26c4f7d9b2445085f4daba3291e420b450d335bf0c5fa0c69fc9',
+ 'provider_ollama': 'a0efebc39fede7f2f43a44730aab8a3e51e96f2ddd9b7ca3149ab89daa23c5be',
+ 'provider_openrouter': 'ad7dd44ab4c27076be82f51a8fd528a0c405c98151672e7db1f06f47e9ea2fc0',
+ 'stt_gemini': 'a57f1328ade448e17e1e230e8441c9ccc7ebca6bcd970e6aea9f161f5f0dcf5f'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
