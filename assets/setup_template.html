@@ -565,15 +565,23 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .leaf-stage {
   position: relative; display: flex; justify-content: center; align-items: flex-end; padding: 16px 12px 4px; overflow: hidden;
   border-radius: var(--r-group);
-  background: radial-gradient(420px 160px at 50% 70%, var(--stage-glow), transparent 70%), var(--stage);
+  /* Opaque (the canvas colour under the tint), so the rows that scroll under the sticky stage never show through it */
+  background: radial-gradient(420px 160px at 50% 70%, var(--stage-glow), transparent 70%), linear-gradient(var(--stage), var(--stage)), var(--canvas);
   box-shadow: inset 0 1px 0 var(--stage-rim), var(--shadow-panel);
+}
+/* The preview stays in view while the colour and pill rows below it change (tall windows only: on a short one it would hide them). */
+.leaf-sticky { margin-top: 34px; }
+@media (min-height: 700px) {
+  .leaf-sticky { position: sticky; top: 16px; z-index: 5; }
 }
 .leaf-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 585 / 168; }
 
 /* Appearance: theme colour swatches. Each is a small leaf; the chosen one has a glowing stem under it. */
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.swatch-set { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.swatch-wrap { position: relative; display: inline-flex; }
 .swatch {
-  all: unset; box-sizing: border-box; position: relative; display: grid; place-items: center; width: 42px; height: 28px;
+  all: unset; box-sizing: border-box; position: relative; display: grid; place-items: center; width: 42px; height: 32px;
   border-radius: 8px; cursor: pointer; transition: transform var(--t-fast) var(--ease);
 }
 .swatch:hover { transform: translateY(-1px); }
@@ -582,10 +590,11 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .swatch .sw-body { fill: #274a3a; fill: oklch(0.34 calc(0.055 * var(--sk)) var(--sh)); }
 .swatch .sw-stem { fill: #8edcbb; fill: oklch(0.86 calc(0.105 * var(--sk)) var(--sh)); }
 .swatch.selected::after {
-  content: ''; position: absolute; left: 50%; bottom: -3px; width: 14px; height: 2px; margin-left: -7px;
+  content: ''; position: absolute; left: 50%; bottom: -1px; width: 14px; height: 2px; margin-left: -7px;
   border-radius: 2px; background: var(--accent); box-shadow: 0 0 7px var(--glow);
 }
-.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+/* The real colour input sits under the Custom swatch so the browser's picker opens beside it; the swatch is the control. */
+.swatch-picker { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 .swatch.custom .sw-dash { fill: none; stroke: var(--faint); stroke-dasharray: 2 2; }
 .swatch.custom .sw-plus { fill: none; stroke: var(--muted); stroke-linecap: round; }
 .swatch.custom.filled .sw-dash, .swatch.custom.filled .sw-plus { display: none; }
@@ -689,6 +698,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 
 /* Scannable text: a bold lead phrase, short bullets, keycaps inside a sentence, and step flows. */
 .page-head strong, .note strong, .row-text strong, .sect-foot strong, .lead-list strong, .howto-desc strong { color: var(--text); font-weight: 600; }
+.chord { white-space: nowrap; }
 .note kbd, .row-text kbd, .sect-foot kbd, .howto-desc kbd, .lead-list kbd {
   display: inline-flex; align-items: center; justify-content: center; vertical-align: 1px;
   min-width: 22px; height: 22px; margin: 0 1px; padding: 0 6px; border-radius: 6px;
@@ -1297,7 +1307,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
       <button type="button" class="nav-item" data-view="ai" title="AI"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/></svg><span class="nav-label">AI</span><span class="nav-dot" id="nav_dot_ai"></span></button>
       <button type="button" class="nav-item" data-view="speech" title="Speech"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></svg><span class="nav-label">Speech</span><span class="nav-dot" id="nav_dot_speech"></span></button>
       <button type="button" class="nav-item" data-view="polish" title="Polish"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1 12-12-3-3L5 16z"/></svg><span class="nav-label">Polish</span><span class="nav-dot" id="nav_dot_polish"></span></button>
-      <button type="button" class="nav-item" data-view="subtitles" title="Subtitles"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M7 12h3M13 12h4M7 15.5h6M15.5 15.5h1.5"/></svg><span class="nav-label">Subtitles</span></button>
+      <button type="button" class="nav-item" data-view="subtitles" title="Subtitles"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8.5h8M8 12h5"/></svg><span class="nav-label">Subtitles</span></button>
       <button type="button" class="nav-item" data-view="controls" title="Shortcuts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></svg><span class="nav-label">Shortcuts</span><span class="nav-dot" id="nav_dot_controls"></span></button>
       <button type="button" class="nav-item" data-view="appearance" title="Appearance"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/></svg><span class="nav-label">Appearance</span></button>
       <button type="button" class="nav-item" data-view="prompt" title="AI prompt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg><span class="nav-label">AI prompt</span><span class="nav-dot" id="nav_dot_prompt"></span></button>
@@ -2126,11 +2136,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
         <section class="view" id="view-controls" aria-labelledby="h_controls">
           <header class="page-head">
             <h1 id="h_controls">Shortcuts</h1>
-            <p><strong>Every Odicto shortcut, in one place.</strong> Pick a style, then change the keys you want.</p>
-            <ul class="lead-list">
-              <li><strong>Live</strong> is always tap to start, tap again to stop.</li>
-              <li><strong>While Odicto runs,</strong> its keys do not reach other apps.</li>
-            </ul>
+            <p>Pick your style and change any shortcut. While Odicto runs, its keys do not reach other apps.</p>
           </header>
 
           <section class="sect" aria-labelledby="h_style">
@@ -2156,10 +2162,10 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
           </section>
 
           <section class="sect" aria-labelledby="h_keys_speak">
-            <div class="sect-label"><h2 id="h_keys_speak">Speak</h2><span class="sect-note">Change, then press the new keys together</span></div>
+            <div class="sect-label"><h2 id="h_keys_speak">Speak</h2><span class="sect-note">Press Change, then the new keys together</span></div>
             <ul class="group">
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="HOTKEY">Dictate</label></h3><p><strong>Types what you say</strong> where the cursor is.</p></div>
+                <div class="row-text"><h3><label for="HOTKEY">Dictate</label></h3><p>Types what you say where the cursor is.</p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_hotkey"></span>
                   <input type="text" name="HOTKEY" id="HOTKEY" value="__HOTKEY__" readonly class="visually-hidden" tabindex="-1">
@@ -2167,7 +2173,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 </div>
               </li>
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="AI_HOTKEY">Ask AI</label></h3><p><strong>Asks the AI a fresh question.</strong> Selected text goes along as context.</p></div>
+                <div class="row-text"><h3><label for="AI_HOTKEY">Ask AI</label></h3><p>Asks the AI a fresh question. Selected text goes along as context.</p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_ai"></span>
                   <input type="text" name="AI_HOTKEY" id="AI_HOTKEY" value="__AI_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
@@ -2175,7 +2181,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 </div>
               </li>
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="LIVE_HOTKEY">Live</label></h3><p><strong>Live captions,</strong> inserted once on stop. Always tap, speak, tap again.</p></div>
+                <div class="row-text"><h3><label for="LIVE_HOTKEY">Live</label></h3><p>Live captions, inserted once when you stop. Always tap, speak, tap again.</p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_live"></span>
                   <input type="text" name="LIVE_HOTKEY" id="LIVE_HOTKEY" value="__LIVE_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
@@ -2191,7 +2197,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             <div class="sect-label"><h2 id="h_keys_edit">Edit and recover</h2></div>
             <ul class="group">
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="POLISH_HOTKEY">Polish</label></h3><p><strong>Edits your selection</strong> with your AI provider. Default F8.</p></div>
+                <div class="row-text"><h3><label for="POLISH_HOTKEY">Polish</label></h3><p>Edits your selection with your AI. Default F8.</p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_polish"></span>
                   <input type="text" name="POLISH_HOTKEY" id="POLISH_HOTKEY" value="__POLISH_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
@@ -2200,7 +2206,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 </div>
               </li>
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="RECOVER_HOTKEY">Bring back speech</label></h3><p><strong>Retries failed cloud speech</strong> or pastes your last spoken words. Default F9.</p></div>
+                <div class="row-text"><h3><label for="RECOVER_HOTKEY">Bring back speech</label></h3><p>Retries failed cloud speech, or pastes your last spoken words. Default F9.</p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_recover"></span>
                   <input type="text" name="RECOVER_HOTKEY" id="RECOVER_HOTKEY" value="__RECOVER_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
@@ -2208,22 +2214,22 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                   <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('RECOVER_HOTKEY').value = ''; updateKeycaps(); markDirty();" aria-label="Disable Bring back speech shortcut">Disable</button>
                 </div>
               </li>
-              <li class="row row-keys">
-                <div class="row-text"><h3>Cancel</h3><p><strong>Stops work in progress</strong> while Odicto is processing. Default Esc.</p><p class="row-sub">Set <code>CANCEL_HOTKEY</code> in <code>.env</code></p></div>
-                <div class="row-ctl"><span class="keycaps" id="keycaps_row_cancel" data-chords="__CANCEL_HOTKEY__"></span></div>
-              </li>
             </ul>
           </section>
 
-          <section class="sect" aria-labelledby="h_keys_memory">
-            <div class="sect-label"><h2 id="h_keys_memory">AI memory</h2></div>
+          <section class="sect" aria-labelledby="h_keys_fixed">
+            <div class="sect-label"><h2 id="h_keys_fixed">Set in the settings file</h2><span class="sect-note">Shown here, not changed here</span></div>
             <ul class="group">
               <li class="row row-keys">
-                <div class="row-text"><h3>Keep AI memory</h3><p><strong>Hold it</strong> with the Dictate or Ask AI keys to continue the last AI conversation. Default F6.</p><p class="row-sub">Set <code>CTRL_KEEP_CONTEXT_KEYS</code> in <code>.env</code></p></div>
+                <div class="row-text"><h3>Cancel <span class="chip muted" title="Set CANCEL_HOTKEY in .env">Fixed</span></h3><p>Stops work in progress while Odicto is processing. Default Esc.</p></div>
+                <div class="row-ctl"><span class="keycaps" id="keycaps_row_cancel" data-chords="__CANCEL_HOTKEY__"></span></div>
+              </li>
+              <li class="row row-keys">
+                <div class="row-text"><h3>Keep AI memory <span class="chip muted" title="Set CTRL_KEEP_CONTEXT_KEYS in .env">Fixed</span></h3><p>Hold it with the Dictate or Ask AI keys to continue the last AI conversation. Default F6.</p></div>
                 <div class="row-ctl"><span class="keycaps" id="keycaps_row_keep" data-chords="__KEEP_CONTEXT_KEYS__"></span></div>
               </li>
               <li class="row row-keys">
-                <div class="row-text"><h3>Clear AI memory</h3><p><strong>Press once</strong> to forget the conversation. The next answer starts fresh. Default F5.</p><p class="row-sub">Set <code>RESET_CONTEXT_HOTKEY</code> in <code>.env</code></p></div>
+                <div class="row-text"><h3>Clear AI memory <span class="chip muted" title="Set RESET_CONTEXT_HOTKEY in .env">Fixed</span></h3><p>Press once to forget the conversation. The next answer starts fresh. Default F5.</p></div>
                 <div class="row-ctl"><span class="keycaps" id="keycaps_row_reset" data-chords="__RESET_CONTEXT_HOTKEY__"></span></div>
               </li>
             </ul>
@@ -2262,129 +2268,133 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             </ul>
           </section>
 
-          <section class="sect" aria-labelledby="h_appearance_preview">
-            <div class="sect-label"><h2 id="h_appearance_preview">Preview</h2><span class="sect-note">Updates as you choose</span></div>
-            <div class="leaf-stage"><canvas id="leaf_preview" width="585" height="168" role="img" aria-label="Preview of the dictation pill"></canvas></div>
-          </section>
+          <div class="pill-zone">
+            <div class="leaf-sticky">
+              <h2 class="visually-hidden" id="h_appearance_preview">Preview</h2>
+              <div class="leaf-stage"><canvas id="leaf_preview" width="585" height="168" role="img" aria-label="Preview of the dictation pill"></canvas></div>
+            </div>
 
-          <section class="sect" aria-labelledby="h_appearance_colour">
-            <div class="sect-label"><h2 id="h_appearance_colour">Colour</h2></div>
-            <ul class="group">
-              <li class="row row-swatches">
-                <div class="row-text"><h3>Theme colour</h3><p>The leaf, its glow, and the accents on this page.</p></div>
-                <div class="row-ctl">
-                  <input type="hidden" name="THEME_COLOR" id="THEME_COLOR" value="__THEME_COLOR__">
-                  <div class="swatches" id="theme_swatches" role="group" aria-label="Theme colour">
-                    <button type="button" class="swatch__THEME_FOREST_SEL__" data-theme="forest" title="Forest" aria-label="Forest" aria-pressed="__THEME_FOREST_ARIA__" style="__THEME_FOREST_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
-                    <button type="button" class="swatch__THEME_OCEAN_SEL__" data-theme="ocean" title="Ocean" aria-label="Ocean" aria-pressed="__THEME_OCEAN_ARIA__" style="__THEME_OCEAN_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
-                    <button type="button" class="swatch__THEME_PLUM_SEL__" data-theme="plum" title="Plum" aria-label="Plum" aria-pressed="__THEME_PLUM_ARIA__" style="__THEME_PLUM_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
-                    <button type="button" class="swatch__THEME_EMBER_SEL__" data-theme="ember" title="Ember" aria-label="Ember" aria-pressed="__THEME_EMBER_ARIA__" style="__THEME_EMBER_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
-                    <button type="button" class="swatch__THEME_GRAPHITE_SEL__" data-theme="graphite" title="Graphite" aria-label="Graphite" aria-pressed="__THEME_GRAPHITE_ARIA__" style="__THEME_GRAPHITE_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
-                    <label class="swatch custom__THEME_CUSTOM_CLASS__" title="Custom colour" style="__THEME_CUSTOM_STYLE__">
-                      <svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/><path class="sw-dash" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><path class="sw-plus" d="M25 5v6M22 8h6"/></svg>
-                      <input type="color" id="theme_custom" value="__THEME_PICK__" aria-label="Custom colour">
-                    </label>
-                    <span class="swname" id="theme_name" aria-live="polite">__THEME_NAME__</span>
+            <section class="sect" aria-labelledby="h_appearance_colour">
+              <div class="sect-label"><h2 id="h_appearance_colour">Colour</h2><span class="sect-note">Recolours this page and the pill</span></div>
+              <ul class="group">
+                <li class="row row-swatches">
+                  <div class="row-text"><h3 id="t_theme">Theme colour</h3><p>The leaf, its glow, and the accents on this page.</p></div>
+                  <div class="row-ctl">
+                    <input type="hidden" name="THEME_COLOR" id="THEME_COLOR" value="__THEME_COLOR__">
+                    <div class="swatches">
+                      <div class="swatch-set" id="theme_swatches" role="radiogroup" aria-labelledby="t_theme">
+                        <button type="button" class="swatch__THEME_FOREST_SEL__" role="radio" data-theme="forest" title="Forest" aria-label="Forest" aria-checked="__THEME_FOREST_ARIA__" tabindex="__THEME_FOREST_TAB__" style="__THEME_FOREST_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
+                        <button type="button" class="swatch__THEME_OCEAN_SEL__" role="radio" data-theme="ocean" title="Ocean" aria-label="Ocean" aria-checked="__THEME_OCEAN_ARIA__" tabindex="__THEME_OCEAN_TAB__" style="__THEME_OCEAN_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
+                        <button type="button" class="swatch__THEME_PLUM_SEL__" role="radio" data-theme="plum" title="Plum" aria-label="Plum" aria-checked="__THEME_PLUM_ARIA__" tabindex="__THEME_PLUM_TAB__" style="__THEME_PLUM_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
+                        <button type="button" class="swatch__THEME_EMBER_SEL__" role="radio" data-theme="ember" title="Ember" aria-label="Ember" aria-checked="__THEME_EMBER_ARIA__" tabindex="__THEME_EMBER_TAB__" style="__THEME_EMBER_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
+                        <button type="button" class="swatch__THEME_GRAPHITE_SEL__" role="radio" data-theme="graphite" title="Graphite" aria-label="Graphite" aria-checked="__THEME_GRAPHITE_ARIA__" tabindex="__THEME_GRAPHITE_TAB__" style="__THEME_GRAPHITE_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/></svg></button>
+                        <span class="swatch-wrap">
+                          <button type="button" class="swatch custom__THEME_CUSTOM_CLASS__" role="radio" data-theme-custom title="Custom colour" aria-label="Custom colour" aria-checked="__THEME_CUSTOM_ARIA__" tabindex="__THEME_CUSTOM_TAB__" style="__THEME_CUSTOM_STYLE__"><svg viewBox="0 0 38 16" aria-hidden="true"><path class="sw-body" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><rect class="sw-stem" x="21" y="2.6" width="1.4" height="10.8" rx=".7"/><path class="sw-dash" d="M0 8 C7 3 14 .8 22 .8 L30 .8 A7.2 7.2 0 0 1 30 15.2 L22 15.2 C14 15.2 7 13 0 8Z"/><path class="sw-plus" d="M25 5v6M22 8h6"/></svg></button>
+                          <input type="color" class="swatch-picker" id="theme_custom" value="__THEME_PICK__" tabindex="-1" aria-hidden="true">
+                        </span>
+                      </div>
+                      <span class="swname" id="theme_name" aria-live="polite">__THEME_NAME__</span>
+                    </div>
                   </div>
-                </div>
-              </li>
-            </ul>
-          </section>
+                </li>
+              </ul>
+            </section>
 
-          <section class="sect" aria-labelledby="h_appearance_style">
-            <div class="sect-label"><h2 id="h_appearance_style">Pill</h2></div>
-            <ul class="group">
-              <li class="row block">
-                <div class="row-text"><h3>Waveform</h3><p>How your voice shows in the pill.</p></div>
-                <div class="gearbox">
-                  <input type="hidden" name="HUD_WAVEFORM" id="HUD_WAVEFORM" value="__HUD_WAVEFORM__">
-                  <div class="segmented hud-seg" role="group" aria-label="Waveform" data-hud-key="HUD_WAVEFORM" style="--n:2; --i:__HUD_WAVEFORM_I__">
-                    <span class="seg-knob" aria-hidden="true"></span>
-                    <button type="button" class="gear__HUD_WAVEFORM_0_SEL__" data-value="reach" aria-pressed="__HUD_WAVEFORM_0_ARIA__">
-                      <span class="gear-name">Reach</span>
-                      <span class="gear-hint">rows reach left with your voice</span>
-                    </button>
-                    <button type="button" class="gear__HUD_WAVEFORM_1_SEL__" data-value="stream" aria-pressed="__HUD_WAVEFORM_1_ARIA__">
-                      <span class="gear-name">Stream</span>
-                      <span class="gear-hint">your voice flows to the left over time</span>
-                    </button>
+            <section class="sect" aria-labelledby="h_appearance_style">
+              <div class="sect-label"><h2 id="h_appearance_style">Dictation pill</h2><span class="sect-note">Applies when you save</span></div>
+              <ul class="group">
+                <li class="row block">
+                  <div class="row-text"><h3>Waveform</h3><p>How your voice shows in the pill.</p></div>
+                  <div class="gearbox">
+                    <input type="hidden" name="HUD_WAVEFORM" id="HUD_WAVEFORM" value="__HUD_WAVEFORM__">
+                    <div class="segmented hud-seg" role="group" aria-label="Waveform" data-hud-key="HUD_WAVEFORM" style="--n:2; --i:__HUD_WAVEFORM_I__">
+                      <span class="seg-knob" aria-hidden="true"></span>
+                      <button type="button" class="gear__HUD_WAVEFORM_0_SEL__" data-value="reach" aria-pressed="__HUD_WAVEFORM_0_ARIA__">
+                        <span class="gear-name">Reach</span>
+                        <span class="gear-hint">rows reach left with your voice</span>
+                      </button>
+                      <button type="button" class="gear__HUD_WAVEFORM_1_SEL__" data-value="stream" aria-pressed="__HUD_WAVEFORM_1_ARIA__">
+                        <span class="gear-name">Stream</span>
+                        <span class="gear-hint">your voice flows to the left over time</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </li>
-              <li class="row block">
-                <div class="row-text"><h3>Texture</h3><p>The surface of the pill.</p></div>
-                <div class="gearbox">
-                  <input type="hidden" name="HUD_TEXTURE" id="HUD_TEXTURE" value="__HUD_TEXTURE__">
-                  <div class="segmented hud-seg" role="group" aria-label="Texture" data-hud-key="HUD_TEXTURE" style="--n:2; --i:__HUD_TEXTURE_I__">
-                    <span class="seg-knob" aria-hidden="true"></span>
-                    <button type="button" class="gear__HUD_TEXTURE_0_SEL__" data-value="veins" aria-pressed="__HUD_TEXTURE_0_ARIA__">
-                      <span class="gear-name">Veins</span>
-                      <span class="gear-hint">fine leaf veins</span>
-                    </button>
-                    <button type="button" class="gear__HUD_TEXTURE_1_SEL__" data-value="plain" aria-pressed="__HUD_TEXTURE_1_ARIA__">
-                      <span class="gear-name">Plain</span>
-                      <span class="gear-hint">no veins, faint grain</span>
-                    </button>
+                </li>
+                <li class="row block">
+                  <div class="row-text"><h3>Texture</h3><p>The surface of the pill.</p></div>
+                  <div class="gearbox">
+                    <input type="hidden" name="HUD_TEXTURE" id="HUD_TEXTURE" value="__HUD_TEXTURE__">
+                    <div class="segmented hud-seg" role="group" aria-label="Texture" data-hud-key="HUD_TEXTURE" style="--n:2; --i:__HUD_TEXTURE_I__">
+                      <span class="seg-knob" aria-hidden="true"></span>
+                      <button type="button" class="gear__HUD_TEXTURE_0_SEL__" data-value="veins" aria-pressed="__HUD_TEXTURE_0_ARIA__">
+                        <span class="gear-name">Veins</span>
+                        <span class="gear-hint">fine leaf veins</span>
+                      </button>
+                      <button type="button" class="gear__HUD_TEXTURE_1_SEL__" data-value="plain" aria-pressed="__HUD_TEXTURE_1_ARIA__">
+                        <span class="gear-name">Plain</span>
+                        <span class="gear-hint">no veins, faint grain</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </li>
-              <li class="row block">
-                <div class="row-text"><h3>Edge</h3><p>The outline of the pill.</p></div>
-                <div class="gearbox">
-                  <input type="hidden" name="HUD_EDGE" id="HUD_EDGE" value="__HUD_EDGE__">
-                  <div class="segmented hud-seg" role="group" aria-label="Edge" data-hud-key="HUD_EDGE" style="--n:2; --i:__HUD_EDGE_I__">
-                    <span class="seg-knob" aria-hidden="true"></span>
-                    <button type="button" class="gear__HUD_EDGE_0_SEL__" data-value="rim" aria-pressed="__HUD_EDGE_0_ARIA__">
-                      <span class="gear-name">Light rim</span>
-                      <span class="gear-hint">a thin light edge</span>
-                    </button>
-                    <button type="button" class="gear__HUD_EDGE_1_SEL__" data-value="soft" aria-pressed="__HUD_EDGE_1_ARIA__">
-                      <span class="gear-name">Soft</span>
-                      <span class="gear-hint">almost no edge</span>
-                    </button>
+                </li>
+                <li class="row block">
+                  <div class="row-text"><h3>Edge</h3><p>The outline of the pill.</p></div>
+                  <div class="gearbox">
+                    <input type="hidden" name="HUD_EDGE" id="HUD_EDGE" value="__HUD_EDGE__">
+                    <div class="segmented hud-seg" role="group" aria-label="Edge" data-hud-key="HUD_EDGE" style="--n:2; --i:__HUD_EDGE_I__">
+                      <span class="seg-knob" aria-hidden="true"></span>
+                      <button type="button" class="gear__HUD_EDGE_0_SEL__" data-value="rim" aria-pressed="__HUD_EDGE_0_ARIA__">
+                        <span class="gear-name">Light rim</span>
+                        <span class="gear-hint">a thin light edge</span>
+                      </button>
+                      <button type="button" class="gear__HUD_EDGE_1_SEL__" data-value="soft" aria-pressed="__HUD_EDGE_1_ARIA__">
+                        <span class="gear-name">Soft</span>
+                        <span class="gear-hint">almost no edge</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </li>
-              <li class="row block">
-                <div class="row-text"><h3>Shape</h3><p>The form of the pill.</p></div>
-                <div class="gearbox">
-                  <input type="hidden" name="HUD_SHAPE" id="HUD_SHAPE" value="__HUD_SHAPE__">
-                  <div class="segmented hud-seg" role="group" aria-label="Shape" data-hud-key="HUD_SHAPE" style="--n:2; --i:__HUD_SHAPE_I__">
-                    <span class="seg-knob" aria-hidden="true"></span>
-                    <button type="button" class="gear__HUD_SHAPE_0_SEL__" data-value="leaf" aria-pressed="__HUD_SHAPE_0_ARIA__">
-                      <span class="gear-name">Leaf</span>
-                      <span class="gear-hint">soft tip</span>
-                    </button>
-                    <button type="button" class="gear__HUD_SHAPE_1_SEL__" data-value="capsule" aria-pressed="__HUD_SHAPE_1_ARIA__">
-                      <span class="gear-name">Capsule</span>
-                      <span class="gear-hint">round ends</span>
-                    </button>
+                </li>
+                <li class="row block">
+                  <div class="row-text"><h3>Shape</h3><p>The form of the pill.</p></div>
+                  <div class="gearbox">
+                    <input type="hidden" name="HUD_SHAPE" id="HUD_SHAPE" value="__HUD_SHAPE__">
+                    <div class="segmented hud-seg" role="group" aria-label="Shape" data-hud-key="HUD_SHAPE" style="--n:2; --i:__HUD_SHAPE_I__">
+                      <span class="seg-knob" aria-hidden="true"></span>
+                      <button type="button" class="gear__HUD_SHAPE_0_SEL__" data-value="leaf" aria-pressed="__HUD_SHAPE_0_ARIA__">
+                        <span class="gear-name">Leaf</span>
+                        <span class="gear-hint">soft tip</span>
+                      </button>
+                      <button type="button" class="gear__HUD_SHAPE_1_SEL__" data-value="capsule" aria-pressed="__HUD_SHAPE_1_ARIA__">
+                        <span class="gear-name">Capsule</span>
+                        <span class="gear-hint">round ends</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </li>
-              <li class="row block">
-                <div class="row-text"><h3>Size</h3><p>How large the pill is on your screen.</p></div>
-                <div class="gearbox">
-                  <input type="hidden" name="HUD_SIZE" id="HUD_SIZE" value="__HUD_SIZE__">
-                  <div class="segmented hud-seg" role="group" aria-label="Size" data-hud-key="HUD_SIZE" style="--n:3; --i:__HUD_SIZE_I__">
-                    <span class="seg-knob" aria-hidden="true"></span>
-                    <button type="button" class="gear__HUD_SIZE_0_SEL__" data-value="1x" aria-pressed="__HUD_SIZE_0_ARIA__">
-                      <span class="gear-name">1x</span>
-                      <span class="gear-hint">normal</span>
-                    </button>
-                    <button type="button" class="gear__HUD_SIZE_1_SEL__" data-value="1.3x" aria-pressed="__HUD_SIZE_1_ARIA__">
-                      <span class="gear-name">1.3x</span>
-                      <span class="gear-hint">a little larger</span>
-                    </button>
-                    <button type="button" class="gear__HUD_SIZE_2_SEL__" data-value="1.5x" aria-pressed="__HUD_SIZE_2_ARIA__">
-                      <span class="gear-name">1.5x</span>
-                      <span class="gear-hint">larger</span>
-                    </button>
+                </li>
+                <li class="row block">
+                  <div class="row-text"><h3>Size</h3><p>How large the pill is on your screen.</p></div>
+                  <div class="gearbox">
+                    <input type="hidden" name="HUD_SIZE" id="HUD_SIZE" value="__HUD_SIZE__">
+                    <div class="segmented hud-seg" role="group" aria-label="Size" data-hud-key="HUD_SIZE" style="--n:3; --i:__HUD_SIZE_I__">
+                      <span class="seg-knob" aria-hidden="true"></span>
+                      <button type="button" class="gear__HUD_SIZE_0_SEL__" data-value="1x" aria-pressed="__HUD_SIZE_0_ARIA__">
+                        <span class="gear-name">1x</span>
+                        <span class="gear-hint">normal</span>
+                      </button>
+                      <button type="button" class="gear__HUD_SIZE_1_SEL__" data-value="1.3x" aria-pressed="__HUD_SIZE_1_ARIA__">
+                        <span class="gear-name">1.3x</span>
+                        <span class="gear-hint">a little larger</span>
+                      </button>
+                      <button type="button" class="gear__HUD_SIZE_2_SEL__" data-value="1.5x" aria-pressed="__HUD_SIZE_2_ARIA__">
+                        <span class="gear-name">1.5x</span>
+                        <span class="gear-hint">larger</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
-              </li>
-            </ul>
-          </section>
+                </li>
+              </ul>
+            </section>
+          </div>
         </section>
 
         <!-- ============================================================ prompt -->
@@ -3644,9 +3654,7 @@ var IS_MAC = typeof navigator !== 'undefined' && /mac/i.test((navigator.platform
 var KEY_NAMES = { ctrl: 'Ctrl', control: 'Ctrl', shift: 'Shift', alt: IS_MAC ? 'Option' : 'Alt', option: 'Option', cmd: IS_MAC ? 'Cmd' : 'Win', command: IS_MAC ? 'Cmd' : 'Win', windows: 'Win', win: 'Win', grave: '`', space: 'Space', esc: 'Esc', enter: 'Enter', tab: 'Tab', page_up: 'PgUp', page_down: 'PgDn', caps_lock: 'Caps', up: '↑', down: '↓', left: '←', right: '→' };
 (function() {
   var note = el('hotkey_foot_note');
-  if (note && IS_MAC) {
-    note.textContent = 'On macOS, avoid Cmd+Q / Cmd+W (browser shortcuts) and Ctrl+Space (input switch). Dictate and Ask AI share one main key; press Esc to cancel capture.';
-  }
+  if (note && IS_MAC) note.setAttribute('data-mac', 'true'); // filled in by updateKeycaps, once the key builder exists
 })();
 function keyName(part) {
   var k = (part || '').toLowerCase();
@@ -3703,7 +3711,27 @@ function renderChordList(targetId, csv) {
     chord.split('+').map(function (s) { return s.trim(); }).filter(Boolean).forEach(function (part) { wrap.appendChild(makeKeycap(part)); });
   });
 }
+// On a Mac the footnote shows its keys as keycaps, built the same way as every other key on the page.
+function renderMacNote() {
+  var note = el('hotkey_foot_note');
+  if (!note || note.getAttribute('data-mac') !== 'true' || note.getAttribute('data-built')) return;
+  note.setAttribute('data-built', 'true');
+  note.textContent = '';
+  var parts = ['On macOS, avoid ', ['cmd', 'q'], ' and ', ['cmd', 'w'], ' (browser shortcuts) and ', ['ctrl', 'space'],
+    ' (input switch). Dictate and Ask AI share one main key; press ', ['esc'], ' to cancel a capture.'];
+  parts.forEach(function (part) {
+    if (typeof part === 'string') { note.appendChild(document.createTextNode(part)); return; }
+    var chord = document.createElement('span');
+    chord.className = 'chord';  // one chord never breaks across two lines
+    part.forEach(function (key, i) {
+      if (i) chord.appendChild(document.createTextNode('+'));
+      chord.appendChild(makeKeycap(key));
+    });
+    note.appendChild(chord);
+  });
+}
 function updateKeycaps() {
+  renderMacNote();
   var pairs = [['HOTKEY', ['hotkey', 'row_hotkey']], ['AI_HOTKEY', ['ai', 'row_ai']], ['LIVE_HOTKEY', ['live', 'row_live']],
     ['POLISH_HOTKEY', ['polish', 'row_polish', 'polish_pointer', 'polish_flow']], ['RECOVER_HOTKEY', ['recover', 'row_recover']]];
   pairs.forEach(function (pair) {
@@ -4900,6 +4928,10 @@ function initThemePicker() { // swatches and the custom colour set THEME_COLOR, 
   var custom = box.querySelector('.swatch.custom'), swatches = box.querySelectorAll('.swatch');
   var start = themeParse(hid.value) || 'forest';
   LEAF.pal = themePalette(start);
+  // A radio group has one tab stop: the chosen swatch. Arrow keys move the choice, like native radios.
+  function roving() {
+    for (var i = 0; i < swatches.length; i++) swatches[i].tabIndex = swatches[i].getAttribute('aria-checked') === 'true' ? 0 : -1;
+  }
   function choose(theme) {
     if (theme === hid.value) return;
     hid.value = theme;
@@ -4909,8 +4941,9 @@ function initThemePicker() { // swatches and the custom colour set THEME_COLOR, 
     for (var i = 0; i < swatches.length; i++) {
       var on = swatches[i] === custom ? !isPreset : swatches[i].getAttribute('data-theme') === theme;
       swatches[i].classList.toggle('selected', on);
-      if (swatches[i] !== custom) swatches[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+      swatches[i].setAttribute('aria-checked', on ? 'true' : 'false');
     }
+    roving();
     if (!isPreset) {
       custom.classList.add('filled');
       custom.style.setProperty('--sh', themeNum(hk[0], 2)); custom.style.setProperty('--sk', themeNum(hk[1], 3));
@@ -4919,9 +4952,25 @@ function initThemePicker() { // swatches and the custom colour set THEME_COLOR, 
     if (LEAF.ready && LEAF.still && CURRENT_VIEW === 'appearance') leafPaintStill();
     markDirty();
   }
+  roving();
   box.addEventListener('click', function (e) {
-    var btn = e.target.closest ? e.target.closest('button[data-theme]') : null;
-    if (btn) choose(btn.getAttribute('data-theme'));
+    var btn = e.target.closest ? e.target.closest('.swatch') : null;
+    if (!btn) return;
+    if (btn === custom) { if (pick.showPicker) { try { pick.showPicker(); return; } catch (err) {} } pick.click(); return; }
+    choose(btn.getAttribute('data-theme'));
+  });
+  box.addEventListener('keydown', function (e) {
+    var moves = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+    var at = -1;
+    for (var i = 0; i < swatches.length; i++) if (swatches[i] === document.activeElement) at = i;
+    if (at < 0 || !(e.key in moves || e.key === 'Home' || e.key === 'End')) return;
+    e.preventDefault();
+    var to = e.key === 'Home' ? 0 : (e.key === 'End' ? swatches.length - 1 : (at + moves[e.key] + swatches.length) % swatches.length);
+    var next = swatches[to];
+    next.focus();
+    // An empty Custom swatch has no colour to choose yet: it takes focus, and Space or Enter opens the picker.
+    if (next === custom) { if (custom.classList.contains('filled')) choose(themeParse(pick.value) || hid.value); }
+    else choose(next.getAttribute('data-theme'));
   });
   pick.addEventListener('input', function () { var theme = themeParse(pick.value); if (theme) choose(theme); });
 }

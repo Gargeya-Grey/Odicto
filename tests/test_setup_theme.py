@@ -16,16 +16,16 @@ from tests.test_setup_appearance import _Roots
 
 
 def _swatches(page: str) -> dict:
-    """data-theme -> (selected class, aria-pressed) of each preset swatch."""
+    """data-theme -> (selected class, aria-checked) of each preset swatch (a radio since unit 4)."""
     found = {}
     for classes, name, pressed in re.findall(
-            r'<button type="button" class="([^"]*)" data-theme="([a-z]+)"[^>]*aria-pressed="(true|false)"', page):
+            r'<button type="button" class="([^"]*)" role="radio" data-theme="([a-z]+)"[^>]*aria-checked="(true|false)"', page):
         found[name] = ("selected" in classes.split(), pressed == "true")
     return found
 
 
 def _custom(page: str) -> str:
-    match = re.search(r'<label class="([^"]*)" title="Custom colour"', page)
+    match = re.search(r'<button type="button" class="([^"]*)" role="radio" data-theme-custom', page)
     assert match, "no custom swatch"
     return match.group(1)
 

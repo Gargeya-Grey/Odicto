@@ -726,11 +726,15 @@ def _theme_tokens(theme: str) -> dict:
         "__THEME_PICK__": html.escape(pick),
         "__THEME_CUSTOM_CLASS__": " filled selected" if custom else "",
         "__THEME_CUSTOM_STYLE__": f"--sh:{round(custom_h, 2):g}; --sk:{round(custom_k, 3):g}",
+        # A radio group has one tab stop, the chosen swatch (arrow keys move it).
+        "__THEME_CUSTOM_ARIA__": "true" if custom else "false",
+        "__THEME_CUSTOM_TAB__": "0" if custom else "-1",
     }
     for name, (hue, k) in THEME_PRESETS.items():
         key = name.upper()
         tokens[f"__THEME_{key}_SEL__"] = " selected" if name == theme else ""
         tokens[f"__THEME_{key}_ARIA__"] = "true" if name == theme else "false"
+        tokens[f"__THEME_{key}_TAB__"] = "0" if name == theme else "-1"
         tokens[f"__THEME_{key}_STYLE__"] = f"--sh:{hue:g}; --sk:{k:g}"
     return tokens
 

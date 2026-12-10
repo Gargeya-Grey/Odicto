@@ -415,6 +415,7 @@ Connections  <path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-
 AI           <path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/>
 Speech       <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>
 Polish       <path d="m4 20 4-1 12-12-3-3L5 16z"/>
+Subtitles    <path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8.5h8M8 12h5"/>   (a speech bubble with lines: it must not look like Shortcuts, a keyboard, at rail size)
 Shortcuts    <rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/>
 Appearance   <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/>
 AI prompt    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>
@@ -888,7 +889,7 @@ names, "Draft (English) · 75 MB": the same model has one name on the whole page
 
 ### 3.16 Appearance page
 
-The page where the look itself is chosen. In order:
+The page where the look itself is chosen. Lede: "Choose how Odicto looks. This page changes at once; the pill changes when you save." In order:
 
 0. **This page** (section "This page", note "Applies at once, no save needed"): two block rows. **Mode** is a
    three-segment control, System / Light / Dark, with "System follows your computer's light or dark setting."
@@ -897,7 +898,12 @@ The page where the look itself is chosen. In order:
    is not a form field: no save bar, no restart. If the request fails a toast says the choice was not remembered
    and the page keeps what was chosen. **Motion** (Off / Reduced / Full) sits under it; with the computer's
    reduced-motion setting on, a note says the page stays still whatever is chosen.
-1. **Preview** (section "Preview", note "Updates as you choose").
+1. **Preview** (no visible label; a visually hidden "Preview" heading keeps the outline). It is **sticky**: its wrapper
+   (`.leaf-sticky`) stays 16 px from the top of the window while the Colour and Dictation pill rows scroll under it, so
+   the user sees the pill change as they choose. It sticks only when the window is at least 700 px tall (on a short one
+   it would hide the rows it serves), and only inside `.pill-zone`, the block that holds the preview and the two
+   sections it serves, so it never follows the user to the next page. The stage is opaque (a tint over `--canvas`), so
+   rows never show through it.
    `.leaf-stage`: radius 18, padding `16px 12px 4px`, content bottom-aligned and centred,
    background `radial-gradient(420px 160px at 50% 70%, var(--stage-glow), transparent 70%)`
    over `--stage` (the well in dark, a fixed dark colour in light: the HUD is dark in both), `--stage-rim`, `--shadow-panel`. Inside, a canvas 390×112 at **zoom 1.5** (585×168). Script sets only its width; the height follows (`aspect-ratio`), so a narrow page scales the leaf and never squashes it. The hero canvas works the same way.
@@ -905,8 +911,8 @@ The page where the look itself is chosen. In order:
    The voice is simulated. The canvas runs only while this page is visible and the tab is
    visible (`requestAnimationFrame`, `dt` capped at 50 ms).
    With motion Off (or system reduced-motion) it paints one still frame: Listening, open, fixed voice, at t = 1.1 s.
-2. **Colour** row "Theme colour": **swatches**.
-3. **Pill** rows (each a `row block` with title, one-line description and a segmented control):
+2. **Colour** (section "Colour", note "Recolours this page and the pill"): the row "Theme colour", **swatches**.
+3. **Dictation pill** (section "Dictation pill", note "Applies when you save"): rows, each a `row block` with title, one-line description and a segmented control:
 
 | Setting | Options (value: label, hint) |
 |---|---|
@@ -919,7 +925,10 @@ The page where the look itself is chosen. In order:
 Choosing a value updates the hidden field, moves the knob and **redraws the preview at once**.
 Saving restarts Odicto, and the real HUD reads the values.
 
-**Swatches**: each is a tiny **leaf** (SVG 38×16) in a 42×28 hit area, radius 8, 12 px gap.
+**Swatches**: each is a tiny **leaf** (SVG 38×16) in a 42×32 hit area, radius 8, 12 px gap. Together they are a
+`role="radiogroup"` named by the row title; each swatch is `role="radio"` with `aria-checked`, and the chosen one is the only tab
+stop (roving `tabindex`). Arrow keys (and Home, End) move the focus **and choose**, wrapping at the ends, like native radios.
+The empty Custom swatch takes focus but chooses nothing until Space or Enter opens the colour picker.
 
 ```html
 <svg viewBox="0 0 38 16">
@@ -941,7 +950,7 @@ Saving restarts Odicto, and the real HUD reads the values.
 
 - Order: Forest, Ocean, Plum, Ember, Graphite, **Custom**, then the theme name (12.5, `--muted`, right aligned, min-width 72). The row wraps; under 720 px it sits under the title, so Custom is always on screen.
 - **Custom** swatch: an empty one is a **dashed** leaf outline (`stroke-dasharray 2 2`, `--faint`)
-  with a `+` inside. Once a colour is chosen it fills with that colour. A hidden `<input type="color">` covers it.
+  with a `+` inside. Once a colour is chosen it fills with that colour. Its button opens the browser's colour picker from a hidden `<input type="color">` that sits under it (so the picker opens beside the swatch). The Custom swatch is a `radio` and carries `aria-checked` like the others.
 - Picking a colour changes the page theme (`--h`, `--k`) and the preview **at once**.
 
 ### 3.17 Floating layers
@@ -1036,22 +1045,26 @@ These details are where the page feels finished. Each has a *reason*; keep the r
   OpenRouter speech) use the browser's native `datalist`, which is not themed.
 
 **Hotkey capture ("Change")**
-1. Press **Change**. The button turns amber and says "Press keys..." (three plain dots). The
-   chord is cleared, so the keycap area shows the muted "Not set" chip until the first key
-   goes down.
-2. As the user holds keys, the **keycaps appear live**, one by one, each with the small
-   `key-in` rise. So the user sees their chord form.
-3. Capture ends when every tracked key is released after a main key was pressed (modifiers alone do
-   not end it), and the new chord stays. Only the first main key is tracked. A **6 s**
-   deadline from the start of capture also ends it, even while keys are held: it keeps the
-   chord if a main key was pressed and restores the old chord if not. Starting another capture
-   cancels the first. Rough edge: the deadline belongs to the button, not to one capture, so
-   finishing a capture and pressing the same **Change** again within 6 s lets the first
-   deadline end the second capture early.
-4. `Esc` is a valid key to bind, so it is captured like any other.
-5. Polish also has **Disable** (tertiary): it clears the chord and shows "Not set".
+1. Press **Change**. The button turns amber and says "Press keys..." (three plain dots), carries `aria-pressed="true"`, and
+   a polite live region says "Press the new keys. Esc cancels." The chord is cleared, so the keycap area shows the muted
+   "Not set" chip until the first key goes down. The button has a fixed minimum width, so the keycaps never move it.
+2. As the user holds keys, the **keycaps appear live**, one by one, each with the small `key-in` rise. So the user sees
+   their chord form. Modifiers alone only show; they never end the capture.
+3. The first main key (anything that is not a modifier) **commits at once, on its key-down**, with the modifiers held
+   at that moment. The recorder does not wait for release: on macOS Cmd suppresses the key-up, and an early Option or
+   Shift release would otherwise leave it hanging.
+4. **Esc cancels** (a bare Esc restores the old chord and binds nothing). To bind Esc, hold a modifier with it
+   (Ctrl+Esc). Losing the window's focus (`blur`) also cancels and restores.
+5. An **8 s deadline**, set when the capture starts and cleared when it ends, cancels a capture that nobody finished: the old
+   chord comes back. Starting another capture ends the first one (its deadline is cleared with it, so it can never cut
+   the second short).
+6. A capture that changed the chord raises the save bar; one that did not changes nothing. Dictate and Ask AI share one
+   main key, so a new Dictate chord rewrites Ask AI's to match.
+7. Polish and Bring back speech also have **Disable** (tertiary): it clears the chord and shows "Not set".
 - Why: a settings page that asks users to *type* "ctrl+shift+grave" is hostile. Showing the
   keys as they press them is both feedback and confirmation.
+- Cancel, Keep AI memory and Clear AI memory are shown in their own group, "Set in the settings file", each with a muted
+  "Fixed" chip: this page does not change them. The variable name is only in the chip's tooltip.
 
 **API key fields**
 - Saved keys show 16 dots and are never sent back. Focusing a saved key **selects the whole

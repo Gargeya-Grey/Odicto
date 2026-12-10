@@ -91,7 +91,7 @@ class TestOneNamePerThing(unittest.TestCase):
 
 
 def heading_ids(markup: str) -> list:
-    return re.findall(r'<h2 id="(h_[a-z_]+)"', markup)
+    return re.findall(r'<h2[^>]* id="(h_[a-z_]+)"', markup)
 
 
 class TestSpeechView(unittest.TestCase):
@@ -310,3 +310,159 @@ console.log(JSON.stringify(dump(byId.sub_engines)));""" % json.dumps(engines)
     def test_an_engine_that_is_not_ready_for_another_reason_gives_that_reason(self):
         card = self.render([{"id": "a", "kind": "local", "label": "Engine A", "ready": False, "reason": "Not available on this computer."}])
         self.assertIn("Not available on this computer.", card["kids"][0]["text"])
+
+
+class TestAppearanceView(unittest.TestCase):
+    APP = view("appearance")
+
+    def test_sections_are_this_page_then_colour_then_the_dictation_pill(self):
+        self.assertEqual(heading_ids(self.APP), ["h_appearance_page", "h_appearance_preview", "h_appearance_colour", "h_appearance_style"])
+        self.assertIn(">Dictation pill<", self.APP)
+        self.assertNotIn(">Pill<", self.APP)
+
+    def test_the_lede_says_what_changes_at_once_and_what_waits_for_save(self):
+        self.assertIn("Choose how Odicto looks. This page changes at once; the pill changes when you save.", self.APP)
+
+    def test_the_preview_is_a_sticky_stage_on_tall_screens_and_opaque(self):
+        self.assertRegex(TEMPLATE, r"@media \(min-height: 700px\) \{\s*\.leaf-sticky \{ position: sticky; top: 16px;")
+        stage = css_block(".leaf-stage")
+        self.assertIn("var(--canvas)", stage)
+        sticky = self.APP[self.APP.index('class="leaf-sticky"'):self.APP.index('id="h_appearance_colour"')]
+        self.assertIn('id="leaf_preview"', sticky)
+        # The sticky wrapper's parent must hold the rows it stays above.
+        zone = self.APP[self.APP.index('class="pill-zone"'):]
+        self.assertIn("h_appearance_style", zone)
+
+    def test_the_swatches_are_a_radiogroup_with_one_tab_stop(self):
+        group = re.search(r'<div class="swatch-set" id="theme_swatches" role="radiogroup" aria-labelledby="t_theme">(.*?)</span>\s*</div>', self.APP, re.S).group(1)
+        radios = re.findall(r'<button type="button" class="swatch[^"]*" role="radio"[^>]*>', group)
+        self.assertEqual(len(radios), 6)
+        for radio in radios:
+            self.assertRegex(radio, r'aria-checked="(true|false)"')
+            self.assertNotIn("aria-pressed", radio)
+            self.assertRegex(radio, r'tabindex="(0|-1)"')
+        self.assertEqual(sum('tabindex="0"' in r for r in radios), 1)
+        self.assertIn('data-theme-custom', radios[-1])
+        self.assertNotIn("<label", group)
+
+    def test_a_chosen_custom_colour_is_the_one_tab_stop(self):
+        page = _render_page({"env": {"THEME_COLOR": "#3a7bd5"}})
+        radios = re.findall(r'<button type="button" class="swatch[^"]*" role="radio"[^>]*>', page)
+        stops = [r for r in radios if 'tabindex="0"' in r]
+        self.assertEqual(len(stops), 1)
+        self.assertIn("data-theme-custom", stops[0])
+        self.assertIn('aria-checked="true"', stops[0])
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+class TestSwatchRadiogroup(unittest.TestCase):
+    FAKE = r"""
+function Btn(theme, custom) {
+  this.attrs = { 'data-theme': theme || null, 'aria-checked': 'false' }; this.cls = {}; this.tabIndex = -1; this.style = { setProperty: function () {} };
+  this.custom = !!custom; this.classList = { toggle: function (n, on) { this.cls[n] = !!on; }.bind(this), add: function (n) { this.cls[n] = true; }.bind(this), contains: function (n) { return !!this.cls[n]; }.bind(this) };
+}
+Btn.prototype.getAttribute = function (k) { return this.attrs[k] === undefined ? null : this.attrs[k]; };
+Btn.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
+Btn.prototype.focus = function () { document.activeElement = this; };
+var names = ['forest', 'ocean', 'plum', 'ember', 'graphite'];
+var buttons = names.map(function (n) { return new Btn(n, false); });
+var custom = new Btn(null, true); buttons.push(custom);
+buttons[0].attrs['aria-checked'] = 'true'; buttons[0].tabIndex = 0;
+var handlers = {};
+var box = { querySelector: function () { return custom; }, querySelectorAll: function () { return buttons; }, addEventListener: function (t, f) { handlers[t] = f; } };
+var pickHandlers = {}; var pick = { value: '#3a7bd5', addEventListener: function (t, f) { pickHandlers[t] = f; }, click: function () {} };
+var hid = { value: 'forest' }, label = { textContent: 'Forest' };
+var byId = { theme_swatches: box, THEME_COLOR: hid, theme_custom: pick, theme_name: label };
+function el(id) { return byId[id] || null; }
+var document = { activeElement: null, documentElement: { style: { setProperty: function () {} } } };
+var THEME_PRESETS = { forest: 1, ocean: 1, plum: 1, ember: 1, graphite: 1 };
+function themeParse(v) { return THEME_PRESETS[v] ? v : (/^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null); }
+function themeHueK() { return [165, 1]; } function themeNum(v) { return v; } function themePalette() { return {}; }
+var LEAF = { ready: false }; var CURRENT_VIEW = 'appearance'; var dirty = 0; function markDirty() { dirty++; } function leafPaintStill() {}
+"""
+
+    def run_keys(self, steps: str):
+        source = self.FAKE + functions("initThemePicker") + "\ninitThemePicker();\n" + steps
+        return run_node(source)
+
+    def test_arrow_keys_move_and_choose_and_wrap(self):
+        got = self.run_keys("""
+function press(key) { handlers.keydown({ key: key, preventDefault: function () {} }); }
+buttons[0].focus();
+press('ArrowRight'); var a = [hid.value, buttons[1].attrs['aria-checked'], buttons[0].attrs['aria-checked']];
+press('ArrowDown'); var b = hid.value;
+press('ArrowLeft'); var c = hid.value;
+press('ArrowLeft'); press('ArrowLeft'); var wrap = hid.value;   // forest, then wraps to the custom swatch (empty: not chosen)
+console.log(JSON.stringify({ a: a, b: b, c: c, wrap: wrap, focus: buttons.indexOf(document.activeElement) }));""")
+        self.assertEqual(got["a"], ["ocean", "true", "false"])
+        self.assertEqual((got["b"], got["c"]), ("plum", "ocean"))
+        self.assertEqual(got["wrap"], "forest", "arrowing onto an empty Custom swatch chooses nothing")
+        self.assertEqual(got["focus"], 5, "but it takes focus, so Space or Enter can open the picker")
+
+    def test_only_the_chosen_swatch_is_a_tab_stop(self):
+        got = self.run_keys("""
+handlers.keydown && buttons[0].focus();
+handlers.keydown({ key: 'ArrowRight', preventDefault: function () {} });
+console.log(JSON.stringify(buttons.map(function (b) { return b.tabIndex; })));""")
+        self.assertEqual(got, [-1, 0, -1, -1, -1, -1])
+
+    def test_home_and_end_go_to_the_first_and_last(self):
+        got = self.run_keys("""
+buttons[2].focus();
+handlers.keydown({ key: 'Home', preventDefault: function () {} }); var first = hid.value;
+custom.classList.add('filled');
+handlers.keydown({ key: 'End', preventDefault: function () {} });
+console.log(JSON.stringify({ first: first, last: hid.value, customChecked: custom.attrs['aria-checked'] }));""")
+        self.assertEqual(got, {"first": "forest", "last": "#3a7bd5", "customChecked": "true"})
+
+    def test_a_key_outside_the_group_is_ignored(self):
+        got = self.run_keys("""
+document.activeElement = null;
+handlers.keydown({ key: 'ArrowRight', preventDefault: function () { throw new Error('should not be handled'); } });
+console.log(JSON.stringify({ value: hid.value }));""")
+        self.assertEqual(got["value"], "forest")
+
+
+class TestShortcutsView(unittest.TestCase):
+    SHORT = view("controls")
+
+    def test_one_sentence_lede_and_no_lead_list(self):
+        head = self.SHORT[:self.SHORT.index("</header>")]
+        self.assertNotIn("lead-list", head)
+        self.assertEqual(len(re.findall(r"<p>", head)), 1)
+
+    def test_the_three_fixed_rows_are_their_own_group_with_a_fixed_chip(self):
+        self.assertEqual(heading_ids(self.SHORT), ["h_style", "h_keys_speak", "h_keys_edit", "h_keys_fixed"])
+        group = self.SHORT[self.SHORT.index('id="h_keys_fixed"'):]
+        self.assertIn(">Set in the settings file<", group)
+        self.assertEqual(group.count('<span class="chip muted"'), 3)
+        self.assertEqual(group.count(">Fixed</span>"), 3)
+        for chords in ("keycaps_row_cancel", "keycaps_row_keep", "keycaps_row_reset"):
+            self.assertIn(chords, group)
+            self.assertNotIn(chords, self.SHORT[:self.SHORT.index('id="h_keys_fixed"')])
+
+    def test_variable_names_live_in_tooltips_only(self):
+        visible = visible_text(re.sub(r'title="[^"]*"', "", self.SHORT))
+        for name in ("CANCEL_HOTKEY", "CTRL_KEEP_CONTEXT_KEYS", "RESET_CONTEXT_HOTKEY", ".env"):
+            self.assertNotIn(name, visible)
+        self.assertIn('title="Set CANCEL_HOTKEY in .env"', self.SHORT)
+
+    def test_row_hints_have_no_bold_lead_in(self):
+        for row in re.findall(r'<div class="row-text"><h3>.*?</div>', self.SHORT, re.S):
+            self.assertNotIn("<strong>", row)
+
+    def test_the_mac_footnote_is_built_from_keycaps(self):
+        self.assertIn("function renderMacNote()", SCRIPT)
+        body = functions("renderMacNote")
+        self.assertIn("makeKeycap(key)", body)
+        self.assertNotIn("createElement('kbd')", body)
+
+
+class TestRail(unittest.TestCase):
+    def icon(self, name: str) -> str:
+        return re.search(r'data-view="%s"[^>]*><svg class="i" viewBox="0 0 24 24" aria-hidden="true">(.*?)</svg>' % name, PAGE).group(1)
+
+    def test_subtitles_is_a_speech_bubble_and_does_not_look_like_shortcuts(self):
+        self.assertNotEqual(self.icon("subtitles"), self.icon("controls"))
+        self.assertNotIn("<rect", self.icon("subtitles"))
+        self.assertIn("M21 15a2 2 0 0 1-2 2H8l-5 4V5", self.icon("subtitles"))
