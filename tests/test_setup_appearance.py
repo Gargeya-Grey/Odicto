@@ -134,7 +134,7 @@ class TestAppearancePage(_Roots):
         page = setup_web._page()
         self.assertIn('data-view="appearance"', page)
         self.assertIn('id="view-appearance"', page)
-        self.assertIn("Choose how the dictation pill looks. Changes apply when you save.", page)
+        self.assertIn("Choose how Odicto looks. This page changes at once; the pill changes when you save.", page)
         for word in ("Listening", "Transcribing", "Done"):
             self.assertIn("'%s'" % word, page)
 

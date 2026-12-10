@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-scheme="__SETUP_SCHEME__">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="dark">
+<meta name="color-scheme" content="__SETUP_COLOR_SCHEME__">
 <title>Odicto Setup</title>
 <link rel="icon" href='data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="12 12 84 84"%3E%3Crect x="12" y="12" width="84" height="84" rx="20" fill="%231b1d20"/%3E%3Cg fill="none" stroke="%238EDCBB" stroke-width="7" stroke-linecap="round"%3E%3Cline x1="26.00" y1="69.00" x2="26.00" y2="39.00"/%3E%3Cline x1="32.71" y1="65.88" x2="43.29" y2="42.12"/%3E%3Cline x1="41.83" y1="61.36" x2="58.17" y2="46.64"/%3E%3Cline x1="52.49" y1="57.09" x2="71.51" y2="50.91"/%3E%3Cline x1="65.00" y1="54.00" x2="83.00" y2="54.00"/%3E%3C/g%3E%3C/svg%3E'>
 <style>
@@ -73,6 +73,11 @@
   --stage: var(--well);
   --stage-glow: var(--accent-soft);
   --stage-rim: var(--rim);
+  --knob: var(--glass-hi); /* the segmented control's moving thumb */
+  --ring: 0 0 0 0 transparent; /* a hairline around a surface that has no top rim to show it (light only) */
+  --shadow-knob: 0 0 0 0 transparent;
+  /* The Home leaf sits on the dark stage in the light scheme, so its own shadow has a ground to fall on */
+  --hero-stage: transparent; --hero-rim: transparent; --hero-pad: 0px; --hero-bleed: 0px;
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
   /* Shape */
   --r-group: 18px;
@@ -118,6 +123,146 @@
     --vein: rgb(179 237 211 / 0.16);
     --logo-stem: #8edcbb;
     --hi-edge: rgb(255 255 255 / 0.16);
+  }
+}
+/* Light scheme. A forced choice (data-scheme) wins; with System (or nothing) the browser's own preference decides.
+   The two blocks below are the same list and a test keeps them equal. */
+:root[data-scheme="light"] {
+  color-scheme: light;
+  /* Surfaces: a pale canvas, white glass that lifts by a hairline and a short shadow, wells one step darker */
+  --canvas: oklch(0.972 calc(0.006 * var(--k)) var(--h));
+  --rail: oklch(0.948 calc(0.008 * var(--k)) var(--h));
+  --glass: oklch(0.995 calc(0.004 * var(--k)) var(--h) / 0.72);
+  --glass-hi: oklch(0.935 calc(0.008 * var(--k)) var(--h));
+  --knob: oklch(0.999 calc(0.002 * var(--k)) var(--h));
+  --float: oklch(0.992 calc(0.004 * var(--k)) var(--h));
+  --well: oklch(0.925 calc(0.010 * var(--k)) var(--h) / 0.6);
+  --raised-2: oklch(0.80 calc(0.014 * var(--k)) var(--h));
+  --rim: oklch(1 0 0 / 0.9);
+  --line: oklch(0.30 calc(0.012 * var(--k)) var(--h) / 0.12);
+  --text: oklch(0.235 calc(0.012 * var(--k)) var(--h));
+  --muted: oklch(0.43 calc(0.014 * var(--k)) var(--h));
+  --faint: oklch(0.54 calc(0.012 * var(--k)) var(--h));
+  --accent: oklch(0.47 calc(0.095 * var(--k)) var(--h));
+  --accent-soft: oklch(0.55 calc(0.10 * var(--k)) var(--h) / 0.12);
+  --glow: oklch(0.60 calc(0.12 * var(--k)) var(--h) / 0.30);
+  --on-action: oklch(0.985 0.01 var(--h));
+  /* The same meanings, darker, so they read on a pale ground */
+  --logo-stem: #237356;
+  --warn: #8a5600;
+  --danger: #a83630;
+  --moon: #296898;
+  --border-ctl: color-mix(in srgb, var(--text) 55%, transparent);
+  --well-in: inset 0 0 0 1px color-mix(in srgb, var(--text) 13%, transparent), inset 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent), 0 1px 0 var(--rim);
+  --shadow: 0 18px 40px -16px color-mix(in srgb, var(--text) 34%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--text) 16%, transparent);
+  --shadow-panel: 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent), 0 14px 30px -18px color-mix(in srgb, var(--text) 32%, transparent), 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent);
+  --ring: 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+  --shadow-knob: 0 1px 2px color-mix(in srgb, var(--text) 22%, transparent), 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+  --key-edge: color-mix(in srgb, var(--text) 28%, transparent);
+  --scrim: color-mix(in srgb, #1a211e 42%, transparent);
+  --sky-a: color-mix(in srgb, var(--accent) 7%, transparent);
+  --sky-b: color-mix(in srgb, var(--accent) 5%, transparent);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+  --grain-blend: multiply; --grain-opacity: 0.03; --grain-panel-opacity: 0.03;
+  /* The HUD is dark in every scheme, so its stage is too */
+  --stage: oklch(0.19 calc(0.012 * var(--k)) var(--h));
+  --stage-glow: oklch(0.87 calc(0.088 * var(--k)) var(--h) / 0.11);
+  --stage-rim: oklch(0.96 calc(0.03 * var(--k)) var(--h) / 0.13);
+  --hero-stage: var(--stage); --hero-rim: var(--stage-rim); --hero-pad: 9px 14px; --hero-bleed: -9px -14px;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-scheme="dark"]) {
+    color-scheme: light;
+    /* Surfaces: a pale canvas, white glass that lifts by a hairline and a short shadow, wells one step darker */
+    --canvas: oklch(0.972 calc(0.006 * var(--k)) var(--h));
+    --rail: oklch(0.948 calc(0.008 * var(--k)) var(--h));
+    --glass: oklch(0.995 calc(0.004 * var(--k)) var(--h) / 0.72);
+    --glass-hi: oklch(0.935 calc(0.008 * var(--k)) var(--h));
+    --knob: oklch(0.999 calc(0.002 * var(--k)) var(--h));
+    --float: oklch(0.992 calc(0.004 * var(--k)) var(--h));
+    --well: oklch(0.925 calc(0.010 * var(--k)) var(--h) / 0.6);
+    --raised-2: oklch(0.80 calc(0.014 * var(--k)) var(--h));
+    --rim: oklch(1 0 0 / 0.9);
+    --line: oklch(0.30 calc(0.012 * var(--k)) var(--h) / 0.12);
+    --text: oklch(0.235 calc(0.012 * var(--k)) var(--h));
+    --muted: oklch(0.43 calc(0.014 * var(--k)) var(--h));
+    --faint: oklch(0.54 calc(0.012 * var(--k)) var(--h));
+    --accent: oklch(0.47 calc(0.095 * var(--k)) var(--h));
+    --accent-soft: oklch(0.55 calc(0.10 * var(--k)) var(--h) / 0.12);
+    --glow: oklch(0.60 calc(0.12 * var(--k)) var(--h) / 0.30);
+    --on-action: oklch(0.985 0.01 var(--h));
+    /* The same meanings, darker, so they read on a pale ground */
+    --logo-stem: #237356;
+    --warn: #8a5600;
+    --danger: #a83630;
+    --moon: #296898;
+    --border-ctl: color-mix(in srgb, var(--text) 55%, transparent);
+    --well-in: inset 0 0 0 1px color-mix(in srgb, var(--text) 13%, transparent), inset 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent), 0 1px 0 var(--rim);
+    --shadow: 0 18px 40px -16px color-mix(in srgb, var(--text) 34%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--text) 16%, transparent);
+    --shadow-panel: 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent), 0 14px 30px -18px color-mix(in srgb, var(--text) 32%, transparent), 0 1px 2px color-mix(in srgb, var(--text) 8%, transparent);
+    --ring: 0 0 0 1px color-mix(in srgb, var(--text) 9%, transparent);
+    --shadow-knob: 0 1px 2px color-mix(in srgb, var(--text) 22%, transparent), 0 0 0 1px color-mix(in srgb, var(--text) 8%, transparent);
+    --key-edge: color-mix(in srgb, var(--text) 28%, transparent);
+    --scrim: color-mix(in srgb, #1a211e 42%, transparent);
+    --sky-a: color-mix(in srgb, var(--accent) 7%, transparent);
+    --sky-b: color-mix(in srgb, var(--accent) 5%, transparent);
+    --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
+    --grain-blend: multiply; --grain-opacity: 0.03; --grain-panel-opacity: 0.03;
+    /* The HUD is dark in every scheme, so its stage is too */
+    --stage: oklch(0.19 calc(0.012 * var(--k)) var(--h));
+    --stage-glow: oklch(0.87 calc(0.088 * var(--k)) var(--h) / 0.11);
+    --stage-rim: oklch(0.96 calc(0.03 * var(--k)) var(--h) / 0.13);
+  --hero-stage: var(--stage); --hero-rim: var(--stage-rim); --hero-pad: 9px 14px; --hero-bleed: -9px -14px;
+  }
+}
+@supports not (color: oklch(0.5 0.1 165)) {
+  :root[data-scheme="light"] {
+    color-scheme: light;
+    --canvas: #f2f7f5;
+    --rail: #e9f0ec;
+    --glass: rgb(251 254 253 / 0.72);
+    --glass-hi: #e5ebe8;
+    --knob: #fefffe;
+    --float: #fafdfc;
+    --well: rgb(224 232 228 / 0.6);
+    --raised-2: #b6c1bb;
+    --rim: rgb(255 255 255 / 0.9);
+    --line: rgb(40 48 44 / 0.12);
+    --text: #19201d;
+    --muted: #49524e;
+    --faint: #69716d;
+    --accent: #0c6b4d;
+    --accent-soft: rgb(40 132 99 / 0.12);
+    --glow: rgb(25 150 110 / 0.3);
+    --on-action: #f4fcf8;
+    --stage: #0f1612;
+    --stage-glow: rgb(156 231 198 / 0.11);
+    --stage-rim: rgb(224 249 237 / 0.13);
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-scheme="dark"]) {
+      color-scheme: light;
+      --canvas: #f2f7f5;
+      --rail: #e9f0ec;
+      --glass: rgb(251 254 253 / 0.72);
+      --glass-hi: #e5ebe8;
+      --knob: #fefffe;
+      --float: #fafdfc;
+      --well: rgb(224 232 228 / 0.6);
+      --raised-2: #b6c1bb;
+      --rim: rgb(255 255 255 / 0.9);
+      --line: rgb(40 48 44 / 0.12);
+      --text: #19201d;
+      --muted: #49524e;
+      --faint: #69716d;
+      --accent: #0c6b4d;
+      --accent-soft: rgb(40 132 99 / 0.12);
+      --glow: rgb(25 150 110 / 0.3);
+      --on-action: #f4fcf8;
+      --stage: #0f1612;
+      --stage-glow: rgb(156 231 198 / 0.11);
+      --stage-rim: rgb(224 249 237 / 0.13);
+    }
   }
 }
 html[data-motion="reduced"] { --t-fast: 60ms; --t-med: 90ms; --t-slow: 120ms; }
@@ -191,7 +336,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 /* Running state card in the rail: five small pixel bars */
 .run-card {
   position: relative; display: flex; align-items: center; gap: 10px; width: 100%; padding: 11px 12px; border-radius: 14px;
-  background: var(--glass); box-shadow: inset 0 1px 0 var(--rim);
+  background: var(--glass); box-shadow: inset 0 1px 0 var(--rim), var(--ring);
   transition: background-color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 .run-card:hover { background: color-mix(in srgb, var(--text) 4%, var(--glass)); }
@@ -394,7 +539,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 }
 .seg-knob {
   position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc((100% - 6px) / var(--n, 2));
-  border-radius: var(--r-option); background: var(--glass-hi); box-shadow: inset 0 1px 0 var(--rim);
+  border-radius: var(--r-option); background: var(--knob); box-shadow: inset 0 1px 0 var(--rim), var(--shadow-knob);
   transform: translateX(calc(var(--i, 0) * 100%));
   transition: transform var(--t-slow) var(--ease);
 }
@@ -502,7 +647,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 
 /* ------------------------------------------------------------------- home */
 .hero { display: flex; align-items: center; gap: 26px; margin-top: 34px; padding: 26px 28px; overflow: hidden; }
-.hero-stage { position: relative; z-index: 1; flex: none; max-width: 100%; line-height: 0; }
+.hero-stage { position: relative; z-index: 1; flex: none; max-width: 100%; line-height: 0; padding: var(--hero-pad); margin: var(--hero-bleed); border-radius: 14px; background: var(--hero-stage); box-shadow: inset 0 1px 0 var(--hero-rim); }
 .hero-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 239 / 71; }
 .hero-text { position: relative; flex: 1; min-width: 0; }
 .hero-title { font-size: 19px; line-height: 26px; font-weight: 500; letter-spacing: -0.01em; }
@@ -1053,6 +1198,7 @@ button.cue-time:active { transform: scale(0.97); }
   .page-head h1 { font-size: 28px; }
   .meter-label { width: 96px; }
   .hero { gap: 18px; padding: 20px; }
+  .hero-stage { margin: 0; } /* the light stage's bleed would leave 6 px to the panel edge; here it simply takes its pad */
   .howto-card { padding: 14px; }
   .savebar { width: min(var(--col) - 80px, calc(100vw - var(--rail-w) - 52px)); } /* the 26 px side padding of the column */
 }
@@ -2058,8 +2204,33 @@ button.cue-time:active { transform: scale(0.97); }
         <section class="view" id="view-appearance" aria-labelledby="h_appearance">
           <header class="page-head">
             <h1 id="h_appearance">Appearance</h1>
-            <p>Choose how the dictation pill looks. Changes apply when you save.</p>
+            <p>Choose how Odicto looks. This page changes at once; the pill changes when you save.</p>
           </header>
+
+          <section class="sect" aria-labelledby="h_appearance_page">
+            <div class="sect-label"><h2 id="h_appearance_page">This page</h2><span class="sect-note">Applies at once, no save needed</span></div>
+            <ul class="group">
+              <li class="row block">
+                <div class="row-text"><h3 id="t_scheme">Mode</h3><p>System follows your computer's light or dark setting.</p></div>
+                <div class="segmented" id="scheme_seg" role="group" aria-labelledby="t_scheme" style="--n:3; --i:__SCHEME_I__">
+                  <span class="seg-knob" aria-hidden="true"></span>
+                  <button type="button" data-scheme-choice="system" aria-pressed="__SCHEME_SYSTEM_ARIA__">System</button>
+                  <button type="button" data-scheme-choice="light" aria-pressed="__SCHEME_LIGHT_ARIA__">Light</button>
+                  <button type="button" data-scheme-choice="dark" aria-pressed="__SCHEME_DARK_ARIA__">Dark</button>
+                </div>
+              </li>
+              <li class="row block">
+                <div class="row-text"><h3 id="t_motion">Motion</h3><p>How much this page moves.</p></div>
+                <div class="segmented" id="motion_seg" role="group" aria-labelledby="t_motion" style="--n:3">
+                  <span class="seg-knob" aria-hidden="true"></span>
+                  <button type="button" data-motion-level="off" aria-pressed="false">Off</button>
+                  <button type="button" data-motion-level="reduced" aria-pressed="false">Reduced</button>
+                  <button type="button" data-motion-level="full" aria-pressed="true">Full</button>
+                </div>
+                <p class="note" id="motion_note" hidden>Your computer asks for less motion, so this page stays still whichever level you pick.</p>
+              </li>
+            </ul>
+          </section>
 
           <section class="sect" aria-labelledby="h_appearance_preview">
             <div class="sect-label"><h2 id="h_appearance_preview">Preview</h2><span class="sect-note">Updates as you choose</span></div>
@@ -2262,20 +2433,6 @@ button.cue-time:active { transform: scale(0.97); }
             </ul>
           </section>
 
-          <section class="sect" aria-labelledby="h_motion">
-            <div class="sect-label"><h2 id="h_motion">Motion on this page</h2></div>
-            <div class="group">
-              <div class="row block">
-                <div class="segmented" id="motion_seg" role="group" aria-label="Motion amount" style="--n:3">
-                  <span class="seg-knob" aria-hidden="true"></span>
-                  <button type="button" data-motion-level="off" aria-pressed="false">Off</button>
-                  <button type="button" data-motion-level="reduced" aria-pressed="false">Reduced</button>
-                  <button type="button" data-motion-level="full" aria-pressed="true">Full</button>
-                </div>
-              </div>
-            </div>
-          </section>
-
           <section class="sect" aria-labelledby="h_reset">
             <div class="sect-label"><h2 id="h_reset">Reset</h2></div>
             <ul class="group">
@@ -2358,14 +2515,67 @@ function applyMotion(level) {
   }
   try { localStorage.setItem('odicto-setup-motion', level); } catch (e) {}
 }
+// The system can ask for less motion; the stylesheet then stops every animation whatever level is chosen,
+// so the page says so beside the control instead of showing "Full" as if it applied.
+function syncMotionNote() {
+  var note = el('motion_note');
+  if (!note) return;
+  note.hidden = !(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+}
 function initMotion() {
   var saved = null;
   try { saved = localStorage.getItem('odicto-setup-motion'); } catch (e) {}
   applyMotion(saved || 'full');
+  syncMotionNote();
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mq.addEventListener) mq.addEventListener('change', syncMotionNote);
+  }
   var buttons = document.querySelectorAll('[data-motion-level]');
   for (var i = 0; i < buttons.length; i++) {
     (function (btn) {
       btn.addEventListener('click', function () { applyMotion(btn.getAttribute('data-motion-level')); });
+    })(buttons[i]);
+  }
+}
+
+// ------------------------------------------------------------ page scheme
+// System / Light / Dark. The server seeds <html data-scheme> so the first paint is right; a click applies at once and is
+// remembered by its own route. It is not a form field: it never raises the save bar and never restarts Odicto.
+var SCHEMES = ['system', 'light', 'dark'];
+var SCHEME_SAVE = Promise.resolve();
+function applyScheme(choice) {
+  if (SCHEMES.indexOf(choice) < 0) choice = 'system';
+  document.documentElement.setAttribute('data-scheme', choice);
+  var meta = document.querySelector('meta[name="color-scheme"]');
+  if (meta) meta.setAttribute('content', choice === 'system' ? 'light dark' : choice);
+  var buttons = document.querySelectorAll('[data-scheme-choice]');
+  for (var i = 0; i < buttons.length; i++) {
+    var on = buttons[i].getAttribute('data-scheme-choice') === choice;
+    buttons[i].setAttribute('aria-pressed', on ? 'true' : 'false');
+    if (on) { var seg = el('scheme_seg'); if (seg) seg.style.setProperty('--i', String(i)); }
+  }
+}
+function rememberScheme(choice) {
+  // One request after the other, so the last click is the one that is stored.
+  SCHEME_SAVE = SCHEME_SAVE.then(function () {
+    return fetch('/page-scheme', { method: 'POST', body: new URLSearchParams({ scheme: choice }) })
+      .then(function (r) { return r.json(); })
+      .then(function (reply) { if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'failed'); });
+  }).catch(function () {
+    toast('err', 'This page changed, but the choice could not be remembered.');
+  });
+}
+function initScheme() {
+  var buttons = document.querySelectorAll('[data-scheme-choice]');
+  for (var i = 0; i < buttons.length; i++) {
+    (function (btn) {
+      btn.addEventListener('click', function () {
+        var choice = btn.getAttribute('data-scheme-choice');
+        if (btn.getAttribute('aria-pressed') === 'true') return;
+        applyScheme(choice);
+        rememberScheme(choice);
+      });
     })(buttons[i]);
   }
 }
@@ -3135,8 +3345,10 @@ function loadOpenrouterCatalog() {
     refreshPolishModels();
     initEffortSelects();
     filterOpenrouterEffort();
+    rebaseIfClean();
   }).catch(function() {
     filterOpenrouterEffort();
+    rebaseIfClean();
   });
 }
 function syncEffort(p) {
@@ -3508,6 +3720,9 @@ function formDiffers(base, now) {
   return false;
 }
 function snapshotForm() { FORM_BASELINE = formState(); }
+// A loader that fills or normalises a field after the page opened (the OpenRouter catalog, the microphone list) is not an edit:
+// when nothing is unsaved, what the form holds now is the new "as loaded", so putting a value back still hides the bar.
+function rebaseIfClean() { if (!DIRTY) snapshotForm(); }
 function markDirty() {
   var changed = FORM_BASELINE ? formDiffers(FORM_BASELINE, formState()) : true;
   if (changed === DIRTY) return;
@@ -6329,6 +6544,7 @@ function loadAudioDevices() {
     }
     sel.value = current;
     refreshCustomSelect(sel);
+    rebaseIfClean();
     if (!status) return;
     while (status.firstChild) status.removeChild(status.firstChild);
     var active = reply.active_device || '';
@@ -6462,6 +6678,7 @@ function lmDelete(m, confirmed) {
 
 // -------------------------------------------------------------------- boot
 initMotion();
+initScheme();
 initNav();
 initProviderCards();
 initCustomSelect();

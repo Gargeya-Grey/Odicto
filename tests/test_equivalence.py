@@ -142,24 +142,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-10, setup page truth and accessibility (unit 1): honest unsaved bar, labelled controls, skip link, one keycap builder, neutral accent uses, a 3:1 control border, the Home leaf stays beside the Mac permission guide. Every state changed by those lines only.
 # 2026-12-10, setup page narrow widths (unit 2): short save bar, shrinking grid cells, scaled canvases, wrapping swatches, local-model state beside the action, stacked cards. Every state changed by those lines only.
 # 2026-12-10, setup page light mode (unit 3, foundation): every dark-only shadow, scrim, highlight, ground light, grain and stage literal is a token. Dark pixels are unchanged. Every state changed by those lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '72bf38d1f6d214031880e661cf88919411a6bec0207f33b9cafb5fcf7769c884',
- 'admin_unavailable': '6ac1a325b101d662f1c98405c5440cc3dfacfedca30b7af942de28ff94db3327',
- 'fresh_empty_env': '30f03f191dfdf806aa0b61e6f7ee0fed12d6dea28b29dd1da27d06026fd99937',
- 'history_and_custom': '2f11a55c333141eb6548b468ffe3ae7f5ee5f661af31cba4a7c3fcfe0de146cc',
- 'hotkey_short': '69f805a0b668ed47e64e1b105622da2ec7ba84cf40eb674d041a279fd22e702f',
- 'msg_err': '11d490f8be632320b991c47acaac898d9c462ac928a03941d88fedcff2aa66c4',
- 'msg_neutral': '56b0ebb2df425af85f95c6e15dc7e8d48dc2c927adb33841ab4441620067349f',
- 'msg_ok': 'a6070455e50929d4729505729cf14f8490018a9c428551e96ad361a297a59da0',
- 'polish_enabled': '3eefe3e4393456df8f10a1ba2a624312a1582a0aba180436ff7994cbb8ba1da7',
- 'prompt_from_file': '6e097e37190534ec1c370fc903955d7bc1db9d0aaccc884b4ebffedf9f231f1a',
- 'prompt_from_inline_env': '530e13b2b66469705c8530c943026356cad33573b42f7c2002d753253794df0d',
- 'provider_gemini': 'feab5f342e567a3849e74b730272c27f868ba4cfd818b4cf24bd348f57d428df',
- 'provider_groq': 'ca96482b7699d16c3f86b96d4aa45621fe0b77ea89c77edeb12d51eda41a8c2a',
- 'provider_meta': '91ffcc9c6e12ee9a4504bb75c0a0517cb051dfebbd30794049c3fc8902301b73',
- 'provider_none': '30f03f191dfdf806aa0b61e6f7ee0fed12d6dea28b29dd1da27d06026fd99937',
- 'provider_ollama': 'db6c946f41f33baf7d8ba2bc3e8c1c3609c5c0fc89e3cf5e4a663c63a2ca4fc7',
- 'provider_openrouter': 'e9d673ba12934ce3d3803b63401019ddc17b2dac16e91ce3e093908c1c6499c2',
- 'stt_gemini': '7c0bf11026f8fb68172b7dc23e661fe8c71d6fe2cc43df542953a1a313e7e64a'}
+# 2026-12-10, setup page light mode (unit 3): the light scheme token blocks, the Mode control and Motion on Appearance, the seeded data-scheme and color-scheme, a loader that rebases the unsaved baseline, the hero stage. Every state changed by those lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '3a1891c25af988e194d66d4a46f20ff39f80c49383fe5a23e85655589b1499f6',
+ 'admin_unavailable': '690f6409fe0544177ba984e787dc7c3dffd07344cce1e2fe5ce775f39ddc8e45',
+ 'fresh_empty_env': 'c06b1288c8b3d06b26277ae73decea71c12199c1185868226ac8aa2115095e27',
+ 'history_and_custom': '7789a640bb0b24fdc630acc12ff8bdfde837f3128fa65670dcdb408b56002301',
+ 'hotkey_short': '356336e3f802b43bc222230bb10537d8f908a42eec834c6bde9aed64deae5b1e',
+ 'msg_err': '09122a0b12e88eebbe4bdc63b4f70440b8299ed12fb5471ba1c887ce956d900f',
+ 'msg_neutral': 'd826d079bbfb71bb6d57eae8170f96fdd97605ef86187602cf6e0e929c589e3a',
+ 'msg_ok': 'f16117ca898b8aabfed58f03057f6cac20eaccfde9743c680efa18f525eaced0',
+ 'polish_enabled': '2da5165788ef590902e1b9f09aebbae5a363bf513dc1894578baf3690acd5143',
+ 'prompt_from_file': '091b9fee04353b780f78b56e5b1402c426d0a1158c00e60f6e717a656801767d',
+ 'prompt_from_inline_env': 'fa28efa3480806889772c07e5a99dd202c5f1cc2a19d6fcd6745cfa093c090bf',
+ 'provider_gemini': '65d22da0924784dc83cec10f4f61936652081a42bc51c7df7ee407b0acdc8067',
+ 'provider_groq': '711f2f054d75483d1f719cea15070d0179f3af96a4039d2aa28227281975aa33',
+ 'provider_meta': '2f776fbe6230be974e9d47a7bf34693afcfb6a9ed1353dde941fff71df926fad',
+ 'provider_none': 'c06b1288c8b3d06b26277ae73decea71c12199c1185868226ac8aa2115095e27',
+ 'provider_ollama': '82e4537ef21058d0c34e0a20dfb47e00e1d60dbc0c819d8a10f5dd0cc6774403',
+ 'provider_openrouter': 'c9eb7119da4ea7cab6a73fb412b1c09b20644f64efe95e4a93c1179527158adf',
+ 'stt_gemini': '427ac11b85feb1b17d8775625cf15bac0144ea3429f0117e195ddd855d8cf87b'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

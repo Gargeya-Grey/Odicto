@@ -38,6 +38,7 @@ from config import (
     DEFAULT_SYSTEM_PROMPT,
     ENV_DEFAULTS,
     HUD_CHOICES,
+    SETUP_SCHEMES,
     Config,
     PROMPT_LIVE_NAME,
     parse_bool,
@@ -128,6 +129,7 @@ EDITABLE_KEYS = {
     "HUD_SHAPE",
     "HUD_SIZE",
     "THEME_COLOR",
+    "SETUP_SCHEME",
 }
 
 _MASKED = "••••••••••••••••"
@@ -297,6 +299,12 @@ def _parse_env_text(text: str) -> dict:
     return result
 
 
+def _valid_scheme(value):
+    """A Setup page scheme (system, light or dark), or None."""
+    scheme = str(value or "").strip().lower()
+    return scheme if scheme in SETUP_SCHEMES else None
+
+
 def _template_lines() -> list:
     """Canonical .env ordering, from .env.example; fallback when missing."""
     if os.path.exists(ENV_EXAMPLE_PATH):
@@ -335,6 +343,11 @@ def merge_env(updates: dict) -> None:
             theme = parse_theme(value)
             if theme is not None:  # an unknown colour leaves the stored value alone
                 cleaned[key] = theme
+            continue
+        if key == "SETUP_SCHEME":
+            scheme = _valid_scheme(value)
+            if scheme is not None:  # an unknown scheme leaves the stored value alone
+                cleaned[key] = scheme
             continue
         cleaned[key] = _clean_submitted_value(key, value)
 
@@ -389,6 +402,42 @@ def merge_env(updates: dict) -> None:
     tmp = ENV_PATH + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
+    if hasattr(os, "chmod") and sys.platform != "win32":
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+    os.replace(tmp, ENV_PATH)
+
+
+_ENV_WRITE_LOCK = threading.Lock()
+
+
+def set_env_key(key: str, value: str) -> None:
+    """Change one assignment in ``.env`` and nothing else.
+
+    Every other line (values, comments, order, unknown keys) is kept byte for byte, and a missing file becomes a
+    file of this one line. Unlike ``merge_env`` it does not re-lay the file out, so remembering a page choice can
+    never rewrite a saved key or a prompt setting. Written atomically, owner-only.
+    """
+    pattern = re.compile(r"^\s*(?:export\s+)?%s\s*=" % re.escape(key))
+    lines = []
+    if os.path.exists(ENV_PATH):
+        with open(ENV_PATH, "r", encoding="utf-8", newline="") as f:
+            lines = f.read().splitlines(keepends=True)
+    replaced = False
+    for i, line in enumerate(lines):
+        if pattern.match(line):
+            ending = line[len(line.rstrip("\r\n")):] or "\n"
+            lines[i] = f"{key}={value}{ending}"
+            replaced = True
+    if not replaced:
+        if lines and not lines[-1].endswith(("\n", "\r")):
+            lines[-1] += "\n"
+        lines.append(f"{key}={value}\n")
+    tmp = ENV_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write("".join(lines))
     if hasattr(os, "chmod") and sys.platform != "win32":
         try:
             os.chmod(tmp, 0o600)
@@ -654,6 +703,17 @@ def _theme_tokens(theme: str) -> dict:
     return tokens
 
 
+def _scheme_tokens(scheme: str) -> dict:
+    """Template tokens of the page scheme, seeded into <html> so the first paint is already right.
+    System lets the browser's own preference decide (the CSS media query)."""
+    return {
+        "__SETUP_SCHEME__": html.escape(scheme),
+        "__SETUP_COLOR_SCHEME__": "light dark" if scheme == "system" else html.escape(scheme),
+        "__SCHEME_I__": str(SETUP_SCHEMES.index(scheme)),
+        **{f"__SCHEME_{n.upper()}_ARIA__": "true" if n == scheme else "false" for n in SETUP_SCHEMES},
+    }
+
+
 def _page(message: str = "", message_kind: str = "neutral") -> str:
     current = read_env()
 
@@ -682,6 +742,10 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         """Saved HUD appearance value when it is an allowed one, else the built-in default."""
         value = (current.get(key) or "").strip().lower()
         return value if value in HUD_CHOICES[key] else ENV_DEFAULTS[key]
+
+    def scheme_choice() -> str:
+        """Saved page scheme when it is a valid one, else System."""
+        return _valid_scheme(current.get("SETUP_SCHEME")) or ENV_DEFAULTS["SETUP_SCHEME"]
 
     def theme_choice() -> str:
         """Saved theme colour when it is a valid one, else the built-in default."""
@@ -848,6 +912,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__HOTKEY_SHORT_ARIA__": 'false' if hotkey_toggle_on else 'true',
         **_hud_appearance_tokens(hud_choice),
         **_theme_tokens(theme_choice()),
+        **_scheme_tokens(scheme_choice()),
         "__PROVIDER__": html.escape(provider),
         "__META_KEY_SAVED__": 'true' if meta_key else 'false',
         "__META_KEY__": html.escape(meta_key),
@@ -1747,6 +1812,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._handle_speech_models(form)
             return
 
+        if self.path == "/page-scheme":
+            self._handle_page_scheme(form)
+            return
+
         if self.path == "/save":
             self._handle_save(form)
             return
@@ -2095,7 +2164,8 @@ class _Handler(BaseHTTPRequestHandler):
 
         updates = {}
         for key in EDITABLE_KEYS:
-            if key in form and key != "POLISH_PROMPT_ENCODED":
+            # The page scheme has its own route (/page-scheme): Save neither carries nor changes it.
+            if key in form and key not in ("POLISH_PROMPT_ENCODED", "SETUP_SCHEME"):
                 if key in _SECRET_KEYS and not form[key][0].strip():
                     continue
                 updates[key] = form[key][0]
@@ -2158,7 +2228,8 @@ class _Handler(BaseHTTPRequestHandler):
             updates["SYSTEM_PROMPT_FILE"] = PROMPT_LIVE_NAME if custom else ""
             updates["SYSTEM_PROMPT"] = ""
 
-        merge_env(updates)
+        with _ENV_WRITE_LOCK:
+            merge_env(updates)
         merged = read_env_raw()
         provider = (
             updates.get("LLM_PROVIDER") or merged.get("LLM_PROVIDER") or "none"
@@ -2178,6 +2249,20 @@ class _Handler(BaseHTTPRequestHandler):
             restart_message, restart_kind = f"Settings saved, but Odicto did not restart ({e}).", "err"
         body = self._inject_token(_page(restart_message, restart_kind))
         self._send(body)
+
+    def _handle_page_scheme(self, form: dict) -> None:
+        """Remember the page's colour scheme. Only that key is written; Odicto is not restarted."""
+        scheme = _valid_scheme((form.get("scheme") or [""])[0])
+        if scheme is None:
+            self._send_json({"ok": False, "message": "Choose System, Light or Dark."})
+            return
+        try:
+            with _ENV_WRITE_LOCK:
+                set_env_key("SETUP_SCHEME", scheme)
+        except OSError as e:
+            self._send_json({"ok": False, "message": f"Could not remember this choice ({e.strerror or e})."})
+            return
+        self._send_json({"ok": True, "scheme": scheme}, no_store=True)
 
     def _handle_reset(self) -> None:
         try:

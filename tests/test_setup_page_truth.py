@@ -111,6 +111,36 @@ console.log(JSON.stringify([bar.hidden, DIRTY]));""")
         self.assertIn("if (!DIRTY) snapshotForm();", SCRIPT)
         self.assertIn("bar.hidden = !DIRTY;", SCRIPT)
 
+    def test_a_loader_that_fills_a_field_after_load_moves_the_baseline_when_nothing_is_unsaved(self):
+        # The OpenRouter catalog and the microphone list set a value after the page opened. Typing then putting
+        # the value back must hide the bar: "as loaded" is what the field held once the loader had finished.
+        got = run_node(self.HARNESS + functions("rebaseIfClean") + """
+snapshotForm();
+fields[0].value = '2048';            // a loader normalised the field after the first snapshot
+rebaseIfClean();                      // nothing unsaved: this is the new baseline
+var seen = [];
+fields[0].value = '9'; markDirty(); seen.push(bar.hidden);
+fields[0].value = '2048'; markDirty(); seen.push(bar.hidden);
+console.log(JSON.stringify(seen));""")
+        self.assertEqual(got, [False, True])
+
+    def test_a_loader_does_not_hide_a_change_the_user_already_made(self):
+        got = run_node(self.HARNESS + functions("rebaseIfClean") + """
+snapshotForm();
+fields[0].value = '9'; markDirty();   // the user edited
+fields[1].value = 'ocean';            // a loader then changed another field
+rebaseIfClean();                      // unsaved work: the baseline must not move
+fields[0].value = '0'; markDirty();
+console.log(JSON.stringify([bar.hidden, DIRTY]));""")
+        self.assertEqual(got, [False, True])  # the loader's own change still differs, so the bar stays
+
+    def test_the_loaders_that_set_fields_call_it(self):
+        for name in ("loadOpenrouterCatalog", "loadAudioDevices"):
+            body = re.search(r"function %s\(.*?\n}\n" % name, SCRIPT, re.S).group(0)
+            self.assertIn("rebaseIfClean();", body, name)
+        catalog = re.search(r"function loadOpenrouterCatalog\(.*?\n}\n", SCRIPT, re.S).group(0)
+        self.assertEqual(catalog.count("rebaseIfClean();"), 2)  # when it loads and when it fails
+
 
 @unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
 class TestDropZoneLineFollowsTheEngine(unittest.TestCase):

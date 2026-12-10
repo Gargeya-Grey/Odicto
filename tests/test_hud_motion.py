@@ -1561,6 +1561,7 @@ class TestBrandLook(unittest.TestCase):
         from paths import ROOT
 
         css = (Path(ROOT) / "assets" / "setup_template.html").read_text(encoding="utf-8")
+        css = css[:css.index("/* Light scheme.")]  # the HUD is dark in every scheme: it matches the dark page palette
         tokens = dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});", css))
         pairs = {"accent": _Theme.accent, "action": _Theme.action, "action-hi": _Theme.action_hi,
                  "on-action": _Theme.on_action, "text": _Theme.text, "muted": _Theme.muted,

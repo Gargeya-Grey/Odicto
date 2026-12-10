@@ -76,13 +76,17 @@ HUD_CHOICES: dict[str, tuple] = {
 }
 
 
-def _env_choice(name: str) -> str:
+# The Setup page's own colour scheme (Appearance, "This page"). System follows the operating system.
+SETUP_SCHEMES = ("system", "light", "dark")
+
+
+def _env_choice(name: str, allowed: tuple = ()) -> str:
     """Choice env value: stripped and lowercased. Blank uses the default.
 
     An unknown value warns once (naming the key and the allowed values) and uses the default.
     """
     default = ENV_DEFAULTS[name]
-    allowed = HUD_CHOICES[name]
+    allowed = allowed or HUD_CHOICES[name]
     raw = os.getenv(name, default)
     value = str(raw).strip().lower()
     if not value:
@@ -219,6 +223,7 @@ ENV_DEFAULTS: dict[str, str] = {
     "HUD_SHAPE": "leaf",
     "HUD_SIZE": "1x",
     "THEME_COLOR": "forest",   # forest | ocean | plum | ember | graphite | #rrggbb (app/theme.py)
+    "SETUP_SCHEME": "system",  # system | light | dark: the Setup page's own scheme (SETUP_SCHEMES)
     "MIN_HOLD_MS": "80",
     "RETRIGGER_COOLDOWN_MS": "120",
     # Terminal text injection
@@ -678,6 +683,8 @@ class Config:
     HUD_SIZE: str = _env_choice("HUD_SIZE")
     # The colour of the HUD and the setup page: a preset name or #rrggbb (see app/theme.py).
     THEME_COLOR: str = _env_theme("THEME_COLOR")
+    # The Setup page's own scheme. The HUD never follows it (the HUD is dark in every scheme).
+    SETUP_SCHEME: str = _env_choice("SETUP_SCHEME", SETUP_SCHEMES)
     # Minimum hold time (ms) before a recording is accepted — filters accidental taps
     MIN_HOLD_MS: int = _env_int("MIN_HOLD_MS")
     # Debounce between consecutive capture cycles (ms)
@@ -1448,6 +1455,7 @@ class Config:
         add("Timing", "Visual HUD shape", cls.HUD_SHAPE, _source_of("HUD_SHAPE"))
         add("Timing", "Visual HUD size", cls.HUD_SIZE, _source_of("HUD_SIZE"))
         add("Timing", "Visual HUD colour", cls.THEME_COLOR, _source_of("THEME_COLOR"))
+        add("Timing", "Setup page scheme", cls.SETUP_SCHEME, _source_of("SETUP_SCHEME"))
         add("Timing", "Min hold (ms)", cls.MIN_HOLD_MS, _source_of("MIN_HOLD_MS"))
         add("Timing", "Retrigger cooldown (ms)", cls.RETRIGGER_COOLDOWN_MS, _source_of("RETRIGGER_COOLDOWN_MS"))
         add("Timing", "Type in terminal", cls.TYPE_IN_TERMINAL, _source_of("TYPE_IN_TERMINAL"))
