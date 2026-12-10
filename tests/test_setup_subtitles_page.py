@@ -75,8 +75,11 @@ class TestEverythingComesFromTheEndpoints(unittest.TestCase):
         self.assertEqual(setup_web._page(), setup_web._page())
         # No engine list or model row is baked into the served page: the endpoints own those.
         page = setup_web._page()
-        self.assertNotIn("Draft (English)", page)
         self.assertNotIn("Fastest, least accurate", page)
+        self.assertNotIn("lm-row", page.split('id="lm_list"')[1].split("</ul>")[0])
+        # The one place the page names a model up front is the Whisper "Model size" setting. It uses the Local models
+        # names on purpose (unit 4), and it is a setting of its own, not a row of the registry list above.
+        self.assertIn('<option value="tiny.en" data-detail=', page)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is needed to run the page's helpers")

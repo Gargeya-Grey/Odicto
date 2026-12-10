@@ -24,11 +24,12 @@ Preconditions: Setup running isolated as in the skill's "Setup page" section, st
 `HF_HOME=<scratch dir>` so downloads land in a folder you delete after. Use `tiny` (75 MB); do not download the
 large models.
 
-- **List.** `preview_evaluate` `showView('speech')` then read `#lm_total` and `#lm_list li` text after 1.5 s. With an
-  empty cache every row reads "Not downloaded" and `0 downloaded`.
+- **List.** `preview_evaluate` `showView('speech')`, open the disclosure (`#lm_details`, closed by default; it opens by
+  itself while a download runs), then read `#lm_total` and `#lm_list li` text after 1.5 s. With an
+  empty cache every row reads "Not downloaded" and the title says `(0 of 8)`.
 - **Download.** Click the Download button of the `tiny` row (`preview_act` click on its `aria-ref`, or in the page
   `[...document.querySelectorAll('#lm_list li:first-child button')].find(b => b.textContent === 'Download').click()`).
-  Wait until the row says `Downloaded` and the total reads about `78 MB on this disk · 1 downloaded`.
+  Wait until the row says `Downloaded` and the total reads about `78 MB on this disk` and the disclosure title `(1 of 8)`.
 - **Cancel.** Click Download on a bigger model, then Cancel within a second or two. `pgrep -fl local_models.py` shows
   nothing and the row reads `Partly downloaded` with a `Resume` button.
 - **Delete.** Click Delete, then Delete again in the row's confirmation. The total returns to about `0 MB` and

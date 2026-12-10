@@ -88,3 +88,112 @@ class TestOneNamePerThing(unittest.TestCase):
     def test_connections_has_no_one_item_list(self):
         self.assertNotIn("lead-list", view("connections"))
         self.assertIn("A saved key is never shown again", view("connections"))
+
+
+def heading_ids(markup: str) -> list:
+    return re.findall(r'<h2 id="(h_[a-z_]+)"', markup)
+
+
+class TestSpeechView(unittest.TestCase):
+    SPEECH = view("speech")
+
+    def test_one_sentence_lede_and_no_lead_list_in_the_head(self):
+        head = self.SPEECH[:self.SPEECH.index("</header>")]
+        self.assertNotIn("lead-list", head)
+        self.assertEqual(len(re.findall(r"<p>", head)), 1)
+
+    def test_sections_run_microphone_engine_live_then_engine_settings_then_whisper_models_vocabulary(self):
+        order = heading_ids(self.SPEECH)
+        self.assertEqual(order[:3], ["h_mic", "h_engine", "h_live"])
+        for later in ("h_whisper", "h_local_models", "h_vocabulary"):
+            self.assertGreater(order.index(later), order.index("h_live"))
+        self.assertLess(order.index("h_gemini_stt"), order.index("h_whisper"))
+        self.assertLess(order.index("h_whisper"), order.index("h_local_models"))
+        self.assertLess(order.index("h_local_models"), order.index("h_vocabulary"))
+
+    def test_refresh_sits_in_the_control_row_not_in_the_section_label(self):
+        label = re.search(r'<div class="sect-label"><h2 id="h_mic">.*?</div>', self.SPEECH, re.S).group(0)
+        self.assertNotIn("<button", label)
+        row = re.search(r'<div class="ctl-row">.*?</div>\s*</div>', self.SPEECH, re.S).group(0)
+        self.assertIn('id="mic_refresh_btn"', row)
+        self.assertIn('id="AUDIO_INPUT_DEVICE"', row)
+
+    def test_the_whisper_sizes_have_human_names_and_keep_their_values(self):
+        options = re.findall(r'<option value="([^"]+)"[^>]*>([^<]+)</option>', re.search(r'id="WHISPER_MODEL_SIZE".*?</select>', self.SPEECH, re.S).group(0))
+        self.assertEqual([v for v, _ in options], [
+            "tiny.en", "tiny", "base.en", "base", "small.en", "small", "distil-small.en", "medium.en", "medium",
+            "distil-medium.en", "large-v3-turbo", "distil-large-v3", "large-v3", "large-v2"])
+        labels = dict(options)
+        self.assertEqual(labels["tiny.en"], "Draft (English) · 75 MB")
+        self.assertEqual(labels["large-v3-turbo"], "Best · 1.6 GB")
+        for value, label in options:
+            self.assertFalse(label.startswith(value + " "), label)
+            self.assertNotIn(" - ", label)
+            self.assertNotRegex(label, r"GPU|CUDA|auto stays")
+        self.assertRegex(self.SPEECH, r'data-detail="tiny\.en · fastest, least accurate · about 1 GB of GPU memory"')
+
+    def test_the_device_and_live_engine_lists_use_plain_names_over_the_same_values(self):
+        device = re.search(r'id="WHISPER_DEVICE".*?</select>', self.SPEECH, re.S).group(0)
+        self.assertEqual(re.findall(r'<option value="(\w+)"', device), ["auto", "cuda", "cpu"])
+        self.assertNotRegex(device, r"auto - |cuda - |cpu - ")
+        live = re.search(r'id="LIVE_STT_PROVIDER".*?</select>', self.SPEECH, re.S).group(0)
+        self.assertEqual(sorted(re.findall(r'<option value="(\w+)"', live)), ["auto", "cohere", "gemini", "groq", "openrouter", "whisper"])
+        self.assertNotRegex(live, r"\w+ - ")
+
+    def test_local_models_sit_behind_a_closed_disclosure_with_a_count(self):
+        details = re.search(r'<details class="disclosure" id="lm_details"([^>]*)>', self.SPEECH)
+        self.assertIsNotNone(details)
+        self.assertNotIn("open", details.group(1))
+        self.assertIn("Manage downloaded models", self.SPEECH)
+        self.assertIn('id="lm_count"', self.SPEECH)
+        self.assertRegex(self.SPEECH, r'<summary class="group disclosure-head">')
+
+    def test_no_jargon_in_the_engine_list(self):
+        engines = self.SPEECH[self.SPEECH.index('h_engine'):self.SPEECH.index('h_live')]
+        self.assertNotIn("ONNX", engines)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+class TestLocalModelsDisclosure(unittest.TestCase):
+    FAKE = r"""
+function Node_(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.className = ''; this._text = ''; this.hidden = false; this.disabled = false; }
+Node_.prototype.appendChild = function (c) { this.children.push(c); return c; };
+Node_.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
+Node_.prototype.addEventListener = function () {};
+Object.defineProperty(Node_.prototype, 'textContent', {
+  get: function () { return this._text + this.children.map(function (c) { return c.textContent; }).join(''); },
+  set: function (v) { this._text = String(v); this.children = []; }
+});
+Node_.prototype.style = {};
+var document = { createElement: function (t) { return new Node_(t); }, createTextNode: function (t) { var n = new Node_('#text'); n._text = t; return n; } };
+var byId = { lm_list: new Node_('ul'), lm_total: new Node_('span'), lm_count: new Node_('span'), lm_details: { open: false }, lm_meter: new Node_('div'), lm_meter_fill: new Node_('span') };
+byId.lm_meter_fill.style = {};
+function el(id) { return byId[id] || null; }
+var LM = { data: null, timer: 0, confirm: '', busy: false, opened: false };
+function lmCancel() {} function lmDelete() {} function lmDownload() {}
+"""
+
+    def run_steps(self, steps: str):
+        parts = [re.search(r"function %s\(.*?\n}\n" % n, SCRIPT, re.S).group(0) for n in ("mk", "fmtBytes", "renderLocalModels")]
+        model = {"id": "tiny", "label": "Draft", "family": "Whisper", "downloaded": False, "bytes_on_disk": 0, "approx_bytes": 75e6,
+                 "available": True, "note": "", "memory_note": "", "used_by_dictation": False}
+        data = lambda job, n=1: json.dumps({"bytes_on_disk": 0, "downloaded": n, "job": job, "models": [model, dict(model, id="base")]})
+        source = self.FAKE + "\n".join(parts) + "\nvar IDLE = %s, BUSY = %s;\n" % (data({}), data({"state": "downloading", "model": "tiny", "bytes": 1, "total": 2}))
+        source += steps + "\nconsole.log(JSON.stringify(out));"
+        return run_node(source)
+
+    def test_it_says_how_many_are_downloaded_and_stays_closed_while_idle(self):
+        out = self.run_steps("LM.data = IDLE; renderLocalModels(); var out = { count: byId.lm_count.textContent, open: byId.lm_details.open };")
+        self.assertEqual(out, {"count": " (1 of 2)", "open": False})
+
+    def test_it_opens_when_a_download_is_running(self):
+        out = self.run_steps("LM.data = BUSY; renderLocalModels(); var out = { open: byId.lm_details.open };")
+        self.assertTrue(out["open"])
+
+    def test_it_opens_once_and_does_not_fight_a_user_who_closed_it(self):
+        out = self.run_steps("""
+LM.data = BUSY; renderLocalModels(); var first = byId.lm_details.open;
+byId.lm_details.open = false; renderLocalModels();
+var out = { first: first, afterClose: byId.lm_details.open };
+LM.data = IDLE; renderLocalModels(); LM.data = BUSY; renderLocalModels(); out.nextJob = byId.lm_details.open;""")
+        self.assertEqual(out, {"first": True, "afterClose": False, "nextJob": True})

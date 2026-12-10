@@ -275,7 +275,8 @@ supplied it) with:
   words, `segment` when one has only a time span, else `none`. The result screen says "keeps no
   copy of the recording" only once the server reports the temporary copy deleted (`cleanup_pending` false); while
   it is true the line says the copy is not deleted yet and is retried. Local models are managed
-  on the Speech page (`/local-models/download|cancel|delete`; a download is one child process; delete
+  on the Speech page, in a "Manage downloaded models (N of M)" disclosure that is closed until a download runs
+  (`/local-models/download|cancel|delete`; a download is one child process; delete
   goes through the family, warns when dictation uses the model, and is refused while a job or download holds
   the model's lease: a Subtitles job holds it until its worker has exited, a download until its process has; a
   lease has one holder with its own token and is not re-entrant, so a second delete is refused too).

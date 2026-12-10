@@ -873,6 +873,17 @@ dark ground. In the dark scheme the stage is transparent and the pad is zero.
 accent icon tile (16 px) + title (15/500), the **keycaps**, then a 13.5/20 `--muted`
 description. Dictate / Ask AI / Live.
 
+### 3.15a Speech page
+
+One lede sentence, then in order: **Microphone** (the list and its Refresh button on one line, under 560 px the
+button drops under the list), **Speech engine** (radio rows; a "Needs a key" chip drops under the text when narrow),
+**Live captions** (right under the engine, because it is part of the same choice), the **settings of the chosen cloud
+engine** (revealed on demand), **Whisper on this computer** (the backup switch, "Model size", "Run it on"),
+**Local models** (a closed disclosure, 3.18) and **Personal vocabulary**. Jargon (CUDA, ONNX, byte limits) lives in the
+second line of a menu option or in a hint, never in a label. The Whisper "Model size" list uses the Local models
+names, "Draft (English) · 75 MB": the same model has one name on the whole page. The values stay the ids
+(`tiny.en`, `large-v3-turbo`); the id and the GPU memory sit on the option's second line.
+
 ### 3.16 Appearance page
 
 The page where the look itself is chosen. In order:
@@ -972,6 +983,12 @@ All "floating" surfaces share one recipe:
 - Pull log box: `--well`, mono 11.5/16, max-height 160.
 - Model chips: height 28, pill, `--well`, mono 12, top rim; active = accent-soft + `--sel-line`; a 20 px round "×" inside.
 - `[hidden]` always wins (`display: none !important`).
+- **Disclosure** (`details.disclosure`): a glass row (`summary.group.disclosure-head`: title 15/500, one muted line, a 16 px
+  chevron that turns 180° over `--t-med` and goes accent on hover) that opens what it names. It is a native `<details>`:
+  closed by default, instant (the content in the page flow does not animate its size), keyboard and screen reader for free,
+  `--hover` veil, 2 px focus outline. The body sits 12 px under the row. Use it for a long, rarely used list. Its title
+  carries the count, "Manage downloaded models (2 of 8)". A job the user is waiting on opens it, once per job (it does not
+  fight a user who closed it).
 - **Local model row** (Speech): the title holds the model's name and chips for what it *is* (family, id, "Used by
   dictation"); chips wrap. Its state is a dot and a word (`.lm-state`: Downloaded with the OK dot, Not downloaded /
   Partly downloaded neutral, Downloading info) in the control column, beside the action. Each action names its model

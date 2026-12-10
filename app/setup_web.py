@@ -172,41 +172,58 @@ _EMPTY_SETTINGS = {"POLISH_HOTKEY", "RECOVER_HOTKEY", "CANCEL_HOTKEY", "AUDIO_IN
                    "META_REASONING_EFFORT", "GEMINI_THINKING_LEVEL",
                    "OPENROUTER_REASONING_EFFORT", "OPENROUTER_PROVIDER_SORT"}
 
-# faster-whisper size ids. GPU figures are approximate peak memory for this
-# app's float16 GPU load, including the ~1 GB CUDA runtime. On device=auto,
-# tiny and base stay on the CPU and do not take that GPU memory. Relative
-# speed is versus large-v3 (OpenAI's published table): bigger GPU use is
-# slower to transcribe.
+# faster-whisper size ids, with the plain name the Local models list uses for the same model. The label is
+# "<name> · <download size>" (the size comes from the Local models registry, so the two lists agree); the
+# second line of the open menu keeps the raw id and the GPU memory. GPU figures are approximate peak memory for
+# this app's float16 GPU load, including the ~1 GB CUDA runtime. On device=auto, tiny and base stay on the CPU
+# and do not take that GPU memory. Bigger GPU use is slower to transcribe (OpenAI's published table, versus large-v3).
 _WHISPER_MODEL_CHOICES = (
-    ("tiny.en", "tiny.en - about 1 GB GPU, fastest, least accurate (auto stays on CPU)"),
-    ("tiny", "tiny - about 1 GB GPU, fastest, multilingual (auto stays on CPU)"),
-    ("base.en", "base.en - about 1 GB GPU, fast, low accuracy (auto stays on CPU)"),
-    ("base", "base - about 1 GB GPU, fast, multilingual (auto stays on CPU)"),
-    ("small.en", "small.en - about 2 GB GPU, slower, better accuracy (auto uses GPU)"),
-    ("small", "small - about 2 GB GPU, slower, multilingual (auto uses GPU)"),
-    ("distil-small.en", "distil-small.en - about 2 GB GPU, English, faster than small"),
-    ("medium.en", "medium.en - about 3 GB GPU, slow, heavy on a 4 GB laptop"),
-    ("medium", "medium - about 3 GB GPU, slow, multilingual, heavy on a 4 GB laptop"),
-    ("distil-medium.en", "distil-medium.en - about 2 GB GPU, English, faster than medium"),
-    ("large-v3-turbo", "large-v3-turbo - about 2.5 GB GPU, much faster than large-v3"),
-    ("distil-large-v3", "distil-large-v3 - about 2.5 GB GPU, English, faster than large-v3"),
-    ("large-v3", "large-v3 - about 4 GB GPU, slowest, most accurate, fills a 4 GB laptop"),
-    ("large-v2", "large-v2 - about 4 GB GPU, slow, older large model"),
+    ("tiny.en", "Draft (English)", "fastest, least accurate", "about 1 GB"),
+    ("tiny", "Draft", "fastest, many languages", "about 1 GB"),
+    ("base.en", "Standard (English)", "fast, good for clear speech", "about 1 GB"),
+    ("base", "Standard", "fast, many languages", "about 1 GB"),
+    ("small.en", "Higher (English)", "slower, more accurate", "about 2 GB"),
+    ("small", "Higher", "slower, many languages", "about 2 GB"),
+    ("distil-small.en", "Higher, faster (English)", "faster than small", "about 2 GB"),
+    ("medium.en", "Medium (English)", "slow, heavy on a 4 GB laptop", "about 3 GB"),
+    ("medium", "Medium", "slow, many languages, heavy on a 4 GB laptop", "about 3 GB"),
+    ("distil-medium.en", "Medium, faster (English)", "faster than medium", "about 2 GB"),
+    ("large-v3-turbo", "Best", "much faster than large-v3", "about 2.5 GB"),
+    ("distil-large-v3", "Large, faster (English)", "faster than large-v3", "about 2.5 GB"),
+    ("large-v3", "Largest", "slowest, most accurate, fills a 4 GB laptop", "about 4 GB"),
+    ("large-v2", "Largest (older)", "slow, older large model", "about 4 GB"),
 )
+
+
+def _download_size_text(model_id: str) -> str:
+    """"75 MB" or "1.6 GB" for a model of the Local models registry, else an empty string."""
+    try:
+        import local_models
+
+        model = local_models.get_model(model_id)
+    except Exception:  # the label must never stop the page
+        return ""
+    if model is None:
+        return ""
+    size = int(model.approx_bytes)
+    return "%.1f GB" % (size / 1e9) if size >= 1_000_000_000 else "%d MB" % max(1, round(size / 1e6))
 
 
 def _whisper_model_options(current: str) -> str:
     """Select options for the local Whisper size, including a saved custom id."""
     chosen = (current or "").strip()
-    known = {value for value, _label in _WHISPER_MODEL_CHOICES}
+    known = {row[0] for row in _WHISPER_MODEL_CHOICES}
     lines = []
     if chosen and chosen not in known:
         safe = html.escape(chosen)
         lines.append(f'<option value="{safe}" selected>{safe}</option>')
-    for value, label in _WHISPER_MODEL_CHOICES:
+    for value, name, note, gpu in _WHISPER_MODEL_CHOICES:
         selected = " selected" if value == chosen else ""
+        size = _download_size_text(value)
+        label = f"{name} \u00b7 {size}" if size else name
+        detail = f"{value} \u00b7 {note} \u00b7 {gpu} of GPU memory"
         lines.append(
-            f'<option value="{html.escape(value)}"{selected}>{html.escape(label)}</option>'
+            f'<option value="{html.escape(value)}" data-detail="{html.escape(detail)}"{selected}>{html.escape(label)}</option>'
         )
     return "\n".join(lines)
 
