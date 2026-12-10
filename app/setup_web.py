@@ -886,11 +886,6 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     gemini_thinking_seed = gemini_thinking_raw or legacy_reasoning
     or_reasoning_seed = or_reasoning or legacy_reasoning
     or_sort_seed = or_sort
-    # For the saved-hint underline.
-    already_meta = bool(meta_model.strip())
-    already_or = bool(or_model_raw.strip())
-    already_gemini = bool(gemini_model_raw.strip())
-    already_ollama = bool(ollama_model.strip())
     model_defaults_json = json.dumps(
         {
             "meta": ENV_DEFAULTS["META_MODEL"],
@@ -955,25 +950,20 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__META_MODEL_DEFAULT__": html.escape(ENV_DEFAULTS['META_MODEL']),
         "__META_MODEL_SEED__": html.escape(meta_model_seed),
         "__META_HISTORY_CSV__": html.escape(','.join(meta_hist)),
-        "__META_MODEL_DEFAULT_NOTE__": html.escape(ENV_DEFAULTS['META_MODEL']),
-        "__META_SAVED_HINT__": ' · saved value shown' if already_meta else '',
         "__META_REASONING_SEED__": html.escape(meta_reasoning_seed),
         "__OR_KEY_SAVED__": 'true' if or_key else 'false',
         "__OR_KEY__": html.escape(or_key),
         "__OR_MODEL_SEED__": html.escape(or_model_seed),
         "__OPENROUTER_HISTORY_CSV__": html.escape(','.join(or_hist)),
-        "__OPENROUTER_SAVED_HINT__": ' · saved value shown' if already_or else '',
         "__OR_REASONING_SEED__": html.escape(or_reasoning_seed),
         "__OR_SORT_SEED__": html.escape(or_sort_seed),
         "__GEMINI_KEY_SAVED__": 'true' if gemini_key else 'false',
         "__GEMINI_KEY__": html.escape(gemini_key),
         "__GEMINI_MODEL_SEED__": html.escape(gemini_model_seed),
         "__GEMINI_HISTORY_CSV__": html.escape(','.join(gemini_hist)),
-        "__GEMINI_SAVED_HINT__": ' · saved value shown' if already_gemini else '',
         "__GEMINI_THINKING_SEED__": html.escape(gemini_thinking_seed),
         "__OLLAMA_MODEL_SEED__": html.escape(ollama_model_seed),
         "__OLLAMA_HISTORY_CSV__": html.escape(','.join(ollama_hist)),
-        "__OLLAMA_SAVED_HINT__": ' · saved value shown' if already_ollama else '',
         "__OLLAMA_BASE__": html.escape(ollama_base),
         "__LLM_NUM_CTX__": html.escape(llm_num_ctx),
         "__LLM_MAX_TOKENS__": html.escape(llm_max_tokens),

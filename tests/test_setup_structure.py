@@ -594,3 +594,66 @@ console.log(JSON.stringify({ calls: calls, disabled: byId.reset_confirm.disabled
         self.assertEqual(got["calls"], ["fetch:/reset:POST", "toast:err:Missing .env.example"])
         self.assertFalse(got["disabled"])
         self.assertEqual(got["label"], "Reset everything")
+
+
+class TestPolishView(unittest.TestCase):
+    POLISH = view("polish")
+
+    def test_there_is_one_title_not_a_stack_of_them(self):
+        self.assertEqual(self.POLISH.count("<h1"), 1)
+        for stacked in ("Text polish", "Polish text"):
+            self.assertNotIn(stacked, self.POLISH)
+        self.assertEqual(heading_ids(self.POLISH), ["h_polish", "h_polish_settings"])
+
+    def test_the_flow_is_said_once(self):
+        self.assertNotIn("Select text, press the shortcut, done", self.POLISH)
+        self.assertEqual(self.POLISH.count('class="flow"'), 1)
+
+    def test_terminals_are_said_in_plain_words(self):
+        self.assertIn("Terminal windows</strong> are left alone", self.POLISH)
+        self.assertNotIn("Terminal targets", self.POLISH)
+        self.assertNotIn("skipped", self.POLISH)
+
+    def test_the_placeholder_shows_what_the_standard_polish_does(self):
+        placeholder = re.search(r'<textarea id="POLISH_PROMPT"[^>]*placeholder="([^"]+)"', self.POLISH).group(1)
+        for what in ("spelling", "grammar", "punctuation", "fillers"):
+            self.assertIn(what, placeholder)
+        self.assertIn("added to the standard polish", self.POLISH)
+
+    def test_the_polish_prompt_field_keeps_its_name_and_form_role(self):
+        self.assertIn('name="POLISH_PROMPT"', self.POLISH)
+        self.assertIn('name="POLISH_MODEL"', self.POLISH)
+
+
+class TestAiView(unittest.TestCase):
+    AI = view("ai")
+
+    def test_the_backend_default_notes_are_gone(self):
+        self.assertNotIn("Backend default:", self.AI)
+        self.assertNotIn("saved value shown", PAGE)
+        self.assertNotIn("__META_MODEL_DEFAULT_NOTE__", PAGE)
+
+    def test_effort_options_are_sentence_case_over_the_same_values(self):
+        for select in ("meta_reasoning_select", "openrouter_reasoning_select", "gemini_thinking_select", "openrouter_sort_select"):
+            block = re.search(r'id="%s".*?</select>' % select, self.AI, re.S).group(0)
+            for value, label in re.findall(r'<option value="([^"]*)">([^<]+)</option>', block):
+                if value:
+                    self.assertTrue(label[0].isupper(), (select, label))
+        block = re.search(r'id="openrouter_reasoning_select".*?</select>', self.AI, re.S).group(0)
+        self.assertIn('<option value="xhigh">Extra high</option>', block)
+        self.assertIn('<option value="max">Maximum</option>', block)
+        # The two defaults the frozen unit tests pin keep their words.
+        self.assertIn("Backend default (none)", block)
+        self.assertIn("Backend default (latency)", self.AI)
+
+    def test_the_effort_words_come_from_one_table(self):
+        got = run_node(functions("effortLabel") + "\nvar EFFORT_LABELS = %s;\nconsole.log(JSON.stringify(['xhigh', 'max', 'none', 'low', 'weird'].map(effortLabel)));"
+                       % re.search(r"var EFFORT_LABELS = (\{.*?\});", SCRIPT).group(1)) if shutil.which("node") else None
+        if got is not None:
+            self.assertEqual(got, ["Extra high", "Maximum", "None (no thinking)", "Low", "weird"])
+
+    def test_free_models_only_is_a_switch_not_a_native_checkbox_in_the_page_flow(self):
+        row = re.search(r'<div class="free-filter">.*?</div>', self.AI, re.S).group(0)
+        self.assertIn('<label class="switch"><input type="checkbox" id="openrouter_free_only"', row)
+        self.assertIn('<label id="free_only_label" for="openrouter_free_only">Free models only</label>', row)
+        self.assertNotRegex(TEMPLATE, r"\.free-filter input \{ width: 16px")

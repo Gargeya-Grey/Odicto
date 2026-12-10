@@ -1136,6 +1136,12 @@ Examples: "2 of 4 keys / Groq, Gemini", "Gemini / needs a key", "Ctrl + ` / Long
   reveals a plain text field below and focuses it. A saved id the list does not know opens as
   Custom. Groq's chat model is not one of these lists: it is a plain text field with a native
   suggestion list (no default option, no Custom).
+  Because that first option already names the default, the page has **no separate "Backend default: …" note**
+  above the fields (it said the same thing twice). Effort, thinking and ranking lists use sentence case ("Low",
+  "Extra high", "Maximum", "None (no thinking)", "Latency: fastest host"); the values sent and saved stay the
+  provider's own (`xhigh`, `max`). One table (`EFFORT_LABELS`) holds the words.
+- **Free models only** (OpenRouter) is a small switch with its label and the count beside it, never a native
+  16 px checkbox: the whole row is a hit area of at least 32 px.
 - Lists put the newest first (OpenRouter by release date; the other lists show the most recently
   added model first). OpenRouter shows a human name when the catalog has one (otherwise the id
   itself); the id is a tooltip in the AI list, and a small second line in the Polish
@@ -1153,6 +1159,12 @@ Examples: "2 of 4 keys / Groq, Gemini", "Gemini / needs a key", "Ctrl + ` / Long
   needs an AI provider." with an inline link, "Choose an AI provider", to that page.
 - Gemini's Smart / Verbatim: the switch flips a small chip in the row title (`Smart` accent,
   `Verbatim` muted).
+
+**Polish page**: one title. "How it works" shows the three steps once (select, press the key, text is replaced) and a
+short list of what to know (no selection, Esc, Undo, terminal windows are left alone). "Settings" holds the shortcut
+pointer, the model (with the provider chip) and "Your editing notes". The notes box is a *preference added to the
+standard polish*, so its placeholder says what the standard polish does (spelling, grammar, punctuation, fillers and
+false starts, your words and tone) and its note says "What you write here is added to the standard polish."
 
 **Theme picker**: choosing a swatch or dragging the colour picker writes `--h` and `--k` onto the
 page at once, so the whole page recolours as the user chooses, repaints the preview, updates the

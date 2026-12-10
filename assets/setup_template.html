@@ -749,8 +749,9 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
   font-size: 11px; line-height: 14px; font-weight: 500; white-space: nowrap;
 }
 .cselect-option .tier-tag { margin-left: auto; height: 18px; padding: 0 7px; }
-.free-filter { display: inline-flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; line-height: 18px; color: var(--muted); cursor: pointer; }
-.free-filter input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); cursor: pointer; }
+.free-filter { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.free-filter > label:not(.switch) { cursor: pointer; }
+.free-filter .switch { margin-left: -6px; }
 .free-filter .hint { color: var(--faint); }
 
 .provider-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 12px; }
@@ -1539,7 +1540,6 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 </div>
 
                 <div class="field-card row block" id="field-meta">
-                  <p class="note">Backend default: <code>__META_MODEL_DEFAULT_NOTE__</code>__META_SAVED_HINT__</p>
                   <div class="row-grid">
                     <div>
                       <label class="field-label" for="meta_model_select">Model</label>
@@ -1552,7 +1552,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                       <label class="field-label" for="meta_reasoning_select">Reasoning effort</label>
                       <div class="cselect">
                         <select id="meta_reasoning_select" onchange="syncEffort('meta')">
-                          <option value="">Backend default (low)</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="none">none (no reasoning)</option>
+                          <option value="">Backend default (low)</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="none">None (no reasoning)</option>
                         </select>
                       </div>
                       <input type="hidden" name="META_REASONING_EFFORT" id="META_REASONING_EFFORT" value="__META_REASONING_SEED__">
@@ -1562,12 +1562,11 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 </div>
 
                 <div class="field-card row block" id="field-openrouter">
-                  <p class="note">Backend default: <code>openai/gpt-5.6-luna</code>__OPENROUTER_SAVED_HINT__</p>
                   <div>
                     <label class="field-label" for="openrouter_model_select">Model <span class="hint">· search by name or id</span></label>
                     <div class="cselect"><select id="openrouter_model_select" onchange="syncModelSelect('openrouter')"></select></div>
                     <input type="text" class="custom-model" id="openrouter_model_custom" style="display:none;" placeholder="Custom slug, e.g. openai/gpt-4o-mini" spellcheck="false">
-                    <label class="free-filter"><input type="checkbox" id="openrouter_free_only" data-nodirty="true" onchange="toggleOpenrouterFreeOnly()"><span>Free models only</span><span class="hint" id="openrouter_free_count"></span></label>
+                    <div class="free-filter"><label class="switch"><input type="checkbox" id="openrouter_free_only" aria-labelledby="free_only_label" data-nodirty="true" onchange="toggleOpenrouterFreeOnly()"><span class="switch-track"><span class="switch-thumb"></span></span></label><label id="free_only_label" for="openrouter_free_only">Free models only</label><span class="hint" id="openrouter_free_count"></span></div>
                     <input type="hidden" name="OPENROUTER_MODEL" id="OPENROUTER_MODEL" value="__OR_MODEL_SEED__">
                     <input type="hidden" name="OPENROUTER_MODEL_HISTORY" id="OPENROUTER_MODEL_HISTORY" value="__OPENROUTER_HISTORY_CSV__">
                     <div id="openrouter_model_chips" class="model-chips" aria-label="Saved models"></div>
@@ -1577,7 +1576,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                       <label class="field-label" for="openrouter_reasoning_select">Reasoning effort</label>
                       <div class="cselect">
                         <select id="openrouter_reasoning_select" onchange="syncEffort('openrouter')">
-                          <option value="">Backend default (none)</option><option value="none">none (no thinking)</option><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option><option value="xhigh">xhigh</option><option value="max">max</option>
+                          <option value="">Backend default (none)</option><option value="none">None (no thinking)</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option><option value="xhigh">Extra high</option><option value="max">Maximum</option>
                         </select>
                       </div>
                       <input type="hidden" name="OPENROUTER_REASONING_EFFORT" id="OPENROUTER_REASONING_EFFORT" value="__OR_REASONING_SEED__">
@@ -1586,7 +1585,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                       <label class="field-label" for="openrouter_sort_select">Host ranking</label>
                       <div class="cselect">
                         <select id="openrouter_sort_select" onchange="syncEffort('openrouter_sort')">
-                          <option value="">Backend default (latency)</option><option value="latency">latency - fastest host</option><option value="throughput">throughput - highest tokens/sec</option><option value="price">price - cheapest host</option>
+                          <option value="">Backend default (latency)</option><option value="latency">Latency: fastest host</option><option value="throughput">Throughput: most tokens a second</option><option value="price">Price: cheapest host</option>
                         </select>
                       </div>
                       <input type="hidden" name="OPENROUTER_PROVIDER_SORT" id="OPENROUTER_PROVIDER_SORT" value="__OR_SORT_SEED__">
@@ -1597,7 +1596,6 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 </div>
 
                 <div class="field-card row block" id="field-gemini">
-                  <p class="note">Backend default: <code>gemini-3.5-flash-lite</code>__GEMINI_SAVED_HINT__</p>
                   <div class="row-grid">
                     <div>
                       <label class="field-label" for="gemini_model_select">Model</label>
@@ -1610,7 +1608,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                       <label class="field-label" for="gemini_thinking_select">Thinking level</label>
                       <div class="cselect">
                         <select id="gemini_thinking_select" onchange="syncEffort('gemini')">
-                          <option value="">Backend default (minimal)</option><option value="minimal">minimal</option><option value="low">low</option><option value="medium">medium</option><option value="high">high</option>
+                          <option value="">Backend default (minimal)</option><option value="minimal">Minimal</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option>
                         </select>
                       </div>
                       <input type="hidden" name="GEMINI_THINKING_LEVEL" id="GEMINI_THINKING_LEVEL" value="__GEMINI_THINKING_SEED__">
@@ -1620,7 +1618,6 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 </div>
 
                 <div class="field-card row block" id="field-ollama">
-                  <p class="note">Backend default: <code>qwen2.5:1.5b-instruct</code>__OLLAMA_SAVED_HINT__ · runs on this computer, no key needed</p>
                   <div>
                     <label class="field-label" for="ollama_model_select">Model</label>
                     <div class="cselect"><select id="ollama_model_select" onchange="syncModelSelect('ollama')"></select></div>
@@ -1679,28 +1676,30 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
 
         <!-- ============================================================ speech -->
         <section class="view" id="view-polish" aria-labelledby="h_polish_page">
-          <header class="page-head"><h1 id="h_polish_page">Polish</h1><p>Light editing for your dictated text. Keep your meaning and your voice.</p></header>
+          <header class="page-head"><h1 id="h_polish_page">Polish</h1><p>Light editing for the text you select. It keeps your meaning and your voice.</p></header>
           <section class="sect" aria-labelledby="h_polish">
-            <div class="sect-label"><h2 id="h_polish">Text polish</h2></div>
+            <div class="sect-label"><h2 id="h_polish">How it works</h2></div>
             <ul class="group">
               <li class="row block">
-                <div class="row-text">
-                  <h3>Polish text</h3>
-                  <p><strong>Select text, press the shortcut, done.</strong> Your AI provider edits it using your Polish instructions.</p>
-                </div>
                 <ol class="flow" aria-label="How Polish works">
                   <li><span class="flow-n">1</span>Select text</li>
                   <li><span class="flow-n">2</span>Press <span class="keycaps" id="keycaps_polish_flow"></span></li>
                   <li><span class="flow-n">3</span>Text is replaced</li>
                 </ol>
                 <ul class="lead-list">
-                  <li><strong>No selection?</strong> Polish uses the whole field in supported editors.</li>
-                  <li><strong>Esc cancels.</strong> If the text changes during editing, Odicto keeps your changes.</li>
+                  <li><strong>No selection?</strong> Polish uses the whole field in editors that support it.</li>
+                  <li><strong>Esc cancels.</strong> If the text changes while Polish works, Odicto keeps your changes.</li>
                   <li><strong>Undo</strong> a replacement with your editor’s Undo command.</li>
-                  <li><strong>Terminal targets</strong> are skipped.</li>
+                  <li><strong>Terminal windows</strong> are left alone. Polish does not run in them.</li>
                 </ul>
                 <input type="hidden" name="POLISH_DICTATION" id="POLISH_DICTATION" value="false">
               </li>
+            </ul>
+          </section>
+
+          <section class="sect" aria-labelledby="h_polish_settings">
+            <div class="sect-label"><h2 id="h_polish_settings">Settings</h2></div>
+            <ul class="group">
               <li class="row row-keys">
                 <div class="row-text"><h3>Polish shortcut</h3><p>Change it on the Shortcuts page.</p></div>
                 <div class="row-ctl">
@@ -1722,9 +1721,9 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 </div>
               </li>
               <li class="row block">
-                <label class="field-label" for="POLISH_PROMPT">Polish instructions</label>
-                <textarea id="POLISH_PROMPT" name="POLISH_PROMPT" rows="4" aria-describedby="polish_prompt_help">__POLISH_PROMPT__</textarea>
-                <p class="note" id="polish_prompt_help">Tell the model how to edit your text. Leave blank for the standard polish.</p>
+                <label class="field-label" for="POLISH_PROMPT">Your editing notes</label>
+                <textarea id="POLISH_PROMPT" name="POLISH_PROMPT" rows="4" placeholder="Optional. Without notes, Polish fixes spelling, grammar and punctuation, drops fillers and false starts, and keeps your words and tone. Add a preference here, for example: keep it casual." aria-describedby="polish_prompt_help">__POLISH_PROMPT__</textarea>
+                <p class="note" id="polish_prompt_help">What you write here is added to the standard polish.</p>
               </li>
             </ul>
           </section>
@@ -3349,6 +3348,11 @@ function lightestOpenrouterEffort(spec) {
   }
   return 'low';
 }
+// The words for a level: sentence case, and "xhigh" in plain words. The values sent and saved stay as they are.
+var EFFORT_LABELS = { none: 'None (no thinking)', minimal: 'Minimal', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Maximum' };
+function effortLabel(level) {
+  return Object.prototype.hasOwnProperty.call(EFFORT_LABELS, level) ? EFFORT_LABELS[level] : level;
+}
 function filterOpenrouterEffort() {
   var hidModel = el('OPENROUTER_MODEL');
   var model = (hidModel && hidModel.value) || MODEL_DEFAULTS.openrouter;
@@ -3372,13 +3376,13 @@ function filterOpenrouterEffort() {
   var o0 = document.createElement('option');
   o0.value = (spec && spec.mandatory) ? 'none' : '';
   o0.textContent = (spec && spec.mandatory)
-    ? ('Fastest allowed (' + lightestOpenrouterEffort(spec) + ')')
+    ? ('Fastest allowed (' + effortLabel(lightestOpenrouterEffort(spec)).toLowerCase() + ')')
     : 'Backend default (none)';
   sel.appendChild(o0);
   allowed.forEach(function(e) {
     var o = document.createElement('option');
     o.value = e;
-    o.textContent = e === 'none' ? 'none (no thinking)' : e;
+    o.textContent = effortLabel(e);
     sel.appendChild(o);
   });
   if (current && allowed.indexOf(current) >= 0) {
@@ -3390,8 +3394,8 @@ function filterOpenrouterEffort() {
   if (note) {
     if (!model) note.textContent = 'Default is no thinking. Allowed levels load from OpenRouter for the selected model.';
     else if (!spec) note.textContent = 'The catalog has no reasoning data for this model yet. Test still skips levels the model rejects.';
-    else if (spec.mandatory) note.textContent = 'This model requires thinking. Allowed: ' + allowed.join(', ') + '.';
-    else note.textContent = 'Allowed: ' + allowed.join(', ') + '.';
+    else if (spec.mandatory) note.textContent = 'This model requires thinking. Allowed: ' + allowed.map(function (e) { return effortLabel(e).toLowerCase(); }).join(', ') + '.';
+    else note.textContent = 'Allowed: ' + allowed.map(function (e) { return effortLabel(e).toLowerCase(); }).join(', ') + '.';
   }
   refreshAllCustomSelects();
 }
