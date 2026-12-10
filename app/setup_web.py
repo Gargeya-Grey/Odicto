@@ -2107,7 +2107,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         cap = updates.get("LLM_MAX_TOKENS", "").strip()
         if cap and not re.fullmatch(r"[0-9]+", cap):
-            self._send(self._inject_token(_page("Enter zero or a positive whole number for maximum output tokens.", "err")))
+            self._send(self._inject_token(_page("Enter zero or a positive whole number for the longest answer.", "err")))
             return
 
         hotkey = updates.get("HOTKEY") or Config.HOTKEY

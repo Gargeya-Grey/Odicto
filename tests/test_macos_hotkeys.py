@@ -497,9 +497,13 @@ const window = {{
 }};
 function makeBtn(targetId) {{
   const classes = new Set();
+  const attrs = {{ 'data-record-for': targetId }};
   return {{
     textContent: 'Change',
-    getAttribute(name) {{ return name === 'data-record-for' ? targetId : null; }},
+    attrs,
+    getAttribute(name) {{ return name in attrs ? attrs[name] : null; }},
+    setAttribute(name, value) {{ attrs[name] = String(value); }},
+    removeAttribute(name) {{ delete attrs[name]; }},
     classList: {{
       add(c) {{ classes.add(c); }},
       remove(c) {{ classes.delete(c); }},
@@ -637,6 +641,19 @@ process.stdout.write(JSON.stringify(result));
         self.assertEqual(res["afterDistinct"]["hotkey"], "ctrl+shift+q")
         self.assertNotEqual(res["afterDistinct"]["aiHotkey"], "ctrl+shift+q")
         self.assertTrue(res["afterDistinct"]["aiHotkey"].endswith("+q"))
+
+    def test_js_recorder_tells_assistive_tech_it_is_listening_and_when_it_stops(self):
+        res = self._run_js_scenario("""
+          inputs.hotkey_live = { textContent: '' };
+          const btn = makeBtn('HOTKEY');
+          recordHotkey(btn);
+          const during = { pressed: btn.attrs['aria-pressed'], said: inputs.hotkey_live.textContent };
+          fire('keydown', { key: 'Escape', code: 'Escape' });
+          const after = { pressed: btn.attrs['aria-pressed'] || null, said: inputs.hotkey_live.textContent };
+          return { during, after };
+        """)
+        self.assertEqual(res["during"], {"pressed": "true", "said": "Press the new keys. Esc cancels."})
+        self.assertEqual(res["after"], {"pressed": None, "said": ""})
 
 
 if __name__ == "__main__":

@@ -139,24 +139,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09, setup clarity review 4: vocabulary strips Python's white space and does not normalise in the browser.
 # Every state changed by those script lines only.
 # 2026-12-10: merged with v1.12.0 (Cohere engine rows); every state is the union of both changes.
-_GOLDEN_PAGE_HASHES = {'admin_on': '5b0c26befaee592a8390083bd62134fc4160e50e67a71875be7495bba8c09180',
- 'admin_unavailable': 'e858cd07c0c2fabe0f09fe404a7b8bebaa0cc1e7b5b09979eae4331dfbd7888d',
- 'fresh_empty_env': '89da6f32fe46197b61e0df9808b59d9afb80214c1a1035b7ec9cefc1aabb6525',
- 'history_and_custom': 'a2f893b338e902e3880541a2c10d355ea51fa4fb6e8886ddcbdc040edcf91e5a',
- 'hotkey_short': 'a05c765b024c14d74588f93f50e56ff7dde51b01e1173b26dfed10c761682147',
- 'msg_err': '51ec32bbcfa61eca702ff1d576c033e9a92e704c005a3e75f6074f9a5319b954',
- 'msg_neutral': 'be04f746899a9556d1e45489c8b6aa46844397fc0c2d547b3dad16910719c838',
- 'msg_ok': '10ca64b027815db773e722b76d53a568d38f42236929f8517b67fea00e4c37fd',
- 'polish_enabled': '0e49acef105d5f00335e626973788555aacac060e075c8ca75dc53c77c373902',
- 'prompt_from_file': 'e0094a74273db932466e38412fa9710aab2f76013cf0bd4c98a4bab70e8f5467',
- 'prompt_from_inline_env': '2ffdd2bf0c5915999ec8b3ebc0ff96b16cc305fc1b9826b33efa142c678a079d',
- 'provider_gemini': 'ee954e31682b355302ca83737603533e9cabcb217b91a34b953186df274fe329',
- 'provider_groq': 'af69291e50768b7b4fe0c6b5d27762a36d6c6f941a96311ec946cbe8673fa64c',
- 'provider_meta': '8068b9b149b2951a968d842909248da049b019f02575e57e0486ce0dc9739903',
- 'provider_none': '89da6f32fe46197b61e0df9808b59d9afb80214c1a1035b7ec9cefc1aabb6525',
- 'provider_ollama': '9002f7a60673e36e68ba5d3d2987852af125751bd0b65098ed1e287dbf2d8f56',
- 'provider_openrouter': '72ea0c14cdbcb2121275e90917c354ca5d1f8ade8e125d12c25720bb5b4f163f',
- 'stt_gemini': 'c60022076d636f07fdab3545aca0b85c293c2a9b8591dfba06c45b2d27f97efb'}
+# 2026-12-10, setup page truth and accessibility (unit 1): honest unsaved bar, labelled controls, skip link, one keycap builder, neutral accent uses, a 3:1 control border, the Home leaf stays beside the Mac permission guide. Every state changed by those lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '9c63321e31423c6b56b684e4f47b1680898b771038e623eb762955c0277d72a8',
+ 'admin_unavailable': 'd9e7f480955c4a847af712fe9063539195a9ab8e4cf68ff66439e5828413409a',
+ 'fresh_empty_env': '4ed0edebe5e80070e40c2424c783ddefe9ec608df4a0e4ab03ffb48151d86d19',
+ 'history_and_custom': '361762020866b3c5b8ab8c783ff75d5663a473fa727137fcd38274b21111cb2d',
+ 'hotkey_short': 'c038e5948c3f61a5304cd311d7ef4ca6376f37203c1de7775c2afa431eeecf92',
+ 'msg_err': '70b4e8302b8fe0773044b9cc883a939661de6aac7e5ab5dc25d8a872ac9f09eb',
+ 'msg_neutral': '52930d550d1318925844f972a01df771f94b5009226b9f3e4e1ce2e714138fb7',
+ 'msg_ok': 'a52b0aad92c3cd05b420c99b658befc3f2dd763105b200094f97e379af8f42cc',
+ 'polish_enabled': '6b8653ca5e96629c21a3581a2670953fa8a6bbcda9ce65caf37327a422804e05',
+ 'prompt_from_file': '414591db184d95077b9b268a522d258746ba936399b8c532c7e89a0653273916',
+ 'prompt_from_inline_env': 'ff5be8782914973bcb2db0eca6b187fae259aa2355c4888d8a89efb28ffce595',
+ 'provider_gemini': '5d4377a12c813454d3b4b5640684878f94a3259dacffb81353dbc610735e0780',
+ 'provider_groq': 'b2489c35981522f187a558edc28f4e1a2c38ca6c66c8413b22bc080db0cfb43a',
+ 'provider_meta': '5b158081cb86f9aa25a696b1b5b987807884d639449b5d199b7439938437ce52',
+ 'provider_none': '4ed0edebe5e80070e40c2424c783ddefe9ec608df4a0e4ab03ffb48151d86d19',
+ 'provider_ollama': '68a530c9bac8646a0721245eec1a146dc1973b169f8e71897a7cef9b95aa18c8',
+ 'provider_openrouter': '092165545e44d4622821b22a4b2fa51cf3b8ae2eee7fb3cfb288de88a5995d69',
+ 'stt_gemini': 'b85b05ea3ae5fca62755c23cbabf57e4fb3b3705be6b9939abbc95e3efbae4bd'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

@@ -246,7 +246,7 @@ The server writes `--h` and `--k` into the page (no green flash on first paint).
 
   /* Derived */
   --hover:      color-mix(in srgb, var(--text) 4%, transparent);
-  --border-ctl: color-mix(in srgb, var(--text) 14%, transparent);
+  --border-ctl: color-mix(in srgb, var(--text) 40%, transparent);  /* a control's edge: 3:1 on every surface (WCAG 1.4.11) */
   --sel-line:   color-mix(in srgb, var(--accent) 45%, transparent);
   --well-in: inset 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 0 var(--rim);              /* the "well" */
   --halo:    0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft);               /* focus ring */
@@ -514,6 +514,9 @@ and two lines of text ("Running" / the microphone name).
 ```
 
 - Title 13.5 / 17, weight 500. Sub 12 / 16, `--muted`, one line with ellipsis.
+- The card is a **button** that opens Home (hover veil, press `scale .98`). The second line is hidden while Home
+  is showing (the hero already says it). Its `title` carries both lines, so the collapsed rail still says them. A
+  visually hidden `role="status"` line beside it announces a change of state.
 - The page polls `/status` every 4 s (60 s when the tab is hidden).
 
 ### 3.5 Page header and sections
@@ -710,6 +713,9 @@ When the value text changes it replays `swap-in` (180 ms, from `opacity 0; trans
 | `.muted` | `--glass-hi` | `--muted` |
 | `.warn` | 14 % warn | `--warn` |
 
+The accent means *this one* (principle 3). So a bullet or a step number is `--faint` / `--glass-hi`, a
+"Free tier" tag is a neutral hairline in `--muted`, and the Updates dot is the info dot (`--moon`).
+
 **Status marks use shape, not only colour:**
 
 | Mark | Shape |
@@ -764,7 +770,9 @@ at zoom 1.15 (the element is 239×71). The hero ignores the Size setting.
 The hero leaf is **identity, not telemetry**: it is always fully open and Listening (it never
 plays the entry, and it does not follow the real HUD state). The real status is told by the
 words, the chip and the run card. It follows the theme colour, the Waveform/Texture/Edge/Shape
-choices, and pauses when the tab is hidden or another page is shown.
+choices, and pauses when the tab is hidden or another page is shown. On a Mac that still needs a permission
+the leaf stays; the permission guide stacks **below** the row, and "Accessibility allowed." is muted text with
+an OK dot (the accent is not for a finished fact).
 
 **How-to cards** (3 columns, gap 12): glass, padding `18px 18px 20px`, gap 12. Each has an
 accent icon tile (16 px) + title (15/500), the **keycaps**, then a 13.5/20 `--muted`
@@ -830,9 +838,11 @@ All "floating" surfaces share one recipe:
   (`left: calc(var(--rail-w) + (100vw - var(--rail-w)) / 2)`, `translateX(-50%)`),
   width `min(752px, 100vw - rail - 48px)`. Inner: radius 16, padding `10px 10px 10px 18px`,
   `--float` at 90 %, `backdrop-filter: blur(16px)`. Content: hollow amber dot (8 px) +
-  "Unsaved changes" (13.5/500) + "· Save restarts Odicto" (`--muted`, 400), then Discard
+  "Unsaved changes" (13.5/500) + "· Save restarts Odicto" (`--muted`, 400; "· Save starts Odicto" while Odicto is
+  not running, because Save then launches it), then Discard
   (tertiary) and **Save** (primary). It **rises in**: `from opacity 0; translate(-50%, 16px)`, 320 ms.
-  It appears on the first edit (`input` or `change`) and never moves the page.
+  It appears when a field differs from what the page loaded with, and **hides again when every field is put
+  back**. It never moves the page.
 - **Toasts**: top-right, 20 px from the edges, width `min(380px, 100vw - 40px)`, 8 px gap.
   Radius 12, padding `12px 14px`, 13/18. A leading dot: info = `--moon`, ok = accent glow,
   error = red diamond. Enter 180 ms from `opacity 0; translateY(-6px)`. After **7 s** the toast
@@ -869,7 +879,15 @@ All "floating" surfaces share one recipe:
 - Text roles: `--text` for content, `--muted` for support text, `--faint` for hints only. (Contrast ratios were not measured for this file.)
 - Status never relies on colour alone (dot / ring / diamond shapes, plus text).
 - Hit targets: 40 px buttons, 40 px nav rows, 52×40 switch area, 44 px inputs, 32 px small buttons. Keycaps (26 px) are display only, not clickable.
-- `aria-live="polite"` on the run card, theme name, toasts.
+- `aria-live="polite"` on the run card's status line, the theme name, toasts, the Subtitles stage (`role="status"`;
+  it is rewritten only when the words change), the Subtitles result line and the shortcut recorder.
+- A **skip link** ("Skip to settings") is the first focusable thing. `document.title` follows the page
+  ("AI answers · Odicto"). A move to another page (not the first load) focuses its `h1` (`tabindex=-1`, no ring).
+- Every control that says only "Show", "Download", "Change" carries an `aria-label` that names its target. The
+  Show button swaps its word and its name together ("Hide Groq key"). Keycaps carry the key's name in words
+  (`aria-label` and tooltip: Backtick, Control, Up arrow), never the config code.
+- A shortcut capture sets `aria-pressed="true"` on its button and says "Press the new keys. Esc cancels."
+- A failed Subtitles job moves focus to its heading; a finished one says "Subtitles ready, N lines".
 
 ### 3.20 Behaviour: the small interactions
 
@@ -920,7 +938,9 @@ These details are where the page feels finished. Each has a *reason*; keep the r
 - "Get a key" is an accent link at the far right of the same line.
 
 **Unsaved changes**
-- Any real edit shows the **save bar**. Edits that change no setting (menu search boxes, the Admin
+- Any real edit shows the **save bar**, and putting every value back hides it: the page keeps a snapshot of
+  every named field at load and compares on each edit. The theme and the pill style are fields, so they
+  count while they differ. Edits that change no setting (menu search boxes, the Admin
   switch which applies at once) are marked `data-nodirty` and stay silent. A finished
   hotkey capture that changed the chord does raise the bar.
 - **Save** turns into a spinner + "Saving" and disables, so a double click cannot double-submit.
@@ -930,13 +950,15 @@ These details are where the page feels finished. Each has a *reason*; keep the r
 **Provider cards (a radio group, built from buttons)**
 - Only the chosen card is in the tab order (roving `tabindex`). Arrow keys move *and* choose,
   wrapping at the ends, like native radios.
-- Each card's footer dot reflects its key: green dot "key saved" or hollow amber ring "no key".
+- Each card's footer dot reflects its key: green dot "Key saved", or "No key". Only the **chosen** card shows the
+  hollow amber ring for a missing key; an unchosen card without one shows the plain neutral dot.
   It reads the key field as it is now, so a key typed but not yet saved already counts.
   Ollama always shows "no key needed"; None says "no AI replies".
 - Choosing a provider shows only **its** model fields (`field-card`, 180 ms `page-in`) and
   hides the rest. **None** hides the whole Model and Options area and shows a quiet notice, and
-  disables "Test connection". The page never shows fields that cannot matter.
-- If the chosen provider lacks a key, the Model heading shows an inline accent link, "Add a
+  disables "Test connection". The page never shows fields that cannot matter. "Test connection" is also
+  disabled, with the hint "Add a key to test", while the chosen provider has no saved or typed key.
+- If the chosen provider lacks a key, the Model heading shows an inline accent link, "Add your
   Gemini key", which jumps to Connections and **focuses that field** after 60 ms.
 - Model history appears as chips (mono) for the providers that keep one (Groq does not). Click a
   chip to use it. The "×" removes it. A successful connection test quietly *remembers* the model
@@ -977,7 +999,9 @@ Examples: "2 of 4 keys / Groq, Gemini", "Gemini / needs a key", "Ctrl + ` / Long
   example "Fastest allowed (low)"). While the catalog has no entry for the chosen model, the
   list shows every option unfiltered.
 - Polish has its own list whose first option is "Use AI answers model", with a live summary line:
-  "Follows AI answers: …" or "Polish uses …". A small chip names the provider it borrows.
+  "Follows AI answers: …" or "Polish uses …". A small chip names the provider it borrows. With no provider
+  the chip is amber ("No provider"), the Polish nav item takes the hollow amber ring, and the summary says "Polish
+  needs an AI provider." with an inline link, "Choose an AI provider", to that page.
 - Gemini's Smart / Verbatim: the switch flips a small chip in the row title (`Smart` accent,
   `Verbatim` muted).
 
