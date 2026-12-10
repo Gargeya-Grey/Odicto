@@ -195,6 +195,17 @@ _WHISPER_MODEL_CHOICES = (
 )
 
 
+def _registry_name(model_id: str) -> str:
+    """The Local models list's name for a model it knows, so the two lists can never name one model twice."""
+    try:
+        import local_models
+
+        model = local_models.get_model(model_id)
+    except Exception:  # the label must never stop the page
+        return ""
+    return model.label if model is not None else ""
+
+
 def _download_size_text(model_id: str) -> str:
     """"75 MB" or "1.6 GB" for a model of the Local models registry, else an empty string."""
     try:
@@ -218,6 +229,7 @@ def _whisper_model_options(current: str) -> str:
         safe = html.escape(chosen)
         lines.append(f'<option value="{safe}" selected>{safe}</option>')
     for value, name, note, gpu in _WHISPER_MODEL_CHOICES:
+        name = _registry_name(value) or name
         selected = " selected" if value == chosen else ""
         size = _download_size_text(value)
         label = f"{name} \u00b7 {size}" if size else name

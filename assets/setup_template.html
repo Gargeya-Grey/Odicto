@@ -2524,7 +2524,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
 
 <div class="toast-region" id="toast_region" role="status" aria-live="polite">__SERVER_STATUS__</div>
 <div id="reset_overlay" class="prompt-overlay" hidden>
-  <div class="dialog-panel" role="alertdialog" aria-modal="true" aria-labelledby="reset_title" aria-describedby="reset_body">
+  <div class="dialog-panel" tabindex="-1" role="alertdialog" aria-modal="true" aria-labelledby="reset_title" aria-describedby="reset_body">
     <h2 class="dialog-title" id="reset_title">Reset everything?</h2>
     <div id="reset_body">
       <p class="dialog-lede">This puts Odicto back to how it was when you installed it. It cannot be undone.</p>
@@ -3636,7 +3636,7 @@ function setMeter(meter, value, sub, tone) {
 function updateMeters() {
   var savedKeys = Object.keys(KEY_LABELS).filter(function (id) { return !!(el(id) || {}).value; });
   setMeter('keys', savedKeys.length + ' of ' + Object.keys(KEY_LABELS).length + ' keys',
-    savedKeys.length ? savedKeys.map(function (id) { return KEY_LABELS[id]; }).join(', ') : 'No key',
+    savedKeys.length ? savedKeys.map(function (id) { return KEY_LABELS[id]; }).join(', ') : 'Local dictation needs none',
     savedKeys.length ? 'ok' : '');
 
   var hidden = el('LLM_PROVIDER');
@@ -3702,7 +3702,7 @@ function keyName(part) {
 }
 // What a screen reader should say for a key. The caps show short marks (`, an arrow); the tooltip and the name use words.
 var KEY_SPOKEN = { grave: 'Backtick', ctrl: 'Control', control: 'Control', shift: 'Shift', alt: IS_MAC ? 'Option' : 'Alt', option: 'Option',
-  cmd: IS_MAC ? 'Command' : 'Windows', command: 'Command', windows: 'Windows', win: 'Windows', space: 'Space', esc: 'Escape', enter: 'Enter', tab: 'Tab',
+  cmd: IS_MAC ? 'Command' : 'Windows', command: IS_MAC ? 'Command' : 'Windows', windows: 'Windows', win: 'Windows', space: 'Space', esc: 'Escape', enter: 'Enter', tab: 'Tab',
   page_up: 'Page Up', page_down: 'Page Down', caps_lock: 'Caps Lock', up: 'Up arrow', down: 'Down arrow', left: 'Left arrow', right: 'Right arrow',
   '-': 'Minus', '=': 'Equals', '[': 'Left bracket', ']': 'Right bracket', '\\': 'Backslash', ';': 'Semicolon', "'": 'Apostrophe',
   ',': 'Comma', '.': 'Period', '/': 'Slash', backspace: 'Backspace', delete: 'Delete', home: 'Home', end: 'End' };
@@ -5357,7 +5357,13 @@ function subRemember(id) {
 // of the engine list that lands while the prompt is open can never change what "Yes" agrees to.
 function subSnapshot(engine) {
   return Object.freeze({ id: engine.id, kind: engine.kind, label: engine.label || '', provider: engine.provider || '',
-    destination: engine.destination || '', privacy: engine.privacy || '', bills: engine.bills || '' });
+    destination: engine.destination || '', destination_custom: !!engine.destination_custom,
+    privacy: engine.privacy || '', bills: engine.bills || '' });
+}
+// Who receives the audio, in words: the provider, or the address itself when a custom address replaces the provider's own.
+function subRecipient(engine) {
+  if (engine.destination_custom && engine.destination) return engine.destination.replace(/^https:\/\//, '');
+  return engine.provider || engine.label || 'this engine';
 }
 // Whether the fresh engine list still sends audio to the origin the open question named.
 function subSnapshotHolds(snapshot, engines) {
@@ -5503,7 +5509,7 @@ function subDropHint(engine, consented) {
   if (!engine) return 'Choose a speech engine above.';
   if (!engine.ready) return 'Choose an engine that is ready to start.';
   if (engine.kind !== 'cloud') return 'Stays on this computer.';
-  return 'Audio goes to ' + (engine.provider || 'the engine') + (consented ? '' : ' after you confirm') + '. Video never leaves this computer.';
+  return 'Audio goes to ' + subRecipient(engine) + (consented ? '' : ' after you confirm') + '. Video never leaves this computer.';
 }
 function subRenderDropHint() {
   var engine = subEngine(SUB.engineId);
@@ -5564,7 +5570,7 @@ function subStart(file, engineId) {
   if (snapshot.kind === 'cloud' && !subConsented(subConsentId(snapshot))) {
     SUB.pending = { file: file, snapshot: snapshot };
     el('sub_consent_file').textContent = SUB.name;
-    el('sub_consent_title').textContent = 'Send the audio to ' + (snapshot.provider || snapshot.label || 'this engine') + '?';
+    el('sub_consent_title').textContent = 'Send the audio to ' + subRecipient(snapshot) + '?';
     el('sub_consent_text').textContent = snapshot.privacy + ' ' + snapshot.bills;
     el('sub_consent_origin').textContent = snapshot.destination || snapshot.provider;
     subView('consent');

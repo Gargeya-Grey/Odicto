@@ -152,24 +152,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-10: the Gemini speech option says "Gemini Transcribe 1" (was "Gemini 3.5 Transcribe"). With only that
 # label reverted, every state reproduced its old golden.
 # 2026-12-10: merged with v1.12.2 (Gemini Transcribe 1 label); every state is the union of both changes.
-_GOLDEN_PAGE_HASHES = {'admin_on': '9403c17721635febdba6a4862bd14bebaf5c49071168e6dc556c9ca850aa87a0',
- 'admin_unavailable': '1683000d39ee9b4bd8f715b193f2cffd786628c57131aa3d04965d3638d1cc3b',
- 'fresh_empty_env': 'ac6286f4152c4254410669537cee59b462373c4e12edb0fe64216e5a72357a74',
- 'history_and_custom': '2d517114e52c69837e23aa75f2966133ea88fc21c9370ccbe8c45d5892d49c3d',
- 'hotkey_short': 'b1fe048498ebaff9196e8f28e2b1c1f514d3ce835f9f7107a45dc12c887c211a',
- 'msg_err': '57253de01aceb283cf6f8f178c94f596c48ab758dd5457d9c3967e76117b2fab',
- 'msg_neutral': '536cf8e5f0efb42675c7dabd1a084d3360b17fe8141f9af5488c02fa7806e1de',
- 'msg_ok': 'dbd928c490d52e50039cc64a4fd9a75538bff1ae450c8c6ea2bbbd034e7fe8de',
- 'polish_enabled': '2de88716de94fb95b427ffbf6b4b58f9257bbeac1356c0a653f600914ad9c5ca',
- 'prompt_from_file': '6e4888c22e7769faa7ee36d9dbffd8d67f521441c0bb9786cb5264081586498c',
- 'prompt_from_inline_env': '70266dd55ba6558ea9bfca047b0c07c5f45bce8a4c077313af35dedb21d431d1',
- 'provider_gemini': '471df2f88805718a2e203c803e3980ad2b08378bac08498b1e205f2370d05386',
- 'provider_groq': 'e3f385ed43b61647f33344bd14973a889b993cf7e61ff40c809917910050256d',
- 'provider_meta': '6d64a45041e8f28061ab0403754a70d3f500c8882862c15277210132db5aa9a7',
- 'provider_none': 'ac6286f4152c4254410669537cee59b462373c4e12edb0fe64216e5a72357a74',
- 'provider_ollama': '379308f63f4289072cd01143ce6bf6ab577d594487b88894e5478ae202a3443e',
- 'provider_openrouter': '64a0c55758d64fc6e1997bb590529c2adbee006a0392fc1bc6deb1ea3cc26a17',
- 'stt_gemini': 'dcd45e6ac154f83aa8223fc49422b8f4ad51cffe62d398dd38e1a89278784a57'}
+# 2026-12-10, setup review fixes: the consent question names a custom address, the Reset dialog keeps focus, one model name, the spoken Windows key, the Home key line. Every state changed by those lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'd242f6ca57e7eb827aa638aa6dab572dbdea678f7c09694a334c82dd7c4511de',
+ 'admin_unavailable': '4ff5f63a5d25b0721d0eb0dc14e624dffb573f0f1ff980fe53c524ae6aab77d5',
+ 'fresh_empty_env': '277ec05c044dbeecb60a1ee537c6e952d7fbbfbd9bead7a65dd4a55618acff98',
+ 'history_and_custom': 'b63ce6cacfd9d806f8db4de6c0c0445532018a6afeef1a37515910016b37d61c',
+ 'hotkey_short': '5b677403b9589e578a1c608209de224a064a8b8b9adbe8a8ca12595a335fc820',
+ 'msg_err': '327de2a4ba668eb09a7583d09a5dc93a2958f337ac308c764cc31db2c5098d50',
+ 'msg_neutral': 'b30abc69d0ae2ba547997b85b02df519a1d1d1af5e85c2b0c77c309297d204ba',
+ 'msg_ok': 'a3ec7a57b2ebbc893c40b88a0c4094602a5b89030520f9bc1343c92a469ec72e',
+ 'polish_enabled': 'b0f3a39f9d379df3005ef15f21a1e92236bafa5a737355dbf6261bf8cb534b0a',
+ 'prompt_from_file': '9c9a5b4e863c8951de9942a36de6128b190b93afe567190501cf8b528a31cbfc',
+ 'prompt_from_inline_env': '702ddd126ec1a6cb6e2f2f0c525e3a6c637f7efee5104aeee4d5c8245c21abd1',
+ 'provider_gemini': '1a05b46908401945afcadc6793a5b214ccad80711a63caf1a820db74eb0fbc25',
+ 'provider_groq': '5cdb3e3622493f976c5b36895ebd2934f919c9fee7b9b74a0a937bbd265cc725',
+ 'provider_meta': 'f897a1eb641e0cc243dc56d3b2eae7b2725795dceaa9070ccb540e60f51588b6',
+ 'provider_none': '277ec05c044dbeecb60a1ee537c6e952d7fbbfbd9bead7a65dd4a55618acff98',
+ 'provider_ollama': '700105d13d2056786b8820baf7690f8c1d5e676dbbc35fd33845d83c5409a38c',
+ 'provider_openrouter': '9ef82bee994652ddd8031727b229e9bf6162d5d7e02373a703bc2a2d0a4a0bb2',
+ 'stt_gemini': '23101333ffb496ded71a34b328d854847106c7abc92b256a172b33135d3b8919'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

@@ -145,7 +145,7 @@ console.log(JSON.stringify([bar.hidden, DIRTY]));""")
 @unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
 class TestDropZoneLineFollowsTheEngine(unittest.TestCase):
     def hint(self, engine: str, consented: str) -> str:
-        return run_node(functions("subDropHint") + "\nconsole.log(JSON.stringify(subDropHint(%s, %s)));" % (engine, consented))
+        return run_node(functions("subDropHint", "subRecipient") + "\nconsole.log(JSON.stringify(subDropHint(%s, %s)));" % (engine, consented))
 
     def test_local_stays_on_this_computer(self):
         self.assertEqual(self.hint("{ready: true, kind: 'local'}", "false"), "Stays on this computer.")
@@ -153,6 +153,10 @@ class TestDropZoneLineFollowsTheEngine(unittest.TestCase):
     def test_cloud_names_the_provider_and_the_confirmation(self):
         self.assertEqual(self.hint("{ready: true, kind: 'cloud', provider: 'Groq'}", "false"),
                          "Audio goes to Groq after you confirm. Video never leaves this computer.")
+
+    def test_a_custom_address_is_named_instead_of_the_provider(self):
+        self.assertEqual(self.hint("{ready: true, kind: 'cloud', provider: 'Groq', destination: 'https://proxy.example', destination_custom: true}", "false"),
+                         "Audio goes to proxy.example after you confirm. Video never leaves this computer.")
 
     def test_a_confirmed_cloud_engine_does_not_promise_a_question_that_will_not_come(self):
         self.assertEqual(self.hint("{ready: true, kind: 'cloud', provider: 'Google'}", "true"),
@@ -179,6 +183,14 @@ class TestKeysHaveHumanNames(unittest.TestCase):
         source = ("var IS_MAC = false;\n" + names + functions("keyName") + spoken
                   + "\nconsole.log(JSON.stringify(['grave', 'ctrl', 'esc', 'up', 'f6', 'x', 'page_up'].map(keySpoken)));")
         self.assertEqual(run_node(source), ["Backtick", "Control", "Escape", "Up arrow", "F6", "X", "Page Up"])
+
+    def test_the_spoken_name_is_the_key_on_the_keycap_on_every_system(self):
+        names = TEMPLATE[TEMPLATE.index("var KEY_NAMES"):TEMPLATE.index("(function() {\n  var note = el('hotkey_foot_note');")]
+        spoken = TEMPLATE[TEMPLATE.index("var KEY_SPOKEN"):TEMPLATE.index("function keyLabel(")]
+        for is_mac, cap, word in (("false", "Win", "Windows"), ("true", "Cmd", "Command")):
+            source = ("var IS_MAC = %s;\n" % is_mac + names + functions("keyName") + spoken
+                      + "\nconsole.log(JSON.stringify(['cmd', 'command'].map(function (k) { return [keyName(k), keySpoken(k)]; })));")
+            self.assertEqual(run_node(source), [[cap, word], [cap, word]])
 
     def test_every_keycap_goes_through_one_builder(self):
         self.assertEqual(len(re.findall(r"createElement\('kbd'\)", SCRIPT)), 1)

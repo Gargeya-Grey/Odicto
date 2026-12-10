@@ -227,7 +227,7 @@ class TestSubtitlesView(unittest.TestCase):
         self.assertIn(">Send the audio<", consent)
         self.assertNotIn("Choose another", consent)
         self.assertIn('<code id="sub_consent_origin"></code>', consent)
-        self.assertIn("'Send the audio to ' + (snapshot.provider", SCRIPT)
+        self.assertIn("'Send the audio to ' + subRecipient(snapshot) + '?'", SCRIPT)
 
     def test_the_failure_section_is_named_for_what_happened(self):
         self.assertIn('<h2 id="h_sub_fail">Not finished</h2>', self.SUB)
@@ -514,6 +514,8 @@ class TestResetDialog(unittest.TestCase):
 
     def test_it_is_an_in_page_alert_dialog_with_a_danger_button_and_the_full_list(self):
         self.assertIn('role="alertdialog" aria-modal="true"', self.DIALOG)
+        # A click on the dialog's own text must keep focus inside it, so Tab and Esc still reach its handler.
+        self.assertIn('<div class="dialog-panel" tabindex="-1" role="alertdialog"', self.DIALOG)
         self.assertIn('aria-labelledby="reset_title"', self.DIALOG)
         self.assertIn('class="btn danger" id="reset_confirm">Reset everything<', self.DIALOG)
         text = visible_text(self.DIALOG)
