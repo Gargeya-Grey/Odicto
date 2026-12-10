@@ -415,7 +415,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 }
 .sect-label h2::before { content: ''; flex: none; width: 2px; height: 11px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 6px var(--glow); }
 .sect-label .sect-note { font-size: 12.5px; color: var(--faint); }
-.sect-foot { margin-top: 10px; padding: 0 4px; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.sect-foot { margin-top: 10px; padding: 0 4px; max-width: 60ch; font-size: 12.5px; line-height: 18px; color: var(--muted); }
 .sect-foot + .sect-foot { margin-top: 6px; }
 
 /* Glass: a translucent tint, a light top rim, a faint grain */
@@ -1264,13 +1264,13 @@ button.cue-time:active { transform: scale(0.97); }
       <span class="nav-pill" aria-hidden="true"></span>
       <button type="button" class="nav-item" data-view="overview" title="Home" aria-current="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg><span class="nav-label">Home</span><span class="nav-dot" id="nav_dot_overview"></span></button>
       <button type="button" class="nav-item" data-view="connections" title="Connections"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r="1"/></svg><span class="nav-label">Connections</span><span class="nav-dot" id="nav_dot_keys"></span></button>
-      <button type="button" class="nav-item" data-view="ai" title="AI answers"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/></svg><span class="nav-label">AI answers</span><span class="nav-dot" id="nav_dot_ai"></span></button>
+      <button type="button" class="nav-item" data-view="ai" title="AI"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/></svg><span class="nav-label">AI</span><span class="nav-dot" id="nav_dot_ai"></span></button>
       <button type="button" class="nav-item" data-view="speech" title="Speech"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></svg><span class="nav-label">Speech</span><span class="nav-dot" id="nav_dot_speech"></span></button>
       <button type="button" class="nav-item" data-view="polish" title="Polish"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1 12-12-3-3L5 16z"/></svg><span class="nav-label">Polish</span><span class="nav-dot" id="nav_dot_polish"></span></button>
       <button type="button" class="nav-item" data-view="subtitles" title="Subtitles"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="5" width="19" height="14" rx="2.5"/><path d="M7 12h3M13 12h4M7 15.5h6M15.5 15.5h1.5"/></svg><span class="nav-label">Subtitles</span></button>
       <button type="button" class="nav-item" data-view="controls" title="Shortcuts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></svg><span class="nav-label">Shortcuts</span><span class="nav-dot" id="nav_dot_controls"></span></button>
       <button type="button" class="nav-item" data-view="appearance" title="Appearance"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/></svg><span class="nav-label">Appearance</span></button>
-      <button type="button" class="nav-item" data-view="prompt" title="Prompt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg><span class="nav-label">Prompt</span><span class="nav-dot" id="nav_dot_prompt"></span></button>
+      <button type="button" class="nav-item" data-view="prompt" title="AI prompt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg><span class="nav-label">AI prompt</span><span class="nav-dot" id="nav_dot_prompt"></span></button>
       <button type="button" class="nav-item" data-view="updates" title="Updates"__UPDATES_HIDDEN__><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span class="nav-label">Updates</span><span class="nav-dot" id="updates_dot" hidden aria-hidden="true"></span></button>
       <button type="button" class="nav-item" data-view="system" title="System"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span class="nav-label">System</span><span class="nav-dot" id="nav_dot_system"></span></button>
     </nav>
@@ -1373,10 +1373,10 @@ button.cue-time:active { transform: scale(0.97); }
             <div class="sect-label"><h2 id="h_setup">Your setup</h2></div>
             <ul class="group">
               <li><button type="button" class="rowbtn meter" data-goto="connections"><span class="meter-label">Connections</span><span class="meter-main"><span class="meter-value" id="meter_keys_value">-</span><span class="meter-sub" id="meter_keys_sub">-</span></span><span class="dot" id="meter_keys_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
-              <li><button type="button" class="rowbtn meter" data-goto="ai"><span class="meter-label">AI answers</span><span class="meter-main"><span class="meter-value" id="meter_ai_value">-</span><span class="meter-sub" id="meter_ai_sub">-</span></span><span class="dot" id="meter_ai_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
+              <li><button type="button" class="rowbtn meter" data-goto="ai"><span class="meter-label">AI</span><span class="meter-main"><span class="meter-value" id="meter_ai_value">-</span><span class="meter-sub" id="meter_ai_sub">-</span></span><span class="dot" id="meter_ai_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
               <li><button type="button" class="rowbtn meter" data-goto="speech"><span class="meter-label">Speech</span><span class="meter-main"><span class="meter-value" id="meter_speech_value">-</span><span class="meter-sub" id="meter_speech_sub">-</span></span><span class="dot" id="meter_speech_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
               <li><button type="button" class="rowbtn meter" data-goto="controls"><span class="meter-label">Shortcuts</span><span class="meter-main"><span class="meter-value" id="meter_controls_value">-</span><span class="meter-sub" id="meter_controls_sub">-</span></span><span class="dot" id="meter_controls_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
-              <li><button type="button" class="rowbtn meter" data-goto="prompt"><span class="meter-label">Prompt</span><span class="meter-main"><span class="meter-value" id="meter_prompt_value">-</span><span class="meter-sub" id="meter_prompt_sub">-</span></span><span class="dot" id="meter_prompt_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
+              <li><button type="button" class="rowbtn meter" data-goto="prompt"><span class="meter-label">AI prompt</span><span class="meter-main"><span class="meter-value" id="meter_prompt_value">-</span><span class="meter-sub" id="meter_prompt_sub">-</span></span><span class="dot" id="meter_prompt_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
             </ul>
           </section>
         </section>
@@ -1385,45 +1385,42 @@ button.cue-time:active { transform: scale(0.97); }
         <section class="view" id="view-connections" aria-labelledby="h_connections">
           <header class="page-head">
             <h1 id="h_connections">Connections</h1>
-            <p><strong>Every API key in one place.</strong> Odicto sends audio and text straight from this computer to the provider you choose.</p>
-            <ul class="lead-list">
-              <li><strong>A saved key is never shown again.</strong> Type a new one to replace it.</li>
-            </ul>
+            <p><strong>Every API key in one place.</strong> Odicto sends audio and text straight from this computer to the provider you choose. A saved key is never shown again; type a new one to replace it.</p>
           </header>
 
           <section class="sect" aria-labelledby="h_keys">
             <div class="sect-label"><h2 id="h_keys">API keys</h2></div>
             <ul class="group">
               <li class="row block">
-                <div class="key-head"><span class="key-name">Groq</span><span class="tier-tag">Free tier</span><span class="chip muted" id="key_chip_GROQ_API_KEY">Not set</span><span class="key-uses">Speech, AI answers</span><a class="key-get" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get a key</a></div>
+                <div class="key-head"><span class="key-name">Groq</span><span class="tier-tag">Free tier</span><span class="chip muted" id="key_chip_GROQ_API_KEY">No key</span><span class="key-uses">Speech, AI</span><a class="key-get" href="https://console.groq.com/keys" target="_blank" rel="noopener noreferrer">Get a key</a></div>
                 <div class="key-input">
                   <input type="password" name="GROQ_API_KEY" id="GROQ_API_KEY" value="__GROQ_KEY__" data-saved="__GROQ_KEY_SAVED__" placeholder="Paste your Groq API key" autocomplete="off" spellcheck="false" aria-label="Groq API key">
                   <button type="button" class="reveal-btn" data-reveal="GROQ_API_KEY" aria-label="Show Groq key">Show</button>
                 </div>
               </li>
               <li class="row block">
-                <div class="key-head"><span class="key-name">Google Gemini</span><span class="tier-tag">Free tier</span><span class="chip muted" id="key_chip_GEMINI_API_KEY">Not set</span><span class="key-uses">Speech, live captions, AI answers</span><a class="key-get" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get a key</a></div>
+                <div class="key-head"><span class="key-name">Google Gemini</span><span class="tier-tag">Free tier</span><span class="chip muted" id="key_chip_GEMINI_API_KEY">No key</span><span class="key-uses">Speech, live captions, AI</span><a class="key-get" href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer">Get a key</a></div>
                 <div class="key-input">
                   <input type="password" name="GEMINI_API_KEY" id="GEMINI_API_KEY" value="__GEMINI_KEY__" data-saved="__GEMINI_KEY_SAVED__" placeholder="Paste your Gemini API key" autocomplete="off" spellcheck="false" aria-label="Gemini API key">
                   <button type="button" class="reveal-btn" data-reveal="GEMINI_API_KEY" aria-label="Show Gemini key">Show</button>
                 </div>
               </li>
               <li class="row block">
-                <div class="key-head"><span class="key-name">OpenRouter</span><span class="tier-tag">Free tier</span><span class="chip muted" id="key_chip_OPENROUTER_API_KEY">Not set</span><span class="key-uses">AI answers, speech</span><a class="key-get" href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">Get a key</a></div>
+                <div class="key-head"><span class="key-name">OpenRouter</span><span class="tier-tag">Free tier</span><span class="chip muted" id="key_chip_OPENROUTER_API_KEY">No key</span><span class="key-uses">Speech, AI</span><a class="key-get" href="https://openrouter.ai/keys" target="_blank" rel="noopener noreferrer">Get a key</a></div>
                 <div class="key-input">
                   <input type="password" name="OPENROUTER_API_KEY" id="OPENROUTER_API_KEY" value="__OR_KEY__" data-saved="__OR_KEY_SAVED__" placeholder="Paste your OpenRouter key" autocomplete="off" spellcheck="false" aria-label="OpenRouter API key">
                   <button type="button" class="reveal-btn" data-reveal="OPENROUTER_API_KEY" aria-label="Show OpenRouter key">Show</button>
                 </div>
               </li>
               <li class="row block">
-                <div class="key-head"><span class="key-name">Meta</span><span class="chip muted" id="key_chip_META_API_KEY">Not set</span><span class="key-uses">AI answers</span></div>
+                <div class="key-head"><span class="key-name">Meta</span><span class="chip muted" id="key_chip_META_API_KEY">No key</span><span class="key-uses">AI</span></div>
                 <div class="key-input">
                   <input type="password" name="META_API_KEY" id="META_API_KEY" value="__META_KEY__" data-saved="__META_KEY_SAVED__" placeholder="Paste your Meta API key" autocomplete="off" spellcheck="false" aria-label="Meta API key">
                   <button type="button" class="reveal-btn" data-reveal="META_API_KEY" aria-label="Show Meta key">Show</button>
                 </div>
               </li>
             </ul>
-            <p class="sect-foot" id="free_tier_note">Groq, Gemini and OpenRouter each have a free tier. Save more than one of these keys and Odicto moves to another saved provider when one hits its rate limit, for speech and for AI answers.</p>
+            <p class="sect-foot" id="free_tier_note">Groq, Gemini and OpenRouter each have a free tier. Save more than one of these keys and Odicto moves to another saved provider when one hits its rate limit, for speech and for AI.</p>
             <p class="sect-foot">Quotes around a pasted key are fine; Odicto removes them. Ollama runs on this computer and needs no key.</p>
           </section>
         </section>
@@ -1431,8 +1428,8 @@ button.cue-time:active { transform: scale(0.97); }
         <!-- ================================================================ ai -->
         <section class="view" id="view-ai" aria-labelledby="h_ai">
           <header class="page-head">
-            <h1 id="h_ai">AI answers</h1>
-            <p>The model that answers when you use the AI shortcut, and polishes dictation when you turn that on. Speech recognition is set on the Speech page.</p>
+            <h1 id="h_ai">AI</h1>
+            <p>Choose the AI that powers Ask AI and Polish. Speech recognition is set on the Speech page.</p>
           </header>
           <input type="hidden" name="LLM_PROVIDER" id="LLM_PROVIDER" value="__PROVIDER__">
 
@@ -1468,10 +1465,10 @@ button.cue-time:active { transform: scale(0.97); }
                 <button type="button" class="provider-card" role="radio" data-value="none" aria-checked="false">
                   <span class="pc-top"><span class="pc-name">None</span><span class="pc-radio"></span></span>
                   <span class="pc-hint">Raw dictation only</span>
-                  <span class="pc-meta"><span class="dot"></span><span>No AI replies</span></span>
+                  <span class="pc-meta"><span class="dot"></span><span>Ask AI is off</span></span>
                 </button>
               </div>
-              <div id="none-note" class="notice"><strong>Raw dictation only.</strong> Pick a provider to turn on AI answers.</div>
+              <div id="none-note" class="notice"><strong>Raw dictation only.</strong> Pick a provider to turn on Ask AI and Polish.</div>
             </div>
           </section>
 
@@ -1668,7 +1665,7 @@ button.cue-time:active { transform: scale(0.97); }
                     <input type="text" id="polish_model_custom" placeholder="provider/model-name" spellcheck="false" autocapitalize="off" autocomplete="off" oninput="syncPolishCustomModel()">
                   </div>
                   <p class="note model-summary" id="polish_model_summary" aria-live="polite"></p>
-                  <p class="note model-help">Uses the provider and key from AI answers. Your model choice stays separate.</p>
+                  <p class="note model-help">Uses the provider and key from the AI page. Your model choice stays separate.</p>
                 </div>
               </li>
               <li class="row block">
@@ -1684,7 +1681,7 @@ button.cue-time:active { transform: scale(0.97); }
         <section class="view" id="view-speech" aria-labelledby="h_speech">
           <header class="page-head">
             <h1 id="h_speech">Speech</h1>
-            <p><strong>Choose your microphone and speech engine.</strong> They serve dictation, AI answers and live captions.</p>
+            <p><strong>Choose your microphone and speech engine.</strong> They turn your voice into text for dictation, Ask AI and live captions.</p>
             <ul class="lead-list">
               <li><strong>If cloud speech fails,</strong> Odicto keeps the audio in memory so <kbd data-live-key="RECOVER_HOTKEY">F9</kbd> can bring it back.</li>
               <li><strong>Local Whisper backup</strong> is opt-in. Turn it on to transcribe on this computer instead.</li>
@@ -1781,7 +1778,7 @@ button.cue-time:active { transform: scale(0.97); }
                     <option value="x-ai/grok-stt-1.0"></option>
                   </datalist>
                 </div>
-                <p class="note">Only for speech, including Grok speech models such as <code>x-ai/grok-stt-1.0</code>. The chat model on AI answers stays separate.</p>
+                <p class="note">Only for speech, including Grok speech models such as <code>x-ai/grok-stt-1.0</code>. The AI model on the AI page stays separate.</p>
               </li>
             </ul>
           </section>
@@ -2137,7 +2134,7 @@ button.cue-time:active { transform: scale(0.97); }
                 </div>
               </li>
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="AI_HOTKEY">Ask AI</label></h3><p><strong>Starts a fresh AI answer.</strong> Selected text goes along as context.</p></div>
+                <div class="row-text"><h3><label for="AI_HOTKEY">Ask AI</label></h3><p><strong>Asks the AI a fresh question.</strong> Selected text goes along as context.</p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_ai"></span>
                   <input type="text" name="AI_HOTKEY" id="AI_HOTKEY" value="__AI_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
@@ -2361,7 +2358,7 @@ button.cue-time:active { transform: scale(0.97); }
         <section class="view" id="view-prompt" aria-labelledby="h_prompt">
           <header class="page-head">
             <h1 id="h_prompt">AI prompt</h1>
-            <p><strong>Instructions for AI answers,</strong> not for the transcriber.</p>
+            <p><strong>The instructions Ask AI follows.</strong> They do not change how your speech becomes text.</p>
             <ul class="lead-list">
               <li><strong>Save</strong> writes your private <code>prompt.txt</code> (not in git) and restarts Odicto.</li>
               <li><strong>Restore default, then Save,</strong> goes back to the shipped <code>prompt.txt.example</code>.</li>
@@ -2982,7 +2979,7 @@ function updateKeyChips() {
     if (typed && saved) { chip.className = 'chip warn'; chip.textContent = 'Replaces saved key'; }
     else if (typed) { chip.className = 'chip warn'; chip.textContent = 'Not saved yet'; }
     else if (input.value) { chip.className = 'chip'; chip.textContent = 'Saved'; }
-    else { chip.className = 'chip muted'; chip.textContent = 'Not set'; }
+    else { chip.className = 'chip muted'; chip.textContent = 'No key'; }
   });
 }
 function initKeyInputs() {
@@ -3116,7 +3113,7 @@ function polishModelSummary() {
     choose.addEventListener('click', function () { showView('ai'); });
     summary.appendChild(choose);
   } else {
-    summary.textContent = value ? 'Polish uses ' + value : 'Follows AI answers: ' + fallback;
+    summary.textContent = value ? 'Polish uses ' + value : 'Same as AI: ' + fallback;
   }
 }
 function refreshPolishModels() {
@@ -3127,7 +3124,7 @@ function refreshPolishModels() {
   var models = MODEL_CATALOGS[provider] || (provider === 'groq' ? ['openai/gpt-oss-20b', 'openai/gpt-oss-120b'] : []);
   select.textContent = '';
   var follow = document.createElement('option');
-  follow.value = ''; follow.textContent = 'Use AI answers model'; select.appendChild(follow);
+  follow.value = ''; follow.textContent = 'Same model as AI'; select.appendChild(follow);
   modelOptionOrder(provider, models).forEach(function(id) {
     var option = document.createElement('option'); option.value = id; option.title = id;
     option.textContent = provider === 'openrouter' ? (OPENROUTER_NAMES[id] || id) : id;
@@ -3559,7 +3556,7 @@ function setMeter(meter, value, sub, tone) {
 function updateMeters() {
   var savedKeys = Object.keys(KEY_LABELS).filter(function (id) { return !!(el(id) || {}).value; });
   setMeter('keys', savedKeys.length + ' of ' + Object.keys(KEY_LABELS).length + ' keys',
-    savedKeys.length ? savedKeys.map(function (id) { return KEY_LABELS[id]; }).join(', ') : 'No cloud keys yet',
+    savedKeys.length ? savedKeys.map(function (id) { return KEY_LABELS[id]; }).join(', ') : 'No key',
     savedKeys.length ? 'ok' : '');
 
   var hidden = el('LLM_PROVIDER');

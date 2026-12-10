@@ -410,12 +410,12 @@ the stylesheet then stops every animation whatever level is shown:
 ```
 Home         <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>
 Connections  <path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r="1"/>
-AI answers   <path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/>
+AI           <path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/>
 Speech       <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>
 Polish       <path d="m4 20 4-1 12-12-3-3L5 16z"/>
 Shortcuts    <rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/>
 Appearance   <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/>
-Prompt       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>
+AI prompt    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>
 System       <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>
 ```
 
@@ -423,7 +423,7 @@ System       <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 
 
 ```
 Dictate tile        the Speech mic above (16 px, stroke 1.7)
-Ask AI tile         the AI answers sparkle above
+Ask AI tile         the AI sparkle above
 Live tile           <path d="M2 12h3l3-8 4 16 3-8h7"/>
 Meter row chevron   <path d="m9 18 6-6-6-6"/>                        16 px
 External link       <path d="M7 17 17 7M8 7h9v9"/>                   rail footer link, 14 px
@@ -988,7 +988,7 @@ All "floating" surfaces share one recipe:
 - `aria-live="polite"` on the run card's status line, the theme name, toasts, the Subtitles stage (`role="status"`;
   it is rewritten only when the words change), the Subtitles result line and the shortcut recorder.
 - A **skip link** ("Skip to settings") is the first focusable thing. `document.title` follows the page
-  ("AI answers · Odicto"). A move to another page (not the first load) focuses its `h1` (`tabindex=-1`, no ring).
+  ("AI · Odicto"). A move to another page (not the first load) focuses its `h1` (`tabindex=-1`, no ring).
 - Every control that says only "Show", "Download", "Change" carries an `aria-label` that names its target. The
   Show button swaps its word and its name together ("Hide Groq key"). Keycaps carry the key's name in words
   (`aria-label` and tooltip: Backtick, Control, Up arrow), never the config code.
@@ -1038,7 +1038,7 @@ These details are where the page feels finished. Each has a *reason*; keep the r
 - Saved keys show 16 dots and are never sent back. Focusing a saved key **selects the whole
   mask**, so typing replaces it in one move (no deleting dots).
 - The chip next to the key name tells the truth at every moment:
-  `Not set` (muted) → `Saved` (accent) → `Not saved yet` / `Replaces saved key` (amber, while
+  `No key` (muted) → `Saved` (accent) → `Not saved yet` / `Replaces saved key` (amber, while
   there is a typed value that is not yet written). Amber here is a gentle "you still need to hit Save".
 - **Show / Hide** flips the field between password and text and the button word swaps.
 - "Get a key" is an accent link at the far right of the same line.
@@ -1059,7 +1059,7 @@ These details are where the page feels finished. Each has a *reason*; keep the r
 - Each card's footer dot reflects its key: green dot "Key saved", or "No key". Only the **chosen** card shows the
   hollow amber ring for a missing key; an unchosen card without one shows the plain neutral dot.
   It reads the key field as it is now, so a key typed but not yet saved already counts.
-  Ollama always shows "no key needed"; None says "no AI replies".
+  Ollama always shows "No key needed"; None says "Ask AI is off".
 - Choosing a provider shows only **its** model fields (`field-card`, 180 ms `page-in`) and
   hides the rest. **None** hides the whole Model and Options area and shows a quiet notice, and
   disables "Test connection". The page never shows fields that cannot matter. "Test connection" is also
@@ -1087,7 +1087,7 @@ is visible from anywhere. Values that change play `swap-in`.
 Examples: "2 of 4 keys / Groq, Gemini", "Gemini / needs a key", "Ctrl + ` / Long ride".
 
 **Model pickers**
-- The first option of the four generated AI answers lists (Meta, OpenRouter, Gemini, Ollama) is
+- The first option of the four generated AI model lists (Meta, OpenRouter, Gemini, Ollama) is
   **"Backend default (the actual model name)"**, so an empty choice still tells the truth about
   what will run (the Polish list differs; see below). The last option is "Custom...", which
   reveals a plain text field below and focuses it. A saved id the list does not know opens as
@@ -1095,7 +1095,7 @@ Examples: "2 of 4 keys / Groq, Gemini", "Gemini / needs a key", "Ctrl + ` / Long
   suggestion list (no default option, no Custom).
 - Lists put the newest first (OpenRouter by release date; the other lists show the most recently
   added model first). OpenRouter shows a human name when the catalog has one (otherwise the id
-  itself); the id is a tooltip in the AI answers list, and a small second line in the Polish
+  itself); the id is a tooltip in the AI list, and a small second line in the Polish
   list only when the name differs from the id. The search matches both name and id.
 - The catalog loads in the background (`/openrouter-models`); the lists quietly rebuild when it
   arrives. Until then, the page works with what it has.
@@ -1104,8 +1104,8 @@ Examples: "2 of 4 keys / Groq, Gemini", "Gemini / needs a key", "Ctrl + ` / Long
   A mandatory-thinking model changes the first option to its lightest allowed effort (for
   example "Fastest allowed (low)"). While the catalog has no entry for the chosen model, the
   list shows every option unfiltered.
-- Polish has its own list whose first option is "Use AI answers model", with a live summary line:
-  "Follows AI answers: …" or "Polish uses …". A small chip names the provider it borrows. With no provider
+- Polish has its own list whose first option is "Same model as AI", with a live summary line:
+  "Same as AI: …" or "Polish uses …". A small chip names the provider it borrows. With no provider
   the chip is amber ("No provider"), the Polish nav item takes the hollow amber ring, and the summary says "Polish
   needs an AI provider." with an inline link, "Choose an AI provider", to that page.
 - Gemini's Smart / Verbatim: the switch flips a small chip in the row title (`Smart` accent,
@@ -1612,6 +1612,9 @@ The words are part of the design. Odicto talks like a calm, competent friend.
 - **Metaphor, lightly.** The two shortcut styles are **Long ride** ("tap, speak, tap again")
   and **Short ride** ("hold while you talk"). The hint always translates the metaphor into
   the literal action.
+- **One name per thing.** The gesture is **Ask AI**. Its page is **AI** and its instructions page is **AI prompt**.
+  Never "AI answers", "AI replies" or "AI shortcut". A key is **Saved** or **No key**, in every place that says so
+  (the key chips, the provider cards, the Home count, an engine row); "0 of 4 keys" may stay as a count.
 - **Say what happens, including the cost.** "Save restarts Odicto." "Windows asks for approval
   once when you change this." "Reset clears saved API keys…". No hidden consequences.
 - **Errors say what, why, and what next**, in one or two sentences. "The test timed out after

@@ -20,7 +20,7 @@ AI reply` line, speak, tap again. The pill shows Working while the LLM answers.
 2. `log_report.py --since <time>`: one row, `mode=AI`, a `paste_s`. The log also shows
    `Sending query to <provider>` and `<provider> responded in Ns`.
 3. In Setup, choose the fastest reasoning effort the selected model offers.
-   Save, let the service restart, and reopen AI answers. Check the selected effort.
+   Save, let the service restart, and reopen the AI page. Check the selected effort.
    Repeat after changing from a slower setting. Set a positive output token limit,
    save it, then clear it and save again. Verify that Setup shows no Odicto limit.
 

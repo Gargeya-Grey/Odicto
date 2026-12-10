@@ -164,7 +164,7 @@ how you want your text edited. Press **F8** to replace the selection. In support
 editable fields, place the caret without selecting text to polish the whole field.
 Raw and live dictation keep their original wording until you explicitly request Polish.
 
-In **AI answers**, leave the maximum output tokens blank or enter **0** to use
+In **AI**, leave the maximum output tokens blank or enter **0** to use
 the provider's limit. Reasoning effort controls how much the model thinks.
 
 Add names, brands and technical terms to your personal vocabulary on **Speech**
