@@ -12,6 +12,7 @@ stops by itself, so nothing keeps listening while Odicto runs.
 from __future__ import annotations
 
 import errno
+import functools
 import html
 import json
 import os
@@ -253,6 +254,19 @@ def validate_provider_requirements(provider: str, updates: dict, merged: dict) -
     return ""
 
 
+_ENV_WRITE_LOCK = threading.RLock()
+
+
+def _serialised_env_write(fn):
+    """The server is threaded and every .env writer goes through one ``.env.tmp``: a Mode click during a Save
+    must not tear the file or lose a write."""
+    @functools.wraps(fn)
+    def locked(*args, **kwargs):
+        with _ENV_WRITE_LOCK:
+            return fn(*args, **kwargs)
+    return locked
+
+
 def read_env() -> dict:
     """Read current .env values; masks secret values for display."""
     if dotenv_values is None:
@@ -314,6 +328,7 @@ def _template_lines() -> list:
     return [f"{k}=" for k in sorted(EDITABLE_KEYS)]
 
 
+@_serialised_env_write
 def merge_env(updates: dict) -> None:
     """Rewrite .env anchored on .env.example so slots stay categorized.
 
@@ -410,9 +425,8 @@ def merge_env(updates: dict) -> None:
     os.replace(tmp, ENV_PATH)
 
 
-_ENV_WRITE_LOCK = threading.Lock()
 
-
+@_serialised_env_write
 def set_env_key(key: str, value: str) -> None:
     """Change one assignment in ``.env`` and nothing else.
 
@@ -446,6 +460,7 @@ def set_env_key(key: str, value: str) -> None:
     os.replace(tmp, ENV_PATH)
 
 
+@_serialised_env_write
 def reset_env() -> None:
     """Reset ``.env`` to the shipped ``.env.example`` (blank placeholders)."""
     if not os.path.exists(ENV_EXAMPLE_PATH):
@@ -2228,8 +2243,7 @@ class _Handler(BaseHTTPRequestHandler):
             updates["SYSTEM_PROMPT_FILE"] = PROMPT_LIVE_NAME if custom else ""
             updates["SYSTEM_PROMPT"] = ""
 
-        with _ENV_WRITE_LOCK:
-            merge_env(updates)
+        merge_env(updates)
         merged = read_env_raw()
         provider = (
             updates.get("LLM_PROVIDER") or merged.get("LLM_PROVIDER") or "none"
@@ -2257,8 +2271,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "message": "Choose System, Light or Dark."})
             return
         try:
-            with _ENV_WRITE_LOCK:
-                set_env_key("SETUP_SCHEME", scheme)
+            set_env_key("SETUP_SCHEME", scheme)
         except OSError as e:
             self._send_json({"ok": False, "message": f"Could not remember this choice ({e.strerror or e})."})
             return

@@ -152,6 +152,31 @@ class TestTheRememberingRoute(unittest.TestCase):
         self.assertIn('<html lang="en" data-scheme="light">', page)
 
 
+class TestEnvWritersNeverRace(unittest.TestCase):
+    def test_a_mode_click_during_a_save_neither_fails_nor_loses_the_choice(self):
+        with tempfile.TemporaryDirectory() as tmp, \
+                mock.patch.object(setup_web, "ENV_PATH", os.path.join(tmp, ".env")):
+            errors = []
+
+            def hammer(write):
+                try:
+                    for _ in range(150):
+                        write()
+                except Exception as e:  # noqa: BLE001 - any failure is the finding
+                    errors.append(e)
+
+            threads = [
+                threading.Thread(target=hammer, args=(lambda: setup_web.set_env_key("SETUP_SCHEME", "light"),)),
+                threading.Thread(target=hammer, args=(lambda: setup_web.merge_env({"HOTKEY": "ctrl+grave"}),)),
+            ]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join(timeout=60)
+            self.assertEqual(errors, [])
+            self.assertEqual(setup_web.read_env_raw().get("SETUP_SCHEME"), "light")
+
+
 class TestSaveNeitherCarriesNorClobbersTheScheme(unittest.TestCase):
     def _save(self, s, fields):
         return s.post("/save", fields)
