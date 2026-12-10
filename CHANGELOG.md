@@ -4,6 +4,14 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.13.0] - 2026-12-10
+
+- **Setup has a light mode.** Open Setup, go to **Appearance**, and choose **System**, **Light** or **Dark** under **This page**. It changes at once, needs no Save and does not restart Odicto, and Setup opens in your choice next time. **System** follows your computer's setting. The dictation pill stays dark in every mode, so it stays readable over any app.
+- **Setup tells the truth about what will happen.** The "Unsaved changes" bar goes away when you put a value back. When Odicto is stopped, Save says it will start Odicto. Subtitles says where the audio goes before you drop a file, and names your own API address when you set one. Polish warns when no AI provider is chosen.
+- **Setup fits a narrow window.** The save bar, the AI model fields, the pill preview, the colour swatches and the model list no longer spill out or get cut off on a small or narrow window.
+- **Easier to use with a keyboard or a screen reader.** A "Skip to settings" link, a page title for each view, names on every Show, Download and Change button, spoken progress and errors in Subtitles, arrow keys on the colour swatches, and a Reset question inside the page. Field borders are easier to see.
+- **One name for each thing, and calmer pages.** The AI page is **AI**, the gesture is **Ask AI**, and the prompt page is **AI prompt**. Speech, Subtitles, Appearance, Shortcuts, Polish and System are in a clearer order, with plainer words and fewer repeated notes. The Whisper model sizes use the same names as the Local models list.
+
 ## [1.12.2] - 2026-12-10
 
 - **Gemini speech uses Google's newest models.** When Gemini is your speech engine, dictation, AI mode and Subtitles now use **Gemini Transcribe 1** (`gemini-transcribe-1`), and live dictation (`F7`) uses **Gemini Transcribe Live 1** (`gemini-transcribe-live-1`). Google released both on 10 December 2026: more accurate than Gemini 3.5 Transcribe, faster, and about 37% cheaper on the paid tier. Nothing to do: a saved setting that still names a 3.5 model is read as its new model. A different model you chose yourself is kept.
