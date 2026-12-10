@@ -978,6 +978,13 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__LLM_NUM_CTX__": html.escape(llm_num_ctx),
         "__LLM_MAX_TOKENS__": html.escape(llm_max_tokens),
         "__PROMPT_SOURCE__": html.escape(prompt_source),
+        # Your own prompt: the private prompt.txt, or one the settings file points at. Anything else is the built-in one.
+        "__PROMPT_OWN__": "true" if prompt_source == "prompt.txt" or prompt_source.startswith(".env") else "false",
+        "__PROMPT_STATUS__": (
+            "Using your prompt"
+            if prompt_source == "prompt.txt" or prompt_source.startswith(".env")
+            else "Using the built-in prompt"
+        ),
         "__STT_WHISPER_SELECTED__": ' selected' if stt_provider == 'whisper' else '',
         "__STT_COHERE_SELECTED__": ' selected' if stt_provider == 'cohere' else '',
         "__STT_GEMINI_SELECTED__": ' selected' if stt_provider == 'gemini' else '',

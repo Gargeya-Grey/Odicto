@@ -23,7 +23,9 @@ def view(name: str, page: str = PAGE) -> str:
     """The markup of one view, up to the next view."""
     start = page.index('<section class="view' + ('' if name != 'overview' else ' active') + '" id="view-%s"' % name)
     end = page.find('<section class="view"', start + 10)
-    return page[start:end if end > 0 else len(page)]
+    if end < 0:
+        end = page.index('<!-- =========================================================== savebar')
+    return page[start:end]
 
 
 def visible_text(markup: str) -> str:
@@ -466,3 +468,129 @@ class TestRail(unittest.TestCase):
         self.assertNotEqual(self.icon("subtitles"), self.icon("controls"))
         self.assertNotIn("<rect", self.icon("subtitles"))
         self.assertIn("M21 15a2 2 0 0 1-2 2H8l-5 4V5", self.icon("subtitles"))
+
+
+class TestPromptView(unittest.TestCase):
+    def test_the_status_reads_in_plain_words_for_each_source(self):
+        default = view("prompt", _render_page({}))
+        self.assertIn(">Using the built-in prompt<", default)
+        self.assertIn('data-own="false"', default)
+        own = view("prompt", _render_page({"prompt_txt": "Be brief."}))
+        self.assertIn(">Using your prompt<", own)
+        self.assertIn('data-own="true"', own)
+
+    def test_there_is_no_persona_chip_and_no_git_or_file_jargon_in_the_copy(self):
+        page_view = view("prompt")
+        self.assertNotIn(">persona<", page_view)
+        copy = visible_text(re.sub(r'title="[^"]*"', "", page_view[:page_view.index('id="SYSTEM_PROMPT"')]))
+        for word in ("git", "prompt.txt", ".example", "shipped"):
+            self.assertNotIn(word, copy, word)
+        self.assertIn("Save</strong> keeps your version on this computer and restarts Odicto.", page_view)
+        self.assertIn("goes back to the built-in prompt", page_view)
+
+    def test_the_file_names_live_in_the_tooltip(self):
+        self.assertIn('title="The built-in prompt is prompt.txt.example. Your own version is saved as prompt.txt next to Odicto."', view("prompt"))
+
+
+class TestSystemAndUpdatesViews(unittest.TestCase):
+    def test_system_has_no_motion_and_its_last_section_is_not_called_reset_again(self):
+        system = view("system")
+        self.assertNotIn("Motion", system)
+        self.assertEqual(heading_ids(system), ["h_admin", "h_about", "h_reset"])
+        self.assertIn('<h2 id="h_reset">Start over</h2>', system)
+        self.assertEqual(system.count(">Reset<"), 0)
+
+    def test_updates_sits_in_a_version_section(self):
+        updates = view("updates")
+        self.assertIn('<h2 id="h_version">Version</h2>', updates)
+        self.assertRegex(updates, r'<section class="sect" aria-labelledby="h_version">')
+
+    def test_a_check_shows_a_spinner_and_checking(self):
+        self.assertIn("'<span class=\"spinner\" aria-hidden=\"true\"></span>Checking…'", SCRIPT)
+
+
+class TestResetDialog(unittest.TestCase):
+    DIALOG = re.search(r'<div id="reset_overlay".*?</div>\s*</div>\s*</div>', PAGE, re.S).group(0)
+
+    def test_it_is_an_in_page_alert_dialog_with_a_danger_button_and_the_full_list(self):
+        self.assertIn('role="alertdialog" aria-modal="true"', self.DIALOG)
+        self.assertIn('aria-labelledby="reset_title"', self.DIALOG)
+        self.assertIn('class="btn danger" id="reset_confirm">Reset everything<', self.DIALOG)
+        text = visible_text(self.DIALOG)
+        for fact in ("API keys are removed", "Models, shortcuts, microphone, vocabulary and look", "Your own AI prompt is deleted", "until you restart it", "cannot be undone"):
+            self.assertIn(fact, text)
+
+    def test_the_page_no_longer_uses_the_browsers_confirm_box(self):
+        self.assertNotRegex(SCRIPT, r"[^.\w]confirm\(")
+
+    def test_the_trigger_says_it_opens_a_dialog(self):
+        self.assertIn('id="reset_button" onclick="resetSettings()" aria-haspopup="dialog">Reset…<', PAGE)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+class TestResetDialogBehaviour(unittest.TestCase):
+    FAKE = r"""
+function Node_(id) { this.id = id; this.hidden = true; this.disabled = false; this.textContent = ''; this.listeners = {}; }
+Node_.prototype.addEventListener = function (t, f) { this.listeners[t] = f; };
+Node_.prototype.focus = function () { document.activeElement = this; };
+var byId = {}; ['reset_overlay', 'reset_cancel', 'reset_confirm', 'reset_button'].forEach(function (i) { byId[i] = new Node_(i); });
+byId.reset_confirm.textContent = 'Reset everything';
+function el(id) { return byId[id] || null; }
+var document = { activeElement: byId.reset_button, body: { style: {} } };
+var calls = [], DIRTY = true, location = { hash: '#system', reload: function () { calls.push('reload'); } };
+function toast(kind, text) { calls.push('toast:' + kind + ':' + text); }
+var fetchReply = { ok: true };
+function fetch(url, init) { calls.push('fetch:' + url + ':' + init.method); return Promise.resolve({ json: function () { return Promise.resolve(fetchReply); } }); }
+function key(k, shift) { var ev = { key: k, shiftKey: !!shift, prevented: false, preventDefault: function () { this.prevented = true; }, stopPropagation: function () {} }; byId.reset_overlay.listeners.keydown(ev); return ev; }
+"""
+
+    def run_steps(self, steps: str):
+        source = self.FAKE + functions("resetDialogOpen", "resetSettings", "closeResetDialog", "confirmReset", "initResetDialog") \
+            + "\nvar RESET = { opener: null, busy: false };\ninitResetDialog();\n(async function () {\n" + steps + "\n})();"
+        return run_node(source)
+
+    def test_it_opens_with_the_safe_button_focused_and_the_page_scroll_locked(self):
+        got = self.run_steps("""
+resetSettings();
+console.log(JSON.stringify({ open: !byId.reset_overlay.hidden, focus: document.activeElement.id, overflow: document.body.style.overflow, calls: calls }));""")
+        self.assertEqual(got, {"open": True, "focus": "reset_cancel", "overflow": "hidden", "calls": []})
+
+    def test_cancel_and_escape_close_it_return_focus_and_reset_nothing(self):
+        got = self.run_steps("""
+resetSettings(); byId.reset_cancel.listeners.click();
+var a = { hidden: byId.reset_overlay.hidden, focus: document.activeElement.id, overflow: document.body.style.overflow };
+resetSettings(); var esc = key('Escape'); var b = { hidden: byId.reset_overlay.hidden, prevented: esc.prevented, focus: document.activeElement.id };
+byId.reset_overlay.hidden = false; byId.reset_overlay.listeners.click({ target: byId.reset_overlay }); var c = byId.reset_overlay.hidden;
+console.log(JSON.stringify({ a: a, b: b, c: c, calls: calls }));""")
+        self.assertEqual(got["a"], {"hidden": True, "focus": "reset_button", "overflow": ""})
+        self.assertEqual(got["b"], {"hidden": True, "prevented": True, "focus": "reset_button"})
+        self.assertTrue(got["c"])
+        self.assertEqual(got["calls"], [], "no request is made until the danger button is pressed")
+
+    def test_tab_stays_inside_the_dialog(self):
+        got = self.run_steps("""
+resetSettings();
+key('Tab'); var first = document.activeElement.id;
+key('Tab'); var wrap = document.activeElement.id;
+key('Tab', true); var back = document.activeElement.id;
+console.log(JSON.stringify([first, wrap, back]));""")
+        self.assertEqual(got, ["reset_confirm", "reset_cancel", "reset_confirm"])
+
+    def test_the_danger_button_posts_the_reset_once_and_reloads(self):
+        got = self.run_steps("""
+resetSettings(); byId.reset_confirm.listeners.click(); byId.reset_confirm.listeners.click();
+await new Promise(function (r) { setTimeout(r, 20); });
+console.log(JSON.stringify({ calls: calls, label: byId.reset_confirm.textContent, dirty: DIRTY }));""")
+        self.assertEqual(got["calls"], ["fetch:/reset:POST", "reload"])
+        self.assertEqual(got["label"], "Resetting…")
+        self.assertFalse(got["dirty"])
+
+    def test_a_failed_reset_says_why_and_leaves_the_dialog_usable(self):
+        got = self.run_steps("""
+fetchReply = { ok: false, message: 'Missing .env.example' };
+resetSettings(); byId.reset_confirm.listeners.click();
+await new Promise(function (r) { setTimeout(r, 20); });
+console.log(JSON.stringify({ calls: calls, disabled: byId.reset_confirm.disabled, label: byId.reset_confirm.textContent, hidden: byId.reset_overlay.hidden }));""")
+        self.assertEqual(got["calls"], ["fetch:/reset:POST", "toast:err:Missing .env.example"])
+        self.assertFalse(got["disabled"])
+        self.assertEqual(got["label"], "Reset everything")

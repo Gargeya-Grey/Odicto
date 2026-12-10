@@ -976,12 +976,23 @@ All "floating" surfaces share one recipe:
   dot. Shown after two failed status polls. Message: the setup page closed; run `setup.bat`.
 - **Dialog** (expanded prompt editor): full-screen scrim `--scrim` (`#000` at 55 % in dark, ink at 42 % in light) with `blur(6px)`
   (fade 180 ms), panel `min(1100px, 100%) × min(860px, 100%)`, padding 18, radius 20, `--float`.
+- **Confirm dialog** (`.dialog-panel`, used by System's "Reset all settings"): the same scrim and the `--float` recipe,
+  `min(460px, 100%)` wide, padding `22px 22px 18px`, radius 20, an `alertdialog`. A 19 px title that is a question
+  ("Reset everything?"), one plain sentence, a short list of **every** consequence, and two buttons right-aligned: the safe
+  one ("Keep my settings", secondary) first and focused, then the danger button named for what it does ("Reset
+  everything"). Under 560 px the buttons stack, full width. It lives on `<body>` (not inside `.main`), so the scrim
+  also covers the rail. It is modal in script: Tab and Shift+Tab go round its two buttons, Esc, the scrim and "Keep my
+  settings" close it and hand the focus back to the button that opened it, and nothing is sent until the danger button
+  is pressed (then it says "Resetting…" and cannot be pressed twice). The page never uses the browser's `confirm()`: the
+  browser box cannot list what will happen. Reset lists what it really does: keys removed, models, shortcuts,
+  microphone, vocabulary and look (colour, pill, Light or Dark) back to defaults, the saved prompt deleted, and that
+  Odicto keeps its current settings until it restarts (Reset does not restart it, Save does).
 - **Stacking order.** `.app` is its own stacking context (`isolation: isolate`). Inside it:
   ground light and grain 0 · the main column (`.main`, z-index 1, itself a stacking context) ·
   the rail 20. The save bar (70) and the dialog scrim (90) live **inside** `.main`, so their
   numbers only order them against each other; the rail, a sibling at 20, paints above both
   (the save bar is centred on the main column, so it never meets the rail). Outside `.app`, on
-  `<body>`: toasts 95 · offline banner 99 · select menu 200. A toast therefore shows above an
+  `<body>`: toasts 95 · offline banner 99 · select menu 200 · the confirm dialog's scrim 90 (so, above the whole page and the rail). A toast therefore shows above an
   open dialog, and the menu above everything. Nav items (in the rail), segment buttons and the
   hero leaf use z-index 1 to sit above their own backgrounds.
 
@@ -1157,6 +1168,14 @@ measured with the right letters; if the font is slower than that, they start wit
 
 **Ollama download**: a log box (mono, scrolls) streams progress. The button reads
 `Download local model` → `Downloading…` → `Download complete` or `Download failed - retry`.
+
+**Prompt page**: the status above the editor says what is in use, in words: "Using the built-in prompt" or "Using your
+prompt" (a tooltip names the files). The notes under the title say what Save and Restore default do, in plain words ("Save
+keeps your version on this computer and restarts Odicto."), with no file or git names in the visible copy. The Home
+summary uses the same words ("Built-in prompt" / "Your prompt").
+
+**Updates**: one section, "Version", with the installed version and "Check for updates". While it checks the button
+says "Checking…" with the 13 px spinner and is disabled; a result sets its own label ("Check again", "Download update").
 
 **Prompt editor**: the textarea **fills the window height** (min 260 px) so there is no inner
 scroll fight; it resizes with the window. "Expand editor" moves the *same* textarea into a

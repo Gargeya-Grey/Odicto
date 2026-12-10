@@ -870,6 +870,17 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 #prompt_overlay_body { flex: 1; min-height: 0; display: flex; }
 #prompt_overlay_body textarea { flex: 1; height: 100% !important; resize: none; }
 
+/* A confirmation dialog: the --float recipe, over the same scrim as the expanded prompt editor */
+.dialog-panel {
+  width: min(460px, 100%); max-height: 100%; overflow: auto; padding: 22px 22px 18px; border-radius: 20px; background: var(--float);
+  box-shadow: inset 0 1px 0 var(--rim), inset 0 0 0 1px var(--line), var(--shadow);
+}
+.dialog-title { font-size: 19px; line-height: 26px; font-weight: 500; letter-spacing: -0.01em; }
+.dialog-lede { margin-top: 8px; font-size: 14px; line-height: 21px; color: var(--muted); }
+.dialog-list { margin-top: 14px; gap: 10px; font-size: 13.5px; line-height: 20px; }
+.dialog-list li::before { top: 9px; }
+.dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
+
 /* Save bar and toasts float; they never move the page */
 .savebar {
   position: fixed; bottom: 20px; left: calc(var(--rail-w) + (100vw - var(--rail-w)) / 2); z-index: 70;
@@ -1274,6 +1285,8 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
   #view-speech .choice { flex-wrap: wrap; row-gap: 8px; }
   #view-speech .choice-text { flex: 1 1 calc(100% - 40px); }
   #view-speech .choice-text + .chip { margin-left: 32px; }
+  .dialog-actions .btn { flex: 1 1 100%; }
+  .prompt-overlay { padding: 16px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2403,16 +2416,15 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             <h1 id="h_prompt">AI prompt</h1>
             <p><strong>The instructions Ask AI follows.</strong> They do not change how your speech becomes text.</p>
             <ul class="lead-list">
-              <li><strong>Save</strong> writes your private <code>prompt.txt</code> (not in git) and restarts Odicto.</li>
-              <li><strong>Restore default, then Save,</strong> goes back to the shipped <code>prompt.txt.example</code>.</li>
+              <li><strong>Save</strong> keeps your version on this computer and restarts Odicto.</li>
+              <li><strong>Restore default, then Save,</strong> goes back to the built-in prompt.</li>
             </ul>
           </header>
           <section class="sect" aria-label="Prompt editor">
             <div class="group">
               <div class="prompt-panel">
                 <div class="prompt-head">
-                  <span class="prompt-lede">In use: <code id="prompt_source_label">__PROMPT_SOURCE__</code></span>
-                  <span class="chip muted">persona</span>
+                  <span class="prompt-lede" id="prompt_status" data-source="__PROMPT_SOURCE__" data-own="__PROMPT_OWN__" title="The built-in prompt is prompt.txt.example. Your own version is saved as prompt.txt next to Odicto.">__PROMPT_STATUS__</span>
                 </div>
                 <label class="field-label" for="SYSTEM_PROMPT" id="prompt_label">Instructions</label>
                 <div id="prompt_slot">
@@ -2433,12 +2445,15 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             <h1 id="h_updates">Updates</h1>
             <p>Download updates without interrupting dictation.</p>
           </header>
-          <ul class="group">
-            <li class="row">
-              <div class="row-text"><h3>Odicto __APP_VERSION__</h3><p id="update_status" role="status">Installed version</p></div>
-              <div class="row-ctl"><button type="button" class="btn secondary small" id="check_updates">Check for updates</button></div>
-            </li>
-          </ul>
+          <section class="sect" aria-labelledby="h_version">
+            <div class="sect-label"><h2 id="h_version">Version</h2></div>
+            <ul class="group">
+              <li class="row">
+                <div class="row-text"><h3>Odicto __APP_VERSION__</h3><p id="update_status" role="status">Installed version</p></div>
+                <div class="row-ctl"><button type="button" class="btn secondary small" id="check_updates">Check for updates</button></div>
+              </li>
+            </ul>
+          </section>
         </section>
 
         <section class="view" id="view-system" aria-labelledby="h_system">
@@ -2474,11 +2489,11 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
           </section>
 
           <section class="sect" aria-labelledby="h_reset">
-            <div class="sect-label"><h2 id="h_reset">Reset</h2></div>
+            <div class="sect-label"><h2 id="h_reset">Start over</h2></div>
             <ul class="group">
               <li class="row">
-                <div class="row-text"><h3>Reset all settings</h3><p>Clears saved API keys, models and shortcuts, and restores the shipped prompt.</p></div>
-                <div class="row-ctl"><button type="button" class="btn danger small" id="reset_button" onclick="resetSettings()">Reset</button></div>
+                <div class="row-text"><h3>Reset all settings</h3><p>Puts every setting, your API keys and your prompt back to how Odicto was installed.</p></div>
+                <div class="row-ctl"><button type="button" class="btn danger small" id="reset_button" onclick="resetSettings()" aria-haspopup="dialog">Reset…</button></div>
               </li>
             </ul>
           </section>
@@ -2509,6 +2524,24 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
 </div>
 
 <div class="toast-region" id="toast_region" role="status" aria-live="polite">__SERVER_STATUS__</div>
+<div id="reset_overlay" class="prompt-overlay" hidden>
+  <div class="dialog-panel" role="alertdialog" aria-modal="true" aria-labelledby="reset_title" aria-describedby="reset_body">
+    <h2 class="dialog-title" id="reset_title">Reset everything?</h2>
+    <div id="reset_body">
+      <p class="dialog-lede">This puts Odicto back to how it was when you installed it. It cannot be undone.</p>
+      <ul class="lead-list dialog-list">
+        <li><strong>Your API keys are removed.</strong> You will need to paste them again.</li>
+        <li><strong>Models, shortcuts, microphone, vocabulary and look</strong> go back to their defaults, including the colour, the pill and Light or Dark.</li>
+        <li><strong>Your own AI prompt is deleted.</strong> The built-in prompt comes back.</li>
+        <li><strong>Odicto keeps the settings it started with</strong> until you restart it.</li>
+      </ul>
+    </div>
+    <div class="dialog-actions">
+      <button type="button" class="btn secondary" id="reset_cancel">Keep my settings</button>
+      <button type="button" class="btn danger" id="reset_confirm">Reset everything</button>
+    </div>
+  </div>
+</div>
 <div class="offline" id="offline_banner" hidden><div class="offline-inner"><span class="dot"></span><span>Setup lost its connection. On Windows, open <strong>Odicto Setup</strong> from Start. On Mac or Linux, run the Setup command printed during installation.</span></div></div>
 
 <script>
@@ -3645,9 +3678,9 @@ function updateMeters() {
   var toggle = (el('HOTKEY_TOGGLE') || {}).value || 'true';
   setMeter('controls', keyLabel((el('HOTKEY') || {}).value || ''), toggle.toLowerCase() === 'false' ? 'Short ride' : 'Long ride', 'ok');
 
-  var srcEl = el('prompt_source_label');
-  var src = srcEl ? srcEl.textContent : '';
-  setMeter('prompt', src === 'prompt.txt' ? 'Custom' : 'Shipped default', src || 'prompt.txt.example', src === 'prompt.txt' ? 'ok' : 'info');
+  var srcEl = el('prompt_status');
+  var own = !!srcEl && srcEl.getAttribute('data-own') === 'true';
+  setMeter('prompt', own ? 'Your prompt' : 'Built-in prompt', own ? 'Saved on this computer' : 'Not changed', own ? 'ok' : 'info');
   updateProviderCards();
 }
 var IS_MAC = typeof navigator !== 'undefined' && /mac/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''));
@@ -4237,12 +4270,31 @@ async function testConnection() {
   }
 }
 
-async function resetSettings() {
-  if (!confirm('Reset all settings? This clears saved API keys, model choices and shortcuts.')) {
-    return;
-  }
-  var btn = el('reset_button');
-  btn.disabled = true;
+// Reset asks in the page, not in the browser's own box: the dialog can say everything the reset does.
+var RESET = { opener: null, busy: false };
+function resetDialogOpen() { var o = el('reset_overlay'); return !!o && !o.hidden; }
+function resetSettings() {
+  var overlay = el('reset_overlay');
+  if (!overlay || resetDialogOpen()) return;
+  RESET.opener = document.activeElement;
+  overlay.hidden = false;
+  document.body.style.overflow = 'hidden';
+  el('reset_cancel').focus();  // the safe choice has the focus
+}
+function closeResetDialog() {
+  var overlay = el('reset_overlay');
+  if (!overlay || RESET.busy) return;
+  overlay.hidden = true;
+  document.body.style.overflow = '';
+  if (RESET.opener && RESET.opener.focus) RESET.opener.focus();
+  RESET.opener = null;
+}
+async function confirmReset() {
+  if (RESET.busy) return;
+  RESET.busy = true;
+  var go = el('reset_confirm');
+  go.disabled = true; el('reset_cancel').disabled = true;
+  go.textContent = 'Resetting…';
   try {
     var resp = await fetch('/reset', { method: 'POST' });
     var data = await resp.json();
@@ -4250,14 +4302,34 @@ async function resetSettings() {
       DIRTY = false;
       location.hash = '';
       location.reload();
-    } else {
-      toast('err', data.message);
-      btn.disabled = false;
+      return;
     }
+    toast('err', data.message);
   } catch (e) {
     toast('err', 'Could not reach the setup page server.');
-    btn.disabled = false;
   }
+  RESET.busy = false;
+  go.disabled = false; el('reset_cancel').disabled = false;
+  go.textContent = 'Reset everything';
+  closeResetDialog();
+}
+function initResetDialog() {
+  var overlay = el('reset_overlay');
+  if (!overlay) return;
+  el('reset_cancel').addEventListener('click', closeResetDialog);
+  el('reset_confirm').addEventListener('click', confirmReset);
+  overlay.addEventListener('click', function (e) { if (e.target === overlay) closeResetDialog(); });
+  overlay.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeResetDialog(); return; }
+    if (e.key !== 'Tab') return;
+    // The dialog is modal: Tab goes round its own two buttons and never reaches the page behind the scrim.
+    var items = [el('reset_cancel'), el('reset_confirm')].filter(function (b) { return !b.disabled; });
+    if (!items.length) { e.preventDefault(); return; }
+    var at = items.indexOf(document.activeElement);
+    var next = e.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : (at < 0 || at === items.length - 1 ? 0 : at + 1);
+    e.preventDefault();
+    items[next].focus();
+  });
 }
 
 // ------------------------------------------------------- running status
@@ -6792,6 +6864,7 @@ initKeyInputs();
 initDirtyTracking();
 initServerToasts();
 initAdminToggle();
+initResetDialog();
 initSubtitles();
 var updateClicked = false;
 function showUpdateState(dot, label) {
@@ -6802,7 +6875,9 @@ el('check_updates').addEventListener('click', async function (event) {
   var button = event.currentTarget;
   var status = el('update_status');
   updateClicked = true;
+  var idleLabel = button.textContent;
   button.disabled = true;
+  button.innerHTML = '<span class="spinner" aria-hidden="true"></span>Checking…';  // a fixed string: no page data goes into it
   status.textContent = 'Checking for updates. If a new version is available, this may take a few minutes.';
   try {
     var response = await fetch('/updates', { method: 'POST', body: new URLSearchParams() });
@@ -6815,6 +6890,7 @@ el('check_updates').addEventListener('click', async function (event) {
     status.textContent = 'Could not reach Setup. Reopen Setup and try again.';
   } finally {
     button.disabled = false;
+    if (button.textContent === 'Checking…') button.textContent = idleLabel;  // a result sets its own label
   }
 });
 // A managed install checks once in the background on open. Offline stays quiet: the row keeps

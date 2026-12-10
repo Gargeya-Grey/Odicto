@@ -147,24 +147,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-10, setup structure (unit 4, Speech): one-sentence lede, Refresh beside the microphone list, Live captions under the engine, human names for Whisper sizes, device and live engines, a closed Local models disclosure, the Cohere line without ONNX. Every state changed by those lines only.
 # 2026-12-10, setup structure (unit 4, Subtitles): the engine before the recording, a plain consent question with the address in mono, "Not finished", one Needs a key chip and one Add key link per card, no where-bar, a pricing link, a drop-zone hint that points up. Every state changed by those lines only.
 # 2026-12-10, setup structure (unit 4, Appearance and Shortcuts): This page / Colour / Dictation pill with a sticky preview, swatches as a radiogroup with roving tabindex, a speech-bubble Subtitles icon, Shortcuts with one-sentence lede, plain hints, a Fixed group, a keycap macOS note. Every state changed by those lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'c6710980c538a735c61dd5b2ac1852b564eea1e9a50e4eafb024cc8c734f9534',
- 'admin_unavailable': '6e87a93dd60ffcb609e4cad652cda9e5d350f1c3988567fd1a2f7adaf5f8556f',
- 'fresh_empty_env': '2c97178d0d698ee7408f67f0d6926109a4f70daa735f2097feb51dde52a9963a',
- 'history_and_custom': '21e40376ae41cbff81e078e3667518ff3ef3e33d83c238e7e0065443f45232c1',
- 'hotkey_short': 'ced8d5ef055a1ec0df78f32f17c74f720512e55d20e84816929aa3d1fd45bd08',
- 'msg_err': '812cc5eddadfe760142adc1fd6c41502ee66b5837fa8547c32a101a3f1310dcb',
- 'msg_neutral': '61c8eeffefd56fe1e3b29dbc0984b4bb11ffa74d02cbfa2ba0fbd18c04ae4498',
- 'msg_ok': 'd8712c38199903232fb89bd8c6e43b6ea64d79a37f8947e39b71c368a6913be3',
- 'polish_enabled': '56d641859bb0d6373d24e5dd255c323ace14ecb433e05a866ce9367fd165f30f',
- 'prompt_from_file': 'dffad9b33092e957f5b508942fc1a235efcda9bff0d76a01d5efabcfa87e03ff',
- 'prompt_from_inline_env': '515879634b891534ff099978de85f0a9f82f8151dc7a26a7ad2dd1d9d0534154',
- 'provider_gemini': 'ec3477dc5bbe8f4bd86a447230f6fd4f49c9d7e13131de71def345f039773347',
- 'provider_groq': '85e7bca936450503a664f02d8675ca4660ed651a30bfaec720a1ba1b7623cda2',
- 'provider_meta': 'b45f78e4dbd580664a25e54a92a74060137a4de2351c8334a3c61195bc60c43d',
- 'provider_none': '2c97178d0d698ee7408f67f0d6926109a4f70daa735f2097feb51dde52a9963a',
- 'provider_ollama': '7760fc64334a20dee30df892b96c0cef3d470e798d87470fe3ee2ddee5e1e4aa',
- 'provider_openrouter': 'e5f81edf82fc3859d80f86c08fb3cad78ab4ec92fe4f94f7151530e3c5b4c4b5',
- 'stt_gemini': '83d18d8fb9364718049b11759aab123eecb40016213847d8b441c63febdb526b'}
+# 2026-12-10, setup structure (unit 4, Prompt, System, Updates): plain prompt status and notes, no persona chip, Start over with an in-page Reset dialog, Updates in a Version section with a Checking state. Every state changed by those lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '51a301a30a22a66968b56ff87d94ada1f75a957fbf5e2bd3b82ba2ac374fbbb1',
+ 'admin_unavailable': '30fd00eb5cdf01262b56f1a1a9415ec15a39c092e3c92230eff0e49f7f9ff941',
+ 'fresh_empty_env': '5b431a0bd6ac63807baae7903380e4a0794d55f62634d0bcf05504210d29de57',
+ 'history_and_custom': '22b34aef8a9aa3253c04e12cb706e3e3475976b4ea890c6bb642f079fded5c59',
+ 'hotkey_short': '9b36e06913338c11a56e62b9cc518f65660db740b1640bb5a6d9151ce577e187',
+ 'msg_err': 'de378bf835e636444b5e9aaa3610ab266b4cb2f5df7cfdb6dc332d7f0ce2833e',
+ 'msg_neutral': '4e2f30214e7ad340cf882dc9dc0af631e68d036438818c4d36c197822542f65c',
+ 'msg_ok': '336317e7e22946786193710b50417f0b3a0fdbaecceb5bf98ec2bf993f31f5ec',
+ 'polish_enabled': '58ea9784517be9ce34d0cb8b183d313e4cf27f53eaa9badb45cab324e17115c2',
+ 'prompt_from_file': 'e17927beedb4a713fdbd3d5bff98c584844b3179ba633c36d625bc7e14f8aa5f',
+ 'prompt_from_inline_env': 'd6441c68a9300faf77778f8c4ec6ed51d4e7b05cef568f633d8c01056e91194d',
+ 'provider_gemini': 'fe5e469557e657c24307bad56338364d8eeabda050fd51f7635ba1d27d7130a2',
+ 'provider_groq': 'df95d16a021f9223108f183ec23203c5d456108a719158bce4a6f9d478d6b555',
+ 'provider_meta': '3e69bbd3c04b58f2e909c0ccefb81a03e04a17e3ec35561da012196cb4ddd259',
+ 'provider_none': '5b431a0bd6ac63807baae7903380e4a0794d55f62634d0bcf05504210d29de57',
+ 'provider_ollama': '84ab7ed502a5d1627f4e41f253895cf7b3607b19a4632ca3bb83a75c29e86ce2',
+ 'provider_openrouter': '07b4ebd0db67058ab5e7b024968b1478b5d8a27f3b66883b6ff90ab101da23f8',
+ 'stt_gemini': '0ea8203946f078cd92bc80b296095a84f5922364f0cb924e19d47dd3c97e39bc'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
