@@ -139,24 +139,26 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09, setup clarity review 4: vocabulary strips Python's white space and does not normalise in the browser.
 # Every state changed by those script lines only.
 # 2026-12-10: merged with v1.12.0 (Cohere engine rows); every state is the union of both changes.
-_GOLDEN_PAGE_HASHES = {'admin_on': '5b0c26befaee592a8390083bd62134fc4160e50e67a71875be7495bba8c09180',
- 'admin_unavailable': 'e858cd07c0c2fabe0f09fe404a7b8bebaa0cc1e7b5b09979eae4331dfbd7888d',
- 'fresh_empty_env': '89da6f32fe46197b61e0df9808b59d9afb80214c1a1035b7ec9cefc1aabb6525',
- 'history_and_custom': 'a2f893b338e902e3880541a2c10d355ea51fa4fb6e8886ddcbdc040edcf91e5a',
- 'hotkey_short': 'a05c765b024c14d74588f93f50e56ff7dde51b01e1173b26dfed10c761682147',
- 'msg_err': '51ec32bbcfa61eca702ff1d576c033e9a92e704c005a3e75f6074f9a5319b954',
- 'msg_neutral': 'be04f746899a9556d1e45489c8b6aa46844397fc0c2d547b3dad16910719c838',
- 'msg_ok': '10ca64b027815db773e722b76d53a568d38f42236929f8517b67fea00e4c37fd',
- 'polish_enabled': '0e49acef105d5f00335e626973788555aacac060e075c8ca75dc53c77c373902',
- 'prompt_from_file': 'e0094a74273db932466e38412fa9710aab2f76013cf0bd4c98a4bab70e8f5467',
- 'prompt_from_inline_env': '2ffdd2bf0c5915999ec8b3ebc0ff96b16cc305fc1b9826b33efa142c678a079d',
- 'provider_gemini': 'ee954e31682b355302ca83737603533e9cabcb217b91a34b953186df274fe329',
- 'provider_groq': 'af69291e50768b7b4fe0c6b5d27762a36d6c6f941a96311ec946cbe8673fa64c',
- 'provider_meta': '8068b9b149b2951a968d842909248da049b019f02575e57e0486ce0dc9739903',
- 'provider_none': '89da6f32fe46197b61e0df9808b59d9afb80214c1a1035b7ec9cefc1aabb6525',
- 'provider_ollama': '9002f7a60673e36e68ba5d3d2987852af125751bd0b65098ed1e287dbf2d8f56',
- 'provider_openrouter': '72ea0c14cdbcb2121275e90917c354ca5d1f8ade8e125d12c25720bb5b4f163f',
- 'stt_gemini': 'c60022076d636f07fdab3545aca0b85c293c2a9b8591dfba06c45b2d27f97efb'}
+# 2026-12-10: the Gemini speech option says "Gemini Transcribe 1" (was "Gemini 3.5 Transcribe"). With only that
+# label reverted, every state reproduced its old golden.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'a6d59a9c0a84c43989a919027d8004bcf59fbf669d2cee11f4c8a3e6eef44e07',
+ 'admin_unavailable': '4839a69371077dce6b60569ad3d35eb630957e4eae05be1aa81de6f34a19712c',
+ 'fresh_empty_env': '80a8098a7ffda5d508daf8416044aedd1e587ece2963691f5cd97d3f7d2b275c',
+ 'history_and_custom': 'b40b51efeeb89ef0e6170ac172ce83aef4e5fa021be5074ce0894cec583a54d2',
+ 'hotkey_short': '7a0c81c8aee950554cde5c513e4a542b4f85bf5cac7a6a20911ba5833172c9f2',
+ 'msg_err': 'd159bc67307e28d34e6f54041b7c9e05959f22461c925151375fedf7cd034a65',
+ 'msg_neutral': 'f05a3955713b0ce928c23b820efe83fe8e28701c92f48b61586404fb314a38e6',
+ 'msg_ok': 'f90d109717f719f051f0ed84faf462b10eaa43df38eb40ac6781792517d0dfa1',
+ 'polish_enabled': 'd3fdad20f920b600124f89f162a0e6a4bd3277816225f52b001b87cee4f63165',
+ 'prompt_from_file': 'a443cb218d1e7d5b181a05e54093dc5f31b1ace0d8bd7d2dc0edb536c3ea2e11',
+ 'prompt_from_inline_env': '9b9b2db10d3195ebf1d2d365c3267547eb02e682a41cc80ae683420ae4b5b4ec',
+ 'provider_gemini': 'a3f5477cd2fb1df5bfc35001665bf71e68df531fef90d4eea3b3d4bb444721fd',
+ 'provider_groq': '9bb42472d0409d7005e7bee22dc762f0f32cffe41e2a2483abc9894504ecae75',
+ 'provider_meta': '097459b3cc670ce3a06f44b7e3663880eea31ff687820f4858f9af853bb83784',
+ 'provider_none': '80a8098a7ffda5d508daf8416044aedd1e587ece2963691f5cd97d3f7d2b275c',
+ 'provider_ollama': '892a9be7a3e4502c8c3fc6a4ee15f0c6766c354f2c3fc886c6f3618b848da594',
+ 'provider_openrouter': 'b2157691181225a2ff4837d4220019bd6c4c82b21dd1594e116d4dddd6df1ac6',
+ 'stt_gemini': 'afde38dffdfd939cfaca33f20813cc4f4c3187b547068ec6092532f3814b6db8'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

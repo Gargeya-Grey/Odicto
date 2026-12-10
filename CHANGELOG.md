@@ -4,6 +4,10 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.12.2] - 2026-12-10
+
+- **Gemini speech uses Google's newest models.** When Gemini is your speech engine, dictation, AI mode and Subtitles now use **Gemini Transcribe 1** (`gemini-transcribe-1`), and live dictation (`F7`) uses **Gemini Transcribe Live 1** (`gemini-transcribe-live-1`). Google released both on 10 December 2026: more accurate than Gemini 3.5 Transcribe, faster, and about 37% cheaper on the paid tier. Nothing to do: a saved setting that still names a 3.5 model is read as its new model. A different model you chose yourself is kept.
+
 ## [1.12.1] - 2026-12-10
 
 - **Setup from the tray can manage models again in admin mode.** With admin mode on, Setup opened from the tray icon ran as administrator, so deleting or downloading a local model and Subtitles said "Setup is running as administrator". Setup now opens with your normal rights. If that ever fails, Setup says why and closes, and the Start menu's **Odicto Setup** opens a fresh one.

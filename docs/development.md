@@ -195,7 +195,7 @@ cp .env.example .env
 | Package | Role |
 |---------|------|
 | `faster-whisper` | Local speech-to-text (downloads model weights on first use) |
-| `google-genai` | Gemini LLM **and** Gemini 3.5 Transcribe (unary + Live API) |
+| `google-genai` | Gemini LLM **and** Gemini Transcribe 1 / Transcribe Live 1 (unary + Live API) |
 | `sounddevice` / `soundfile` / `numpy` | Microphone capture + audio buffers |
 | `keyboard` | Global hotkey hold-to-talk (Windows/Linux) |
 | `pynput` | Global hotkey hold-to-talk (macOS) |
@@ -318,7 +318,7 @@ Notes:
 - Ctrl+Shift+\` AI is always a fresh one-shot (no previous_interaction_id).
 - Speaking “reset chat” (or pressing `RESET_CONTEXT_HOTKEY`) starts a fresh conversation.
 
-### 7c. Optional: Gemini 3.5 Transcribe as STT
+### 7c. Optional: Gemini Transcribe 1 as STT
 
 Speech-to-text is **independent** of `LLM_PROVIDER`. You can keep Meta/OpenRouter/Ollama
 for AI replies and still pick a different speech engine. Raw dictation and AI mode
@@ -342,8 +342,8 @@ LIVE_STT_PROVIDER=auto       # auto = the same provider and model as STT_PROVIDE
 | `GROQ_API_KEY` / `GROQ_STT_MODEL` | Groq Whisper. Default model `whisper-large-v3-turbo` |
 | `OPENROUTER_STT_MODEL` | OpenRouter speech model. Uses `OPENROUTER_API_KEY`. Separate from the chat model. Grok speech models go here, for example `x-ai/grok-stt-1.0` |
 | `GEMINI_TRANSCRIBE_MODE` | `smart` strips ums/self-corrections and punctuates; `verbatim` is word-for-word. Gemini only |
-| `GEMINI_TRANSCRIBE_MODEL` | Unary model (`gemini-3.5-transcribe`) used after hold-to-talk release |
-| `GEMINI_TRANSCRIBE_LIVE_MODEL` | Live API model (`gemini-3.5-transcribe-live`) used while F7 is on Gemini |
+| `GEMINI_TRANSCRIBE_MODEL` | Unary model (`gemini-transcribe-1`) used for raw dictation and AI mode. A saved retired id (`gemini-3.5-transcribe`) is read as `gemini-transcribe-1` |
+| `GEMINI_TRANSCRIBE_LIVE_MODEL` | Live API model (`gemini-transcribe-live-1`) used while F7 is on Gemini. A saved `gemini-3.5-transcribe-live` is read as `gemini-transcribe-live-1` |
 | `GEMINI_TRANSCRIBE_LANGUAGE` | Optional BCP-47 hint (`en-US`); blank = auto-detect. Also sent as a language hint to Groq and OpenRouter |
 | `GEMINI_TRANSCRIBE_VOCABULARY` | Personal spelling hints, comma or newline separated (Gemini, Groq, local Whisper and polish; legacy key name) |
 | `LIVE_STT_PROVIDER` | `auto` follows `STT_PROVIDER`. Gemini streams. The others transcribe the clip when you tap stop |
@@ -361,7 +361,7 @@ Default `STT_PROVIDER=whisper` so existing local-only installs do not change.
 | **Ollama** | Only if `LLM_PROVIDER=ollama` | Odicto **does not** start or call Ollama for `meta` / `openrouter` / `gemini` / `none` |
 | **OpenRouter** | Only if `LLM_PROVIDER=openrouter` | Cloud — no local LLM VRAM from Odicto |
 | **Google Gemini (LLM)** | Only if `LLM_PROVIDER=gemini` | Cloud — no local LLM VRAM from Odicto |
-| **Gemini 3.5 Transcribe (STT)** | Only if `STT_PROVIDER` resolves to `gemini` | Cloud. Falls back to Whisper on error |
+| **Gemini Transcribe 1 (STT)** | Only if `STT_PROVIDER` resolves to `gemini` | Cloud. Falls back to Whisper on error |
 | **Groq / OpenRouter STT** | Only if `STT_PROVIDER` resolves to that backend | Cloud. Same model for raw dictation and AI mode. Grok speech models are an OpenRouter slug. Falls back to Whisper on error |
 
 **Important:** Switching to Meta, OpenRouter, or Gemini stops Odicto from launching or talking to Ollama.

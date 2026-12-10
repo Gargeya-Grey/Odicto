@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import Callable, Dict, List, Mapping, Optional, Tuple
 from urllib.parse import urlsplit
 
+import gemini_models
 import local_models
 from subtitles import (EngineError, Segment, TranscribeResult, Word, _squash, merge_results, spells,
                        spoken_word)
@@ -538,7 +539,7 @@ GEMINI = Engine(
     bills="Billed by your Google account. On the free tier, Google may use the audio to improve its products.",
     pricing_url="https://ai.google.dev/gemini-api/docs/pricing",
     default_base="https://generativelanguage.googleapis.com", base_setting="GOOGLE_GEMINI_BASE_URL",
-    base_environ=True, key_setting="GEMINI_API_KEY", model_setting="GEMINI_TRANSCRIBE_MODEL", default_model="gemini-3.5-transcribe",
+    base_environ=True, key_setting="GEMINI_API_KEY", model_setting="GEMINI_TRANSCRIBE_MODEL", default_model=gemini_models.TRANSCRIBE_MODEL,
     timing="word", max_payload_bytes=18_000_000, part_seconds=300, upload_format="flac", base64_payload=True,
     supports_vocabulary=True, adapter=_gemini)
 OPENROUTER = Engine(
@@ -593,7 +594,10 @@ def has_key(engine: Engine, env: Mapping[str, str]) -> bool:
 
 
 def configured_model(engine: Engine, env: Mapping[str, str]) -> str:
-    return (str(env.get(engine.model_setting) or "").strip() if engine.model_setting else "") or engine.default_model
+    saved = str(env.get(engine.model_setting) or "").strip() if engine.model_setting else ""
+    if engine.id == "gemini":
+        saved = gemini_models.upgrade(saved)
+    return saved or engine.default_model
 
 
 def vocabulary_terms(env: Mapping[str, str]) -> List[str]:

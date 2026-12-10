@@ -954,7 +954,7 @@ class DictationApp:
         if Config.LIVE_HOTKEY:
             live_provider = Config.effective_live_stt_provider()
             live_stt_name = (
-                "Gemini 3.5 Transcribe Live"
+                Config.GEMINI_TRANSCRIBE_LIVE_MODEL
                 if live_provider == "gemini"
                 else Config.stt_model_label(live_provider)
             )
