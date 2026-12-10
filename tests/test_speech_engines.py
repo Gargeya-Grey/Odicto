@@ -134,6 +134,15 @@ class TestSettingsAndReadiness(unittest.TestCase):
         self.assertEqual(se.configured_model(se.GROQ, self.env()), "whisper-large-v3-turbo")
         self.assertEqual(se.configured_model(se.GROQ, self.env(GROQ_STT_MODEL="whisper-large-v3")), "whisper-large-v3")
 
+    def test_gemini_uses_transcribe_1_and_reads_a_retired_id_as_its_successor(self):
+        self.assertEqual(se.configured_model(se.GEMINI, self.env()), "gemini-transcribe-1")
+        self.assertEqual(se.configured_model(se.GEMINI, self.env(GEMINI_TRANSCRIBE_MODEL="gemini-3.5-transcribe")),
+                         "gemini-transcribe-1")
+        self.assertEqual(se.configured_model(se.GEMINI, self.env(GEMINI_TRANSCRIBE_MODEL="gemini-x")), "gemini-x")
+        # The table is Gemini's only: another engine keeps the same text as written.
+        self.assertEqual(se.configured_model(se.OPENROUTER, self.env(OPENROUTER_STT_MODEL="gemini-3.5-transcribe")),
+                         "gemini-3.5-transcribe")
+
     def test_same_as_dictation_follows_the_dictation_rule(self):
         cases = [
             (dict(), "local"),

@@ -709,7 +709,7 @@ class TestOdicto(unittest.TestCase):
             audio = np.zeros(1600, dtype=np.float32)
             self.assertEqual(transcriber.transcribe(audio), "Let's meet Wednesday.")
         kwargs = client.interactions.create.call_args.kwargs
-        self.assertIn("gemini-3.5-transcribe", kwargs["model"])
+        self.assertEqual(kwargs["model"], "gemini-transcribe-1")
         mode = kwargs["generation_config"]["transcription_config"]["mode"]
         self.assertEqual(mode["type"], "smart")
         self.assertEqual(kwargs["input"][0]["mime_type"], "audio/flac")
