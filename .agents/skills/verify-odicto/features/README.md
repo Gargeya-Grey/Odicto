@@ -14,7 +14,7 @@ the owner's hands plus `log_report.py`, and what proves it.
 | Words never lost (F9) | [words-never-lost.md](words-never-lost.md) | Wi-Fi off: audio kept, no Whisper; Wi-Fi on: text arrives in its scripts; F9 brings it back |
 | Cancel (Esc) | [cancel.md](cancel.md) | `Cancelled. Nothing inserted.`; nothing pasted |
 | The leaf HUD | [hud-leaf.md](hud-leaf.md) | offscreen renders of every state at 100 % and 200 %; owner accepts the look; `hud_lag` ≤ 1 s |
-| Setup shell (agent alone) | [setup-shell.md](setup-shell.md) | isolated Setup loads, views switch, run card reads "Not running" |
+| Setup shell (agent alone) | [setup-shell.md](setup-shell.md) | isolated Setup loads, views switch, run card reads "Not running"; System, Light and Dark switch at once, persist, and never show the save bar |
 | Subtitles from a recording (agent alone) | [subtitles.md](subtitles.md) | engine and model picked on the page; timed lines and SRT / VTT / text from a real file; cancel leaves no worker or upload |
 | Local models (agent alone) | [local-models.md](local-models.md) | a model downloads, cancels and deletes from the Speech page, and the disk total follows |
 

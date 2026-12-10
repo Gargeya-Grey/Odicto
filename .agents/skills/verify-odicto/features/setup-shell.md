@@ -8,6 +8,7 @@ a reload; the address hash names the current view.
 - `shell-load` serves the page with its per-launch token and the Instrument Sans font from the install.
 - `shell-nav` switches views from the sidebar and from the `#<view>` hash.
 - `shell-status` shows the run card ("Not running" in an isolated run).
+- `shell-scheme` switches the page between System, Light and Dark (Appearance, "This page") and remembers it.
 
 ## How to get to it (user POV)
 
@@ -25,6 +26,12 @@ Preconditions:
 - **Navigate.** Click the nav button named `Subtitles`. The heading `Subtitles` is visible and the URL ends in
   `#subtitles`.
 - **Hash entry.** `preview_open` `http://127.0.0.1:18765/#appearance`. The heading `Appearance` is visible.
+- **Scheme.** On `#appearance` click `Light`, `Dark`, then `System` (use `preview_set_appearance` to flip the
+  operating system). The page recolours at once; `<html data-scheme>` follows; the save bar never appears and no
+  `/save` or `/start` request is made. After `location.reload()` the choice is kept and the served HTML already
+  carries it (`curl` the page and read `<html data-scheme>`). In the scratch data root's `.env` (that file is
+  yours; never the owner's) exactly one line, `SETUP_SCHEME=<choice>`, changed. Forced `Light` stays light with a
+  dark computer, forced `Dark` stays dark with a light one; `System` follows the computer live.
 - **Proof.** `preview_snapshot` with `save: true` on each view you claim; copy the PNGs to `$EVID`.
 
 ## Gotchas

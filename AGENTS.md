@@ -217,6 +217,17 @@ supplied it) with:
   The HUD reads the theme once at start, so a change applies after the restart that Save does. The Appearance
   view's Colour panel picks it (five leaf swatches and a custom colour) and changes the page and the preview at
   once; its JavaScript maths equals `app/theme.py` (`tests/test_theme.py`).
+- **Setup page scheme:** `SETUP_SCHEME=system|light|dark` (default `system`; `config.SETUP_SCHEMES`) is the Setup
+  page's own colour scheme, set on Appearance under "This page" (Mode). It is independent of `THEME_COLOR` and
+  never touches the HUD, which is dark in every scheme. `system` follows the operating system's light or dark
+  setting live; `light` and `dark` win over it. The server seeds `<html data-scheme>` and the `color-scheme` meta
+  from the saved value, so the first paint is already right. A click applies at once and is remembered by
+  `POST /page-scheme` (token-checked, 1 MiB cap, only `light|dark|system` accepted), which rewrites that one line
+  of `.env` and leaves every other byte alone (`setup_web.set_env_key`). It never restarts Odicto and never raises
+  the save bar, and Save neither carries nor changes it. The light tokens are a second block in
+  `assets/setup_template.html` (see `DESIGN.md` 2.3.1); `tests/test_setup_page_look.py` and `tests/test_theme.py`
+  compute the contrast of both schemes for every preset and the custom colours. Motion (Off, Reduced, Full) lives
+  beside Mode and stays in the browser's `localStorage`.
 - **Subtitles (Setup page):** a user drops an audio or video file on Setup's Subtitles view and gets
   timed lines plus SRT, VTT and text downloads. The user picks the speech engine: **On this computer**
   (a local model chosen from a picker) or a cloud engine whose key is saved (Groq, Gemini, OpenRouter).

@@ -40,6 +40,10 @@ Odicto should feel like **a quiet instrument on a dark desk**: a tool you trust,
 performs for you. A user dictates all day. So the UI must be easy on the eyes, never busy,
 and always honest about what is happening.
 
+The setup page has two schemes, **dark** (the desk above) and **light** (the same instrument on a pale desk).
+The HUD has one: it is dark in both, because it floats over other people's windows and its glass is built for
+a dark body. So the page's leaf preview and swatches sit on a small dark stage in every scheme.
+
 One visual idea runs through both surfaces: **the leaf**. A leaf is soft, organic and alive,
 but it is also precise: veins, a stem, a tip. The UI copies this mix. Soft light and glass for
 the organic part. Hairlines, pixel grids and exact snapping for the precise part.
@@ -50,18 +54,23 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
    light on the **top edge** only, and a deep, soft shadow below. Light from above is what the
    eye expects, so the panel reads as a physical object without a heavy outline. A full border
    would flatten it and make it look like a form.
+   *Light scheme:* a white top rim does not show on a white panel, so depth is three things together: the
+   white top rim, a 1 px ink hairline round the panel (`--shadow-panel` carries it), and a short hue-tinted
+   shadow. Glass over the canvas is only 1.1:1, so the hairline is what separates them.
    *Applying it:* give any new raised thing the same top rim and the same shadow family.
    Never box it with a visible outline. (Floating layers such as menus, toasts and dialogs
    add a faint 1 px inset hairline, `--line`, so they separate from busy content behind
    them. It is a whisper, not a frame.)
 2. **Inputs are dug in, panels are lifted.** Every field is a dark **well** (inset shadow and a
    faint light line under it). Panels sit above the canvas, wells sit below the panel. The user
-   learns "dark and sunken means I can type or choose here".
+   learns "dark and sunken means I can type or choose here". In the light scheme a well is one step
+   *darker* than its panel, with a hairline ring and a small inner shadow (`--well-in`), so it still reads as dug in.
 3. **One accent, borrowed from the leaf, and it means *this one*.** The accent (with its soft
    glow) marks the thing that is current or on: the selected page, the selected segment, the
    "on" switch, the chosen card, the section you are reading, the live voice. If everything glows,
    nothing does. So the accent is also used sparingly as a *text* colour (links, section labels).
-   The primary button is the one filled accent surface.
+   The primary button is the one filled accent surface. In the light scheme the accent is ink weight
+   (L 0.47, 5.3:1 and more on every surface) and the glow is a soft halo, not a light source.
 4. **The glowing stem is the signature.** A 2 px vertical bar with a soft halo says "you are
    here". It appears in the nav, in section labels, in the segmented knob, under a chosen
    swatch, and as the HUD's stem. When you need a "current" marker, use a stem, not a
@@ -72,8 +81,9 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
    the page readable. `tests/test_theme.py` checks modelled page contrast for the presets and
    eight custom colours (red, green, blue, yellow, white, black, grey, a rose); it does not
    prove every possible colour or any real display.
-   Status colours (amber, soft red, moon blue) and the logo do **not** move, because they
-   carry meaning that must not change with taste.
+   Status colours (amber, soft red, moon blue) and the logo do **not** move with the theme colour, because they
+   carry meaning that must not change with taste. The *scheme* does change their lightness (see 2.3), never their hue.
+   "Fixed lightness" is therefore per scheme: each scheme has its own list, and each list is checked.
 6. **Status is never colour alone.** OK is a filled dot, warning a hollow ring, error a
    diamond, info a blue dot. A colour-blind user or a user in a bright room still reads it.
    Words always accompany the mark.
@@ -125,7 +135,8 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
     250 ms tick on a finished frame (it still repaints from cached images, four times a
     second), the canvases stop when the tab is hidden, polling slows to once a minute.
     Efficient is part of calm.
-17. **The user controls the motion.** Full, Reduced, Off, and the system setting all work.
+17. **The user controls the motion and the scheme.** Full, Reduced, Off, and the system setting all work; Mode
+    (System, Light, Dark) applies at once, is remembered, and never needs a save.
     Nothing important is conveyed by motion alone.
 18. **Plain words, short, human.** See section 7.
 
@@ -251,8 +262,25 @@ The server writes `--h` and `--k` into the page (no green flash on first paint).
   --well-in: inset 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 0 var(--rim);              /* the "well" */
   --halo:    0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft);               /* focus ring */
   --shadow:  0 18px 40px -18px rgb(0 0 0 / 0.65), 0 2px 6px -2px rgb(0 0 0 / 0.4);/* floating things */
+  --shadow-panel: 0 24px 48px -28px rgb(0 0 0 / 0.7);                             /* glass panels, the stage */
+  --ring: 0 0 0 0 transparent;           /* a hairline round a surface with no rim to show it (light only) */
+  --shadow-knob: 0 0 0 0 transparent;    /* the lift of the segmented thumb (light only) */
+  --key-edge: rgb(0 0 0 / 0.4);          /* the dark lower edge of a keycap */
+  --scrim: color-mix(in srgb, #000 55%, transparent);   /* behind the expanded prompt editor */
+  --hi-edge: oklch(1 0 0 / 0.16);        /* the light top edge of a filled action */
+  --sky-a: color-mix(in srgb, var(--accent) 6%, transparent);  /* ground light, strong and soft */
+  --sky-b: color-mix(in srgb, var(--accent) 5%, transparent);
+  --grain-blend: overlay; --grain-opacity: 0.045; --grain-panel-opacity: 0.05;     /* --grain itself is white flecks */
+  --knob: var(--glass-hi);               /* the segmented thumb */
+  --stage: var(--well);                  /* the HUD preview stage: dark in every scheme */
+  --stage-glow: var(--accent-soft);
+  --stage-rim: var(--rim);
+  --hero-stage: transparent; --hero-rim: transparent; --hero-pad: 0px; --hero-bleed: 0px;  /* Home leaf tile (light only) */
 }
 ```
+
+Every dark-only literal (a shadow colour, the scrim, a white highlight, the grain blend) is a token, so the light
+scheme replaces a token instead of overriding a rule. A new rule must use these tokens, never `rgb(0 0 0 / …)`.
 
 **Fallback without `oklch()`**: an `@supports not (color: oklch(0.5 0.1 165))` block pins the
 Forest colours in hex (canvas `#17191c`, rail `#0f1311`, text `#e7e5df`, muted `#b2b5b5`,
@@ -260,7 +288,60 @@ faint `#8a918e`, accent `#8edcbb`, action `#2a745d`, action-hi `#2c7860`, on-act
 float `#1c2521`, raised-2 `#303438`; glass `rgb(38 49 44 / .52)`, glass-hi `rgb(48 64 57 / .62)`,
 well `rgb(12 15 14 / .7)`, rim `rgb(224 249 237 / .13)`, line `rgb(225 235 230 / .08)`,
 accent-soft `rgb(156 231 198 / .11)`, glow `rgb(156 231 198 / .45)`).
-These match the Odicto Mobile app.
+These match the Odicto Mobile app. The light scheme has its own hex copy (below).
+
+#### 2.3.1 Light scheme
+
+The scheme is chosen by `<html data-scheme="system|light|dark">`, which the server seeds from `SETUP_SCHEME`
+(so the first paint is right and nothing flashes). The dark tokens above are the base. Two blocks of
+the same list override them:
+
+```css
+:root[data-scheme="light"] { … }                                   /* a forced choice */
+@media (prefers-color-scheme: light) { :root:not([data-scheme="dark"]) { … } }   /* System, light computer */
+```
+
+A forced choice wins over the computer; `system` (or nothing) lets the browser decide, and follows it live. A test
+keeps the two blocks equal, and one checks that every colour token of the dark block is set in the light block
+or is shared on purpose. `color-scheme` is set in each block (and the meta tag says `light dark`, or the forced
+one), so scrollbars, native pickers and autofill follow.
+
+Same OKLCH form, same `--h` and `--k`; only lightness, chroma and alpha change:
+
+| Token | Light value | Why |
+|---|---|---|
+| `--canvas` | `oklch(0.972 0.006k h)` | pale desk |
+| `--rail` | `oklch(0.948 0.008k h)` | one step darker than the canvas, as the dark rail is |
+| `--glass` | `oklch(0.995 0.004k h / 0.72)` | white glass |
+| `--glass-hi` | `oklch(0.935 0.008k h)` | a neutral fill for chips, steps and tracks (the thumb has its own token) |
+| `--knob` | `oklch(0.999 0.002k h)` | the segmented thumb: lifted out of its dark-ish well, with `--shadow-knob` |
+| `--float` | `oklch(0.992 0.004k h)` | menus, toasts, save bar, dialogs |
+| `--well` | `oklch(0.925 0.010k h / 0.6)` | one step darker than the panel; `--well-in` adds a 13 % ink ring and a 10 % inner shadow |
+| `--raised-2` | `oklch(0.80 0.014k h)` | scrollbar thumb |
+| `--rim`, `--line` | white 90 %; ink `oklch(0.30 0.012k h / 0.12)` | the rim; the hairline |
+| `--text`, `--muted`, `--faint` | L 0.235, 0.43, 0.54 | 12.8:1, 6.2:1 and 4.2:1 at worst, over every theme |
+| `--accent` | `oklch(0.47 0.095k h)` | ink weight: 5.3:1 and more as text on every surface |
+| `--accent-soft`, `--glow` | `oklch(0.55 0.10k h / 0.12)`, `oklch(0.60 0.12k h / 0.30)` | a tint and a soft halo |
+| `--action`, `--action-hi`, `--on-action` | unchanged (`--on-action` L 0.985) | the filled button reads on a pale page as it does on a dark one |
+| `--border-ctl` | text at 55 % | a control's edge reaches 3:1 on every surface (WCAG 1.4.11) |
+| `--logo-stem` | `#237356` | the logo's green (hue 165, chroma 0.09), darker so it reads on the pale rail (4.9:1 at worst) |
+| `--warn`, `--danger`, `--moon` | `#8a5600`, `#a83630`, `#296898` | the same hues as the dark scheme: amber, soft red, moon blue, darker so they read as text on white (4.7:1 and more, also on their own 13-14 % chip wash) |
+| `--shadow-panel` | 1 px ink ring (8 %) + `0 14px 30px -18px` ink 32 % + `0 1px 2px` ink 8 % | depth: hairline plus a short, hue-tinted shadow |
+| `--shadow`, `--ring`, `--shadow-knob`, `--key-edge`, `--scrim` | ink-based (`--text` mixed), never black | a pale page with a black shadow looks dirty |
+| `--sky-a`, `--sky-b` | accent 7 %, 5 % | the ground light |
+| `--grain` | the same noise with **dark** flecks, `multiply`, opacity 0.03 | white flecks do nothing on white |
+| `--stage`, `--stage-glow`, `--stage-rim` | `oklch(0.19 0.012k h)`, the dark accent tint, the dark rim | the stage is a small dark desktop: the HUD is dark in both schemes |
+| `--hero-*` | the stage, a 9×14 px pad with an equal negative margin | Home's leaf sits on the same stage so its shadow has a ground; the footprint does not change |
+
+Contrast is computed, not eyeballed: `tests/test_setup_page_look.py` converts the tokens to sRGB for each scheme
+and `tests/test_theme.py` runs it for every preset and the eight custom colours. Text 4.5:1 on every surface it
+sits on (muted too), faint 3:1, accent text 4.5:1, status text 4.5:1 (also on its chip wash), the info dot 3:1,
+the logo 3:1, a control's border 3:1, the label on a filled action 4.5:1. It models the blends a browser makes; it
+does not prove a real display.
+
+What does **not** change with the scheme: the HUD and everything drawn on its canvases (the Home leaf, the
+Appearance preview, the swatches); the video surfaces of Subtitles (`#090c0b` frame, the caption plate over
+the picture), which are a dark screen by nature; the status shapes; the motion.
 
 ### 2.4 Themes
 
@@ -275,6 +356,9 @@ These match the Odicto Mobile app.
 
 - A custom colour with chroma below `0.02` is grey. It takes Graphite's hue (230) and `k = 0.08`.
 - Setting: `THEME_COLOR=forest|ocean|plum|ember|graphite|#rrggbb`. Blank or unknown means forest.
+- The colour is independent of the scheme: `SETUP_SCHEME=system|light|dark` (default `system`) is a separate setting
+  for the page only. It is written by its own route (`POST /page-scheme`, token-checked, one key, no restart),
+  never by Save, so it cannot be clobbered and never raises the save bar.
 - Never changes with the theme: `--logo-stem`, `--warn`, `--danger`, `--moon`, and in the HUD
   `INK` (text colour). They carry meaning.
 - The HUD uses the same idea in Python (`app/theme.py`). Each Forest leaf colour keeps its
@@ -303,7 +387,9 @@ These match the Odicto Mobile app.
 /* page change: 420ms; check draw: 360ms; shake: 360ms */
 ```
 
-Three motion levels, saved in `localStorage` as `odicto-setup-motion`:
+Three motion levels, set on Appearance under "This page" (next to Mode) and saved in `localStorage` as
+`odicto-setup-motion`. When the computer asks for reduced motion, the page says so under the control, because
+the stylesheet then stops every animation whatever level is shown:
 
 | Level | Effect |
 |---|---|
@@ -361,6 +447,9 @@ Five round-capped lines fanning out like leaf veins, stroke `#8EDCBB`, width 7, 
 </svg>
 ```
 
+On the light rail the mark and the dot are `--logo-stem` as set there (`#237356`): the same five lines in the
+same hue, darker. The favicon keeps its dark tile in both schemes.
+
 Brand lockup: 26 px mark, 10 px gap, wordmark `odicto` + a `.` in `--logo-stem`, then the
 version (mono 11 px, `--faint`) pushed to the far right.
 Favicon: the same mark on a `#1b1d20` rounded square (`rx=20`, `viewBox="12 12 84 84"`).
@@ -385,13 +474,14 @@ Favicon: the same mark on a `#1b1d20` rounded square (`rx=20`, `viewBox="12 12 8
   `body` has margin 0 and `min-height: 100vh`; `html` takes the `--canvas` background.
 - `.app` is a 2-column grid: `248px  minmax(0,1fr)`. `min-height: 100vh`. `isolation: isolate`.
 - **Ground light** (`.app::before`): 760 px tall, two radial gradients of the accent at
-  6 % (`900×520 at 62% -12%`) and 5 % (`700×500 at 100% 0%`). It scrolls away with the page.
+  `--sky-a` (`900×520 at 62% -12%`; 6 % dark, 7 % light) and `--sky-b` (`700×500 at 100% 0%`; 5 %). It scrolls away with the page.
 - **Grain** (`.app::after`): fixed, full screen, SVG `feTurbulence` noise
-  (`baseFrequency 0.9`, 2 octaves, 160 px tile), `opacity 0.045`, `mix-blend-mode: overlay`.
+  (`baseFrequency 0.9`, 2 octaves, 160 px tile), `opacity: var(--grain-opacity)` (0.045), `mix-blend-mode: var(--grain-blend)` (`overlay`).
+  In the light scheme the tile has dark flecks and the blend is `multiply` at 0.03.
   The tile is the `--grain` token, an inline SVG: a 160×160 `feTurbulence` (`fractalNoise`,
   `stitchTiles="stitch"`) passed through an `feColorMatrix` that makes every fleck white and keeps
   55 % of its alpha (`0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 0`). The same token also
-  covers the glass surfaces (`.group`, `.hero`, `.howto-card`) at `opacity 0.05`, also `overlay`.
+  covers the glass surfaces (`.group`, `.hero`, `.howto-card`) at `--grain-panel-opacity` (0.05), with the same blend.
 - **Rail**: sticky, full height, `--rail` fill, right edge `inset -1px 0 0 var(--line)`,
   padding `26px 18px 22px`, gap 22 px, scrollbar hidden.
 - **Under 900 px** the rail shrinks to 64 px and keeps icons only. Labels stay for screen
@@ -545,10 +635,10 @@ and two lines of text ("Running" / the microphone name).
   background: var(--glass);                       /* translucent tint */
   border-radius: var(--r-group);                  /* 18px */
   box-shadow: inset 0 1px 0 var(--rim),           /* light top rim */
-              0 24px 48px -28px rgb(0 0 0 / 0.7); /* soft drop shadow */
+              var(--shadow-panel);                /* dark: 0 24px 48px -28px rgb(0 0 0 / 0.7). Light: a 1 px ink ring + a short tinted shadow */
 }
 .group::after { content:''; position:absolute; inset:0; border-radius:inherit;
-  background: var(--grain); opacity:.05; mix-blend-mode:overlay; pointer-events:none; }  /* faint grain */
+  background: var(--grain); opacity: var(--grain-panel-opacity); mix-blend-mode: var(--grain-blend); pointer-events:none; }  /* faint grain */
 .group { overflow: hidden; }
 ```
 
@@ -640,11 +730,11 @@ the result, and a toast confirms. The user is never left guessing whether it wor
 
 ### 3.10 Segmented control (the "gearbox")
 
-Used for Long ride / Short ride, every Appearance choice, and the Motion level.
+Used for Long ride / Short ride, every Appearance choice, the page Mode (System, Light, Dark) and the Motion level.
 
 - Container: grid with `--n` equal columns, padding 3, radius 12, `--well` fill, `--well-in`.
 - **Knob** (`.seg-knob`): one element under the labels. `top/bottom/left: 3px`,
-  `width: calc((100% - 6px) / var(--n))`, radius 9, `--glass-hi`, top rim.
+  `width: calc((100% - 6px) / var(--n))`, radius 9, `--knob` (the same as `--glass-hi` in dark; white in light), top rim, and `--shadow-knob` (nothing in dark; a small lift in light, so the chosen segment stands out of its well).
   It moves with `transform: translateX(calc(var(--i) * 100%))` over **320 ms**.
   Set `--i` (0-based index) from JS. Never animate `left`.
 - **The knob carries a stem**: `::before`, `left 8px`, 2×14 px, `--accent`, glow `0 0 7px`.
@@ -754,7 +844,7 @@ shake; see 3.20):
 Show a chord as little keys side by side: [Ctrl] [`] (the `+` here is only notation).
 
 - `kbd`: min-width 26, height 26, padding `0 8px`, radius 7, `--well` fill, mono 11.5 / 500,
-  `box-shadow: inset 0 1px 0 var(--rim), 0 1px 0 rgb(0 0 0 / .4)` (light top, dark bottom edge = a key).
+  `box-shadow: inset 0 1px 0 var(--rim), 0 1px 0 var(--key-edge)` (light top, dark bottom edge = a key).
 - Symbol-only keys (e.g. `` ` ``): 15 px, weight 600.
 - Gap 5 px. No separator is drawn between caps: the stylesheet has a `.plus` style (12 px
   `--faint`) but the keycap renderer does not use it. Plain-text summaries, such as the Home
@@ -775,6 +865,9 @@ words, the chip and the run card. It follows the theme colour, the Waveform/Text
 choices, and pauses when the tab is hidden or another page is shown. On a Mac that still needs a permission
 the leaf stays; the permission guide stacks **below** the row, and "Accessibility allowed." is muted text with
 an OK dot (the accent is not for a finished fact).
+In the light scheme the canvas sits on the same dark stage as the Appearance preview (`--hero-stage`: a pad of
+9×14 px with an equal negative margin, so the row does not grow), because the leaf's own shadow is drawn for a
+dark ground. In the dark scheme the stage is transparent and the pad is zero.
 
 **How-to cards** (3 columns, gap 12): glass, padding `18px 18px 20px`, gap 12. Each has an
 accent icon tile (16 px) + title (15/500), the **keycaps**, then a 13.5/20 `--muted`
@@ -784,10 +877,17 @@ description. Dictate / Ask AI / Live.
 
 The page where the look itself is chosen. In order:
 
+0. **This page** (section "This page", note "Applies at once, no save needed"): two block rows. **Mode** is a
+   three-segment control, System / Light / Dark, with "System follows your computer's light or dark setting."
+   Choosing one sets `<html data-scheme>` and the meta `color-scheme` at once, moves the knob, and asks
+   `POST /page-scheme` to remember it (one request after the other, so the last click is the one stored). It
+   is not a form field: no save bar, no restart. If the request fails a toast says the choice was not remembered
+   and the page keeps what was chosen. **Motion** (Off / Reduced / Full) sits under it; with the computer's
+   reduced-motion setting on, a note says the page stays still whatever is chosen.
 1. **Preview** (section "Preview", note "Updates as you choose").
    `.leaf-stage`: radius 18, padding `16px 12px 4px`, content bottom-aligned and centred,
-   background `radial-gradient(420px 160px at 50% 70%, var(--accent-soft), transparent 70%)`
-   over `--well`, top rim, deep shadow. Inside, a canvas 390×112 at **zoom 1.5** (585×168). Script sets only its width; the height follows (`aspect-ratio`), so a narrow page scales the leaf and never squashes it. The hero canvas works the same way.
+   background `radial-gradient(420px 160px at 50% 70%, var(--stage-glow), transparent 70%)`
+   over `--stage` (the well in dark, a fixed dark colour in light: the HUD is dark in both), `--stage-rim`, `--shadow-panel`. Inside, a canvas 390×112 at **zoom 1.5** (585×168). Script sets only its width; the height follows (`aspect-ratio`), so a narrow page scales the leaf and never squashes it. The hero canvas works the same way.
    It plays a loop: **enter 0.62 s → Listening 3 s → Transcribing 1.2 s → Done 1.2 s → exit 0.5 s → 0.5 s gap**.
    The voice is simulated. The canvas runs only while this page is visible and the tab is
    visible (`requestAnimationFrame`, `dt` capped at 50 ms).
@@ -852,7 +952,7 @@ All "floating" surfaces share one recipe:
   starts.
 - **Offline banner**: bottom centre, max-width 640, radius 12, amber 35 % hairline, hollow amber
   dot. Shown after two failed status polls. Message: the setup page closed; run `setup.bat`.
-- **Dialog** (expanded prompt editor): full-screen scrim `#000` at 55 % with `blur(6px)`
+- **Dialog** (expanded prompt editor): full-screen scrim `--scrim` (`#000` at 55 % in dark, ink at 42 % in light) with `blur(6px)`
   (fade 180 ms), panel `min(1100px, 100%) × min(860px, 100%)`, padding 18, radius 20, `--float`.
 - **Stacking order.** `.app` is its own stacking context (`isolation: isolate`). Inside it:
   ground light and grain 0 · the main column (`.main`, z-index 1, itself a stacking context) ·
@@ -882,7 +982,7 @@ All "floating" surfaces share one recipe:
 - Real buttons, inputs and `aria-pressed` / `aria-current` / `aria-checked` states.
 - `:focus-visible` is a 2 px accent outline with 2 px offset (inside controls: `-2px`).
   Wells use the `--halo` ring instead.
-- Text roles: `--text` for content, `--muted` for support text, `--faint` for hints only. (Contrast ratios were not measured for this file.)
+- Text roles: `--text` for content, `--muted` for support text, `--faint` for hints only. Their contrast is computed for both schemes, every preset and the custom colours, by `tests/test_setup_page_look.py` and `tests/test_theme.py` (2.3.1).
 - Status never relies on colour alone (dot / ring / diamond shapes, plus text).
 - Hit targets: 40 px buttons, 40 px nav rows, 52×40 switch area, 44 px inputs, 32 px small buttons. Keycaps (26 px) are display only, not clickable.
 - `aria-live="polite"` on the run card's status line, the theme name, toasts, the Subtitles stage (`role="status"`;
