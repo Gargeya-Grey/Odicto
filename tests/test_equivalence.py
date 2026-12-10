@@ -141,24 +141,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-10: merged with v1.12.0 (Cohere engine rows); every state is the union of both changes.
 # 2026-12-10, setup page truth and accessibility (unit 1): honest unsaved bar, labelled controls, skip link, one keycap builder, neutral accent uses, a 3:1 control border, the Home leaf stays beside the Mac permission guide. Every state changed by those lines only.
 # 2026-12-10, setup page narrow widths (unit 2): short save bar, shrinking grid cells, scaled canvases, wrapping swatches, local-model state beside the action, stacked cards. Every state changed by those lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'f371026ca8fd90661af3b89343ede761cbbb7a4eed126e931d6e3108f8af07ef',
- 'admin_unavailable': 'e86724229c3141e7e790340220faadeae171bf45d852faf214a4b2da1f79c9c6',
- 'fresh_empty_env': '726b3db2b4f7ffc0f8f435790ce28fb02ed525c52a66647480ee06fa833d540c',
- 'history_and_custom': '4aa0578c13ce2a3d3f4e7ac2da9b92c267dcb5bad5e9b2c0fcc5dd7799ab0091',
- 'hotkey_short': '56eef601a94392f8793a2ed6bd510ee0b7a293eab662c10d86dac15737a2f824',
- 'msg_err': '525c2c4c4d7ba7d7751d5b8495904bcc6aa560124241c262b3f6ec2072034121',
- 'msg_neutral': '78ae4815b3f1181953288bb79e2d70e8014a87117e6cd7a8a5f527efe27a8b62',
- 'msg_ok': '1346f3719ca4a369b54280b71654738a900e379e663e6a24bc3dff62c67c3cbd',
- 'polish_enabled': '53120879b9b920272f6a37d700aff2fed8cbab6287f94c81aed4d0941aca3446',
- 'prompt_from_file': '83e6de58ef2bb4bd21b5d9e122a500684e3cdfd286f00a2741f0912e2a97124c',
- 'prompt_from_inline_env': '22de5fe1d94a0badcf1425a9c9be1235518b5602b59f446d0bacaa0bc0b597a8',
- 'provider_gemini': 'e4d1dd1b3a6eb18cbef2f4823bdf6fe220a669f6c5daba3a4cd1fa3d23b636f1',
- 'provider_groq': '94beab3c73d605a9266870f3b87d810d389e684a52703cc693adf405a1f263c6',
- 'provider_meta': '33b880a8103c04ce3c53a212a4886a2b7d0fbe99cd41193f072aea9b836fe48e',
- 'provider_none': '726b3db2b4f7ffc0f8f435790ce28fb02ed525c52a66647480ee06fa833d540c',
- 'provider_ollama': 'c954f0957d253b093ef4b525c7610014c8b0d0b944d2efa461e6c0dbdeeaae70',
- 'provider_openrouter': '7a201e23ee2e22123988d6795831631503f7e84ebfcacba767866f6428e44ad1',
- 'stt_gemini': 'ee181a85ddd248ed0d02b650a1e8e11cdc6ec0b89b36753f980ef85481c47313'}
+# 2026-12-10, setup page light mode (unit 3, foundation): every dark-only shadow, scrim, highlight, ground light, grain and stage literal is a token. Dark pixels are unchanged. Every state changed by those lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '72bf38d1f6d214031880e661cf88919411a6bec0207f33b9cafb5fcf7769c884',
+ 'admin_unavailable': '6ac1a325b101d662f1c98405c5440cc3dfacfedca30b7af942de28ff94db3327',
+ 'fresh_empty_env': '30f03f191dfdf806aa0b61e6f7ee0fed12d6dea28b29dd1da27d06026fd99937',
+ 'history_and_custom': '2f11a55c333141eb6548b468ffe3ae7f5ee5f661af31cba4a7c3fcfe0de146cc',
+ 'hotkey_short': '69f805a0b668ed47e64e1b105622da2ec7ba84cf40eb674d041a279fd22e702f',
+ 'msg_err': '11d490f8be632320b991c47acaac898d9c462ac928a03941d88fedcff2aa66c4',
+ 'msg_neutral': '56b0ebb2df425af85f95c6e15dc7e8d48dc2c927adb33841ab4441620067349f',
+ 'msg_ok': 'a6070455e50929d4729505729cf14f8490018a9c428551e96ad361a297a59da0',
+ 'polish_enabled': '3eefe3e4393456df8f10a1ba2a624312a1582a0aba180436ff7994cbb8ba1da7',
+ 'prompt_from_file': '6e097e37190534ec1c370fc903955d7bc1db9d0aaccc884b4ebffedf9f231f1a',
+ 'prompt_from_inline_env': '530e13b2b66469705c8530c943026356cad33573b42f7c2002d753253794df0d',
+ 'provider_gemini': 'feab5f342e567a3849e74b730272c27f868ba4cfd818b4cf24bd348f57d428df',
+ 'provider_groq': 'ca96482b7699d16c3f86b96d4aa45621fe0b77ea89c77edeb12d51eda41a8c2a',
+ 'provider_meta': '91ffcc9c6e12ee9a4504bb75c0a0517cb051dfebbd30794049c3fc8902301b73',
+ 'provider_none': '30f03f191dfdf806aa0b61e6f7ee0fed12d6dea28b29dd1da27d06026fd99937',
+ 'provider_ollama': 'db6c946f41f33baf7d8ba2bc3e8c1c3609c5c0fc89e3cf5e4a663c63a2ca4fc7',
+ 'provider_openrouter': 'e9d673ba12934ce3d3803b63401019ddc17b2dac16e91ce3e093908c1c6499c2',
+ 'stt_gemini': '7c0bf11026f8fb68172b7dc23e661fe8c71d6fe2cc43df542953a1a313e7e64a'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

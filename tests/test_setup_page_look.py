@@ -233,7 +233,8 @@ class TestPageShell(unittest.TestCase):
 
     def test_the_ground_has_a_top_light_and_a_grain(self) -> None:
         self.assertRegex(SOURCE, r"\.app::before \{[^}]*radial-gradient")
-        self.assertRegex(SOURCE, r"\.app::after \{[^}]*var\(--grain\)[^}]*opacity: 0\.045")
+        self.assertRegex(SOURCE, r"\.app::after \{[^}]*var\(--grain\)[^}]*opacity: var\(--grain-opacity\)")
+        self.assertIn("--grain-blend: overlay; --grain-opacity: 0.045;", root_block())  # the dark grain is unchanged
 
     def test_the_brand_row_keeps_the_version_label(self) -> None:
         self.assertIn('<span class="brand-ver" title="Odicto version">v__APP_VERSION__</span>', SOURCE)

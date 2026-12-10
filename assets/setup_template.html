@@ -61,7 +61,18 @@
   --sel-line: color-mix(in srgb, var(--accent) 45%, transparent);
   --well-in: inset 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 0 var(--rim);
   --halo: 0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft);
-  --shadow: 0 18px 40px -18px rgb(0 0 0 / 0.65), 0 2px 6px -2px rgb(0 0 0 / 0.4);
+  --shadow: 0 18px 40px -18px rgb(0 0 0 / 0.65), 0 2px 6px -2px rgb(0 0 0 / 0.4); /* floating layers */
+  --shadow-panel: 0 24px 48px -28px rgb(0 0 0 / 0.7); /* glass panels */
+  --key-edge: rgb(0 0 0 / 0.4); /* the dark lower edge of a keycap */
+  --scrim: color-mix(in srgb, #000 55%, transparent); /* behind the expanded prompt editor */
+  --hi-edge: oklch(1 0 0 / 0.16); /* the light top edge of a filled action */
+  --sky-a: color-mix(in srgb, var(--accent) 6%, transparent); /* ground light, strong */
+  --sky-b: color-mix(in srgb, var(--accent) 5%, transparent); /* ground light, soft */
+  --grain-blend: overlay; --grain-opacity: 0.045; --grain-panel-opacity: 0.05;
+  /* The preview stage is a small dark desktop in every scheme: the HUD is dark in both. */
+  --stage: var(--well);
+  --stage-glow: var(--accent-soft);
+  --stage-rim: var(--rim);
   --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.55 0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
   /* Shape */
   --r-group: 18px;
@@ -106,6 +117,7 @@
     --leaf-b: rgb(5 38 26 / 0.94);
     --vein: rgb(179 237 211 / 0.16);
     --logo-stem: #8edcbb;
+    --hi-edge: rgb(255 255 255 / 0.16);
   }
 }
 html[data-motion="reduced"] { --t-fast: 60ms; --t-med: 90ms; --t-slow: 120ms; }
@@ -159,10 +171,10 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .app::before {
   content: ''; position: absolute; inset: 0 0 auto 0; height: 760px; pointer-events: none; z-index: 0;
   background:
-    radial-gradient(900px 520px at 62% -12%, color-mix(in srgb, var(--accent) 6%, transparent), transparent 70%),
-    radial-gradient(700px 500px at 100% 0%, color-mix(in srgb, var(--accent) 5%, transparent), transparent 70%);
+    radial-gradient(900px 520px at 62% -12%, var(--sky-a), transparent 70%),
+    radial-gradient(700px 500px at 100% 0%, var(--sky-b), transparent 70%);
 }
-.app::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: var(--grain); opacity: 0.045; mix-blend-mode: overlay; }
+.app::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 0; background: var(--grain); opacity: var(--grain-opacity); mix-blend-mode: var(--grain-blend); }
 .rail {
   position: sticky; top: 0; z-index: 20; height: 100vh;
   display: flex; flex-direction: column; gap: 22px;
@@ -264,11 +276,11 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 /* Glass: a translucent tint, a light top rim, a faint grain */
 .group, .hero, .howto-card {
   position: relative; background: var(--glass); border-radius: var(--r-group);
-  box-shadow: inset 0 1px 0 var(--rim), 0 24px 48px -28px rgb(0 0 0 / 0.7);
+  box-shadow: inset 0 1px 0 var(--rim), var(--shadow-panel);
 }
 .group::after, .hero::after, .howto-card::after {
   content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--grain);
-  opacity: 0.05; mix-blend-mode: overlay; pointer-events: none;
+  opacity: var(--grain-panel-opacity); mix-blend-mode: var(--grain-blend); pointer-events: none;
 }
 .group { overflow: hidden; }
 .group > li { position: relative; }
@@ -319,7 +331,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
   transition: transform var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), filter var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 .btn:active:not(:disabled) { transform: scale(0.98); }
-.btn.primary { background: linear-gradient(180deg, var(--action-hi), var(--action)); color: var(--on-action); font-weight: 600; box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.16), 0 8px 22px -10px var(--glow); }
+.btn.primary { background: linear-gradient(180deg, var(--action-hi), var(--action)); color: var(--on-action); font-weight: 600; box-shadow: inset 0 1px 0 var(--hi-edge), 0 8px 22px -10px var(--glow); }
 .btn.primary:hover:not(:disabled) { filter: brightness(1.08); }
 .btn.secondary { box-shadow: inset 0 0 0 1px var(--border-ctl); }
 .btn.secondary:hover:not(:disabled) { background: var(--hover); }
@@ -408,8 +420,8 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .leaf-stage {
   position: relative; display: flex; justify-content: center; align-items: flex-end; padding: 16px 12px 4px; overflow: hidden;
   border-radius: var(--r-group);
-  background: radial-gradient(420px 160px at 50% 70%, var(--accent-soft), transparent 70%), var(--well);
-  box-shadow: inset 0 1px 0 var(--rim), 0 24px 48px -28px rgb(0 0 0 / 0.7);
+  background: radial-gradient(420px 160px at 50% 70%, var(--stage-glow), transparent 70%), var(--stage);
+  box-shadow: inset 0 1px 0 var(--stage-rim), var(--shadow-panel);
 }
 .leaf-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 585 / 168; }
 
@@ -480,7 +492,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .keycaps kbd {
   display: inline-flex; align-items: center; justify-content: center;
   min-width: 26px; height: 26px; padding: 0 8px; border-radius: 7px;
-  background: var(--well); box-shadow: inset 0 1px 0 var(--rim), 0 1px 0 rgb(0 0 0 / 0.4);
+  background: var(--well); box-shadow: inset 0 1px 0 var(--rim), 0 1px 0 var(--key-edge);
   color: var(--text); font-family: var(--mono); font-size: 11.5px; line-height: 1; font-weight: 500;
   animation: key-in var(--t-med) var(--ease) backwards;
 }
@@ -535,7 +547,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .note kbd, .row-text kbd, .sect-foot kbd, .howto-desc kbd, .lead-list kbd {
   display: inline-flex; align-items: center; justify-content: center; vertical-align: 1px;
   min-width: 22px; height: 22px; margin: 0 1px; padding: 0 6px; border-radius: 6px;
-  background: var(--well); box-shadow: inset 0 1px 0 var(--rim), 0 1px 0 rgb(0 0 0 / 0.4);
+  background: var(--well); box-shadow: inset 0 1px 0 var(--rim), 0 1px 0 var(--key-edge);
   color: var(--text); font-family: var(--mono); font-size: 11px; line-height: 1; font-weight: 500;
 }
 .row-text strong { font-weight: 500; }
@@ -690,7 +702,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .prompt-toolbar { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
 .prompt-overlay {
   position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 32px;
-  background: color-mix(in srgb, #000 55%, transparent); backdrop-filter: blur(6px);
+  background: var(--scrim); backdrop-filter: blur(6px);
   animation: fade var(--t-med) var(--ease);
 }
 @keyframes fade { from { opacity: 0; } }
@@ -851,7 +863,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .sub-step.active { color: var(--text); font-weight: 500; }
 .sub-step.active .sub-step-dot { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 10px var(--glow); color: var(--accent); }
 .sub-step.done { color: var(--muted); }
-.sub-step.done .sub-step-dot { background: var(--action); box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.16); color: var(--on-action); }
+.sub-step.done .sub-step-dot { background: var(--action); box-shadow: inset 0 1px 0 var(--hi-edge); color: var(--on-action); }
 .sub-prog-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .sub-prog-nums { display: inline-flex; align-items: center; gap: 8px; font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); }
 .sub-pct { color: var(--accent); font-weight: 600; }
