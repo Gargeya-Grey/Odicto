@@ -140,24 +140,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # Every state changed by those script lines only.
 # 2026-12-10: merged with v1.12.0 (Cohere engine rows); every state is the union of both changes.
 # 2026-12-10, setup page truth and accessibility (unit 1): honest unsaved bar, labelled controls, skip link, one keycap builder, neutral accent uses, a 3:1 control border, the Home leaf stays beside the Mac permission guide. Every state changed by those lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '9c63321e31423c6b56b684e4f47b1680898b771038e623eb762955c0277d72a8',
- 'admin_unavailable': 'd9e7f480955c4a847af712fe9063539195a9ab8e4cf68ff66439e5828413409a',
- 'fresh_empty_env': '4ed0edebe5e80070e40c2424c783ddefe9ec608df4a0e4ab03ffb48151d86d19',
- 'history_and_custom': '361762020866b3c5b8ab8c783ff75d5663a473fa727137fcd38274b21111cb2d',
- 'hotkey_short': 'c038e5948c3f61a5304cd311d7ef4ca6376f37203c1de7775c2afa431eeecf92',
- 'msg_err': '70b4e8302b8fe0773044b9cc883a939661de6aac7e5ab5dc25d8a872ac9f09eb',
- 'msg_neutral': '52930d550d1318925844f972a01df771f94b5009226b9f3e4e1ce2e714138fb7',
- 'msg_ok': 'a52b0aad92c3cd05b420c99b658befc3f2dd763105b200094f97e379af8f42cc',
- 'polish_enabled': '6b8653ca5e96629c21a3581a2670953fa8a6bbcda9ce65caf37327a422804e05',
- 'prompt_from_file': '414591db184d95077b9b268a522d258746ba936399b8c532c7e89a0653273916',
- 'prompt_from_inline_env': 'ff5be8782914973bcb2db0eca6b187fae259aa2355c4888d8a89efb28ffce595',
- 'provider_gemini': '5d4377a12c813454d3b4b5640684878f94a3259dacffb81353dbc610735e0780',
- 'provider_groq': 'b2489c35981522f187a558edc28f4e1a2c38ca6c66c8413b22bc080db0cfb43a',
- 'provider_meta': '5b158081cb86f9aa25a696b1b5b987807884d639449b5d199b7439938437ce52',
- 'provider_none': '4ed0edebe5e80070e40c2424c783ddefe9ec608df4a0e4ab03ffb48151d86d19',
- 'provider_ollama': '68a530c9bac8646a0721245eec1a146dc1973b169f8e71897a7cef9b95aa18c8',
- 'provider_openrouter': '092165545e44d4622821b22a4b2fa51cf3b8ae2eee7fb3cfb288de88a5995d69',
- 'stt_gemini': 'b85b05ea3ae5fca62755c23cbabf57e4fb3b3705be6b9939abbc95e3efbae4bd'}
+# 2026-12-10, setup page narrow widths (unit 2): short save bar, shrinking grid cells, scaled canvases, wrapping swatches, local-model state beside the action, stacked cards. Every state changed by those lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'f371026ca8fd90661af3b89343ede761cbbb7a4eed126e931d6e3108f8af07ef',
+ 'admin_unavailable': 'e86724229c3141e7e790340220faadeae171bf45d852faf214a4b2da1f79c9c6',
+ 'fresh_empty_env': '726b3db2b4f7ffc0f8f435790ce28fb02ed525c52a66647480ee06fa833d540c',
+ 'history_and_custom': '4aa0578c13ce2a3d3f4e7ac2da9b92c267dcb5bad5e9b2c0fcc5dd7799ab0091',
+ 'hotkey_short': '56eef601a94392f8793a2ed6bd510ee0b7a293eab662c10d86dac15737a2f824',
+ 'msg_err': '525c2c4c4d7ba7d7751d5b8495904bcc6aa560124241c262b3f6ec2072034121',
+ 'msg_neutral': '78ae4815b3f1181953288bb79e2d70e8014a87117e6cd7a8a5f527efe27a8b62',
+ 'msg_ok': '1346f3719ca4a369b54280b71654738a900e379e663e6a24bc3dff62c67c3cbd',
+ 'polish_enabled': '53120879b9b920272f6a37d700aff2fed8cbab6287f94c81aed4d0941aca3446',
+ 'prompt_from_file': '83e6de58ef2bb4bd21b5d9e122a500684e3cdfd286f00a2741f0912e2a97124c',
+ 'prompt_from_inline_env': '22de5fe1d94a0badcf1425a9c9be1235518b5602b59f446d0bacaa0bc0b597a8',
+ 'provider_gemini': 'e4d1dd1b3a6eb18cbef2f4823bdf6fe220a669f6c5daba3a4cd1fa3d23b636f1',
+ 'provider_groq': '94beab3c73d605a9266870f3b87d810d389e684a52703cc693adf405a1f263c6',
+ 'provider_meta': '33b880a8103c04ce3c53a212a4886a2b7d0fbe99cd41193f072aea9b836fe48e',
+ 'provider_none': '726b3db2b4f7ffc0f8f435790ce28fb02ed525c52a66647480ee06fa833d540c',
+ 'provider_ollama': 'c954f0957d253b093ef4b525c7610014c8b0d0b944d2efa461e6c0dbdeeaae70',
+ 'provider_openrouter': '7a201e23ee2e22123988d6795831631503f7e84ebfcacba767866f6428e44ad1',
+ 'stt_gemini': 'ee181a85ddd248ed0d02b650a1e8e11cdc6ec0b89b36753f980ef85481c47313'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

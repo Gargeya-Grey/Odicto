@@ -278,11 +278,13 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .row { display: flex; align-items: center; gap: 16px; min-height: 60px; padding: 14px 18px; }
 .row.block { flex-direction: column; align-items: stretch; gap: 12px; }
 .row-text { flex: 1; min-width: 0; }
-.row-text h3, .row-text .row-title { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 20px; font-weight: 500; }
+.row-text h3, .row-text .row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; line-height: 20px; font-weight: 500; }
 .row-text p { margin-top: 2px; font-size: 12.5px; line-height: 18px; color: var(--muted); }
 .row-ctl { display: flex; align-items: center; gap: 10px; flex: none; }
 .btn[data-record-for] { min-width: 112px; }
+.row-field:not(.lm-row) .row-ctl { width: 140px; }
 .row-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.row-grid > div { min-width: 0; }
 .field-label { display: block; margin-bottom: 6px; font-size: 12.5px; line-height: 16px; font-weight: 500; color: var(--muted); }
 .field-label .hint { font-weight: 400; color: var(--faint); }
 .note { font-size: 12.5px; line-height: 18px; color: var(--muted); }
@@ -307,6 +309,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .dot.warn { width: 8px; height: 8px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
 .dot.err { width: 7px; height: 7px; border-radius: 1.5px; background: var(--danger); transform: rotate(45deg); }
 .dot.info { background: var(--moon); }
+.lm-state { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; line-height: 18px; color: var(--muted); white-space: nowrap; }
 
 /* Buttons: one primary at most per area; secondary has a hairline; tertiary is a ghost */
 .btn {
@@ -408,10 +411,10 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
   background: radial-gradient(420px 160px at 50% 70%, var(--accent-soft), transparent 70%), var(--well);
   box-shadow: inset 0 1px 0 var(--rim), 0 24px 48px -28px rgb(0 0 0 / 0.7);
 }
-.leaf-stage canvas { display: block; max-width: 100%; height: auto; }
+.leaf-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 585 / 168; }
 
 /* Appearance: theme colour swatches. Each is a small leaf; the chosen one has a glowing stem under it. */
-.swatches { display: flex; align-items: center; gap: 12px; }
+.swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .swatch {
   all: unset; box-sizing: border-box; position: relative; display: grid; place-items: center; width: 42px; height: 28px;
   border-radius: 8px; cursor: pointer; transition: transform var(--t-fast) var(--ease);
@@ -433,10 +436,10 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .swname { min-width: 72px; font-size: 12.5px; line-height: 18px; color: var(--muted); text-align: right; }
 
 /* Custom select (app-drawn menu over a real select) */
-.cselect { position: relative; }
+.cselect { position: relative; min-width: 0; }
 .cselect > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
 .cselect-trigger {
-  position: relative; display: flex; align-items: center; width: 100%; height: 44px;
+  position: relative; display: flex; align-items: center; width: 100%; max-width: 100%; height: 44px;
   padding: 0 40px 0 14px; border-radius: var(--r-control);
   background: var(--well); box-shadow: var(--well-in); color: var(--text); font-size: 14px; text-align: left;
   transition: box-shadow var(--t-fast) var(--ease);
@@ -488,7 +491,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 /* ------------------------------------------------------------------- home */
 .hero { display: flex; align-items: center; gap: 26px; margin-top: 34px; padding: 26px 28px; overflow: hidden; }
 .hero-stage { position: relative; z-index: 1; flex: none; max-width: 100%; line-height: 0; }
-.hero-stage canvas { display: block; max-width: 100%; height: auto; }
+.hero-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 239 / 71; }
 .hero-text { position: relative; flex: 1; min-width: 0; }
 .hero-title { font-size: 19px; line-height: 26px; font-weight: 500; letter-spacing: -0.01em; }
 .hero-sub { margin-top: 3px; font-size: 14px; line-height: 20px; color: var(--muted); }
@@ -703,7 +706,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 /* Save bar and toasts float; they never move the page */
 .savebar {
   position: fixed; bottom: 20px; left: calc(var(--rail-w) + (100vw - var(--rail-w)) / 2); z-index: 70;
-  width: min(var(--col) - 48px, calc(100vw - var(--rail-w) - 48px)); transform: translateX(-50%);
+  width: min(var(--col) - 80px, calc(100vw - var(--rail-w) - 48px)); transform: translateX(-50%);
   animation: rise var(--t-slow) var(--ease) backwards;
 }
 .savebar-inner {
@@ -711,7 +714,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
   background: color-mix(in srgb, var(--float) 90%, transparent);
   box-shadow: inset 0 1px 0 var(--rim), inset 0 0 0 1px var(--line), var(--shadow); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
 }
-.savebar-text { flex: 1; display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 500; }
+.savebar-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 500; }
 .savebar-text .dot { width: 8px; height: 8px; background: transparent; box-shadow: inset 0 0 0 1.5px var(--warn); }
 .savebar-sub { color: var(--muted); font-weight: 400; }
 @keyframes rise { from { opacity: 0; transform: translate(-50%, 16px); } }
@@ -821,11 +824,12 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 }
 .sub-eng-action:hover { background: var(--accent-soft); text-decoration: none; }
 .sub-where-bar {
-  display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 10px;
+  display: block; margin-top: 10px;
   padding: 10px 14px; border-radius: var(--r-control);
   background: var(--well); box-shadow: var(--well-in);
   font-size: 12.5px; line-height: 18px; color: var(--muted);
 }
+.sub-where-bar .dot { display: inline-block; margin-right: 8px; vertical-align: 1px; }
 .sub-where-bar strong { color: var(--text); font-weight: 500; }
 
 /* Progress stepper and telemetry */
@@ -1038,7 +1042,7 @@ button.cue-time:active { transform: scale(0.97); }
   .meter-label { width: 96px; }
   .hero { gap: 18px; padding: 20px; }
   .howto-card { padding: 14px; }
-  .savebar { width: calc(100vw - var(--rail-w) - 32px); }
+  .savebar { width: min(var(--col) - 80px, calc(100vw - var(--rail-w) - 52px)); } /* the 26 px side padding of the column */
 }
 @media (max-width: 720px) {
   .howto, .provider-grid { grid-template-columns: minmax(0, 1fr); }
@@ -1053,8 +1057,25 @@ button.cue-time:active { transform: scale(0.97); }
   .hero { flex-wrap: wrap; }
   .hero-side { margin-left: 0; }
   .row { flex-wrap: wrap; }
+  .row.block { flex-wrap: nowrap; } /* a wrapping column sizes its lines to their longest text and runs past the panel */
   .row-keys .row-text { flex: 1 1 100%; }
   .row-keys .row-ctl { flex-wrap: wrap; max-width: 100%; }
+  .howto-card, .howto-card.half { grid-column: 1 / -1; }
+  .row-field .row-text, .row-swatches .row-text, .row-swatches .row-ctl { flex: 1 1 100%; }
+  .lm-row .row-ctl { flex-wrap: wrap; }
+  .swatches { gap: 8px 6px; }
+  .swname { min-width: 0; margin-left: 6px; text-align: left; }
+}
+@media (max-width: 560px) {
+  .savebar-sub, .dirty-more { display: none; }
+  .savebar { width: calc(100vw - var(--rail-w) - 24px); }
+  .savebar-inner { padding-left: 14px; }
+  .meter { flex-wrap: wrap; gap: 2px 14px; }
+  .meter-label { width: 100%; }
+  .hero-text { flex: 1 1 100%; }
+  .hero-side { flex: 1 1 100%; }
+  .sect-label { flex-wrap: wrap; row-gap: 2px; }
+  .sect-label h2 { white-space: nowrap; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1438,9 +1459,9 @@ button.cue-time:active { transform: scale(0.97); }
                     <select name="AI_CLIPBOARD_IMAGE" id="AI_CLIPBOARD_IMAGE" class="visually-hidden" tabindex="-1" aria-hidden="true"><option value="false"__IMAGE_OFF__>Off</option><option value="true"__IMAGE_ON__>On</option></select>
                   </div>
                 </li>
-                <li class="row">
+                <li class="row row-field">
                   <div class="row-text"><h3><label for="LLM_MAX_TOKENS">Longest answer</label></h3><p id="answer_limit_help">Leave at 0 to use the provider’s limit.</p></div>
-                  <div class="row-ctl" style="width:140px"><input type="number" min="0" step="1" name="LLM_MAX_TOKENS" id="LLM_MAX_TOKENS" value="__LLM_MAX_TOKENS__" placeholder="0" inputmode="numeric" aria-describedby="answer_limit_help"></div>
+                  <div class="row-ctl"><input type="number" min="0" step="1" name="LLM_MAX_TOKENS" id="LLM_MAX_TOKENS" value="__LLM_MAX_TOKENS__" placeholder="0" inputmode="numeric" aria-describedby="answer_limit_help"></div>
                 </li>
               </ul>
               <p class="sect-foot">Meta uses its own limit. A Gemini limit set in the configuration file takes precedence.</p>
@@ -2036,7 +2057,7 @@ button.cue-time:active { transform: scale(0.97); }
           <section class="sect" aria-labelledby="h_appearance_colour">
             <div class="sect-label"><h2 id="h_appearance_colour">Colour</h2></div>
             <ul class="group">
-              <li class="row">
+              <li class="row row-swatches">
                 <div class="row-text"><h3>Theme colour</h3><p>The leaf, its glow, and the accents on this page.</p></div>
                 <div class="row-ctl">
                   <input type="hidden" name="THEME_COLOR" id="THEME_COLOR" value="__THEME_COLOR__">
@@ -2257,7 +2278,7 @@ button.cue-time:active { transform: scale(0.97); }
         <!-- =========================================================== savebar -->
         <div class="savebar" id="savebar" hidden>
           <div class="savebar-inner">
-            <span class="savebar-text"><span class="dot"></span><span id="dirty_chip">Unsaved changes</span><span class="savebar-sub" id="dirty_sub">· Save restarts Odicto</span></span>
+            <span class="savebar-text"><span class="dot"></span><span id="dirty_chip">Unsaved<span class="dirty-more"> changes</span></span><span class="savebar-sub" id="dirty_sub">· Save restarts Odicto</span></span>
             <button type="button" class="btn tertiary" onclick="discardChanges()">Discard</button>
             <button type="submit" class="btn primary" id="save_button">Save</button>
           </div>
@@ -3609,7 +3630,9 @@ function syncPromptPanelHeight() {
   var ta = el('SYSTEM_PROMPT');
   if (!view || !ta || !view.classList.contains('active')) return;
   var top = ta.getBoundingClientRect().top + window.scrollY;
-  var reserve = 96;
+  // Room for the Save bar (20 px from the bottom, 60 px tall at every width) and 32 px of air above it. The room is
+  // always kept, so the first keystroke shows the bar without resizing the editor under the writer's hands.
+  var reserve = 112;
   var toolbar = document.querySelector('.prompt-toolbar');
   if (toolbar) reserve += toolbar.offsetHeight;
   ta.style.height = Math.max(260, Math.round(window.innerHeight - top - reserve)) + 'px';
@@ -4520,7 +4543,7 @@ function leafSize() {
   if (dpr === LEAF.dpr) return;
   LEAF.dpr = dpr;
   c.width = Math.round(LEAF_VIEW.W * LEAF_VIEW.ZOOM * dpr); c.height = Math.round(LEAF_VIEW.H * LEAF_VIEW.ZOOM * dpr);
-  c.style.width = (LEAF_VIEW.W * LEAF_VIEW.ZOOM) + 'px'; c.style.height = (LEAF_VIEW.H * LEAF_VIEW.ZOOM) + 'px';
+  c.style.width = (LEAF_VIEW.W * LEAF_VIEW.ZOOM) + 'px'; // the height follows the width, so a narrow page scales the leaf, never squashes it
   LEAF.pattern = null;
 }
 function leafHeroSize() {
@@ -4528,7 +4551,7 @@ function leafHeroSize() {
   if (dpr === h.dpr) return;
   h.dpr = dpr;
   c.width = Math.round(LEAF_HERO.W * LEAF_HERO.ZOOM * dpr); c.height = Math.round(LEAF_HERO.H * LEAF_HERO.ZOOM * dpr);
-  c.style.width = (LEAF_HERO.W * LEAF_HERO.ZOOM) + 'px'; c.style.height = (LEAF_HERO.H * LEAF_HERO.ZOOM) + 'px';
+  c.style.width = (LEAF_HERO.W * LEAF_HERO.ZOOM) + 'px';
 }
 function leafScale() { return LEAF.dpr * LEAF_VIEW.ZOOM * (LEAF_SIZE[LEAF.opt.size] || 1); } // device px per design px
 function leafPaint(now) {
@@ -5083,9 +5106,9 @@ function subRenderWhere() {
   line.hidden = !engine;
   if (!engine) return;
   line.appendChild(mk('span', 'dot info'));
-  line.appendChild(document.createTextNode(' '));
   line.appendChild(mk('strong', '', engine.label));
-  line.appendChild(document.createTextNode(' · ' + (engine.ready ? engine.privacy + ' ' + engine.bills : (engine.reason || 'Not ready.') + ' Nothing is sent until you choose an engine that is ready.') + ' '));
+  // A no-break space holds the dot to the name and the next word, so a wrapped line never starts or ends on a lone dot.
+  line.appendChild(document.createTextNode('\u00a0\u00b7\u00a0' + (engine.ready ? engine.privacy + ' ' + engine.bills : (engine.reason || 'Not ready.') + ' Nothing is sent until you choose an engine that is ready.') + ' '));
   if (engine.pricing_url && /^https:\/\//.test(engine.pricing_url)) {
     var a = mk('a', 'inline-link', 'Pricing');
     a.href = engine.pricing_url; a.target = '_blank'; a.rel = 'noopener noreferrer';
@@ -6343,13 +6366,12 @@ function renderLocalModels() {
   }
   for (var i = 0; i < d.models.length; i++) {
     (function (m) {
-      var li = mk('li', 'row');
+      var li = mk('li', 'row row-field lm-row');
       var text = mk('div', 'row-text');
       var h = mk('h3');
       h.appendChild(document.createTextNode(m.label + ' '));
       h.appendChild(mk('span', 'chip muted', m.family));
       h.appendChild(mk('span', 'chip muted', m.id));
-      h.appendChild(mk('span', m.downloaded ? 'chip' : 'chip muted', m.downloaded ? 'Downloaded' : (m.bytes_on_disk ? 'Partly downloaded' : 'Not downloaded')));
       if (m.used_by_dictation) h.appendChild(mk('span', 'chip muted', 'Used by dictation'));
       text.appendChild(h);
       var size = m.downloaded ? fmtBytes(m.bytes_on_disk) + ' on disk. ' : 'About ' + fmtBytes(m.approx_bytes) + '. ';
@@ -6370,6 +6392,13 @@ function renderLocalModels() {
       if (confirming) text.appendChild(mk('p', 'row-sub', (m.delete_warning ? m.delete_warning + ' ' : '') + 'Deleting frees ' + fmtBytes(m.bytes_on_disk) + '.'));
       li.appendChild(text);
       var ctl = mk('div', 'row-ctl');
+      // The state sits beside the action, as a dot and a word, so the title row only holds what the model is.
+      if (m.available) {
+        var state = mk('span', 'lm-state');
+        state.appendChild(mk('span', 'dot' + (m.downloaded ? ' ok' : (downloading ? ' info' : ''))));
+        state.appendChild(document.createTextNode(m.downloaded ? 'Downloaded' : (downloading ? 'Downloading' : (m.bytes_on_disk ? 'Partly downloaded' : 'Not downloaded'))));
+        ctl.appendChild(state);
+      }
       if (!m.available) { /* no actions */ }
       else if (downloading) {
         var cancel = mk('button', 'btn secondary small', 'Cancel');

@@ -396,7 +396,9 @@ Favicon: the same mark on a `#1b1d20` rounded square (`rx=20`, `viewBox="12 12 8
   padding `26px 18px 22px`, gap 22 px, scrollbar hidden.
 - **Under 900 px** the rail shrinks to 64 px and keeps icons only. Labels stay for screen
   readers (visually hidden). The footer hides. Main padding becomes `34px 26px 150px`.
-- **Under 720 px** the how-to cards stack, provider grid becomes 2 columns, field grids become 1 column, rows and the hero are allowed to wrap.
+- **Under 720 px** the how-to cards stack (every card spans the one column, the half-width ones too), provider grid becomes 2 columns, field grids become 1 column, rows and the hero are allowed to wrap.
+  A row whose control is a short field ("Longest answer"), the theme swatches and the local-model state put the control **under** the text, full width. A column row (`.row.block`) never wraps, because a wrapping column sizes its lines to their longest text and runs past the panel. Grid cells and the custom select may shrink below their text (`min-width: 0`).
+- **Under 560 px** the save bar says "Unsaved" and drops its second sentence; a "Your setup" row puts its label above its value; the hero's text and its button take a full line each; a section note drops under its label.
 
 ### 3.2 Page change
 
@@ -785,7 +787,7 @@ The page where the look itself is chosen. In order:
 1. **Preview** (section "Preview", note "Updates as you choose").
    `.leaf-stage`: radius 18, padding `16px 12px 4px`, content bottom-aligned and centred,
    background `radial-gradient(420px 160px at 50% 70%, var(--accent-soft), transparent 70%)`
-   over `--well`, top rim, deep shadow. Inside, a canvas 390×112 at **zoom 1.5** (585×168).
+   over `--well`, top rim, deep shadow. Inside, a canvas 390×112 at **zoom 1.5** (585×168). Script sets only its width; the height follows (`aspect-ratio`), so a narrow page scales the leaf and never squashes it. The hero canvas works the same way.
    It plays a loop: **enter 0.62 s → Listening 3 s → Transcribing 1.2 s → Done 1.2 s → exit 0.5 s → 0.5 s gap**.
    The voice is simulated. The canvas runs only while this page is visible and the tab is
    visible (`requestAnimationFrame`, `dt` capped at 50 ms).
@@ -824,7 +826,7 @@ Saving restarts Odicto, and the real HUD reads the values.
   background: var(--accent); box-shadow: 0 0 7px var(--glow); border-radius:2px; }   /* glowing stem UNDER the chosen one */
 ```
 
-- Order: Forest, Ocean, Plum, Ember, Graphite, **Custom**, then the theme name (12.5, `--muted`, right aligned, min-width 72).
+- Order: Forest, Ocean, Plum, Ember, Graphite, **Custom**, then the theme name (12.5, `--muted`, right aligned, min-width 72). The row wraps; under 720 px it sits under the title, so Custom is always on screen.
 - **Custom** swatch: an empty one is a **dashed** leaf outline (`stroke-dasharray 2 2`, `--faint`)
   with a `+` inside. Once a colour is chosen it fills with that colour. A hidden `<input type="color">` covers it.
 - Picking a colour changes the page theme (`--h`, `--k`) and the preview **at once**.
@@ -836,7 +838,7 @@ All "floating" surfaces share one recipe:
 
 - **Save bar**: fixed, 20 px from the bottom, centred over the main column
   (`left: calc(var(--rail-w) + (100vw - var(--rail-w)) / 2)`, `translateX(-50%)`),
-  width `min(752px, 100vw - rail - 48px)`. Inner: radius 16, padding `10px 10px 10px 18px`,
+  width `min(720px, 100vw - rail - 48px)` (the column's content width; `100vw - rail - 52px` under 900 px, `- 24px` under 560 px). Inner: radius 16, padding `10px 10px 10px 18px`,
   `--float` at 90 %, `backdrop-filter: blur(16px)`. Content: hollow amber dot (8 px) +
   "Unsaved changes" (13.5/500) + "· Save restarts Odicto" (`--muted`, 400; "· Save starts Odicto" while Odicto is
   not running, because Save then launches it), then Discard
@@ -870,6 +872,10 @@ All "floating" surfaces share one recipe:
 - Pull log box: `--well`, mono 11.5/16, max-height 160.
 - Model chips: height 28, pill, `--well`, mono 12, top rim; active = accent-soft + `--sel-line`; a 20 px round "×" inside.
 - `[hidden]` always wins (`display: none !important`).
+- **Local model row** (Speech): the title holds the model's name and chips for what it *is* (family, id, "Used by
+  dictation"); chips wrap. Its state is a dot and a word (`.lm-state`: Downloaded with the OK dot, Not downloaded /
+  Partly downloaded neutral, Downloading info) in the control column, beside the action. Each action names its model
+  (`aria-label="Download Draft, 75 MB"`).
 
 ### 3.19 Accessibility on the page
 
@@ -1055,7 +1061,7 @@ previous one*. This "near/far" spacing alone tells the reader what belongs toget
 Row anatomy: title (15/500) over a one-line description (12.5, muted). Controls on the right,
 vertically centred. If a row has a wide input or a segmented control it goes **under** the title
 (`.row.block`) at full width, never squeezed beside it. A short field (for example "Longest
-answer", a 140 px number box) may sit beside the title like any other control.
+answer", a 140 px number box) may sit beside the title like any other control, and goes under it when narrow.
 
 ---
 
