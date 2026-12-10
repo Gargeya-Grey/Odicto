@@ -4,8 +4,8 @@ Open Setup, then Speech. Personal vocabulary is visible for every engine. Enter 
 
 Open Polish in the sidebar. Click Change and press the selection shortcut (default F8), or Disable to clear it.
 The recorder and keycap display match the other shortcuts. Select a separate model;
-the provider and saved key come from AI answers. The model picker is searchable, shows
-the provider, and supports Use AI answers model or a separately labeled Custom model ID.
+the provider and saved key come from the AI page. The model picker is searchable, shows
+the provider, and supports Same model as AI or a separately labeled Custom model ID.
 Check saved custom IDs survive navigation and catalog refresh, keyboard search/Enter/Esc
 work, and searching alone does not mark settings changed. No automatic polish runs after dictation.
 Only the owner saves Setup and restarts because Save restarts their running instance.

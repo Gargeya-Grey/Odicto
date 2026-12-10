@@ -139,26 +139,38 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-09, setup clarity review 4: vocabulary strips Python's white space and does not normalise in the browser.
 # Every state changed by those script lines only.
 # 2026-12-10: merged with v1.12.0 (Cohere engine rows); every state is the union of both changes.
+# 2026-12-10, setup page truth and accessibility (unit 1): honest unsaved bar, labelled controls, skip link, one keycap builder, neutral accent uses, a 3:1 control border, the Home leaf stays beside the Mac permission guide. Every state changed by those lines only.
+# 2026-12-10, setup page narrow widths (unit 2): short save bar, shrinking grid cells, scaled canvases, wrapping swatches, local-model state beside the action, stacked cards. Every state changed by those lines only.
+# 2026-12-10, setup page light mode (unit 3, foundation): every dark-only shadow, scrim, highlight, ground light, grain and stage literal is a token. Dark pixels are unchanged. Every state changed by those lines only.
+# 2026-12-10, setup page light mode (unit 3): the light scheme token blocks, the Mode control and Motion on Appearance, the seeded data-scheme and color-scheme, a loader that rebases the unsaved baseline, the hero stage. Every state changed by those lines only.
+# 2026-12-10, setup structure (unit 4, naming): the AI and AI prompt pages, Ask AI wording, No key, key uses in one order, a one-paragraph Connections lede, 60ch footnotes. Every state changed by those lines only.
+# 2026-12-10, setup structure (unit 4, Speech): one-sentence lede, Refresh beside the microphone list, Live captions under the engine, human names for Whisper sizes, device and live engines, a closed Local models disclosure, the Cohere line without ONNX. Every state changed by those lines only.
+# 2026-12-10, setup structure (unit 4, Subtitles): the engine before the recording, a plain consent question with the address in mono, "Not finished", one Needs a key chip and one Add key link per card, no where-bar, a pricing link, a drop-zone hint that points up. Every state changed by those lines only.
+# 2026-12-10, setup structure (unit 4, Appearance and Shortcuts): This page / Colour / Dictation pill with a sticky preview, swatches as a radiogroup with roving tabindex, a speech-bubble Subtitles icon, Shortcuts with one-sentence lede, plain hints, a Fixed group, a keycap macOS note. Every state changed by those lines only.
+# 2026-12-10, setup structure (unit 4, Prompt, System, Updates): plain prompt status and notes, no persona chip, Start over with an in-page Reset dialog, Updates in a Version section with a Checking state. Every state changed by those lines only.
+# 2026-12-10, setup structure (unit 4, Polish and AI): Polish with one title and a how-it-works section, a standard-polish placeholder, no Backend default notes, sentence-case effort words, Free models only as a switch. Every state changed by those lines only.
 # 2026-12-10: the Gemini speech option says "Gemini Transcribe 1" (was "Gemini 3.5 Transcribe"). With only that
 # label reverted, every state reproduced its old golden.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'a6d59a9c0a84c43989a919027d8004bcf59fbf669d2cee11f4c8a3e6eef44e07',
- 'admin_unavailable': '4839a69371077dce6b60569ad3d35eb630957e4eae05be1aa81de6f34a19712c',
- 'fresh_empty_env': '80a8098a7ffda5d508daf8416044aedd1e587ece2963691f5cd97d3f7d2b275c',
- 'history_and_custom': 'b40b51efeeb89ef0e6170ac172ce83aef4e5fa021be5074ce0894cec583a54d2',
- 'hotkey_short': '7a0c81c8aee950554cde5c513e4a542b4f85bf5cac7a6a20911ba5833172c9f2',
- 'msg_err': 'd159bc67307e28d34e6f54041b7c9e05959f22461c925151375fedf7cd034a65',
- 'msg_neutral': 'f05a3955713b0ce928c23b820efe83fe8e28701c92f48b61586404fb314a38e6',
- 'msg_ok': 'f90d109717f719f051f0ed84faf462b10eaa43df38eb40ac6781792517d0dfa1',
- 'polish_enabled': 'd3fdad20f920b600124f89f162a0e6a4bd3277816225f52b001b87cee4f63165',
- 'prompt_from_file': 'a443cb218d1e7d5b181a05e54093dc5f31b1ace0d8bd7d2dc0edb536c3ea2e11',
- 'prompt_from_inline_env': '9b9b2db10d3195ebf1d2d365c3267547eb02e682a41cc80ae683420ae4b5b4ec',
- 'provider_gemini': 'a3f5477cd2fb1df5bfc35001665bf71e68df531fef90d4eea3b3d4bb444721fd',
- 'provider_groq': '9bb42472d0409d7005e7bee22dc762f0f32cffe41e2a2483abc9894504ecae75',
- 'provider_meta': '097459b3cc670ce3a06f44b7e3663880eea31ff687820f4858f9af853bb83784',
- 'provider_none': '80a8098a7ffda5d508daf8416044aedd1e587ece2963691f5cd97d3f7d2b275c',
- 'provider_ollama': '892a9be7a3e4502c8c3fc6a4ee15f0c6766c354f2c3fc886c6f3618b848da594',
- 'provider_openrouter': 'b2157691181225a2ff4837d4220019bd6c4c82b21dd1594e116d4dddd6df1ac6',
- 'stt_gemini': 'afde38dffdfd939cfaca33f20813cc4f4c3187b547068ec6092532f3814b6db8'}
+# 2026-12-10: merged with v1.12.2 (Gemini Transcribe 1 label); every state is the union of both changes.
+# 2026-12-10, setup review fixes: the consent question names a custom address, the Reset dialog keeps focus, one model name, the spoken Windows key, the Home key line. Every state changed by those lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'd242f6ca57e7eb827aa638aa6dab572dbdea678f7c09694a334c82dd7c4511de',
+ 'admin_unavailable': '4ff5f63a5d25b0721d0eb0dc14e624dffb573f0f1ff980fe53c524ae6aab77d5',
+ 'fresh_empty_env': '277ec05c044dbeecb60a1ee537c6e952d7fbbfbd9bead7a65dd4a55618acff98',
+ 'history_and_custom': 'b63ce6cacfd9d806f8db4de6c0c0445532018a6afeef1a37515910016b37d61c',
+ 'hotkey_short': '5b677403b9589e578a1c608209de224a064a8b8b9adbe8a8ca12595a335fc820',
+ 'msg_err': '327de2a4ba668eb09a7583d09a5dc93a2958f337ac308c764cc31db2c5098d50',
+ 'msg_neutral': 'b30abc69d0ae2ba547997b85b02df519a1d1d1af5e85c2b0c77c309297d204ba',
+ 'msg_ok': 'a3ec7a57b2ebbc893c40b88a0c4094602a5b89030520f9bc1343c92a469ec72e',
+ 'polish_enabled': 'b0f3a39f9d379df3005ef15f21a1e92236bafa5a737355dbf6261bf8cb534b0a',
+ 'prompt_from_file': '9c9a5b4e863c8951de9942a36de6128b190b93afe567190501cf8b528a31cbfc',
+ 'prompt_from_inline_env': '702ddd126ec1a6cb6e2f2f0c525e3a6c637f7efee5104aeee4d5c8245c21abd1',
+ 'provider_gemini': '1a05b46908401945afcadc6793a5b214ccad80711a63caf1a820db74eb0fbc25',
+ 'provider_groq': '5cdb3e3622493f976c5b36895ebd2934f919c9fee7b9b74a0a937bbd265cc725',
+ 'provider_meta': 'f897a1eb641e0cc243dc56d3b2eae7b2725795dceaa9070ccb540e60f51588b6',
+ 'provider_none': '277ec05c044dbeecb60a1ee537c6e952d7fbbfbd9bead7a65dd4a55618acff98',
+ 'provider_ollama': '700105d13d2056786b8820baf7690f8c1d5e676dbbc35fd33845d83c5409a38c',
+ 'provider_openrouter': '9ef82bee994652ddd8031727b229e9bf6162d5d7e02373a703bc2a2d0a4a0bb2',
+ 'stt_gemini': '23101333ffb496ded71a34b328d854847106c7abc92b256a172b33135d3b8919'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

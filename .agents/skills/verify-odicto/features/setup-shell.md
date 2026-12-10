@@ -8,6 +8,12 @@ a reload; the address hash names the current view.
 - `shell-load` serves the page with its per-launch token and the Instrument Sans font from the install.
 - `shell-nav` switches views from the sidebar and from the `#<view>` hash.
 - `shell-status` shows the run card ("Not running" in an isolated run).
+- `shell-scheme` switches the page between System, Light and Dark (Appearance, "This page") and remembers it.
+- `shell-theme-radios` the theme swatches (Appearance, "Colour") are one radio group: one tab stop, arrow keys move and
+  choose, the empty Custom swatch takes focus and opens the picker on Space or Enter.
+- `shell-sticky-preview` the pill preview (Appearance) stays 16 px from the top of a window at least 700 px tall while the
+  Colour and Dictation pill rows scroll under it.
+- `shell-reset-dialog` System, "Reset…" opens an in-page dialog (never the browser's `confirm()`); it lists what the reset does.
 
 ## How to get to it (user POV)
 
@@ -25,6 +31,18 @@ Preconditions:
 - **Navigate.** Click the nav button named `Subtitles`. The heading `Subtitles` is visible and the URL ends in
   `#subtitles`.
 - **Hash entry.** `preview_open` `http://127.0.0.1:18765/#appearance`. The heading `Appearance` is visible.
+- **Scheme.** On `#appearance` click `Light`, `Dark`, then `System` (use `preview_set_appearance` to flip the
+  operating system). The page recolours at once; `<html data-scheme>` follows; the save bar never appears and no
+  `/save` or `/start` request is made. After `location.reload()` the choice is kept and the served HTML already
+  carries it (`curl` the page and read `<html data-scheme>`). In the scratch data root's `.env` (that file is
+  yours; never the owner's) exactly one line, `SETUP_SCHEME=<choice>`, changed. Forced `Light` stays light with a
+  dark computer, forced `Dark` stays dark with a light one; `System` follows the computer live.
+- **Swatches.** On `#appearance` focus the chosen swatch (`Tab`), press `ArrowRight`: the next colour is chosen, the
+  page recolours, the save bar appears; `ArrowLeft` back to the first hides it again. Scroll the page: the preview
+  stays at the top of the window.
+- **Reset dialog (look only).** On `#system` click `Reset…`: the dialog opens with "Keep my settings" focused; `Tab` stays
+  inside it; `Esc` closes it and hands the focus back. **Never press "Reset everything"** (it rewrites `.env` and deletes
+  `prompt.txt`; prove it with `tests/test_setup_lifecycle.py`).
 - **Proof.** `preview_snapshot` with `save: true` on each view you claim; copy the PNGs to `$EVID`.
 
 ## Gotchas

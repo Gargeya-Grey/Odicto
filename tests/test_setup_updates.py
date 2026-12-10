@@ -293,11 +293,11 @@ class UpdatesPageTests(unittest.TestCase):
         self.addCleanup(os.remove, path)
         return subprocess.run([node, *args, path], capture_output=True, text=True, timeout=30)
 
-    def test_updates_nav_item_carries_a_hidden_accent_dot(self) -> None:
+    def test_updates_nav_item_carries_a_hidden_info_dot(self) -> None:
         button = re.search(r'<button type="button" class="nav-item" data-view="updates".*?</button>', self.page)
         self.assertIsNotNone(button)
         self.assertIn('<span class="nav-dot" id="updates_dot" hidden aria-hidden="true"></span>', button.group(0))
-        self.assertIn("#updates_dot { background: var(--accent);", self.page)
+        self.assertIn("#updates_dot { background: var(--moon); }", self.page)  # an update is information, not the chosen page
 
     def test_page_script_checks_updates_on_open_and_passes_node_check(self) -> None:
         self.assertIn("fetch('/updates', { cache: 'no-store' })", self.js)

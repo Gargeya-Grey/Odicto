@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import re
 import shutil
 import subprocess
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import setup_web
 
@@ -75,8 +77,23 @@ class TestEverythingComesFromTheEndpoints(unittest.TestCase):
         self.assertEqual(setup_web._page(), setup_web._page())
         # No engine list or model row is baked into the served page: the endpoints own those.
         page = setup_web._page()
-        self.assertNotIn("Draft (English)", page)
         self.assertNotIn("Fastest, least accurate", page)
+        self.assertNotIn("lm-row", page.split('id="lm_list"')[1].split("</ul>")[0])
+        # The one place the page names a model up front is the Whisper "Model size" setting. It uses the Local models
+        # names on purpose (unit 4), and it is a setting of its own, not a row of the registry list above.
+        self.assertIn('<option value="tiny.en" data-detail=', page)
+
+    def test_a_model_in_both_lists_has_one_name(self):
+        import local_models
+        page = setup_web._page()
+        shared = [row[0] for row in setup_web._WHISPER_MODEL_CHOICES if local_models.get_model(row[0])]
+        self.assertGreaterEqual(len(shared), 6)
+        for model_id in shared:
+            label = re.search(r'<option value="%s" data-detail="[^"]*"[^>]*>([^<]+)</option>' % re.escape(model_id), page).group(1)
+            self.assertEqual(label.split(" \u00b7 ")[0], local_models.get_model(model_id).label, model_id)
+        with mock.patch.object(local_models, "LOCAL_MODELS", tuple(
+                dataclasses.replace(m, label="Renamed") if m.id == "tiny.en" else m for m in local_models.LOCAL_MODELS)):
+            self.assertIn(">Renamed \u00b7 ", setup_web._page())
 
 
 @unittest.skipUnless(shutil.which("node"), "node is needed to run the page's helpers")
@@ -379,7 +396,7 @@ console.log(JSON.stringify({ calls: calls, checking: SUB.checking }));""")
         self.assertIn("else if (res.reply.error || res.status === 403)", begin)
 
     # -- round 3, finding 2: what "Yes" agrees to is the snapshot the user was shown ------------------------------------
-    CONSENT_NAMES = ["subSnapshot", "subSnapshotHolds", "subConsentId", "subConsentKey", "subConsented", "subRemember",
+    CONSENT_NAMES = ["subSnapshot", "subRecipient", "subSnapshotHolds", "subConsentId", "subConsentKey", "subConsented", "subRemember",
                      "subStart", "subConsentYes", "subConsentNo", "subEnginesLoaded", "subEngine", "subBusy",
                      "subPickEngine", "subStartBlocked"]
 
@@ -406,10 +423,11 @@ function engineRow(over) { return Object.assign({ id: 'e1', kind: 'cloud', label
         got = self.consent_run("""
 SUB.engines = [engineRow()];
 subStart({ name: 'a.mp4' }, 'e1');
-var asked = { title: el('sub_consent_title').textContent, text: el('sub_consent_text').textContent, pending: !!SUB.pending };
+var asked = { title: el('sub_consent_title').textContent, text: el('sub_consent_text').textContent, origin: el('sub_consent_origin').textContent, pending: !!SUB.pending };
 subEnginesLoaded({ ok: true, engines: [engineRow({ destination: 'https://b.example' })], default: 'e1' });
 console.log(JSON.stringify({ asked: asked, calls: calls, pending: SUB.pending, store: store, engines: SUB.engines[0].destination }));""")
-        self.assertIn("https://a.example", got["asked"]["title"])
+        self.assertEqual(got["asked"]["title"], "Send the audio to Prov?")
+        self.assertEqual(got["asked"]["origin"], "https://a.example", "the address the audio goes to is on the question itself")
         self.assertTrue(got["asked"]["pending"])
         self.assertIsNone(got["pending"], "the question closed: the user must start again")
         self.assertEqual(got["store"], {}, "nothing was remembered for either address")
@@ -417,6 +435,14 @@ console.log(JSON.stringify({ asked: asked, calls: calls, pending: SUB.pending, s
         self.assertIn("view:idle", got["calls"])
         self.assertIn("toast:err", got["calls"])
         self.assertEqual(got["engines"], "https://b.example", "the list itself still refreshed")
+
+    def test_a_custom_address_is_the_one_the_question_names(self):
+        got = self.consent_run("""
+SUB.engines = [engineRow({ destination: 'https://proxy.example', destination_custom: true })];
+subStart({ name: 'a.mp4' }, 'e1');
+console.log(JSON.stringify({ title: el('sub_consent_title').textContent, origin: el('sub_consent_origin').textContent }));""")
+        self.assertEqual(got["title"], "Send the audio to proxy.example?", "the provider does not receive it, so its name must not be the question")
+        self.assertEqual(got["origin"], "https://proxy.example")
 
     def test_yes_after_a_refresh_that_kept_the_address_remembers_and_uploads_to_that_address(self):
         got = self.consent_run("""

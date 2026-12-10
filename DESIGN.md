@@ -40,6 +40,10 @@ Odicto should feel like **a quiet instrument on a dark desk**: a tool you trust,
 performs for you. A user dictates all day. So the UI must be easy on the eyes, never busy,
 and always honest about what is happening.
 
+The setup page has two schemes, **dark** (the desk above) and **light** (the same instrument on a pale desk).
+The HUD has one: it is dark in both, because it floats over other people's windows and its glass is built for
+a dark body. So the page's leaf preview and swatches sit on a small dark stage in every scheme.
+
 One visual idea runs through both surfaces: **the leaf**. A leaf is soft, organic and alive,
 but it is also precise: veins, a stem, a tip. The UI copies this mix. Soft light and glass for
 the organic part. Hairlines, pixel grids and exact snapping for the precise part.
@@ -50,18 +54,23 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
    light on the **top edge** only, and a deep, soft shadow below. Light from above is what the
    eye expects, so the panel reads as a physical object without a heavy outline. A full border
    would flatten it and make it look like a form.
+   *Light scheme:* a white top rim does not show on a white panel, so depth is three things together: the
+   white top rim, a 1 px ink hairline round the panel (`--shadow-panel` carries it), and a short hue-tinted
+   shadow. Glass over the canvas is only 1.1:1, so the hairline is what separates them.
    *Applying it:* give any new raised thing the same top rim and the same shadow family.
    Never box it with a visible outline. (Floating layers such as menus, toasts and dialogs
    add a faint 1 px inset hairline, `--line`, so they separate from busy content behind
    them. It is a whisper, not a frame.)
 2. **Inputs are dug in, panels are lifted.** Every field is a dark **well** (inset shadow and a
    faint light line under it). Panels sit above the canvas, wells sit below the panel. The user
-   learns "dark and sunken means I can type or choose here".
+   learns "dark and sunken means I can type or choose here". In the light scheme a well is one step
+   *darker* than its panel, with a hairline ring and a small inner shadow (`--well-in`), so it still reads as dug in.
 3. **One accent, borrowed from the leaf, and it means *this one*.** The accent (with its soft
    glow) marks the thing that is current or on: the selected page, the selected segment, the
    "on" switch, the chosen card, the section you are reading, the live voice. If everything glows,
    nothing does. So the accent is also used sparingly as a *text* colour (links, section labels).
-   The primary button is the one filled accent surface.
+   The primary button is the one filled accent surface. In the light scheme the accent is ink weight
+   (L 0.47, 5.3:1 and more on every surface) and the glow is a soft halo, not a light source.
 4. **The glowing stem is the signature.** A 2 px vertical bar with a soft halo says "you are
    here". It appears in the nav, in section labels, in the segmented knob, under a chosen
    swatch, and as the HUD's stem. When you need a "current" marker, use a stem, not a
@@ -72,8 +81,9 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
    the page readable. `tests/test_theme.py` checks modelled page contrast for the presets and
    eight custom colours (red, green, blue, yellow, white, black, grey, a rose); it does not
    prove every possible colour or any real display.
-   Status colours (amber, soft red, moon blue) and the logo do **not** move, because they
-   carry meaning that must not change with taste.
+   Status colours (amber, soft red, moon blue) and the logo do **not** move with the theme colour, because they
+   carry meaning that must not change with taste. The *scheme* does change their lightness (see 2.3), never their hue.
+   "Fixed lightness" is therefore per scheme: each scheme has its own list, and each list is checked.
 6. **Status is never colour alone.** OK is a filled dot, warning a hollow ring, error a
    diamond, info a blue dot. A colour-blind user or a user in a bright room still reads it.
    Words always accompany the mark.
@@ -97,6 +107,8 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
 10. **Hit areas are larger than the drawing.** The switch is drawn 40×24 but clickable 52×40;
     a swatch is drawn 38×16 but clickable 42×28; base buttons are 40 high (small ones 32), inputs 44. Fingers and
     cursors are imprecise, and generous targets feel *calmer*.
+    A small drawn control keeps its look and grows its hit area instead: a cue's timestamp pill is 22 px and
+    its button reaches 32 px (an invisible `::after`); the Subtitles skip, speed, nudge and Add-key controls are 32 px.
 11. **Hover is a veil, not a colour.** Hover is `4 %` of the text colour laid over whatever is
     underneath. It works on glass, on wells and on the rail without a custom colour for each.
     Press is a tiny shrink (`scale .98`). Both are quick (120 ms) so the control feels attached
@@ -125,7 +137,8 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
     250 ms tick on a finished frame (it still repaints from cached images, four times a
     second), the canvases stop when the tab is hidden, polling slows to once a minute.
     Efficient is part of calm.
-17. **The user controls the motion.** Full, Reduced, Off, and the system setting all work.
+17. **The user controls the motion and the scheme.** Full, Reduced, Off, and the system setting all work; Mode
+    (System, Light, Dark) applies at once, is remembered, and never needs a save.
     Nothing important is conveyed by motion alone.
 18. **Plain words, short, human.** See section 7.
 
@@ -246,13 +259,30 @@ The server writes `--h` and `--k` into the page (no green flash on first paint).
 
   /* Derived */
   --hover:      color-mix(in srgb, var(--text) 4%, transparent);
-  --border-ctl: color-mix(in srgb, var(--text) 14%, transparent);
+  --border-ctl: color-mix(in srgb, var(--text) 40%, transparent);  /* a control's edge: 3:1 on every surface (WCAG 1.4.11) */
   --sel-line:   color-mix(in srgb, var(--accent) 45%, transparent);
   --well-in: inset 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 0 var(--rim);              /* the "well" */
   --halo:    0 0 0 2px var(--accent), 0 0 0 5px var(--accent-soft);               /* focus ring */
   --shadow:  0 18px 40px -18px rgb(0 0 0 / 0.65), 0 2px 6px -2px rgb(0 0 0 / 0.4);/* floating things */
+  --shadow-panel: 0 24px 48px -28px rgb(0 0 0 / 0.7);                             /* glass panels, the stage */
+  --ring: 0 0 0 0 transparent;           /* a hairline round a surface with no rim to show it (light only) */
+  --shadow-knob: 0 0 0 0 transparent;    /* the lift of the segmented thumb (light only) */
+  --key-edge: rgb(0 0 0 / 0.4);          /* the dark lower edge of a keycap */
+  --scrim: color-mix(in srgb, #000 55%, transparent);   /* behind the expanded prompt editor */
+  --hi-edge: oklch(1 0 0 / 0.16);        /* the light top edge of a filled action */
+  --sky-a: color-mix(in srgb, var(--accent) 6%, transparent);  /* ground light, strong and soft */
+  --sky-b: color-mix(in srgb, var(--accent) 5%, transparent);
+  --grain-blend: overlay; --grain-opacity: 0.045; --grain-panel-opacity: 0.05;     /* --grain itself is white flecks */
+  --knob: var(--glass-hi);               /* the segmented thumb */
+  --stage: var(--well);                  /* the HUD preview stage: dark in every scheme */
+  --stage-glow: var(--accent-soft);
+  --stage-rim: var(--rim);
+  --hero-stage: transparent; --hero-rim: transparent; --hero-pad: 0px; --hero-bleed: 0px;  /* Home leaf tile (light only) */
 }
 ```
+
+Every dark-only literal (a shadow colour, the scrim, a white highlight, the grain blend) is a token, so the light
+scheme replaces a token instead of overriding a rule. A new rule must use these tokens, never `rgb(0 0 0 / …)`.
 
 **Fallback without `oklch()`**: an `@supports not (color: oklch(0.5 0.1 165))` block pins the
 Forest colours in hex (canvas `#17191c`, rail `#0f1311`, text `#e7e5df`, muted `#b2b5b5`,
@@ -260,7 +290,60 @@ faint `#8a918e`, accent `#8edcbb`, action `#2a745d`, action-hi `#2c7860`, on-act
 float `#1c2521`, raised-2 `#303438`; glass `rgb(38 49 44 / .52)`, glass-hi `rgb(48 64 57 / .62)`,
 well `rgb(12 15 14 / .7)`, rim `rgb(224 249 237 / .13)`, line `rgb(225 235 230 / .08)`,
 accent-soft `rgb(156 231 198 / .11)`, glow `rgb(156 231 198 / .45)`).
-These match the Odicto Mobile app.
+These match the Odicto Mobile app. The light scheme has its own hex copy (below).
+
+#### 2.3.1 Light scheme
+
+The scheme is chosen by `<html data-scheme="system|light|dark">`, which the server seeds from `SETUP_SCHEME`
+(so the first paint is right and nothing flashes). The dark tokens above are the base. Two blocks of
+the same list override them:
+
+```css
+:root[data-scheme="light"] { … }                                   /* a forced choice */
+@media (prefers-color-scheme: light) { :root:not([data-scheme="dark"]) { … } }   /* System, light computer */
+```
+
+A forced choice wins over the computer; `system` (or nothing) lets the browser decide, and follows it live. A test
+keeps the two blocks equal, and one checks that every colour token of the dark block is set in the light block
+or is shared on purpose. `color-scheme` is set in each block (and the meta tag says `light dark`, or the forced
+one), so scrollbars, native pickers and autofill follow.
+
+Same OKLCH form, same `--h` and `--k`; only lightness, chroma and alpha change:
+
+| Token | Light value | Why |
+|---|---|---|
+| `--canvas` | `oklch(0.972 0.006k h)` | pale desk |
+| `--rail` | `oklch(0.948 0.008k h)` | one step darker than the canvas, as the dark rail is |
+| `--glass` | `oklch(0.995 0.004k h / 0.72)` | white glass |
+| `--glass-hi` | `oklch(0.935 0.008k h)` | a neutral fill for chips, steps and tracks (the thumb has its own token) |
+| `--knob` | `oklch(0.999 0.002k h)` | the segmented thumb: lifted out of its dark-ish well, with `--shadow-knob` |
+| `--float` | `oklch(0.992 0.004k h)` | menus, toasts, save bar, dialogs |
+| `--well` | `oklch(0.925 0.010k h / 0.6)` | one step darker than the panel; `--well-in` adds a 13 % ink ring and a 10 % inner shadow |
+| `--raised-2` | `oklch(0.80 0.014k h)` | scrollbar thumb |
+| `--rim`, `--line` | white 90 %; ink `oklch(0.30 0.012k h / 0.12)` | the rim; the hairline |
+| `--text`, `--muted`, `--faint` | L 0.235, 0.43, 0.54 | 12.8:1, 6.2:1 and 4.2:1 at worst, over every theme |
+| `--accent` | `oklch(0.47 0.095k h)` | ink weight: 5.3:1 and more as text on every surface |
+| `--accent-soft`, `--glow` | `oklch(0.55 0.10k h / 0.12)`, `oklch(0.60 0.12k h / 0.30)` | a tint and a soft halo |
+| `--action`, `--action-hi`, `--on-action` | unchanged (`--on-action` L 0.985) | the filled button reads on a pale page as it does on a dark one |
+| `--border-ctl` | text at 55 % | a control's edge reaches 3:1 on every surface (WCAG 1.4.11) |
+| `--logo-stem` | `#237356` | the logo's green (hue 165, chroma 0.09), darker so it reads on the pale rail (4.9:1 at worst) |
+| `--warn`, `--danger`, `--moon` | `#8a5600`, `#a83630`, `#296898` | the same hues as the dark scheme: amber, soft red, moon blue, darker so they read as text on white (4.7:1 and more, also on their own 13-14 % chip wash) |
+| `--shadow-panel` | 1 px ink ring (8 %) + `0 14px 30px -18px` ink 32 % + `0 1px 2px` ink 8 % | depth: hairline plus a short, hue-tinted shadow |
+| `--shadow`, `--ring`, `--shadow-knob`, `--key-edge`, `--scrim` | ink-based (`--text` mixed), never black | a pale page with a black shadow looks dirty |
+| `--sky-a`, `--sky-b` | accent 7 %, 5 % | the ground light |
+| `--grain` | the same noise with **dark** flecks, `multiply`, opacity 0.03 | white flecks do nothing on white |
+| `--stage`, `--stage-glow`, `--stage-rim` | `oklch(0.19 0.012k h)`, the dark accent tint, the dark rim | the stage is a small dark desktop: the HUD is dark in both schemes |
+| `--hero-*` | the stage, a 9×14 px pad with an equal negative margin | Home's leaf sits on the same stage so its shadow has a ground; the footprint does not change |
+
+Contrast is computed, not eyeballed: `tests/test_setup_page_look.py` converts the tokens to sRGB for each scheme
+and `tests/test_theme.py` runs it for every preset and the eight custom colours. Text 4.5:1 on every surface it
+sits on (muted too), faint 3:1, accent text 4.5:1, status text 4.5:1 (also on its chip wash), the info dot 3:1,
+the logo 3:1, a control's border 3:1, the label on a filled action 4.5:1. It models the blends a browser makes; it
+does not prove a real display.
+
+What does **not** change with the scheme: the HUD and everything drawn on its canvases (the Home leaf, the
+Appearance preview, the swatches); the video surfaces of Subtitles (`#090c0b` frame, the caption plate over
+the picture), which are a dark screen by nature; the status shapes; the motion.
 
 ### 2.4 Themes
 
@@ -275,6 +358,9 @@ These match the Odicto Mobile app.
 
 - A custom colour with chroma below `0.02` is grey. It takes Graphite's hue (230) and `k = 0.08`.
 - Setting: `THEME_COLOR=forest|ocean|plum|ember|graphite|#rrggbb`. Blank or unknown means forest.
+- The colour is independent of the scheme: `SETUP_SCHEME=system|light|dark` (default `system`) is a separate setting
+  for the page only. It is written by its own route (`POST /page-scheme`, token-checked, one key, no restart),
+  never by Save, so it cannot be clobbered and never raises the save bar.
 - Never changes with the theme: `--logo-stem`, `--warn`, `--danger`, `--moon`, and in the HUD
   `INK` (text colour). They carry meaning.
 - The HUD uses the same idea in Python (`app/theme.py`). Each Forest leaf colour keeps its
@@ -303,7 +389,9 @@ These match the Odicto Mobile app.
 /* page change: 420ms; check draw: 360ms; shake: 360ms */
 ```
 
-Three motion levels, saved in `localStorage` as `odicto-setup-motion`:
+Three motion levels, set on Appearance under "This page" (next to Mode) and saved in `localStorage` as
+`odicto-setup-motion`. When the computer asks for reduced motion, the page says so under the control, because
+the stylesheet then stops every animation whatever level is shown:
 
 | Level | Effect |
 |---|---|
@@ -324,12 +412,13 @@ Three motion levels, saved in `localStorage` as `odicto-setup-motion`:
 ```
 Home         <path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/>
 Connections  <path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r="1"/>
-AI answers   <path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/>
+AI           <path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/>
 Speech       <rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/>
 Polish       <path d="m4 20 4-1 12-12-3-3L5 16z"/>
+Subtitles    <path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8.5h8M8 12h5"/>   (a speech bubble with lines: it must not look like Shortcuts, a keyboard, at rail size)
 Shortcuts    <rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/>
 Appearance   <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/>
-Prompt       <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>
+AI prompt    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/>
 System       <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/>
 ```
 
@@ -337,7 +426,7 @@ System       <path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 
 
 ```
 Dictate tile        the Speech mic above (16 px, stroke 1.7)
-Ask AI tile         the AI answers sparkle above
+Ask AI tile         the AI sparkle above
 Live tile           <path d="M2 12h3l3-8 4 16 3-8h7"/>
 Meter row chevron   <path d="m9 18 6-6-6-6"/>                        16 px
 External link       <path d="M7 17 17 7M8 7h9v9"/>                   rail footer link, 14 px
@@ -360,6 +449,9 @@ Five round-capped lines fanning out like leaf veins, stroke `#8EDCBB`, width 7, 
   <line x1="65.00" y1="54.00" x2="83.00" y2="54.00"/>
 </svg>
 ```
+
+On the light rail the mark and the dot are `--logo-stem` as set there (`#237356`): the same five lines in the
+same hue, darker. The favicon keeps its dark tile in both schemes.
 
 Brand lockup: 26 px mark, 10 px gap, wordmark `odicto` + a `.` in `--logo-stem`, then the
 version (mono 11 px, `--faint`) pushed to the far right.
@@ -385,18 +477,21 @@ Favicon: the same mark on a `#1b1d20` rounded square (`rx=20`, `viewBox="12 12 8
   `body` has margin 0 and `min-height: 100vh`; `html` takes the `--canvas` background.
 - `.app` is a 2-column grid: `248px  minmax(0,1fr)`. `min-height: 100vh`. `isolation: isolate`.
 - **Ground light** (`.app::before`): 760 px tall, two radial gradients of the accent at
-  6 % (`900×520 at 62% -12%`) and 5 % (`700×500 at 100% 0%`). It scrolls away with the page.
+  `--sky-a` (`900×520 at 62% -12%`; 6 % dark, 7 % light) and `--sky-b` (`700×500 at 100% 0%`; 5 %). It scrolls away with the page.
 - **Grain** (`.app::after`): fixed, full screen, SVG `feTurbulence` noise
-  (`baseFrequency 0.9`, 2 octaves, 160 px tile), `opacity 0.045`, `mix-blend-mode: overlay`.
+  (`baseFrequency 0.9`, 2 octaves, 160 px tile), `opacity: var(--grain-opacity)` (0.045), `mix-blend-mode: var(--grain-blend)` (`overlay`).
+  In the light scheme the tile has dark flecks and the blend is `multiply` at 0.03.
   The tile is the `--grain` token, an inline SVG: a 160×160 `feTurbulence` (`fractalNoise`,
   `stitchTiles="stitch"`) passed through an `feColorMatrix` that makes every fleck white and keeps
   55 % of its alpha (`0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.55 0`). The same token also
-  covers the glass surfaces (`.group`, `.hero`, `.howto-card`) at `opacity 0.05`, also `overlay`.
+  covers the glass surfaces (`.group`, `.hero`, `.howto-card`) at `--grain-panel-opacity` (0.05), with the same blend.
 - **Rail**: sticky, full height, `--rail` fill, right edge `inset -1px 0 0 var(--line)`,
   padding `26px 18px 22px`, gap 22 px, scrollbar hidden.
 - **Under 900 px** the rail shrinks to 64 px and keeps icons only. Labels stay for screen
   readers (visually hidden). The footer hides. Main padding becomes `34px 26px 150px`.
-- **Under 720 px** the how-to cards stack, provider grid becomes 2 columns, field grids become 1 column, rows and the hero are allowed to wrap.
+- **Under 720 px** the how-to cards stack (every card spans the one column, the half-width ones too), provider grid becomes 2 columns, field grids become 1 column, rows and the hero are allowed to wrap.
+  A row whose control is a short field ("Longest answer"), the theme swatches and the local-model state put the control **under** the text, full width. A column row (`.row.block`) never wraps, because a wrapping column sizes its lines to their longest text and runs past the panel. Grid cells and the custom select may shrink below their text (`min-width: 0`).
+- **Under 560 px** the save bar says "Unsaved" and drops its second sentence; a "Your setup" row puts its label above its value; the hero's text and its button take a full line each; a section note drops under its label.
 
 ### 3.2 Page change
 
@@ -514,6 +609,9 @@ and two lines of text ("Running" / the microphone name).
 ```
 
 - Title 13.5 / 17, weight 500. Sub 12 / 16, `--muted`, one line with ellipsis.
+- The card is a **button** that opens Home (hover veil, press `scale .98`). The second line is hidden while Home
+  is showing (the hero already says it). Its `title` carries both lines, so the collapsed rail still says them. A
+  visually hidden `role="status"` line beside it announces a change of state.
 - The page polls `/status` every 4 s (60 s when the tab is hidden).
 
 ### 3.5 Page header and sections
@@ -540,10 +638,10 @@ and two lines of text ("Running" / the microphone name).
   background: var(--glass);                       /* translucent tint */
   border-radius: var(--r-group);                  /* 18px */
   box-shadow: inset 0 1px 0 var(--rim),           /* light top rim */
-              0 24px 48px -28px rgb(0 0 0 / 0.7); /* soft drop shadow */
+              var(--shadow-panel);                /* dark: 0 24px 48px -28px rgb(0 0 0 / 0.7). Light: a 1 px ink ring + a short tinted shadow */
 }
 .group::after { content:''; position:absolute; inset:0; border-radius:inherit;
-  background: var(--grain); opacity:.05; mix-blend-mode:overlay; pointer-events:none; }  /* faint grain */
+  background: var(--grain); opacity: var(--grain-panel-opacity); mix-blend-mode: var(--grain-blend); pointer-events:none; }  /* faint grain */
 .group { overflow: hidden; }
 ```
 
@@ -635,11 +733,11 @@ the result, and a toast confirms. The user is never left guessing whether it wor
 
 ### 3.10 Segmented control (the "gearbox")
 
-Used for Long ride / Short ride, every Appearance choice, and the Motion level.
+Used for Long ride / Short ride, every Appearance choice, the page Mode (System, Light, Dark) and the Motion level.
 
 - Container: grid with `--n` equal columns, padding 3, radius 12, `--well` fill, `--well-in`.
 - **Knob** (`.seg-knob`): one element under the labels. `top/bottom/left: 3px`,
-  `width: calc((100% - 6px) / var(--n))`, radius 9, `--glass-hi`, top rim.
+  `width: calc((100% - 6px) / var(--n))`, radius 9, `--knob` (the same as `--glass-hi` in dark; white in light), top rim, and `--shadow-knob` (nothing in dark; a small lift in light, so the chosen segment stands out of its well).
   It moves with `transform: translateX(calc(var(--i) * 100%))` over **320 ms**.
   Set `--i` (0-based index) from JS. Never animate `left`.
 - **The knob carries a stem**: `::before`, `left 8px`, 2×14 px, `--accent`, glow `0 0 7px`.
@@ -710,6 +808,9 @@ When the value text changes it replays `swap-in` (180 ms, from `opacity 0; trans
 | `.muted` | `--glass-hi` | `--muted` |
 | `.warn` | 14 % warn | `--warn` |
 
+The accent means *this one* (principle 3). So a bullet or a step number is `--faint` / `--glass-hi`, a
+"Free tier" tag is a neutral hairline in `--muted`, and the Updates dot is the info dot (`--moon`).
+
 **Status marks use shape, not only colour:**
 
 | Mark | Shape |
@@ -746,7 +847,7 @@ shake; see 3.20):
 Show a chord as little keys side by side: [Ctrl] [`] (the `+` here is only notation).
 
 - `kbd`: min-width 26, height 26, padding `0 8px`, radius 7, `--well` fill, mono 11.5 / 500,
-  `box-shadow: inset 0 1px 0 var(--rim), 0 1px 0 rgb(0 0 0 / .4)` (light top, dark bottom edge = a key).
+  `box-shadow: inset 0 1px 0 var(--rim), 0 1px 0 var(--key-edge)` (light top, dark bottom edge = a key).
 - Symbol-only keys (e.g. `` ` ``): 15 px, weight 600.
 - Gap 5 px. No separator is drawn between caps: the stylesheet has a `.plus` style (12 px
   `--faint`) but the keycap renderer does not use it. Plain-text summaries, such as the Home
@@ -764,26 +865,54 @@ at zoom 1.15 (the element is 239×71). The hero ignores the Size setting.
 The hero leaf is **identity, not telemetry**: it is always fully open and Listening (it never
 plays the entry, and it does not follow the real HUD state). The real status is told by the
 words, the chip and the run card. It follows the theme colour, the Waveform/Texture/Edge/Shape
-choices, and pauses when the tab is hidden or another page is shown.
+choices, and pauses when the tab is hidden or another page is shown. On a Mac that still needs a permission
+the leaf stays; the permission guide stacks **below** the row, and "Accessibility allowed." is muted text with
+an OK dot (the accent is not for a finished fact).
+In the light scheme the canvas sits on the same dark stage as the Appearance preview (`--hero-stage`: a pad of
+9×14 px with an equal negative margin, so the row does not grow), because the leaf's own shadow is drawn for a
+dark ground. In the dark scheme the stage is transparent and the pad is zero.
 
 **How-to cards** (3 columns, gap 12): glass, padding `18px 18px 20px`, gap 12. Each has an
 accent icon tile (16 px) + title (15/500), the **keycaps**, then a 13.5/20 `--muted`
 description. Dictate / Ask AI / Live.
 
+### 3.15a Speech page
+
+One lede sentence, then in order: **Microphone** (the list and its Refresh button on one line, under 560 px the
+button drops under the list), **Speech engine** (radio rows; a "Needs a key" chip drops under the text when narrow),
+**Live captions** (right under the engine, because it is part of the same choice), the **settings of the chosen cloud
+engine** (revealed on demand), **Whisper on this computer** (the backup switch, "Model size", "Run it on"),
+**Local models** (a closed disclosure, 3.18) and **Personal vocabulary**. Jargon (CUDA, ONNX, byte limits) lives in the
+second line of a menu option or in a hint, never in a label. The Whisper "Model size" list uses the Local models
+names, "Draft (English) · 75 MB": the same model has one name on the whole page. The values stay the ids
+(`tiny.en`, `large-v3-turbo`); the id and the GPU memory sit on the option's second line.
+
 ### 3.16 Appearance page
 
-The page where the look itself is chosen. In order:
+The page where the look itself is chosen. Lede: "Choose how Odicto looks. This page changes at once; the pill changes when you save." In order:
 
-1. **Preview** (section "Preview", note "Updates as you choose").
+0. **This page** (section "This page", note "Applies at once, no save needed"): two block rows. **Mode** is a
+   three-segment control, System / Light / Dark, with "System follows your computer's light or dark setting."
+   Choosing one sets `<html data-scheme>` and the meta `color-scheme` at once, moves the knob, and asks
+   `POST /page-scheme` to remember it (one request after the other, so the last click is the one stored). It
+   is not a form field: no save bar, no restart. If the request fails a toast says the choice was not remembered
+   and the page keeps what was chosen. **Motion** (Off / Reduced / Full) sits under it; with the computer's
+   reduced-motion setting on, a note says the page stays still whatever is chosen.
+1. **Preview** (no visible label; a visually hidden "Preview" heading keeps the outline). It is **sticky**: its wrapper
+   (`.leaf-sticky`) stays 16 px from the top of the window while the Colour and Dictation pill rows scroll under it, so
+   the user sees the pill change as they choose. It sticks only when the window is at least 700 px tall (on a short one
+   it would hide the rows it serves), and only inside `.pill-zone`, the block that holds the preview and the two
+   sections it serves, so it never follows the user to the next page. The stage is opaque (a tint over `--canvas`), so
+   rows never show through it.
    `.leaf-stage`: radius 18, padding `16px 12px 4px`, content bottom-aligned and centred,
-   background `radial-gradient(420px 160px at 50% 70%, var(--accent-soft), transparent 70%)`
-   over `--well`, top rim, deep shadow. Inside, a canvas 390×112 at **zoom 1.5** (585×168).
+   background `radial-gradient(420px 160px at 50% 70%, var(--stage-glow), transparent 70%)`
+   over `--stage` (the well in dark, a fixed dark colour in light: the HUD is dark in both), `--stage-rim`, `--shadow-panel`. Inside, a canvas 390×112 at **zoom 1.5** (585×168). Script sets only its width; the height follows (`aspect-ratio`), so a narrow page scales the leaf and never squashes it. The hero canvas works the same way.
    It plays a loop: **enter 0.62 s → Listening 3 s → Transcribing 1.2 s → Done 1.2 s → exit 0.5 s → 0.5 s gap**.
    The voice is simulated. The canvas runs only while this page is visible and the tab is
    visible (`requestAnimationFrame`, `dt` capped at 50 ms).
    With motion Off (or system reduced-motion) it paints one still frame: Listening, open, fixed voice, at t = 1.1 s.
-2. **Colour** row "Theme colour": **swatches**.
-3. **Pill** rows (each a `row block` with title, one-line description and a segmented control):
+2. **Colour** (section "Colour", note "Recolours this page and the pill"): the row "Theme colour", **swatches**.
+3. **Dictation pill** (section "Dictation pill", note "Applies when you save"): rows, each a `row block` with title, one-line description and a segmented control:
 
 | Setting | Options (value: label, hint) |
 |---|---|
@@ -796,7 +925,10 @@ The page where the look itself is chosen. In order:
 Choosing a value updates the hidden field, moves the knob and **redraws the preview at once**.
 Saving restarts Odicto, and the real HUD reads the values.
 
-**Swatches**: each is a tiny **leaf** (SVG 38×16) in a 42×28 hit area, radius 8, 12 px gap.
+**Swatches**: each is a tiny **leaf** (SVG 38×16) in a 42×32 hit area, radius 8, 12 px gap. Together they are a
+`role="radiogroup"` named by the row title; each swatch is `role="radio"` with `aria-checked`, and the chosen one is the only tab
+stop (roving `tabindex`). Arrow keys (and Home, End) move the focus **and choose**, wrapping at the ends, like native radios.
+The empty Custom swatch takes focus but chooses nothing until Space or Enter opens the colour picker.
 
 ```html
 <svg viewBox="0 0 38 16">
@@ -816,9 +948,9 @@ Saving restarts Odicto, and the real HUD reads the values.
   background: var(--accent); box-shadow: 0 0 7px var(--glow); border-radius:2px; }   /* glowing stem UNDER the chosen one */
 ```
 
-- Order: Forest, Ocean, Plum, Ember, Graphite, **Custom**, then the theme name (12.5, `--muted`, right aligned, min-width 72).
+- Order: Forest, Ocean, Plum, Ember, Graphite, **Custom**, then the theme name (12.5, `--muted`, right aligned, min-width 72). The row wraps; under 720 px it sits under the title, so Custom is always on screen.
 - **Custom** swatch: an empty one is a **dashed** leaf outline (`stroke-dasharray 2 2`, `--faint`)
-  with a `+` inside. Once a colour is chosen it fills with that colour. A hidden `<input type="color">` covers it.
+  with a `+` inside. Once a colour is chosen it fills with that colour. Its button opens the browser's colour picker from a hidden `<input type="color">` that sits under it (so the picker opens beside the swatch). The Custom swatch is a `radio` and carries `aria-checked` like the others.
 - Picking a colour changes the page theme (`--h`, `--k`) and the preview **at once**.
 
 ### 3.17 Floating layers
@@ -828,11 +960,13 @@ All "floating" surfaces share one recipe:
 
 - **Save bar**: fixed, 20 px from the bottom, centred over the main column
   (`left: calc(var(--rail-w) + (100vw - var(--rail-w)) / 2)`, `translateX(-50%)`),
-  width `min(752px, 100vw - rail - 48px)`. Inner: radius 16, padding `10px 10px 10px 18px`,
+  width `min(720px, 100vw - rail - 48px)` (the column's content width; `100vw - rail - 52px` under 900 px, `- 24px` under 560 px). Inner: radius 16, padding `10px 10px 10px 18px`,
   `--float` at 90 %, `backdrop-filter: blur(16px)`. Content: hollow amber dot (8 px) +
-  "Unsaved changes" (13.5/500) + "· Save restarts Odicto" (`--muted`, 400), then Discard
+  "Unsaved changes" (13.5/500) + "· Save restarts Odicto" (`--muted`, 400; "· Save starts Odicto" while Odicto is
+  not running, because Save then launches it), then Discard
   (tertiary) and **Save** (primary). It **rises in**: `from opacity 0; translate(-50%, 16px)`, 320 ms.
-  It appears on the first edit (`input` or `change`) and never moves the page.
+  It appears when a field differs from what the page loaded with, and **hides again when every field is put
+  back**. It never moves the page.
 - **Toasts**: top-right, 20 px from the edges, width `min(380px, 100vw - 40px)`, 8 px gap.
   Radius 12, padding `12px 14px`, 13/18. A leading dot: info = `--moon`, ok = accent glow,
   error = red diamond. Enter 180 ms from `opacity 0; translateY(-6px)`. After **7 s** the toast
@@ -840,14 +974,25 @@ All "floating" surfaces share one recipe:
   starts.
 - **Offline banner**: bottom centre, max-width 640, radius 12, amber 35 % hairline, hollow amber
   dot. Shown after two failed status polls. Message: the setup page closed; run `setup.bat`.
-- **Dialog** (expanded prompt editor): full-screen scrim `#000` at 55 % with `blur(6px)`
+- **Dialog** (expanded prompt editor): full-screen scrim `--scrim` (`#000` at 55 % in dark, ink at 42 % in light) with `blur(6px)`
   (fade 180 ms), panel `min(1100px, 100%) × min(860px, 100%)`, padding 18, radius 20, `--float`.
+- **Confirm dialog** (`.dialog-panel`, used by System's "Reset all settings"): the same scrim and the `--float` recipe,
+  `min(460px, 100%)` wide, padding `22px 22px 18px`, radius 20, an `alertdialog`. A 19 px title that is a question
+  ("Reset everything?"), one plain sentence, a short list of **every** consequence, and two buttons right-aligned: the safe
+  one ("Keep my settings", secondary) first and focused, then the danger button named for what it does ("Reset
+  everything"). Under 560 px the buttons stack, full width. It lives on `<body>` (not inside `.main`), so the scrim
+  also covers the rail. It is modal in script: Tab and Shift+Tab go round its two buttons, Esc, the scrim and "Keep my
+  settings" close it and hand the focus back to the button that opened it, and nothing is sent until the danger button
+  is pressed (then it says "Resetting…" and cannot be pressed twice). The page never uses the browser's `confirm()`: the
+  browser box cannot list what will happen. Reset lists what it really does: keys removed, models, shortcuts,
+  microphone, vocabulary and look (colour, pill, Light or Dark) back to defaults, the saved prompt deleted, and that
+  Odicto keeps its current settings until it restarts (Reset does not restart it, Save does).
 - **Stacking order.** `.app` is its own stacking context (`isolation: isolate`). Inside it:
   ground light and grain 0 · the main column (`.main`, z-index 1, itself a stacking context) ·
   the rail 20. The save bar (70) and the dialog scrim (90) live **inside** `.main`, so their
   numbers only order them against each other; the rail, a sibling at 20, paints above both
   (the save bar is centred on the main column, so it never meets the rail). Outside `.app`, on
-  `<body>`: toasts 95 · offline banner 99 · select menu 200. A toast therefore shows above an
+  `<body>`: toasts 95 · offline banner 99 · select menu 200 · the confirm dialog's scrim 90 (so, above the whole page and the rail). A toast therefore shows above an
   open dialog, and the menu above everything. Nav items (in the rail), segment buttons and the
   hero leaf use z-index 1 to sit above their own backgrounds.
 
@@ -860,16 +1005,34 @@ All "floating" surfaces share one recipe:
 - Pull log box: `--well`, mono 11.5/16, max-height 160.
 - Model chips: height 28, pill, `--well`, mono 12, top rim; active = accent-soft + `--sel-line`; a 20 px round "×" inside.
 - `[hidden]` always wins (`display: none !important`).
+- **Disclosure** (`details.disclosure`): a glass row (`summary.group.disclosure-head`: title 15/500, one muted line, a 16 px
+  chevron that turns 180° over `--t-med` and goes accent on hover) that opens what it names. It is a native `<details>`:
+  closed by default, instant (the content in the page flow does not animate its size), keyboard and screen reader for free,
+  `--hover` veil, 2 px focus outline. The body sits 12 px under the row. Use it for a long, rarely used list. Its title
+  carries the count, "Manage downloaded models (2 of 8)". A job the user is waiting on opens it, once per job (it does not
+  fight a user who closed it).
+- **Local model row** (Speech): the title holds the model's name and chips for what it *is* (family, id, "Used by
+  dictation"); chips wrap. Its state is a dot and a word (`.lm-state`: Downloaded with the OK dot, Not downloaded /
+  Partly downloaded neutral, Downloading info) in the control column, beside the action. Each action names its model
+  (`aria-label="Download Draft, 75 MB"`).
 
 ### 3.19 Accessibility on the page
 
 - Real buttons, inputs and `aria-pressed` / `aria-current` / `aria-checked` states.
 - `:focus-visible` is a 2 px accent outline with 2 px offset (inside controls: `-2px`).
   Wells use the `--halo` ring instead.
-- Text roles: `--text` for content, `--muted` for support text, `--faint` for hints only. (Contrast ratios were not measured for this file.)
+- Text roles: `--text` for content, `--muted` for support text, `--faint` for hints only. Their contrast is computed for both schemes, every preset and the custom colours, by `tests/test_setup_page_look.py` and `tests/test_theme.py` (2.3.1).
 - Status never relies on colour alone (dot / ring / diamond shapes, plus text).
-- Hit targets: 40 px buttons, 40 px nav rows, 52×40 switch area, 44 px inputs, 32 px small buttons. Keycaps (26 px) are display only, not clickable.
-- `aria-live="polite"` on the run card, theme name, toasts.
+- Hit targets: 40 px buttons, 40 px nav rows, 52×40 switch area, 44 px inputs, 32 px small buttons and every small control (none is smaller than 32 px, drawn or by hit area). Keycaps (26 px) are display only, not clickable.
+- `aria-live="polite"` on the run card's status line, the theme name, toasts, the Subtitles stage (`role="status"`;
+  it is rewritten only when the words change), the Subtitles result line and the shortcut recorder.
+- A **skip link** ("Skip to settings") is the first focusable thing. `document.title` follows the page
+  ("AI · Odicto"). A move to another page (not the first load) focuses its `h1` (`tabindex=-1`, no ring).
+- Every control that says only "Show", "Download", "Change" carries an `aria-label` that names its target. The
+  Show button swaps its word and its name together ("Hide Groq key"). Keycaps carry the key's name in words
+  (`aria-label` and tooltip: Backtick, Control, Up arrow), never the config code.
+- A shortcut capture sets `aria-pressed="true"` on its button and says "Press the new keys. Esc cancels."
+- A failed Subtitles job moves focus to its heading; a finished one says "Subtitles ready, N lines".
 
 ### 3.20 Behaviour: the small interactions
 
@@ -893,34 +1056,40 @@ These details are where the page feels finished. Each has a *reason*; keep the r
   OpenRouter speech) use the browser's native `datalist`, which is not themed.
 
 **Hotkey capture ("Change")**
-1. Press **Change**. The button turns amber and says "Press keys..." (three plain dots). The
-   chord is cleared, so the keycap area shows the muted "Not set" chip until the first key
-   goes down.
-2. As the user holds keys, the **keycaps appear live**, one by one, each with the small
-   `key-in` rise. So the user sees their chord form.
-3. Capture ends when every tracked key is released after a main key was pressed (modifiers alone do
-   not end it), and the new chord stays. Only the first main key is tracked. A **6 s**
-   deadline from the start of capture also ends it, even while keys are held: it keeps the
-   chord if a main key was pressed and restores the old chord if not. Starting another capture
-   cancels the first. Rough edge: the deadline belongs to the button, not to one capture, so
-   finishing a capture and pressing the same **Change** again within 6 s lets the first
-   deadline end the second capture early.
-4. `Esc` is a valid key to bind, so it is captured like any other.
-5. Polish also has **Disable** (tertiary): it clears the chord and shows "Not set".
+1. Press **Change**. The button turns amber and says "Press keys..." (three plain dots), carries `aria-pressed="true"`, and
+   a polite live region says "Press the new keys. Esc cancels." The chord is cleared, so the keycap area shows the muted
+   "Not set" chip until the first key goes down. The button has a fixed minimum width, so the keycaps never move it.
+2. As the user holds keys, the **keycaps appear live**, one by one, each with the small `key-in` rise. So the user sees
+   their chord form. Modifiers alone only show; they never end the capture.
+3. The first main key (anything that is not a modifier) **commits at once, on its key-down**, with the modifiers held
+   at that moment. The recorder does not wait for release: on macOS Cmd suppresses the key-up, and an early Option or
+   Shift release would otherwise leave it hanging.
+4. **Esc cancels** (a bare Esc restores the old chord and binds nothing). To bind Esc, hold a modifier with it
+   (Ctrl+Esc). Losing the window's focus (`blur`) also cancels and restores.
+5. An **8 s deadline**, set when the capture starts and cleared when it ends, cancels a capture that nobody finished: the old
+   chord comes back. Starting another capture ends the first one (its deadline is cleared with it, so it can never cut
+   the second short).
+6. A capture that changed the chord raises the save bar; one that did not changes nothing. Dictate and Ask AI share one
+   main key, so a new Dictate chord rewrites Ask AI's to match.
+7. Polish and Bring back speech also have **Disable** (tertiary): it clears the chord and shows "Not set".
 - Why: a settings page that asks users to *type* "ctrl+shift+grave" is hostile. Showing the
   keys as they press them is both feedback and confirmation.
+- Cancel, Keep AI memory and Clear AI memory are shown in their own group, "Set in the settings file", each with a muted
+  "Fixed" chip: this page does not change them. The variable name is only in the chip's tooltip.
 
 **API key fields**
 - Saved keys show 16 dots and are never sent back. Focusing a saved key **selects the whole
   mask**, so typing replaces it in one move (no deleting dots).
 - The chip next to the key name tells the truth at every moment:
-  `Not set` (muted) → `Saved` (accent) → `Not saved yet` / `Replaces saved key` (amber, while
+  `No key` (muted) → `Saved` (accent) → `Not saved yet` / `Replaces saved key` (amber, while
   there is a typed value that is not yet written). Amber here is a gentle "you still need to hit Save".
 - **Show / Hide** flips the field between password and text and the button word swaps.
 - "Get a key" is an accent link at the far right of the same line.
 
 **Unsaved changes**
-- Any real edit shows the **save bar**. Edits that change no setting (menu search boxes, the Admin
+- Any real edit shows the **save bar**, and putting every value back hides it: the page keeps a snapshot of
+  every named field at load and compares on each edit. The theme and the pill style are fields, so they
+  count while they differ. Edits that change no setting (menu search boxes, the Admin
   switch which applies at once) are marked `data-nodirty` and stay silent. A finished
   hotkey capture that changed the chord does raise the bar.
 - **Save** turns into a spinner + "Saving" and disables, so a double click cannot double-submit.
@@ -930,13 +1099,15 @@ These details are where the page feels finished. Each has a *reason*; keep the r
 **Provider cards (a radio group, built from buttons)**
 - Only the chosen card is in the tab order (roving `tabindex`). Arrow keys move *and* choose,
   wrapping at the ends, like native radios.
-- Each card's footer dot reflects its key: green dot "key saved" or hollow amber ring "no key".
+- Each card's footer dot reflects its key: green dot "Key saved", or "No key". Only the **chosen** card shows the
+  hollow amber ring for a missing key; an unchosen card without one shows the plain neutral dot.
   It reads the key field as it is now, so a key typed but not yet saved already counts.
-  Ollama always shows "no key needed"; None says "no AI replies".
+  Ollama always shows "No key needed"; None says "Ask AI is off".
 - Choosing a provider shows only **its** model fields (`field-card`, 180 ms `page-in`) and
   hides the rest. **None** hides the whole Model and Options area and shows a quiet notice, and
-  disables "Test connection". The page never shows fields that cannot matter.
-- If the chosen provider lacks a key, the Model heading shows an inline accent link, "Add a
+  disables "Test connection". The page never shows fields that cannot matter. "Test connection" is also
+  disabled, with the hint "Add a key to test", while the chosen provider has no saved or typed key.
+- If the chosen provider lacks a key, the Model heading shows an inline accent link, "Add your
   Gemini key", which jumps to Connections and **focuses that field** after 60 ms.
 - Model history appears as chips (mono) for the providers that keep one (Groq does not). Click a
   chip to use it. The "×" removes it. A successful connection test quietly *remembers* the model
@@ -959,15 +1130,21 @@ is visible from anywhere. Values that change play `swap-in`.
 Examples: "2 of 4 keys / Groq, Gemini", "Gemini / needs a key", "Ctrl + ` / Long ride".
 
 **Model pickers**
-- The first option of the four generated AI answers lists (Meta, OpenRouter, Gemini, Ollama) is
+- The first option of the four generated AI model lists (Meta, OpenRouter, Gemini, Ollama) is
   **"Backend default (the actual model name)"**, so an empty choice still tells the truth about
   what will run (the Polish list differs; see below). The last option is "Custom...", which
   reveals a plain text field below and focuses it. A saved id the list does not know opens as
   Custom. Groq's chat model is not one of these lists: it is a plain text field with a native
   suggestion list (no default option, no Custom).
+  Because that first option already names the default, the page has **no separate "Backend default: …" note**
+  above the fields (it said the same thing twice). Effort, thinking and ranking lists use sentence case ("Low",
+  "Extra high", "Maximum", "None (no thinking)", "Latency: fastest host"); the values sent and saved stay the
+  provider's own (`xhigh`, `max`). One table (`EFFORT_LABELS`) holds the words.
+- **Free models only** (OpenRouter) is a small switch with its label and the count beside it, never a native
+  16 px checkbox: the whole row is a hit area of at least 32 px.
 - Lists put the newest first (OpenRouter by release date; the other lists show the most recently
   added model first). OpenRouter shows a human name when the catalog has one (otherwise the id
-  itself); the id is a tooltip in the AI answers list, and a small second line in the Polish
+  itself); the id is a tooltip in the AI list, and a small second line in the Polish
   list only when the name differs from the id. The search matches both name and id.
 - The catalog loads in the background (`/openrouter-models`); the lists quietly rebuild when it
   arrives. Until then, the page works with what it has.
@@ -976,10 +1153,18 @@ Examples: "2 of 4 keys / Groq, Gemini", "Gemini / needs a key", "Ctrl + ` / Long
   A mandatory-thinking model changes the first option to its lightest allowed effort (for
   example "Fastest allowed (low)"). While the catalog has no entry for the chosen model, the
   list shows every option unfiltered.
-- Polish has its own list whose first option is "Use AI answers model", with a live summary line:
-  "Follows AI answers: …" or "Polish uses …". A small chip names the provider it borrows.
+- Polish has its own list whose first option is "Same model as AI", with a live summary line:
+  "Same as AI: …" or "Polish uses …". A small chip names the provider it borrows. With no provider
+  the chip is amber ("No provider"), the Polish nav item takes the hollow amber ring, and the summary says "Polish
+  needs an AI provider." with an inline link, "Choose an AI provider", to that page.
 - Gemini's Smart / Verbatim: the switch flips a small chip in the row title (`Smart` accent,
   `Verbatim` muted).
+
+**Polish page**: one title. "How it works" shows the three steps once (select, press the key, text is replaced) and a
+short list of what to know (no selection, Esc, Undo, terminal windows are left alone). "Settings" holds the shortcut
+pointer, the model (with the provider chip) and "Your editing notes". The notes box is a *preference added to the
+standard polish*, so its placeholder says what the standard polish does (spelling, grammar, punctuation, fillers and
+false starts, your words and tone) and its note says "What you write here is added to the standard polish."
 
 **Theme picker**: choosing a swatch or dragging the colour picker writes `--h` and `--k` onto the
 page at once, so the whole page recolours as the user chooses, repaints the preview, updates the
@@ -995,6 +1180,14 @@ measured with the right letters; if the font is slower than that, they start wit
 
 **Ollama download**: a log box (mono, scrolls) streams progress. The button reads
 `Download local model` → `Downloading…` → `Download complete` or `Download failed - retry`.
+
+**Prompt page**: the status above the editor says what is in use, in words: "Using the built-in prompt" or "Using your
+prompt" (a tooltip names the files). The notes under the title say what Save and Restore default do, in plain words ("Save
+keeps your version on this computer and restarts Odicto."), with no file or git names in the visible copy. The Home
+summary uses the same words ("Built-in prompt" / "Your prompt").
+
+**Updates**: one section, "Version", with the installed version and "Check for updates". While it checks the button
+says "Checking…" with the 13 px spinner and is disabled; a result sets its own label ("Check again", "Download update").
 
 **Prompt editor**: the textarea **fills the window height** (min 260 px) so there is no inner
 scroll fight; it resizes with the window. "Expand editor" moves the *same* textarea into a
@@ -1031,7 +1224,7 @@ previous one*. This "near/far" spacing alone tells the reader what belongs toget
 Row anatomy: title (15/500) over a one-line description (12.5, muted). Controls on the right,
 vertically centred. If a row has a wide input or a segmented control it goes **under** the title
 (`.row.block`) at full width, never squeezed beside it. A short field (for example "Longest
-answer", a 140 px number box) may sit beside the title like any other control.
+answer", a 140 px number box) may sit beside the title like any other control, and goes under it when narrow.
 
 ---
 
@@ -1482,6 +1675,9 @@ The words are part of the design. Odicto talks like a calm, competent friend.
 - **Metaphor, lightly.** The two shortcut styles are **Long ride** ("tap, speak, tap again")
   and **Short ride** ("hold while you talk"). The hint always translates the metaphor into
   the literal action.
+- **One name per thing.** The gesture is **Ask AI**. Its page is **AI** and its instructions page is **AI prompt**.
+  Never "AI answers", "AI replies" or "AI shortcut". A key is **Saved** or **No key**, in every place that says so
+  (the key chips, the provider cards, the Home count, an engine row); "0 of 4 keys" may stay as a count.
 - **Say what happens, including the cost.** "Save restarts Odicto." "Windows asks for approval
   once when you change this." "Reset clears saved API keys…". No hidden consequences.
 - **Errors say what, why, and what next**, in one or two sentences. "The test timed out after

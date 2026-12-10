@@ -12,6 +12,7 @@ stops by itself, so nothing keeps listening while Odicto runs.
 from __future__ import annotations
 
 import errno
+import functools
 import html
 import json
 import os
@@ -38,6 +39,7 @@ from config import (
     DEFAULT_SYSTEM_PROMPT,
     ENV_DEFAULTS,
     HUD_CHOICES,
+    SETUP_SCHEMES,
     Config,
     PROMPT_LIVE_NAME,
     parse_bool,
@@ -128,6 +130,7 @@ EDITABLE_KEYS = {
     "HUD_SHAPE",
     "HUD_SIZE",
     "THEME_COLOR",
+    "SETUP_SCHEME",
 }
 
 _MASKED = "••••••••••••••••"
@@ -169,41 +172,70 @@ _EMPTY_SETTINGS = {"POLISH_HOTKEY", "RECOVER_HOTKEY", "CANCEL_HOTKEY", "AUDIO_IN
                    "META_REASONING_EFFORT", "GEMINI_THINKING_LEVEL",
                    "OPENROUTER_REASONING_EFFORT", "OPENROUTER_PROVIDER_SORT"}
 
-# faster-whisper size ids. GPU figures are approximate peak memory for this
-# app's float16 GPU load, including the ~1 GB CUDA runtime. On device=auto,
-# tiny and base stay on the CPU and do not take that GPU memory. Relative
-# speed is versus large-v3 (OpenAI's published table): bigger GPU use is
-# slower to transcribe.
+# faster-whisper size ids, with the plain name the Local models list uses for the same model. The label is
+# "<name> · <download size>" (the size comes from the Local models registry, so the two lists agree); the
+# second line of the open menu keeps the raw id and the GPU memory. GPU figures are approximate peak memory for
+# this app's float16 GPU load, including the ~1 GB CUDA runtime. On device=auto, tiny and base stay on the CPU
+# and do not take that GPU memory. Bigger GPU use is slower to transcribe (OpenAI's published table, versus large-v3).
 _WHISPER_MODEL_CHOICES = (
-    ("tiny.en", "tiny.en - about 1 GB GPU, fastest, least accurate (auto stays on CPU)"),
-    ("tiny", "tiny - about 1 GB GPU, fastest, multilingual (auto stays on CPU)"),
-    ("base.en", "base.en - about 1 GB GPU, fast, low accuracy (auto stays on CPU)"),
-    ("base", "base - about 1 GB GPU, fast, multilingual (auto stays on CPU)"),
-    ("small.en", "small.en - about 2 GB GPU, slower, better accuracy (auto uses GPU)"),
-    ("small", "small - about 2 GB GPU, slower, multilingual (auto uses GPU)"),
-    ("distil-small.en", "distil-small.en - about 2 GB GPU, English, faster than small"),
-    ("medium.en", "medium.en - about 3 GB GPU, slow, heavy on a 4 GB laptop"),
-    ("medium", "medium - about 3 GB GPU, slow, multilingual, heavy on a 4 GB laptop"),
-    ("distil-medium.en", "distil-medium.en - about 2 GB GPU, English, faster than medium"),
-    ("large-v3-turbo", "large-v3-turbo - about 2.5 GB GPU, much faster than large-v3"),
-    ("distil-large-v3", "distil-large-v3 - about 2.5 GB GPU, English, faster than large-v3"),
-    ("large-v3", "large-v3 - about 4 GB GPU, slowest, most accurate, fills a 4 GB laptop"),
-    ("large-v2", "large-v2 - about 4 GB GPU, slow, older large model"),
+    ("tiny.en", "Draft (English)", "fastest, least accurate", "about 1 GB"),
+    ("tiny", "Draft", "fastest, many languages", "about 1 GB"),
+    ("base.en", "Standard (English)", "fast, good for clear speech", "about 1 GB"),
+    ("base", "Standard", "fast, many languages", "about 1 GB"),
+    ("small.en", "Higher (English)", "slower, more accurate", "about 2 GB"),
+    ("small", "Higher", "slower, many languages", "about 2 GB"),
+    ("distil-small.en", "Higher, faster (English)", "faster than small", "about 2 GB"),
+    ("medium.en", "Medium (English)", "slow, heavy on a 4 GB laptop", "about 3 GB"),
+    ("medium", "Medium", "slow, many languages, heavy on a 4 GB laptop", "about 3 GB"),
+    ("distil-medium.en", "Medium, faster (English)", "faster than medium", "about 2 GB"),
+    ("large-v3-turbo", "Best", "much faster than large-v3", "about 2.5 GB"),
+    ("distil-large-v3", "Large, faster (English)", "faster than large-v3", "about 2.5 GB"),
+    ("large-v3", "Largest", "slowest, most accurate, fills a 4 GB laptop", "about 4 GB"),
+    ("large-v2", "Largest (older)", "slow, older large model", "about 4 GB"),
 )
+
+
+def _registry_name(model_id: str) -> str:
+    """The Local models list's name for a model it knows, so the two lists can never name one model twice."""
+    try:
+        import local_models
+
+        model = local_models.get_model(model_id)
+    except Exception:  # the label must never stop the page
+        return ""
+    return model.label if model is not None else ""
+
+
+def _download_size_text(model_id: str) -> str:
+    """"75 MB" or "1.6 GB" for a model of the Local models registry, else an empty string."""
+    try:
+        import local_models
+
+        model = local_models.get_model(model_id)
+    except Exception:  # the label must never stop the page
+        return ""
+    if model is None:
+        return ""
+    size = int(model.approx_bytes)
+    return "%.1f GB" % (size / 1e9) if size >= 1_000_000_000 else "%d MB" % max(1, round(size / 1e6))
 
 
 def _whisper_model_options(current: str) -> str:
     """Select options for the local Whisper size, including a saved custom id."""
     chosen = (current or "").strip()
-    known = {value for value, _label in _WHISPER_MODEL_CHOICES}
+    known = {row[0] for row in _WHISPER_MODEL_CHOICES}
     lines = []
     if chosen and chosen not in known:
         safe = html.escape(chosen)
         lines.append(f'<option value="{safe}" selected>{safe}</option>')
-    for value, label in _WHISPER_MODEL_CHOICES:
+    for value, name, note, gpu in _WHISPER_MODEL_CHOICES:
+        name = _registry_name(value) or name
         selected = " selected" if value == chosen else ""
+        size = _download_size_text(value)
+        label = f"{name} \u00b7 {size}" if size else name
+        detail = f"{value} \u00b7 {note} \u00b7 {gpu} of GPU memory"
         lines.append(
-            f'<option value="{html.escape(value)}"{selected}>{html.escape(label)}</option>'
+            f'<option value="{html.escape(value)}" data-detail="{html.escape(detail)}"{selected}>{html.escape(label)}</option>'
         )
     return "\n".join(lines)
 
@@ -249,6 +281,19 @@ def validate_provider_requirements(provider: str, updates: dict, merged: dict) -
     if not (key or "").strip():
         return message
     return ""
+
+
+_ENV_WRITE_LOCK = threading.RLock()
+
+
+def _serialised_env_write(fn):
+    """The server is threaded and every .env writer goes through one ``.env.tmp``: a Mode click during a Save
+    must not tear the file or lose a write."""
+    @functools.wraps(fn)
+    def locked(*args, **kwargs):
+        with _ENV_WRITE_LOCK:
+            return fn(*args, **kwargs)
+    return locked
 
 
 def read_env() -> dict:
@@ -297,6 +342,12 @@ def _parse_env_text(text: str) -> dict:
     return result
 
 
+def _valid_scheme(value):
+    """A Setup page scheme (system, light or dark), or None."""
+    scheme = str(value or "").strip().lower()
+    return scheme if scheme in SETUP_SCHEMES else None
+
+
 def _template_lines() -> list:
     """Canonical .env ordering, from .env.example; fallback when missing."""
     if os.path.exists(ENV_EXAMPLE_PATH):
@@ -306,6 +357,7 @@ def _template_lines() -> list:
     return [f"{k}=" for k in sorted(EDITABLE_KEYS)]
 
 
+@_serialised_env_write
 def merge_env(updates: dict) -> None:
     """Rewrite .env anchored on .env.example so slots stay categorized.
 
@@ -335,6 +387,11 @@ def merge_env(updates: dict) -> None:
             theme = parse_theme(value)
             if theme is not None:  # an unknown colour leaves the stored value alone
                 cleaned[key] = theme
+            continue
+        if key == "SETUP_SCHEME":
+            scheme = _valid_scheme(value)
+            if scheme is not None:  # an unknown scheme leaves the stored value alone
+                cleaned[key] = scheme
             continue
         cleaned[key] = _clean_submitted_value(key, value)
 
@@ -397,6 +454,42 @@ def merge_env(updates: dict) -> None:
     os.replace(tmp, ENV_PATH)
 
 
+
+@_serialised_env_write
+def set_env_key(key: str, value: str) -> None:
+    """Change one assignment in ``.env`` and nothing else.
+
+    Every other line (values, comments, order, unknown keys) is kept byte for byte, and a missing file becomes a
+    file of this one line. Unlike ``merge_env`` it does not re-lay the file out, so remembering a page choice can
+    never rewrite a saved key or a prompt setting. Written atomically, owner-only.
+    """
+    pattern = re.compile(r"^\s*(?:export\s+)?%s\s*=" % re.escape(key))
+    lines = []
+    if os.path.exists(ENV_PATH):
+        with open(ENV_PATH, "r", encoding="utf-8", newline="") as f:
+            lines = f.read().splitlines(keepends=True)
+    replaced = False
+    for i, line in enumerate(lines):
+        if pattern.match(line):
+            ending = line[len(line.rstrip("\r\n")):] or "\n"
+            lines[i] = f"{key}={value}{ending}"
+            replaced = True
+    if not replaced:
+        if lines and not lines[-1].endswith(("\n", "\r")):
+            lines[-1] += "\n"
+        lines.append(f"{key}={value}\n")
+    tmp = ENV_PATH + ".tmp"
+    with open(tmp, "w", encoding="utf-8", newline="") as f:
+        f.write("".join(lines))
+    if hasattr(os, "chmod") and sys.platform != "win32":
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+    os.replace(tmp, ENV_PATH)
+
+
+@_serialised_env_write
 def reset_env() -> None:
     """Reset ``.env`` to the shipped ``.env.example`` (blank placeholders)."""
     if not os.path.exists(ENV_EXAMPLE_PATH):
@@ -645,13 +738,28 @@ def _theme_tokens(theme: str) -> dict:
         "__THEME_PICK__": html.escape(pick),
         "__THEME_CUSTOM_CLASS__": " filled selected" if custom else "",
         "__THEME_CUSTOM_STYLE__": f"--sh:{round(custom_h, 2):g}; --sk:{round(custom_k, 3):g}",
+        # A radio group has one tab stop, the chosen swatch (arrow keys move it).
+        "__THEME_CUSTOM_ARIA__": "true" if custom else "false",
+        "__THEME_CUSTOM_TAB__": "0" if custom else "-1",
     }
     for name, (hue, k) in THEME_PRESETS.items():
         key = name.upper()
         tokens[f"__THEME_{key}_SEL__"] = " selected" if name == theme else ""
         tokens[f"__THEME_{key}_ARIA__"] = "true" if name == theme else "false"
+        tokens[f"__THEME_{key}_TAB__"] = "0" if name == theme else "-1"
         tokens[f"__THEME_{key}_STYLE__"] = f"--sh:{hue:g}; --sk:{k:g}"
     return tokens
+
+
+def _scheme_tokens(scheme: str) -> dict:
+    """Template tokens of the page scheme, seeded into <html> so the first paint is already right.
+    System lets the browser's own preference decide (the CSS media query)."""
+    return {
+        "__SETUP_SCHEME__": html.escape(scheme),
+        "__SETUP_COLOR_SCHEME__": "light dark" if scheme == "system" else html.escape(scheme),
+        "__SCHEME_I__": str(SETUP_SCHEMES.index(scheme)),
+        **{f"__SCHEME_{n.upper()}_ARIA__": "true" if n == scheme else "false" for n in SETUP_SCHEMES},
+    }
 
 
 def _page(message: str = "", message_kind: str = "neutral") -> str:
@@ -682,6 +790,10 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         """Saved HUD appearance value when it is an allowed one, else the built-in default."""
         value = (current.get(key) or "").strip().lower()
         return value if value in HUD_CHOICES[key] else ENV_DEFAULTS[key]
+
+    def scheme_choice() -> str:
+        """Saved page scheme when it is a valid one, else System."""
+        return _valid_scheme(current.get("SETUP_SCHEME")) or ENV_DEFAULTS["SETUP_SCHEME"]
 
     def theme_choice() -> str:
         """Saved theme colour when it is a valid one, else the built-in default."""
@@ -786,11 +898,6 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     gemini_thinking_seed = gemini_thinking_raw or legacy_reasoning
     or_reasoning_seed = or_reasoning or legacy_reasoning
     or_sort_seed = or_sort
-    # For the saved-hint underline.
-    already_meta = bool(meta_model.strip())
-    already_or = bool(or_model_raw.strip())
-    already_gemini = bool(gemini_model_raw.strip())
-    already_ollama = bool(ollama_model.strip())
     model_defaults_json = json.dumps(
         {
             "meta": ENV_DEFAULTS["META_MODEL"],
@@ -848,35 +955,38 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__HOTKEY_SHORT_ARIA__": 'false' if hotkey_toggle_on else 'true',
         **_hud_appearance_tokens(hud_choice),
         **_theme_tokens(theme_choice()),
+        **_scheme_tokens(scheme_choice()),
         "__PROVIDER__": html.escape(provider),
         "__META_KEY_SAVED__": 'true' if meta_key else 'false',
         "__META_KEY__": html.escape(meta_key),
         "__META_MODEL_DEFAULT__": html.escape(ENV_DEFAULTS['META_MODEL']),
         "__META_MODEL_SEED__": html.escape(meta_model_seed),
         "__META_HISTORY_CSV__": html.escape(','.join(meta_hist)),
-        "__META_MODEL_DEFAULT_NOTE__": html.escape(ENV_DEFAULTS['META_MODEL']),
-        "__META_SAVED_HINT__": ' · saved value shown' if already_meta else '',
         "__META_REASONING_SEED__": html.escape(meta_reasoning_seed),
         "__OR_KEY_SAVED__": 'true' if or_key else 'false',
         "__OR_KEY__": html.escape(or_key),
         "__OR_MODEL_SEED__": html.escape(or_model_seed),
         "__OPENROUTER_HISTORY_CSV__": html.escape(','.join(or_hist)),
-        "__OPENROUTER_SAVED_HINT__": ' · saved value shown' if already_or else '',
         "__OR_REASONING_SEED__": html.escape(or_reasoning_seed),
         "__OR_SORT_SEED__": html.escape(or_sort_seed),
         "__GEMINI_KEY_SAVED__": 'true' if gemini_key else 'false',
         "__GEMINI_KEY__": html.escape(gemini_key),
         "__GEMINI_MODEL_SEED__": html.escape(gemini_model_seed),
         "__GEMINI_HISTORY_CSV__": html.escape(','.join(gemini_hist)),
-        "__GEMINI_SAVED_HINT__": ' · saved value shown' if already_gemini else '',
         "__GEMINI_THINKING_SEED__": html.escape(gemini_thinking_seed),
         "__OLLAMA_MODEL_SEED__": html.escape(ollama_model_seed),
         "__OLLAMA_HISTORY_CSV__": html.escape(','.join(ollama_hist)),
-        "__OLLAMA_SAVED_HINT__": ' · saved value shown' if already_ollama else '',
         "__OLLAMA_BASE__": html.escape(ollama_base),
         "__LLM_NUM_CTX__": html.escape(llm_num_ctx),
         "__LLM_MAX_TOKENS__": html.escape(llm_max_tokens),
         "__PROMPT_SOURCE__": html.escape(prompt_source),
+        # Your own prompt: the private prompt.txt, or one the settings file points at. Anything else is the built-in one.
+        "__PROMPT_OWN__": "true" if prompt_source == "prompt.txt" or prompt_source.startswith(".env") else "false",
+        "__PROMPT_STATUS__": (
+            "Using your prompt"
+            if prompt_source == "prompt.txt" or prompt_source.startswith(".env")
+            else "Using the built-in prompt"
+        ),
         "__STT_WHISPER_SELECTED__": ' selected' if stt_provider == 'whisper' else '',
         "__STT_COHERE_SELECTED__": ' selected' if stt_provider == 'cohere' else '',
         "__STT_GEMINI_SELECTED__": ' selected' if stt_provider == 'gemini' else '',
@@ -1747,6 +1857,10 @@ class _Handler(BaseHTTPRequestHandler):
             self._handle_speech_models(form)
             return
 
+        if self.path == "/page-scheme":
+            self._handle_page_scheme(form)
+            return
+
         if self.path == "/save":
             self._handle_save(form)
             return
@@ -2095,7 +2209,8 @@ class _Handler(BaseHTTPRequestHandler):
 
         updates = {}
         for key in EDITABLE_KEYS:
-            if key in form and key != "POLISH_PROMPT_ENCODED":
+            # The page scheme has its own route (/page-scheme): Save neither carries nor changes it.
+            if key in form and key not in ("POLISH_PROMPT_ENCODED", "SETUP_SCHEME"):
                 if key in _SECRET_KEYS and not form[key][0].strip():
                     continue
                 updates[key] = form[key][0]
@@ -2107,7 +2222,7 @@ class _Handler(BaseHTTPRequestHandler):
 
         cap = updates.get("LLM_MAX_TOKENS", "").strip()
         if cap and not re.fullmatch(r"[0-9]+", cap):
-            self._send(self._inject_token(_page("Enter zero or a positive whole number for maximum output tokens.", "err")))
+            self._send(self._inject_token(_page("Enter zero or a positive whole number for the longest answer.", "err")))
             return
 
         hotkey = updates.get("HOTKEY") or Config.HOTKEY
@@ -2178,6 +2293,19 @@ class _Handler(BaseHTTPRequestHandler):
             restart_message, restart_kind = f"Settings saved, but Odicto did not restart ({e}).", "err"
         body = self._inject_token(_page(restart_message, restart_kind))
         self._send(body)
+
+    def _handle_page_scheme(self, form: dict) -> None:
+        """Remember the page's colour scheme. Only that key is written; Odicto is not restarted."""
+        scheme = _valid_scheme((form.get("scheme") or [""])[0])
+        if scheme is None:
+            self._send_json({"ok": False, "message": "Choose System, Light or Dark."})
+            return
+        try:
+            set_env_key("SETUP_SCHEME", scheme)
+        except OSError as e:
+            self._send_json({"ok": False, "message": f"Could not remember this choice ({e.strerror or e})."})
+            return
+        self._send_json({"ok": True, "scheme": scheme}, no_store=True)
 
     def _handle_reset(self) -> None:
         try:

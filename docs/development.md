@@ -714,7 +714,7 @@ Select text in an editor and press **F8** to polish it. No recording is needed.
 Setup's **Polish** page lets you change the shortcut, supply editing guidance, and
 choose a separate polish model. With an empty selection in a supported editable
 field, F8 uses the whole field and checks the target again before replacement.
-Polish uses the provider and saved key from **AI answers**; a blank model
+Polish uses the provider and saved key from the **AI** page; a blank model
 uses that provider's selected model. A blank shortcut disables selection polish.
 Raw and live dictation never run an extra polish call, even if an older configuration
 still has `POLISH_DICTATION=true`.
@@ -727,7 +727,7 @@ and the same selected text are still there. Terminal targets are skipped. Copy-b
 selection checks depend on the editor; matching text cannot prove field identity.
 `POLISH_MAX_CHARS` defaults to 1200. A request waits 4 s plus 1 s per 100 characters,
 at least 10 s and at most `LLM_DEADLINE_SECONDS`. On OpenRouter, polish sends the lowest
-reasoning effort the model allows, whatever effort AI answers use.
+reasoning effort the model allows, whatever effort Ask AI uses.
 
 Groq is available on the AI page with a custom chat model. Its shared key is entered
 on Speech; `GROQ_MODEL` is independent of `GROQ_STT_MODEL`. The default is

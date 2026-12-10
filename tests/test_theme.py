@@ -436,12 +436,13 @@ class TestPageParity(unittest.TestCase):
             for field in theme._THEMED:
                 self.assertEqual(tuple(got[name]["pal"][field]), getattr(pal, field), (name, field))
 
-    def test_the_page_contrast_holds_for_every_preset_and_custom_colour(self) -> None:
-        for name in ALL:
-            hue, k = theme.theme_hue_k(name)
-            checks = page_contrast_checks(hue, k)
-            self.assertGreaterEqual(len(checks), 30)
-            self.assertEqual(failing(checks), [], name)
+    def test_the_page_contrast_holds_for_every_preset_and_custom_colour_in_both_schemes(self) -> None:
+        for scheme in ("dark", "light"):
+            for name in ALL:
+                hue, k = theme.theme_hue_k(name)
+                checks = page_contrast_checks(hue, k, scheme)
+                self.assertGreaterEqual(len(checks), 45)
+                self.assertEqual(failing(checks), [], (scheme, name))
 
 
 if __name__ == "__main__":

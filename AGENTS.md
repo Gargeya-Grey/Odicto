@@ -217,9 +217,24 @@ supplied it) with:
   The HUD reads the theme once at start, so a change applies after the restart that Save does. The Appearance
   view's Colour panel picks it (five leaf swatches and a custom colour) and changes the page and the preview at
   once; its JavaScript maths equals `app/theme.py` (`tests/test_theme.py`).
+- **Setup page scheme:** `SETUP_SCHEME=system|light|dark` (default `system`; `config.SETUP_SCHEMES`) is the Setup
+  page's own colour scheme, set on Appearance under "This page" (Mode). It is independent of `THEME_COLOR` and
+  never touches the HUD, which is dark in every scheme. `system` follows the operating system's light or dark
+  setting live; `light` and `dark` win over it. The server seeds `<html data-scheme>` and the `color-scheme` meta
+  from the saved value, so the first paint is already right. A click applies at once and is remembered by
+  `POST /page-scheme` (token-checked, 1 MiB cap, only `light|dark|system` accepted), which rewrites that one line
+  of `.env` and leaves every other byte alone (`setup_web.set_env_key`). It never restarts Odicto and never raises
+  the save bar, and Save neither carries nor changes it. The light tokens are a second block in
+  `assets/setup_template.html` (see `DESIGN.md` 2.3.1); `tests/test_setup_page_look.py` and `tests/test_theme.py`
+  compute the contrast of both schemes for every preset and the custom colours. Motion (Off, Reduced, Full) lives
+  beside Mode and stays in the browser's `localStorage`.
 - **Subtitles (Setup page):** a user drops an audio or video file on Setup's Subtitles view and gets
   timed lines plus SRT, VTT and text downloads. The user picks the speech engine: **On this computer**
   (a local model chosen from a picker) or a cloud engine whose key is saved (Groq, Gemini, OpenRouter).
+  The page orders its idle view Speech engine (the engine cards, then the local model and language) and Recording (the drop zone), so the
+  engine is chosen before a file is. The engine card says where the audio goes and who bills it; a cloud engine without a key
+  says "Needs a key" once and offers one "Add key" link. The first upload to a cloud engine asks "Send the audio to <Provider>?"
+  (buttons "Not now" and "Send the audio") and shows the destination origin in mono in the question itself.
   The page shows before the upload where the audio goes (the origin, `scheme://host[:port]`, that the saved API
   address names, from `GROQ_API_BASE`, `OPENROUTER_API_BASE` or Gemini's `GOOGLE_GEMINI_BASE_URL`; never a user
   name, path or query) and who bills it, asks once per cloud engine **and origin** in the browser before its first
@@ -264,7 +279,8 @@ supplied it) with:
   words, `segment` when one has only a time span, else `none`. The result screen says "keeps no
   copy of the recording" only once the server reports the temporary copy deleted (`cleanup_pending` false); while
   it is true the line says the copy is not deleted yet and is retried. Local models are managed
-  on the Speech page (`/local-models/download|cancel|delete`; a download is one child process; delete
+  on the Speech page, in a "Manage downloaded models (N of M)" disclosure that is closed until a download runs
+  (`/local-models/download|cancel|delete`; a download is one child process; delete
   goes through the family, warns when dictation uses the model, and is refused while a job or download holds
   the model's lease: a Subtitles job holds it until its worker has exited, a download until its process has; a
   lease has one holder with its own token and is not re-entrant, so a second delete is refused too).
