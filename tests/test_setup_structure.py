@@ -197,3 +197,116 @@ byId.lm_details.open = false; renderLocalModels();
 var out = { first: first, afterClose: byId.lm_details.open };
 LM.data = IDLE; renderLocalModels(); LM.data = BUSY; renderLocalModels(); out.nextJob = byId.lm_details.open;""")
         self.assertEqual(out, {"first": True, "afterClose": False, "nextJob": True})
+
+
+def css_block(selector: str) -> str:
+    """The declarations of the first rule that starts with this selector."""
+    match = re.search(re.escape(selector) + r"\s*\{(.*?)\}", TEMPLATE, re.S)
+    assert match, selector
+    return match.group(1)
+
+
+class TestSubtitlesView(unittest.TestCase):
+    SUB = view("subtitles")
+
+    def test_the_engine_comes_before_the_recording_and_the_states_come_first(self):
+        order = heading_ids(self.SUB)
+        self.assertEqual(order, ["h_sub_consent", "h_sub_progress", "h_sub_fail", "h_sub_result", "h_sub_engine", "h_sub_file"])
+
+    def test_the_engine_section_holds_the_model_and_the_language(self):
+        engine = self.SUB[self.SUB.index('id="sub_engine_sect"'):self.SUB.index('id="sub_file_sect"')]
+        self.assertIn('id="sub_model"', engine)
+        self.assertIn('id="sub_language"', engine)
+        self.assertNotIn('id="sub_drop"', engine)
+
+    def test_the_consent_asks_in_plain_words_and_shows_the_address_in_mono(self):
+        consent = self.SUB[self.SUB.index('id="sub_consent_sect"'):self.SUB.index('id="sub_progress_sect"')]
+        self.assertIn(">Not now<", consent)
+        self.assertIn(">Send the audio<", consent)
+        self.assertNotIn("Choose another", consent)
+        self.assertIn('<code id="sub_consent_origin"></code>', consent)
+        self.assertIn("'Send the audio to ' + (snapshot.provider", SCRIPT)
+
+    def test_the_failure_section_is_named_for_what_happened(self):
+        self.assertIn('<h2 id="h_sub_fail">Not finished</h2>', self.SUB)
+
+    def test_the_where_bar_is_gone(self):
+        self.assertNotIn("sub_where", self.SUB)
+
+    def test_the_cue_list_no_longer_animates_its_height(self):
+        self.assertNotRegex(TEMPLATE, r"transition:[^;]*max-height")
+        self.assertIn(".cue-list.settling li { animation: cue-settle var(--t-med)", TEMPLATE)
+
+    def test_every_duration_in_the_subtitles_styles_is_a_token(self):
+        start = TEMPLATE.index("/* Subtitles studio:")
+        end = TEMPLATE.index("/* A control beside its action")
+        literal = re.findall(r"[:\s,](\d+(?:\.\d+)?ms)\b", TEMPLATE[start:end])
+        self.assertEqual(literal, [])
+
+    def test_the_small_controls_reach_32px(self):
+        for selector in (".sub-skip-btn", ".sub-pill-btn", ".sub-search-clear"):
+            self.assertRegex(css_block(selector), r"height: 32px", selector)
+        self.assertRegex(css_block(".sub-eng-action"), r"min-height: 32px")
+        # The drawn pill stays small; its hit area grows to 32 px.
+        self.assertIn("button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inset: -5px -3px; }", TEMPLATE)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+class TestEngineCards(unittest.TestCase):
+    FAKE = r"""
+function Node_(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.className = ''; this._text = ''; this.hidden = false; this.disabled = false; this.childNodes = this.children; }
+Node_.prototype.appendChild = function (c) { this.children.push(c); return c; };
+Node_.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
+Node_.prototype.addEventListener = function () {};
+Object.defineProperty(Node_.prototype, 'textContent', {
+  get: function () { return this._text + this.children.map(function (c) { return c.textContent; }).join(''); },
+  set: function (v) { this._text = String(v); this.children = []; this.childNodes = this.children; }
+});
+var document = { createElement: function (t) { return new Node_(t); } };
+var byId = {};
+function el(id) { return byId[id] || (byId[id] = new Node_('x')); }
+var SUB = { engines: [], engineId: 'a', modelId: '', defaultId: 'a', vocabCount: 0 };
+function subEngine(id) { return SUB.engines.filter(function (e) { return e.id === id; })[0] || null; }
+function subModel() { return null; } function subPickModel() { return ''; } function subStartBlocked() { return ''; }
+function subRenderOptions() {} function subRenderPricing() {} function subRenderDropHint() {} function subControls() {}
+function subBusy() { return false; } function subSelectEngine() {} function showView() {}
+"""
+
+    def render(self, engines):
+        parts = [re.search(r"function %s\(.*?\n}\n" % n, SCRIPT, re.S).group(0) for n in ("mk", "subRenderEngines")]
+        source = self.FAKE + "\n".join(parts) + """
+SUB.engines = %s; subRenderEngines();
+function dump(n) { return { tag: n.tag, cls: n.className, text: n.textContent, attrs: n.attrs, kids: n.children.map(dump) }; }
+console.log(JSON.stringify(dump(byId.sub_engines)));""" % json.dumps(engines)
+        return run_node(source)
+
+    def walk(self, node):
+        yield node
+        for kid in node["kids"]:
+            yield from self.walk(kid)
+
+    def test_a_cloud_engine_without_a_key_says_it_once_and_offers_one_link(self):
+        card = self.render([
+            {"id": "a", "kind": "cloud", "label": "Engine A", "ready": True, "privacy": "Sent to A.", "bills": "A bills you."},
+            {"id": "b", "kind": "cloud", "label": "Engine B", "ready": False, "needs_key": True, "reason": "No key saved.",
+             "privacy": "Sent to B.", "bills": "B bills you.", "part_minutes": 20},
+        ])
+        row = card["kids"][1]
+        text = row["text"]
+        self.assertEqual(text.count("Needs a key"), 1)
+        self.assertNotIn("No key saved", text)
+        self.assertNotIn("Key required", text)
+        self.assertNotIn("Add one on Connections", text)
+        links = [n for n in self.walk(row) if "Add key" in n["text"] and n["tag"] == "button" and n["kids"] == []]
+        self.assertEqual(len(links), 1)
+        self.assertEqual(links[0]["attrs"]["aria-label"], "Add a key for Engine B")
+        self.assertIn("Sent to B.", text)
+
+    def test_a_ready_cloud_engine_has_no_add_key_link(self):
+        card = self.render([{"id": "a", "kind": "cloud", "label": "Engine A", "ready": True, "privacy": "Sent to A.", "bills": "A bills you."}])
+        self.assertNotIn("Add key", card["kids"][0]["text"])
+        self.assertIn("Key saved", card["kids"][0]["text"])
+
+    def test_an_engine_that_is_not_ready_for_another_reason_gives_that_reason(self):
+        card = self.render([{"id": "a", "kind": "local", "label": "Engine A", "ready": False, "reason": "Not available on this computer."}])
+        self.assertIn("Not available on this computer.", card["kids"][0]["text"])

@@ -159,7 +159,7 @@ class TestDropZoneLineFollowsTheEngine(unittest.TestCase):
                          "Audio goes to Google. Video never leaves this computer.")
 
     def test_no_engine_and_a_blocked_engine_say_what_to_do(self):
-        self.assertEqual(self.hint("null", "false"), "Choose a speech engine below.")
+        self.assertEqual(self.hint("null", "false"), "Choose a speech engine above.")
         self.assertEqual(self.hint("{ready: false, kind: 'cloud', provider: 'Groq'}", "false"),
                          "Choose an engine that is ready to start.")
 

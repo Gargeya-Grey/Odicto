@@ -231,6 +231,10 @@ supplied it) with:
 - **Subtitles (Setup page):** a user drops an audio or video file on Setup's Subtitles view and gets
   timed lines plus SRT, VTT and text downloads. The user picks the speech engine: **On this computer**
   (a local model chosen from a picker) or a cloud engine whose key is saved (Groq, Gemini, OpenRouter).
+  The page orders its idle view Speech engine (the engine cards, then the local model and language) and Recording (the drop zone), so the
+  engine is chosen before a file is. The engine card says where the audio goes and who bills it; a cloud engine without a key
+  says "Needs a key" once and offers one "Add key" link. The first upload to a cloud engine asks "Send the audio to <Provider>?"
+  (buttons "Not now" and "Send the audio") and shows the destination origin in mono in the question itself.
   The page shows before the upload where the audio goes (the origin, `scheme://host[:port]`, that the saved API
   address names, from `GROQ_API_BASE`, `OPENROUTER_API_BASE` or Gemini's `GOOGLE_GEMINI_BASE_URL`; never a user
   name, path or query) and who bills it, asks once per cloud engine **and origin** in the browser before its first

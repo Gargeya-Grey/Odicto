@@ -145,24 +145,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-10, setup page light mode (unit 3): the light scheme token blocks, the Mode control and Motion on Appearance, the seeded data-scheme and color-scheme, a loader that rebases the unsaved baseline, the hero stage. Every state changed by those lines only.
 # 2026-12-10, setup structure (unit 4, naming): the AI and AI prompt pages, Ask AI wording, No key, key uses in one order, a one-paragraph Connections lede, 60ch footnotes. Every state changed by those lines only.
 # 2026-12-10, setup structure (unit 4, Speech): one-sentence lede, Refresh beside the microphone list, Live captions under the engine, human names for Whisper sizes, device and live engines, a closed Local models disclosure, the Cohere line without ONNX. Every state changed by those lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '7c399ea5dc93ddbc5c400a966d1aa8fd7b48ac8b7d85f2623b12f55007a4de39',
- 'admin_unavailable': '4f9205ee6442e09bb8ad6b04f48f6bb6dd2ebdea705f6b2effb217668e2bcc2d',
- 'fresh_empty_env': 'c1a8e77420a6b01335c9c60e92ee2b5a454447082279084c6e3d3b2c036f8892',
- 'history_and_custom': '184a7eb56d9269c7c2f8700566674b92d62eab13003be8b95a782e87a9355c3e',
- 'hotkey_short': '0c2099ab031883d8dc5019a3fd58a6fde1c1e4fad6dbb10fbb026a64d7c459ac',
- 'msg_err': 'f8543a5b01fc4b9481d13aa61ffbdb9bee4f9d4158eb7f6f683a4d979ca3b16d',
- 'msg_neutral': '8d5081e1305827aa0232d0bda233944338fa39865fc74aecf3c1b90308142405',
- 'msg_ok': '98b69485898e8f520583665778f52d7fca5118831e79259f7003830e5d5dc2e5',
- 'polish_enabled': '12c8b92021ace1ff2d3cbb36d609a92376eddf0964376d1c35ce25b98816b1dd',
- 'prompt_from_file': 'c4f937bf47942e96407a6915909daba1d91615ea202a135b67aad4b90612b35b',
- 'prompt_from_inline_env': 'ecfaf9bfca7ca2eba492aa662232b83d43cbfadd5540b04c99ab091c9aacfb9c',
- 'provider_gemini': '0c690041c4a8cd6b601eeb343eb17eecc6343cf2e57e89ed319a64c815586fe3',
- 'provider_groq': 'e6886ebd7a8f67398aec8a9435a5c044f47c78096bef7dc4e26598e17ec3cdd5',
- 'provider_meta': '0c5309fa413f7157cea293a3d541bdf81d32efcb89e302dbb845b316c8c1d863',
- 'provider_none': 'c1a8e77420a6b01335c9c60e92ee2b5a454447082279084c6e3d3b2c036f8892',
- 'provider_ollama': '777a369a7357c0a4a01079240bba8d9dd4f17c9040f1d180b508824b927540d3',
- 'provider_openrouter': '448f49c3db9deec10dcbf4c4c8b62fcd2f3c04ae00df7761a938f6238370d2f6',
- 'stt_gemini': '8be15d5a134d2ee357b0291fbc67ae39c4221ebac23ec031a8ed78cb1bb8d0ec'}
+# 2026-12-10, setup structure (unit 4, Subtitles): the engine before the recording, a plain consent question with the address in mono, "Not finished", one Needs a key chip and one Add key link per card, no where-bar, a pricing link, a drop-zone hint that points up. Every state changed by those lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '88289e4aeb40c0ce3c85efaa3b756777be88f26e93c8a1d302b39cab5d96bf4a',
+ 'admin_unavailable': 'fd773dde7962c7b078cc1a86808ce5f2935bf53aab2adcfe272fef6fc5c6b6ed',
+ 'fresh_empty_env': '9d91217ebe3c7a75926c407388d03156a561f54dd4dca62fe753951d82158dce',
+ 'history_and_custom': '33ea1dd72ffc2120d4da00935715cbdbc21200f0b25afbbd869f58400fce60d4',
+ 'hotkey_short': '273a7dd80fca902182f4c221e7357053b9cafecc900bdff76e53329f71f60961',
+ 'msg_err': '605c581ee2ec2ca1e8844a80c25243f12f65bff3c9128ff3a2d07fb638697923',
+ 'msg_neutral': '5d06320cfd86b8373aa9d8b96445e1049be8e953fe48eeabe762493badd88b55',
+ 'msg_ok': '5a4446b33524386dcedb44d2b92ae4bb48e2c332b1ca7c1aa32c216145a19574',
+ 'polish_enabled': '7905cb62b0635a71bc87fe3f9d2eb2212f9b01dae02758d0c7e7c930e721fac2',
+ 'prompt_from_file': '412a5102ad261901a3c16c110a0c3edbf583680880b0a25dc67d43dd82067980',
+ 'prompt_from_inline_env': 'a08c007d61b729f8ba67f921f29ca24fb90c39031d661a946642af0d220008ae',
+ 'provider_gemini': '83f2198152722d70487d62ed75eedc76a4ebc0975354098d8c1f71e04ca57e78',
+ 'provider_groq': '583bf09203ed46c6c292084c49b3d297cac005d5f0157e9534803379df2c0198',
+ 'provider_meta': '575f5efa2b1a68f7fbab33aa922621a82bf61fcb6d172097332446a98df8e39f',
+ 'provider_none': '9d91217ebe3c7a75926c407388d03156a561f54dd4dca62fe753951d82158dce',
+ 'provider_ollama': '1103b61a5bdf79afe2ac7c029877077d1479ac06a3c91798ab6d27864c1dad16',
+ 'provider_openrouter': 'e28f3409e97b6ba912b605d7e5cfff3cdee8c6becf96c6b9200ba4ff14356967',
+ 'stt_gemini': 'ec9354682664817934eb6b94995268408c9e1cc52201628dda14b49fc4dd447e'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

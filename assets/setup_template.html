@@ -837,7 +837,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .choice[aria-checked="true"] .choice-mark { box-shadow: inset 0 0 0 5px var(--accent); }
 .choice-text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .choice-title { display: flex; align-items: center; gap: 8px; font-size: 15px; line-height: 20px; font-weight: 500; }
-.choice-desc { margin-top: 2px; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.choice-desc { margin-top: 2px; font-size: 12.5px; line-height: 18px; color: var(--muted); overflow-wrap: anywhere; }
 
 /* Prompt editor */
 .prompt-panel { padding: 16px 18px 18px; }
@@ -906,12 +906,12 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
   border-radius: 14px;
   background: radial-gradient(460px 180px at 50% 0%, var(--accent-soft), transparent 74%), var(--well);
   box-shadow: var(--well-in); color: var(--muted); text-align: center; cursor: pointer;
-  transition: transform 160ms var(--ease), border-color 180ms var(--ease), box-shadow 180ms var(--ease), background-color 180ms var(--ease), color 180ms var(--ease);
+  transition: transform var(--t-med) var(--ease), border-color var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease), background-color var(--t-med) var(--ease), color var(--t-med) var(--ease);
 }
 .dropzone-icon {
   display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%;
   background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--sel-line), 0 0 22px -6px var(--glow);
-  color: var(--accent); transition: transform 180ms var(--ease), box-shadow 180ms var(--ease);
+  color: var(--accent); transition: transform var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease);
 }
 .dropzone-icon .i { width: 22px; height: 22px; }
 @media (hover: hover) and (pointer: fine) {
@@ -943,7 +943,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
   display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px; border-radius: var(--r-pill);
   background: var(--accent-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent);
   color: var(--accent); font-size: 11.5px; font-weight: 500;
-  transition: background-color 160ms var(--ease), transform 140ms var(--ease);
+  transition: background-color var(--t-med) var(--ease), transform var(--t-fast) var(--ease);
 }
 .sub-vocab-pill:hover { background: color-mix(in srgb, var(--accent) 18%, transparent); text-decoration: none; }
 .sub-vocab-pill:active { transform: scale(0.97); }
@@ -959,7 +959,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
   flex: 1; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px;
   min-height: 118px; padding: 14px 16px; border-radius: 14px;
   background: var(--well); box-shadow: var(--well-in);
-  transition: transform 160ms var(--ease), background-color 160ms var(--ease), box-shadow 160ms var(--ease);
+  transition: transform var(--t-med) var(--ease), background-color var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease);
 }
 @media (hover: hover) and (pointer: fine) {
   #sub_engines .choice:hover { background: color-mix(in srgb, var(--text) 3%, var(--well)); box-shadow: var(--well-in), 0 0 0 1px var(--border-ctl); }
@@ -975,19 +975,13 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .sub-eng-chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .sub-eng-meta { margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; line-height: 16px; color: var(--faint); }
 .sub-eng-action {
-  position: absolute; right: 14px; bottom: 12px; z-index: 2;
-  color: var(--accent); font-size: 12px; font-weight: 500; white-space: nowrap;
-  padding: 2px 7px; border-radius: 6px;
+  position: absolute; right: 8px; bottom: 6px; z-index: 2; display: inline-flex; align-items: center;
+  min-height: 32px; padding: 0 10px; border-radius: 8px;
+  color: var(--accent); font-size: 12.5px; font-weight: 500; white-space: nowrap;
 }
+.sub-eng-action:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
+#sub_engines li.has-action .choice { padding-bottom: 46px; }
 .sub-eng-action:hover { background: var(--accent-soft); text-decoration: none; }
-.sub-where-bar {
-  display: block; margin-top: 10px;
-  padding: 10px 14px; border-radius: var(--r-control);
-  background: var(--well); box-shadow: var(--well-in);
-  font-size: 12.5px; line-height: 18px; color: var(--muted);
-}
-.sub-where-bar .dot { display: inline-block; margin-right: 8px; vertical-align: 1px; }
-.sub-where-bar strong { color: var(--text); font-weight: 500; }
 
 /* Progress stepper and telemetry */
 .sub-steps {
@@ -997,13 +991,13 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .sub-step {
   position: relative; display: flex; align-items: center; gap: 8px; min-width: 0;
   font-size: 12px; line-height: 16px; color: var(--faint);
-  transition: color 180ms var(--ease);
+  transition: color var(--t-med) var(--ease);
 }
 .sub-step-dot {
   display: grid; place-items: center; width: 18px; height: 18px; flex: none; border-radius: 50%;
   background: var(--glass); box-shadow: inset 0 0 0 1px var(--border-ctl);
   font-family: var(--mono); font-size: 10px; font-weight: 500; color: var(--faint);
-  transition: background-color 180ms var(--ease), box-shadow 180ms var(--ease), color 180ms var(--ease);
+  transition: background-color var(--t-med) var(--ease), box-shadow var(--t-med) var(--ease), color var(--t-med) var(--ease);
 }
 .sub-step.active { color: var(--text); font-weight: 500; }
 .sub-step.active .sub-step-dot { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent), 0 0 10px var(--glow); color: var(--accent); }
@@ -1044,7 +1038,7 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { animation: none; transform
   background: rgb(10 14 12 / 0.84); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
   box-shadow: 0 4px 18px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.12);
   color: #f6f8f7; font-size: 15px; line-height: 22px; font-weight: 500; text-align: center; white-space: pre-line;
-  pointer-events: none; transition: opacity 140ms var(--ease);
+  pointer-events: none; transition: opacity var(--t-fast) var(--ease);
 }
 .sub-overlay:empty { opacity: 0; padding: 0; }
 .sub-player {
@@ -1055,15 +1049,15 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { animation: none; transform
   display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 50%;
   background: linear-gradient(180deg, var(--action-hi), var(--action)); color: var(--on-action);
   box-shadow: inset 0 1px 0 oklch(1 0 0 / 0.18), 0 6px 16px -6px var(--glow);
-  transition: transform 140ms var(--ease), filter 160ms var(--ease);
+  transition: transform var(--t-fast) var(--ease), filter var(--t-med) var(--ease);
 }
 .sub-play-btn:hover { filter: brightness(1.09); }
 .sub-play-btn:active { transform: scale(0.95); }
 .sub-play-btn svg.i { width: 16px; height: 16px; fill: currentColor; stroke: none; }
 .sub-skip-btn {
-  display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 8px;
+  display: inline-flex; align-items: center; justify-content: center; height: 32px; min-width: 32px; padding: 0 9px;
   border-radius: 8px; font-family: var(--mono); font-size: 11px; color: var(--muted);
-  transition: background-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease);
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 .sub-skip-btn:hover { background: var(--hover); color: var(--text); }
 .sub-skip-btn:active { transform: scale(0.96); }
@@ -1083,10 +1077,10 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { animation: none; transform
 .sub-scrub:focus-visible + .sub-scrub-track { box-shadow: var(--halo); }
 .sub-player-clock { font-family: var(--mono); font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
 .sub-pill-btn {
-  display: inline-flex; align-items: center; justify-content: center; height: 28px; padding: 0 9px;
+  display: inline-flex; align-items: center; justify-content: center; height: 32px; min-width: 32px; padding: 0 10px;
   border-radius: 8px; box-shadow: inset 0 0 0 1px var(--border-ctl);
   font-family: var(--mono); font-size: 11.5px; font-weight: 500; color: var(--muted);
-  transition: background-color 140ms var(--ease), color 140ms var(--ease), box-shadow 140ms var(--ease), transform 120ms var(--ease);
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), box-shadow var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 .sub-pill-btn:hover { background: var(--hover); color: var(--text); }
 .sub-pill-btn:active { transform: scale(0.96); }
@@ -1097,12 +1091,12 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { animation: none; transform
 .sub-tool-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .sub-search-wrap { position: relative; flex: 1; min-width: 190px; display: flex; align-items: center; }
 .sub-search-wrap svg.i { position: absolute; left: 11px; width: 15px; height: 15px; color: var(--faint); pointer-events: none; }
-.sub-search-wrap input { height: 36px; padding: 0 74px 0 34px; font-size: 13px; border-radius: 10px; }
+.sub-search-wrap input { height: 40px; padding: 0 84px 0 34px; font-size: 13px; border-radius: 10px; }
 .sub-search-meta { position: absolute; right: 8px; display: inline-flex; align-items: center; gap: 4px; font-family: var(--mono); font-size: 11px; color: var(--faint); }
-.sub-search-clear { width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); font-size: 14px; line-height: 1; }
+.sub-search-clear { width: 32px; height: 32px; margin-right: -4px; display: grid; place-items: center; border-radius: 50%; color: var(--muted); font-size: 14px; line-height: 1; }
 .sub-search-clear:hover { background: var(--hover); color: var(--text); }
 .sub-nudge {
-  display: inline-flex; align-items: center; gap: 2px; height: 36px; padding: 0 6px;
+  display: inline-flex; align-items: center; gap: 2px; height: 40px; padding: 0 4px;
   border-radius: 10px; background: var(--well); box-shadow: var(--well-in);
 }
 .sub-nudge-val { min-width: 48px; text-align: center; font-family: var(--mono); font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--muted); }
@@ -1124,13 +1118,15 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { animation: none; transform
 .cue-list {
   list-style: none; max-height: 440px; overflow: auto; padding: 4px 0; border-radius: var(--r-control);
   background: var(--well); box-shadow: var(--well-in);
-  transition: max-height 220ms var(--ease);
 }
 .cue-list.expanded { max-height: 68vh; }
+/* The height snaps; the lines fade in, so the page never shifts while it moves (DESIGN.md rule 8). */
+.cue-list.settling li { animation: cue-settle var(--t-med) var(--ease) backwards; }
+@keyframes cue-settle { from { opacity: 0; } }
 .cue-list li {
   position: relative; display: grid; grid-template-columns: 32px 124px minmax(0, 1fr) auto;
   align-items: start; gap: 10px; padding: 8px 12px;
-  transition: background-color 140ms var(--ease);
+  transition: background-color var(--t-fast) var(--ease);
 }
 .cue-list li + li { border-top: 1px solid var(--line); }
 @media (hover: hover) and (pointer: fine) {
@@ -1150,7 +1146,7 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { animation: none; transform
   border-radius: 6px; font-family: var(--mono); font-size: 11.5px; line-height: 1;
   color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap;
   background: color-mix(in srgb, var(--glass) 65%, transparent);
-  transition: background-color 140ms var(--ease), color 140ms var(--ease), transform 120ms var(--ease);
+  transition: background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease), transform var(--t-fast) var(--ease);
 }
 button.cue-time:hover { background: var(--accent-soft); color: var(--accent); }
 button.cue-time:active { transform: scale(0.97); }
@@ -1158,7 +1154,7 @@ button.cue-time:active { transform: scale(0.97); }
 .cue-text {
   display: block; min-height: 22px; padding: 1px 6px; margin: -1px -6px; border-radius: 6px;
   font-size: 14px; line-height: 21px; color: var(--text); white-space: pre-line; overflow-wrap: anywhere;
-  cursor: text; transition: background-color 140ms var(--ease);
+  cursor: text; transition: background-color var(--t-fast) var(--ease);
 }
 @media (hover: hover) and (pointer: fine) {
   .cue-text:hover { background: color-mix(in srgb, var(--text) 5%, transparent); }
@@ -1170,12 +1166,18 @@ button.cue-time:active { transform: scale(0.97); }
 }
 .cue-copy {
   height: 24px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; color: var(--faint);
-  opacity: 0; transition: opacity 140ms var(--ease), background-color 140ms var(--ease), color 140ms var(--ease);
+  opacity: 0; transition: opacity var(--t-fast) var(--ease), background-color var(--t-fast) var(--ease), color var(--t-fast) var(--ease);
 }
 .cue-list li:hover .cue-copy, .cue-list li:focus-within .cue-copy, .cue-copy:focus-visible { opacity: 1; }
 .cue-copy:hover { background: var(--hover); color: var(--text); }
 .cue-hit { background: var(--accent-soft); color: var(--accent); border-radius: 3px; padding: 0 2px; box-shadow: inset 0 0 0 1px var(--sel-line); }
 .cue-list li.cue-empty { display: block; color: var(--muted); font-size: 13px; padding: 16px 14px; text-align: center; }
+
+.sub-opts { margin-top: 12px; }
+/* A small drawn control keeps its look; its hit area grows to 32 px (DESIGN.md rule 10). */
+button.cue-time, .cue-copy, .sub-vocab-pill { position: relative; }
+button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inset: -5px -3px; }
+.sub-vocab-pill::after { content: ''; position: absolute; inset: -4px -2px; }
 
 /* A control beside its action (the microphone list and its Refresh) */
 .ctl-row { display: flex; align-items: center; gap: 10px; }
@@ -1243,6 +1245,7 @@ button.cue-time:active { transform: scale(0.97); }
   .howto-card, .howto-card.half { grid-column: 1 / -1; }
   .row-field .row-text, .row-swatches .row-text, .row-swatches .row-ctl { flex: 1 1 100%; }
   .lm-row .row-ctl { flex-wrap: wrap; }
+  #sub_consent_sect .row-text { flex: 1 1 100%; }
   .swatches { gap: 8px 6px; }
   .swname { min-width: 0; margin-left: 6px; text-align: left; }
 }
@@ -1925,9 +1928,10 @@ button.cue-time:active { transform: scale(0.97); }
                 <div class="row-text">
                   <h3><span class="dot warn"></span><span id="sub_consent_title">Send the audio?</span></h3>
                   <p id="sub_consent_text"></p>
+                  <p class="row-sub">Address: <code id="sub_consent_origin"></code></p>
                 </div>
                 <div class="row-ctl">
-                  <button type="button" class="btn secondary small" onclick="subConsentNo()">Choose another</button>
+                  <button type="button" class="btn secondary small" onclick="subConsentNo()">Not now</button>
                   <button type="button" class="btn primary small" id="sub_consent_yes" onclick="subConsentYes()">Send the audio</button>
                 </div>
               </li>
@@ -1962,7 +1966,7 @@ button.cue-time:active { transform: scale(0.97); }
           </section>
 
           <section class="sect" id="sub_fail_sect" aria-labelledby="h_sub_fail" hidden>
-            <div class="sect-label"><h2 id="h_sub_fail">Progress</h2><span class="sect-note" id="sub_fail_file"></span></div>
+            <div class="sect-label"><h2 id="h_sub_fail">Not finished</h2><span class="sect-note" id="sub_fail_file"></span></div>
             <ul class="group" id="sub_fail_group"></ul>
           </section>
 
@@ -2044,18 +2048,12 @@ button.cue-time:active { transform: scale(0.97); }
             <p class="sect-foot" id="sub_result_foot">Click any timestamp to hear that moment, or click any line to edit it. Downloads update immediately.</p>
           </section>
 
-          <section class="sect" id="sub_file_sect" aria-labelledby="h_sub_file">
-            <div class="sect-label"><h2 id="h_sub_file">Recording</h2><span class="sect-note">Audio or video, up to 2 hours</span></div>
-            <ul class="group">
-              <li class="row block">
-                <button type="button" class="dropzone" id="sub_drop" aria-describedby="sub_drop_hint">
-                  <span class="dropzone-icon" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span>
-                  <span class="dropzone-title" id="sub_drop_title">Drop a recording here, or choose a file</span>
-                  <span class="dropzone-hint" id="sub_drop_hint">Choose a speech engine below.</span>
-                  <span class="dropzone-formats" aria-hidden="true"><span>MP3</span><span>M4A</span><span>WAV</span><span>MP4</span><span>MOV</span><span>MKV</span><span>WebM</span><span>OGG</span><span>FLAC</span></span>
-                </button>
-                <input type="file" id="sub_file" hidden data-nodirty="true" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.mov,.mkv,.webm,.ogg,.oga,.opus,.flac,.aac,.aiff,.caf,.wma,.amr">
-              </li>
+          <section class="sect" id="sub_engine_sect" aria-labelledby="h_sub_engine">
+            <div class="sect-label"><h2 id="h_sub_engine">Speech engine</h2><span class="sect-note" id="sub_engine_note"></span></div>
+            <ul class="group" id="sub_engines" role="radiogroup" aria-labelledby="h_sub_engine">
+              <li class="row sub-eng-empty"><p class="note" id="sub_engines_state">Loading the speech engines…</p></li>
+            </ul>
+            <ul class="group sub-opts">
               <li class="row block">
                 <div class="row-grid">
                   <div id="sub_model_field" hidden>
@@ -2099,6 +2097,22 @@ button.cue-time:active { transform: scale(0.97); }
                     </div>
                   </div>
                 </div>
+              </li>
+            </ul>
+            <p class="sect-foot">Cloud engines use the keys on the <button type="button" class="inline-link" onclick="showView('connections')">Connections</button> page. Odicto never changes your engine without asking. <a class="inline-link" id="sub_pricing" target="_blank" rel="noopener noreferrer" hidden>Pricing</a></p>
+          </section>
+
+          <section class="sect" id="sub_file_sect" aria-labelledby="h_sub_file">
+            <div class="sect-label"><h2 id="h_sub_file">Recording</h2><span class="sect-note">Audio or video, up to 2 hours</span></div>
+            <ul class="group">
+              <li class="row block">
+                <button type="button" class="dropzone" id="sub_drop" aria-describedby="sub_drop_hint">
+                  <span class="dropzone-icon" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span>
+                  <span class="dropzone-title" id="sub_drop_title">Drop a recording here, or choose a file</span>
+                  <span class="dropzone-hint" id="sub_drop_hint">Choose a speech engine above.</span>
+                  <span class="dropzone-formats" aria-hidden="true"><span>MP3</span><span>M4A</span><span>WAV</span><span>MP4</span><span>MOV</span><span>MKV</span><span>WebM</span><span>OGG</span><span>FLAC</span></span>
+                </button>
+                <input type="file" id="sub_file" hidden data-nodirty="true" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.mov,.mkv,.webm,.ogg,.oga,.opus,.flac,.aac,.aiff,.caf,.wma,.amr">
                 <div class="sub-file-foot">
                   <p class="note" id="sub_file_note"></p>
                   <button type="button" class="sub-vocab-pill" id="sub_vocab_pill" onclick="showView('speech')" hidden></button>
@@ -2107,14 +2121,6 @@ button.cue-time:active { transform: scale(0.97); }
             </ul>
           </section>
 
-          <section class="sect" id="sub_engine_sect" aria-labelledby="h_sub_engine">
-            <div class="sect-label"><h2 id="h_sub_engine">Speech engine</h2><span class="sect-note" id="sub_engine_note"></span></div>
-            <ul class="group" id="sub_engines" role="radiogroup" aria-labelledby="h_sub_engine">
-              <li class="row sub-eng-empty"><p class="note" id="sub_engines_state">Loading the speech engines…</p></li>
-            </ul>
-            <p class="sub-where-bar" id="sub_where" aria-live="polite" hidden></p>
-            <p class="sect-foot">Cloud engines use the keys on the <button type="button" class="inline-link" onclick="showView('connections')">Connections</button> page. Odicto never changes your engine without asking.</p>
-          </section>
         </section>
 
         <section class="view" id="view-controls" aria-labelledby="h_controls">
@@ -5289,7 +5295,7 @@ function subRenderEngines() {
       btn.appendChild(head);
       var chips = mk('span', 'sub-eng-chips');
       if (engine.same_as_dictation) chips.appendChild(mk('span', 'chip', 'Same as dictation'));
-      if (engine.kind === 'cloud') chips.appendChild(mk('span', engine.ready ? 'chip muted' : 'chip warn', engine.ready ? 'Key saved' : (engine.needs_key ? 'No key' : 'Not ready')));
+      if (engine.kind === 'cloud') chips.appendChild(mk('span', engine.ready ? 'chip muted' : 'chip warn', engine.ready ? 'Key saved' : (engine.needs_key ? 'Needs a key' : 'Not ready')));
       if (engine.destination_custom) chips.appendChild(mk('span', 'chip warn', 'Custom address'));
       if (on && !engine.ready && engine.kind !== 'cloud') chips.appendChild(mk('span', 'chip warn', 'Not ready'));
       if (engine.kind === 'local' && engine.ready) {
@@ -5297,15 +5303,18 @@ function subRenderEngines() {
         if (picked) chips.appendChild(mk('span', 'chip muted', picked.label + (picked.downloaded ? ' · downloaded' : ' · downloads first')));
       }
       if (chips.childNodes.length) btn.appendChild(chips);
-      var line = engine.ready ? (engine.privacy + ' ' + engine.bills) : (engine.reason + (engine.needs_key ? ' Add one on Connections.' : ''));
+      // A card says each thing once: the chip says what is missing, the link fixes it, the line says where audio goes.
+      var line = engine.ready || engine.needs_key ? (engine.privacy + ' ' + engine.bills) : (engine.reason || 'Not available on this computer.');
       btn.appendChild(mk('span', 'choice-desc', line));
-      var meta = mk('span', 'sub-eng-meta');
       var facts = [];
       if (engine.timing_text) facts.push(engine.timing_text.charAt(0).toUpperCase() + engine.timing_text.slice(1));
       if (engine.part_minutes) facts.push(engine.part_minutes + '-min parts');
       if (engine.note) facts.push(engine.note);
-      meta.appendChild(mk('span', '', engine.ready ? facts.join(' · ') : (engine.needs_key ? 'Key required' : 'Unavailable')));
-      btn.appendChild(meta);
+      if ((engine.ready || engine.needs_key) && facts.length) {
+        var meta = mk('span', 'sub-eng-meta');
+        meta.appendChild(mk('span', '', facts.join(' · ')));
+        btn.appendChild(meta);
+      }
       btn.addEventListener('click', function () { subSelectEngine(engine.id, false); });
       btn.addEventListener('keydown', function (e) {
         var keys = ['ArrowDown', 'ArrowUp', 'ArrowRight', 'ArrowLeft'];
@@ -5319,18 +5328,19 @@ function subRenderEngines() {
       });
       li.appendChild(btn);
       if (!engine.ready && engine.needs_key) {
+        li.className = 'has-action';
         var addKey = mk('button', 'sub-eng-action', 'Add key →');
         addKey.type = 'button';
+        addKey.setAttribute('aria-label', 'Add a key for ' + engine.label);
         addKey.addEventListener('click', function () { showView('connections'); });
         li.appendChild(addKey);
       }
       list.appendChild(li);
     })(SUB.engines[i]);
   }
-  var def = subEngine(SUB.defaultId);
   var activeEngine = subEngine(SUB.engineId);
   var blocked = subStartBlocked(activeEngine, SUB.modelId);
-  el('sub_engine_note').textContent = blocked || (def && def.ready && def.id === SUB.engineId ? 'Starts with your dictation engine' : '');
+  el('sub_engine_note').textContent = blocked || '';
   var vp = el('sub_vocab_pill');
   if (vp) {
     var usesVocab = !!(activeEngine && activeEngine.ready && activeEngine.supports_vocabulary);
@@ -5338,7 +5348,7 @@ function subRenderEngines() {
     if (!vp.hidden) vp.textContent = 'Using ' + SUB.vocabCount + (SUB.vocabCount === 1 ? ' vocabulary term' : ' vocabulary terms');
   }
   subRenderOptions();
-  subRenderWhere();
+  subRenderPricing();
   subRenderDropHint();
   subControls(subBusy());
 }
@@ -5354,25 +5364,18 @@ function subSelectEngine(id, focus) {
     if (btn) btn.focus();
   }
 }
-function subRenderWhere() {
+// The one fact the card does not carry is the price: a link under the list, for the engine that is chosen now.
+function subRenderPricing() {
   var engine = subEngine(SUB.engineId);
-  var line = el('sub_where');
-  line.textContent = '';
-  line.hidden = !engine;
-  if (!engine) return;
-  line.appendChild(mk('span', 'dot info'));
-  line.appendChild(mk('strong', '', engine.label));
-  // A no-break space holds the dot to the name and the next word, so a wrapped line never starts or ends on a lone dot.
-  line.appendChild(document.createTextNode('\u00a0\u00b7\u00a0' + (engine.ready ? engine.privacy + ' ' + engine.bills : (engine.reason || 'Not ready.') + ' Nothing is sent until you choose an engine that is ready.') + ' '));
-  if (engine.pricing_url && /^https:\/\//.test(engine.pricing_url)) {
-    var a = mk('a', 'inline-link', 'Pricing');
-    a.href = engine.pricing_url; a.target = '_blank'; a.rel = 'noopener noreferrer';
-    line.appendChild(a);
-  }
+  var a = el('sub_pricing');
+  var url = engine && engine.pricing_url && /^https:\/\//.test(engine.pricing_url) ? engine.pricing_url : '';
+  a.hidden = !url;
+  if (url) { a.href = url; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'Pricing for ' + engine.label; }
+  else a.removeAttribute('href');
 }
 // The line under the drop zone says where this recording goes, for the engine that is chosen now.
 function subDropHint(engine, consented) {
-  if (!engine) return 'Choose a speech engine below.';
+  if (!engine) return 'Choose a speech engine above.';
   if (!engine.ready) return 'Choose an engine that is ready to start.';
   if (engine.kind !== 'cloud') return 'Stays on this computer.';
   return 'Audio goes to ' + (engine.provider || 'the engine') + (consented ? '' : ' after you confirm') + '. Video never leaves this computer.';
@@ -5411,8 +5414,8 @@ function subRenderOptions() {
   }
   refreshCustomSelect(lang);
   var note = '';
-  if (engine && engine.kind === 'local') note = 'The first use of each local model downloads it once. ' + (engine.note || '') + ' Keep this tab open.';
-  else if (engine) note = 'Only the audio track is uploaded' + (engine.part_minutes ? ', in parts of up to ' + engine.part_minutes + ' minutes' : '') + '. Keep this tab open.';
+  if (engine && engine.kind === 'local') note = 'The first use of each local model downloads it once. Keep this tab open.';
+  else if (engine) note = 'Keep this tab open until the subtitles are ready.';
   el('sub_file_note').textContent = note;
 }
 function subControls(running) {
@@ -5436,8 +5439,9 @@ function subStart(file, engineId) {
   if (snapshot.kind === 'cloud' && !subConsented(subConsentId(snapshot))) {
     SUB.pending = { file: file, snapshot: snapshot };
     el('sub_consent_file').textContent = SUB.name;
-    el('sub_consent_title').textContent = 'Send this recording’s audio to ' + (snapshot.destination || snapshot.provider) + '?';
+    el('sub_consent_title').textContent = 'Send the audio to ' + (snapshot.provider || snapshot.label || 'this engine') + '?';
     el('sub_consent_text').textContent = snapshot.privacy + ' ' + snapshot.bills;
+    el('sub_consent_origin').textContent = snapshot.destination || snapshot.provider;
     subView('consent');
     return;
   }
@@ -6218,6 +6222,11 @@ function subToggleExpand() {
   var on = list.classList.toggle('expanded');
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
   btn.textContent = on ? 'Compact' : 'Expand';
+  // The height snaps and the lines fade in again, so nothing in the page flow animates its size.
+  list.classList.remove('settling');
+  void list.offsetWidth;
+  list.classList.add('settling');
+  setTimeout(function () { list.classList.remove('settling'); }, 260);
 }
 // Local browser-only media preview (ObjectURL from the dropped File; never touches the server or disk).
 function subSetPlayIcon(playing) {

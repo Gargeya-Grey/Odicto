@@ -100,9 +100,17 @@ class TestSwatchesAndCards(unittest.TestCase):
 
 
 class TestSubtitlesWhereBar(unittest.TestCase):
-    def test_it_flows_as_text_and_binds_the_separator_with_no_break_spaces(self):
-        self.assertRegex(TEMPLATE, r"\.sub-where-bar \{\s*display: block;")
-        self.assertIn("document.createTextNode('\\u00a0\\u00b7\\u00a0'", SCRIPT)
+    """The where-bar repeated the engine card, and wrapped to an orphan dot at 390 px. Unit 4 removed it: the card says
+    where the audio goes, and the one fact it lacks (the price) is a link under the list."""
+
+    def test_the_bar_and_its_separator_are_gone(self):
+        self.assertNotIn("sub-where-bar", TEMPLATE)
+        self.assertNotIn("sub_where", TEMPLATE)
+        self.assertNotIn("\\u00a0\\u00b7\\u00a0", SCRIPT)
+
+    def test_the_price_is_a_link_under_the_list(self):
+        self.assertIn('id="sub_pricing"', TEMPLATE)
+        self.assertIn("function subRenderPricing()", SCRIPT)
 
 
 @unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")

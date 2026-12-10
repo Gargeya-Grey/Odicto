@@ -7,11 +7,12 @@ list and the model picker come from `POST /subtitles/engines`; the page names no
 
 ## Sub-features
 
-- `sub-engine` lists the engines (`#sub_engines`, radio rows) with where the audio goes and who bills it; the dictation
-  engine is preselected when ready ("Same as dictation"); an engine with no key is shown and cannot be chosen.
+- `sub-engine` lists the engines (`#sub_engines`, radio rows, above the Recording drop zone) with where the audio goes and
+  who bills it; the dictation engine is preselected when ready ("Same as dictation"); an engine with no key shows one
+  "Needs a key" chip and one "Add key" link, and cannot be chosen.
 - `sub-model` the Local model picker (`#sub_model`) shows for the local engine when it has more than one model, and
   the language list narrows to what the chosen model can do.
-- `sub-consent` the first upload to a cloud engine stops at "Send this recording's audio to <provider>?" (remembered
+- `sub-consent` the first upload to a cloud engine stops at "Send the audio to <Provider>?" with the address in mono (buttons "Not now" and "Send the audio"; remembered
   per engine in this browser); nothing is sent until the user clicks.
 - `sub-failure` a job that stops shows one generic screen: wait-and-retry (when the engine said how long), a button
   per other ready engine, the lines that finished, Discard. The page never re-sends by itself.
@@ -55,7 +56,7 @@ Preconditions:
   (use an id from the picker), then upload as above. The result's "Made with" line names the engine and model.
 - **Cloud consent (no network).** Put placeholder keys (`GROQ_API_KEY=placeholder`) in `$DATA/.env` (your scratch root,
   never the owner's), reload, upload a file: the consent screen appears and `performance.getEntriesByType('resource')`
-  holds no `/transcribe/upload`. Click "Choose another". Real cloud runs need the owner's keys and belong to the parent
+  holds no `/transcribe/upload`. Click "Not now". Real cloud runs need the owner's keys and belong to the parent
   session.
 - **HTTP journey (fast regression).**
   `.venv/bin/python .agents/skills/verify-odicto/scripts/subtitles_journey.py --port 18765 --data-root "$DATA" --file <abs speech.m4a> --out "$EVID/subtitles" --engine local --model tiny`

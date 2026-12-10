@@ -107,6 +107,8 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
 10. **Hit areas are larger than the drawing.** The switch is drawn 40×24 but clickable 52×40;
     a swatch is drawn 38×16 but clickable 42×28; base buttons are 40 high (small ones 32), inputs 44. Fingers and
     cursors are imprecise, and generous targets feel *calmer*.
+    A small drawn control keeps its look and grows its hit area instead: a cue's timestamp pill is 22 px and
+    its button reaches 32 px (an invisible `::after`); the Subtitles skip, speed, nudge and Add-key controls are 32 px.
 11. **Hover is a veil, not a colour.** Hover is `4 %` of the text colour laid over whatever is
     underneath. It works on glass, on wells and on the rail without a custom colour for each.
     Press is a tiny shrink (`scale .98`). Both are quick (120 ms) so the control feels attached
@@ -1001,7 +1003,7 @@ All "floating" surfaces share one recipe:
   Wells use the `--halo` ring instead.
 - Text roles: `--text` for content, `--muted` for support text, `--faint` for hints only. Their contrast is computed for both schemes, every preset and the custom colours, by `tests/test_setup_page_look.py` and `tests/test_theme.py` (2.3.1).
 - Status never relies on colour alone (dot / ring / diamond shapes, plus text).
-- Hit targets: 40 px buttons, 40 px nav rows, 52×40 switch area, 44 px inputs, 32 px small buttons. Keycaps (26 px) are display only, not clickable.
+- Hit targets: 40 px buttons, 40 px nav rows, 52×40 switch area, 44 px inputs, 32 px small buttons and every small control (none is smaller than 32 px, drawn or by hit area). Keycaps (26 px) are display only, not clickable.
 - `aria-live="polite"` on the run card's status line, the theme name, toasts, the Subtitles stage (`role="status"`;
   it is rewritten only when the words change), the Subtitles result line and the shortcut recorder.
 - A **skip link** ("Skip to settings") is the first focusable thing. `document.title` follows the page

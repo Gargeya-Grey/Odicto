@@ -409,10 +409,11 @@ function engineRow(over) { return Object.assign({ id: 'e1', kind: 'cloud', label
         got = self.consent_run("""
 SUB.engines = [engineRow()];
 subStart({ name: 'a.mp4' }, 'e1');
-var asked = { title: el('sub_consent_title').textContent, text: el('sub_consent_text').textContent, pending: !!SUB.pending };
+var asked = { title: el('sub_consent_title').textContent, text: el('sub_consent_text').textContent, origin: el('sub_consent_origin').textContent, pending: !!SUB.pending };
 subEnginesLoaded({ ok: true, engines: [engineRow({ destination: 'https://b.example' })], default: 'e1' });
 console.log(JSON.stringify({ asked: asked, calls: calls, pending: SUB.pending, store: store, engines: SUB.engines[0].destination }));""")
-        self.assertIn("https://a.example", got["asked"]["title"])
+        self.assertEqual(got["asked"]["title"], "Send the audio to Prov?")
+        self.assertEqual(got["asked"]["origin"], "https://a.example", "the address the audio goes to is on the question itself")
         self.assertTrue(got["asked"]["pending"])
         self.assertIsNone(got["pending"], "the question closed: the user must start again")
         self.assertEqual(got["store"], {}, "nothing was remembered for either address")
