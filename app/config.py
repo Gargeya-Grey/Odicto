@@ -6,6 +6,7 @@ from typing import Literal, Tuple
 from dotenv import load_dotenv
 from paths import ROOT, DATA_ROOT
 from theme import PRESETS as THEME_PRESETS, parse_theme
+import gemini_models
 
 # Load environment variables from .env file (override system env vars so the
 # project's .env takes precedence over Windows user/system environment).
@@ -152,8 +153,8 @@ ENV_DEFAULTS: dict[str, str] = {
     # Speech-to-text backend (independent of LLM_PROVIDER)
     "STT_PROVIDER": "whisper",
     "LIVE_STT_PROVIDER": "auto",
-    "GEMINI_TRANSCRIBE_MODEL": "gemini-3.5-transcribe",
-    "GEMINI_TRANSCRIBE_LIVE_MODEL": "gemini-3.5-transcribe-live",
+    "GEMINI_TRANSCRIBE_MODEL": gemini_models.TRANSCRIBE_MODEL,
+    "GEMINI_TRANSCRIBE_LIVE_MODEL": gemini_models.TRANSCRIBE_LIVE_MODEL,
     "GEMINI_TRANSCRIBE_MODE": "smart",
     "GEMINI_TRANSCRIBE_LANGUAGE": "",
     "GEMINI_TRANSCRIBE_VOCABULARY": "",
@@ -421,6 +422,15 @@ _KEY_ALIASES = {
 }
 
 
+def _gemini_speech_model(name: str) -> str:
+    """A Gemini speech model from .env, with a retired id replaced by its successor."""
+    value = _sanitize_model_id(_default_env(name))
+    current = gemini_models.upgrade(value)
+    if current != value:
+        print(f"{name}={value} is retired; using {current}.", flush=True)
+    return current
+
+
 def normalize_key_name(key: str) -> str:
     """Canonicalize a single key token for the keyboard library."""
     k = key.strip().lower()
@@ -574,12 +584,8 @@ class Config:
     LIVE_STT_PROVIDER: str = normalize_stt_provider(
         os.getenv("LIVE_STT_PROVIDER", _def("LIVE_STT_PROVIDER")), default="auto"
     )
-    GEMINI_TRANSCRIBE_MODEL: str = _sanitize_model_id(
-        _default_env("GEMINI_TRANSCRIBE_MODEL")
-    )
-    GEMINI_TRANSCRIBE_LIVE_MODEL: str = _sanitize_model_id(
-        _default_env("GEMINI_TRANSCRIBE_LIVE_MODEL")
-    )
+    GEMINI_TRANSCRIBE_MODEL: str = _gemini_speech_model("GEMINI_TRANSCRIBE_MODEL")
+    GEMINI_TRANSCRIBE_LIVE_MODEL: str = _gemini_speech_model("GEMINI_TRANSCRIBE_LIVE_MODEL")
     _raw_stt_mode = _default_env("GEMINI_TRANSCRIBE_MODE").strip().lower()
     GEMINI_TRANSCRIBE_MODE: Literal["smart", "verbatim"] = (  # type: ignore
         "verbatim" if _raw_stt_mode in ("verbatim", "off", "false", "0") else "smart"

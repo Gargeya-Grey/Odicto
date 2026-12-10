@@ -59,7 +59,9 @@ Set-Location $RepoRoot
 #      keyboard. Selection, copy, restoration and hotkey assertions are unchanged.
 # (16) OpenRouter answer retries must retain an explicit 512-token maximum. The previous
 #      minimum-budget assertion is replaced by exact equality. No assertion weakened.
-$ExpectedTestUnitsHash = '417449DE45285F03C5AF44302B5CD2B44B6F4A584DD35DED2AC5523CEE38BE01'
+# (17) Gemini Transcribe 1 is the default speech model. The Gemini STT model check moves from
+#      assertIn("gemini-3.5-transcribe") to exact equality with "gemini-transcribe-1". Stronger; count unchanged.
+$ExpectedTestUnitsHash = '18023A1D2CD3337DEFB83DDEFCAA6AD37AC4B3F89D910A2B9EB5FC2F96E575E2'
 
 $Script:Failures = @()
 

@@ -45,6 +45,27 @@ class TestConfigValidation(unittest.TestCase):
         for key in ("MAX_RECORDING_SECONDS", "LLM_DEADLINE_SECONDS", "PASTE_DELAY_SECONDS"):
             self.assertTrue(any(key in w for w in cfg.CONFIG_WARNINGS), key)
 
+    def test_gemini_speech_defaults_are_transcribe_1(self) -> None:
+        self.assertEqual(config.ENV_DEFAULTS["GEMINI_TRANSCRIBE_MODEL"], "gemini-transcribe-1")
+        self.assertEqual(config.ENV_DEFAULTS["GEMINI_TRANSCRIBE_LIVE_MODEL"], "gemini-transcribe-live-1")
+        with mock.patch.dict(os.environ):  # the real .env may already be in os.environ
+            os.environ.pop("GEMINI_TRANSCRIBE_MODEL", None)
+            os.environ.pop("GEMINI_TRANSCRIBE_LIVE_MODEL", None)
+            unset = _reload_with({})
+        self.assertEqual(unset.Config.GEMINI_TRANSCRIBE_MODEL, "gemini-transcribe-1")
+        self.assertEqual(unset.Config.GEMINI_TRANSCRIBE_LIVE_MODEL, "gemini-transcribe-live-1")
+
+    def test_a_saved_retired_gemini_speech_model_is_read_as_its_successor(self) -> None:
+        cfg = _reload_with({"GEMINI_TRANSCRIBE_MODEL": "gemini-3.5-transcribe",
+                            "GEMINI_TRANSCRIBE_LIVE_MODEL": " Gemini-3.5-Transcribe-Live "})
+        self.assertEqual(cfg.Config.GEMINI_TRANSCRIBE_MODEL, "gemini-transcribe-1")
+        self.assertEqual(cfg.Config.GEMINI_TRANSCRIBE_LIVE_MODEL, "gemini-transcribe-live-1")
+        self.assertEqual(cfg.Config.stt_model_label("gemini"), "gemini-transcribe-1")
+
+    def test_another_gemini_speech_model_is_kept(self) -> None:
+        cfg = _reload_with({"GEMINI_TRANSCRIBE_MODEL": "gemini-transcribe-2-preview"})
+        self.assertEqual(cfg.Config.GEMINI_TRANSCRIBE_MODEL, "gemini-transcribe-2-preview")
+
     def test_defaults(self) -> None:
         d = config.ENV_DEFAULTS
         self.assertEqual(d["PASTE_DELAY_SECONDS"], "1.0")

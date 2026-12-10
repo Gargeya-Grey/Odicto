@@ -344,11 +344,14 @@ supplied it) with:
   via the `google-genai` SDK (`client.interactions.create`). Optional
   `GEMINI_THINKING_LEVEL` (`minimal|low|medium|high`, default `minimal`).
   Odicto will **not** spawn Ollama in this mode.
-- **Gemini 3.5 Transcribe (STT):** unary `GEMINI_TRANSCRIBE_MODEL=gemini-3.5-transcribe`
+- **Gemini Transcribe 1 (STT):** unary `GEMINI_TRANSCRIBE_MODEL=gemini-transcribe-1`
   via `interactions.create`; live tap-to-talk uses
-  `GEMINI_TRANSCRIBE_LIVE_MODEL=gemini-3.5-transcribe-live` (Live API, Manual VAD).
+  `GEMINI_TRANSCRIBE_LIVE_MODEL=gemini-transcribe-live-1` (Live API, Manual VAD).
+  Both released 10 Dec 2026 as drop-in upgrades of the 3.5 models. `app/gemini_models.py`
+  owns the ids; a saved retired id (`gemini-3.5-transcribe`, `gemini-3.5-transcribe-live`)
+  is read as its successor (one console line), in the app and in the Subtitles worker.
   Requires `google-genai>=2.20.0` for `AudioTranscriptionConfig.mode`.
-  Public preview as of Aug 2026; free-tier audio may be used to improve Google products.
+  Free-tier audio may be used to improve Google products.
 - **Ollama:** set `LLM_PROVIDER=ollama`, `OLLAMA_MODEL` (default `qwen2.5:1.5b-instruct`);
   per-provider keys — use `OLLAMA_MODEL` for Ollama only (hand-edit `LLM_MODEL` is
   the legacy generic tier that the setup page no longer writes).

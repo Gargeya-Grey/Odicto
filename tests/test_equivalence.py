@@ -149,24 +149,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-10, setup structure (unit 4, Appearance and Shortcuts): This page / Colour / Dictation pill with a sticky preview, swatches as a radiogroup with roving tabindex, a speech-bubble Subtitles icon, Shortcuts with one-sentence lede, plain hints, a Fixed group, a keycap macOS note. Every state changed by those lines only.
 # 2026-12-10, setup structure (unit 4, Prompt, System, Updates): plain prompt status and notes, no persona chip, Start over with an in-page Reset dialog, Updates in a Version section with a Checking state. Every state changed by those lines only.
 # 2026-12-10, setup structure (unit 4, Polish and AI): Polish with one title and a how-it-works section, a standard-polish placeholder, no Backend default notes, sentence-case effort words, Free models only as a switch. Every state changed by those lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '4636222d7c44bd6301bd8b86f2a4003bf6ab15a386f0e1d3ff2ec9ed80744285',
- 'admin_unavailable': '29f620cebc44fad4c2c744a990fe27ee357c9325a195fe36ef69b5c85329283b',
- 'fresh_empty_env': '314d97ef4d608ebdca7a68d9fc92fb926ca107455a85a06441de6e13bc54292a',
- 'history_and_custom': '571e4727364f39b4d9406ceea16d91b5b2905427e55627f0b7d0dfff224f7b45',
- 'hotkey_short': 'ed8864169bcc820aa3618be2adb4488d445745b19513c243e83ebf55433d67df',
- 'msg_err': 'fad1495ee6598d586ccbe93b5e394a98e77f76cbd8fb8abb60766ed652e472d0',
- 'msg_neutral': '42920ab08b4e0134c445f561493bd32c049d3d82baef673916372472fbf24846',
- 'msg_ok': '3b05b03fd8635c5c958eff62e43e4fe9f31160b37e8c70d6d9ac89b625f79e37',
- 'polish_enabled': '8f41ad9f2f7b1be10655861210eb4cc1bbe137735403466d17e4915986418978',
- 'prompt_from_file': '60b01d69e992fed9a1351f9e4f035f9558d829e3a4c1fad2c3d4c7b2b489b81d',
- 'prompt_from_inline_env': '8d1b0df453aef3795767940254c7e6ac3bd3fac591f3cf601ab1ef4c7d0138c4',
- 'provider_gemini': '6180ed6ada253792fb00f153f1ba6f4f97dc482eac478f64cf86f2cb2a391f71',
- 'provider_groq': '8f662010cf32f9427c54bb4e71bae78add4a3851da07e3d5470358f007b2094e',
- 'provider_meta': '5641bbe7c9e4f59503c5ce59cefddeef898d0fe2e0558ff5c749bd002305e454',
- 'provider_none': '314d97ef4d608ebdca7a68d9fc92fb926ca107455a85a06441de6e13bc54292a',
- 'provider_ollama': 'e3cac8f46e36d1de4d868772b7cac3379a67decbfa5801c25aa7d688981fdfcc',
- 'provider_openrouter': '8fdc52a940b743b184c451f6d057c2b37e23f0f7e3a3353ad86d856f23be347f',
- 'stt_gemini': '0cec9697407b42b7ee09842574f5350fec0fae7ed6f27399d828cad5c8f5add4'}
+# 2026-12-10: the Gemini speech option says "Gemini Transcribe 1" (was "Gemini 3.5 Transcribe"). With only that
+# label reverted, every state reproduced its old golden.
+# 2026-12-10: merged with v1.12.2 (Gemini Transcribe 1 label); every state is the union of both changes.
+_GOLDEN_PAGE_HASHES = {'admin_on': '9403c17721635febdba6a4862bd14bebaf5c49071168e6dc556c9ca850aa87a0',
+ 'admin_unavailable': '1683000d39ee9b4bd8f715b193f2cffd786628c57131aa3d04965d3638d1cc3b',
+ 'fresh_empty_env': 'ac6286f4152c4254410669537cee59b462373c4e12edb0fe64216e5a72357a74',
+ 'history_and_custom': '2d517114e52c69837e23aa75f2966133ea88fc21c9370ccbe8c45d5892d49c3d',
+ 'hotkey_short': 'b1fe048498ebaff9196e8f28e2b1c1f514d3ce835f9f7107a45dc12c887c211a',
+ 'msg_err': '57253de01aceb283cf6f8f178c94f596c48ab758dd5457d9c3967e76117b2fab',
+ 'msg_neutral': '536cf8e5f0efb42675c7dabd1a084d3360b17fe8141f9af5488c02fa7806e1de',
+ 'msg_ok': 'dbd928c490d52e50039cc64a4fd9a75538bff1ae450c8c6ea2bbbd034e7fe8de',
+ 'polish_enabled': '2de88716de94fb95b427ffbf6b4b58f9257bbeac1356c0a653f600914ad9c5ca',
+ 'prompt_from_file': '6e4888c22e7769faa7ee36d9dbffd8d67f521441c0bb9786cb5264081586498c',
+ 'prompt_from_inline_env': '70266dd55ba6558ea9bfca047b0c07c5f45bce8a4c077313af35dedb21d431d1',
+ 'provider_gemini': '471df2f88805718a2e203c803e3980ad2b08378bac08498b1e205f2370d05386',
+ 'provider_groq': 'e3f385ed43b61647f33344bd14973a889b993cf7e61ff40c809917910050256d',
+ 'provider_meta': '6d64a45041e8f28061ab0403754a70d3f500c8882862c15277210132db5aa9a7',
+ 'provider_none': 'ac6286f4152c4254410669537cee59b462373c4e12edb0fe64216e5a72357a74',
+ 'provider_ollama': '379308f63f4289072cd01143ce6bf6ab577d594487b88894e5478ae202a3443e',
+ 'provider_openrouter': '64a0c55758d64fc6e1997bb590529c2adbee006a0392fc1bc6deb1ea3cc26a17',
+ 'stt_gemini': 'dcd45e6ac154f83aa8223fc49422b8f4ad51cffe62d398dd38e1a89278784a57'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

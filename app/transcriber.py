@@ -19,6 +19,7 @@ from typing import Callable, List, Optional, Tuple, Union
 
 import numpy as np
 
+import gemini_models
 from config import Config
 from speech_pieces import join_pieces, split_at_pauses
 from http_clients import error_summary
@@ -1188,7 +1189,7 @@ def _pause_split_on_rate_limit(error: BaseException) -> None:
 
 
 def _transcription_config_payload(mode: str) -> dict:
-    """Unary Interactions API transcription_config (official Gemini 3.5 Transcribe shape)."""
+    """Unary Interactions API transcription_config (official Gemini Transcribe 1 shape)."""
     cfg: dict = {"mode": {"type": "verbatim" if mode == "verbatim" else "smart"}}
     langs = Config.gemini_transcribe_language_codes()
     cfg["language_codes"] = langs
@@ -1199,7 +1200,7 @@ def _transcription_config_payload(mode: str) -> dict:
 
 
 class GeminiTranscriber(_LocalWhisperFallback):
-    """Cloud STT via Gemini 3.5 Transcribe (unary Interactions API).
+    """Cloud STT via Gemini Transcribe 1 (unary Interactions API).
 
     Falls back to local Whisper on missing key, SDK errors, or empty output.
     """
@@ -1252,7 +1253,7 @@ class GeminiTranscriber(_LocalWhisperFallback):
             client = self._client
             if client is None:
                 return
-            model = Config.GEMINI_TRANSCRIBE_MODEL or "gemini-3.5-transcribe"
+            model = Config.GEMINI_TRANSCRIBE_MODEL or gemini_models.TRANSCRIBE_MODEL
             timeout_ms = int(PREWARM_TIMEOUT_SECONDS * 1000)
             self._prewarmer.fire(
                 lambda: client.models.get(
@@ -1286,7 +1287,7 @@ class GeminiTranscriber(_LocalWhisperFallback):
         resolved = (mode or Config.gemini_transcribe_mode() or "smart").strip().lower()
         if resolved != "verbatim":
             resolved = "smart"
-        model = Config.GEMINI_TRANSCRIBE_MODEL or "gemini-3.5-transcribe"
+        model = Config.GEMINI_TRANSCRIBE_MODEL or gemini_models.TRANSCRIBE_MODEL
         try:
             interaction = self._client.interactions.create(
                 model=model,
@@ -1697,7 +1698,7 @@ class GeminiLiveSession:
             ),
             input_audio_transcription=transcribe_cfg,
         )
-        model = Config.GEMINI_TRANSCRIBE_LIVE_MODEL or "gemini-3.5-transcribe-live"
+        model = Config.GEMINI_TRANSCRIBE_LIVE_MODEL or gemini_models.TRANSCRIBE_LIVE_MODEL
         sample_rate = int(Config.SAMPLE_RATE or 16000)
         mime = f"audio/pcm;rate={sample_rate}"
         try:
