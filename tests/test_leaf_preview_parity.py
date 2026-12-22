@@ -323,7 +323,8 @@ class TestLeafPreviewParity(unittest.TestCase):
         self.assert_near(page, python, 1e-6)
 
     def test_the_f7_words_break_and_grow_the_same(self) -> None:
-        self.assertEqual(self.page["lines"], [[list(line) for line in indicator.wrap_words(*case)] for case in self.lines])
+        self.assertEqual(self.page["lines"], [[list(line) for line in indicator.wrap_words([(space, width) for width in widths], room)]
+                                              for widths, space, room in self.lines])
         for (start, goals), page in zip(self.springs, self.page["springs"]):
             spring, seen = indicator._Spring(start), []
             spring.value(0.0)

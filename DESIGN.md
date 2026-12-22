@@ -1632,7 +1632,8 @@ say, how loud it is and what Odicto does with it are in one place, and the eye h
   τ = 70 ms) and the oldest fades out at the top.
 - **A word is written, not switched on**: from left to right, behind an 18 px soft edge that is lit in the accent colour. At least 9
   words per second; a large backlog catches up faster (τ = 180 ms), so a chunk from the service never arrives as a block.
-- A word too long for its line keeps its **end**, because the end is what was just said.
+- **Every word is shown as it was said.** A word too long for a line goes on in the next one. A language without spaces breaks where its
+  writers break it, between two characters. When a word gets longer ("Thu", then "Thursday"), the part that is written stays.
 - **After the second tap** the words settle to 0.8 and a wide light (reach 70 px) runs over them until the text is inserted. Then the
   leaf shrinks to "Done".
 - The label and the words trade places over 0.14 s, **one at a time**: the first half fades one out, the second half fades the other in.

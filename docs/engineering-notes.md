@@ -205,8 +205,8 @@ was confused by the old "Live off" label because it did not say that the text st
 rejected key it names the service that makes the text. That name comes from
 `Config.live_key_rejected_stt_provider()`, which `_run_stt` also uses to choose its path (Gemini
 gives way to local Whisper, because a batch call with the same key fails too), so the message and
-the pipeline cannot disagree. Words already on the leaf stay, and the message shows only when
-there are none.
+the pipeline cannot disagree. The message takes the place of words that are already there: old words would stand there as
+if they were still being heard. They come back after the second tap, while the text is made.
 
 `HUD_SIZE` (1x, 1.3x, 1.5x) scales the whole HUD without a second set of numbers. Every constant
 in `hud_leaf.py`, `hud_shapes.py` and `hud_voices.py` stays in design pixels. `LeafPainter.paint` draws under
@@ -274,6 +274,13 @@ words stand where the label stands. Three rules make them readable while they ar
 grow with every word), the newest line never moves (a second line makes the leaf taller upward), and a word is written from
 left to right instead of being switched on. Rejected: a ticker in one line (the text runs away while you read it), and a
 leaf as long as its text (its end, and so its centre, moves with every word).
+
+**The F7 words are never shortened (December).** The painter used to cut a line that was too wide and to put "…" at its start.
+Two places measured the same line: the wrap added up words in whole pixels, and the painter measured the text. When they
+disagreed by a pixel, the line lost its first letters. Now nothing shortens. `caption_words` cuts the text into words that
+all fit a line, and the painter draws the lines it gets. The words come from Unicode's rules for a line break
+(`QTextBoundaryFinder`), not from `split()`. A text without spaces used to be one word: it went blank at every update and never
+got a second line.
 
 **What makes a voice look alive (December).** The first water had forty large drops and read as balls; 280 small ones read
 as water. When motion must look continuous, make the parts smaller, not the movement larger. The faults on the way, because

@@ -22,8 +22,9 @@ sets them and shows a live preview.
 - Error tip droop; Done check and seed; a finished frame repaints at 4 FPS, recording never does.
 - F7: the words are on the leaf, right of the stem, at most two lines. The leaf is long at once; a second line makes it
   taller upward, so its bottom edge and the newest line never move. New words are written from left to right.
-- F7 captions fail (a rejected Gemini key, or the Live call fails): before the first word, the leaf says the cause and
-  that the text still arrives, naming the speech service for a rejected key. Words that came before the error stay.
+- F7 captions fail (a rejected Gemini key, or the Live call fails): in the place of the words the leaf says the cause and
+  that the text still arrives, naming the speech service for a rejected key. Words that came before the error come back
+  after the second tap.
 - Plain texture: no veins and a faint grain (40 % of the Veins grain).
 - Size 1x, 1.3x, 1.5x: the whole HUD scales (leaf, voice, label, AI mark, F7 words, shadow). The
   window grows; the distance from the screen bottom and the centring stay. Pixel rows and ripple dots stay

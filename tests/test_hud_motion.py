@@ -16,6 +16,7 @@ import io
 import itertools
 import math
 import os
+import random
 import time
 import unittest
 from unittest.mock import MagicMock, patch
@@ -69,6 +70,22 @@ def _close(hud) -> None:
     hud._tick.stop()
     hud._hide_timer.stop()
     hud.close()
+
+
+def _read(hud) -> list[str]:
+    """What is written on the pill now: every string the widget paints, each one once."""
+    from PySide6.QtGui import QPainter
+
+    seen: dict[str, None] = {}
+
+    class Reader(QPainter):
+        def drawText(self, *args):
+            seen.update(dict.fromkeys(a for a in args if isinstance(a, str)))
+            return super().drawText(*args)
+
+    with patch("indicator.QPainter", Reader):
+        hud.grab()
+    return list(seen)
 
 
 def _settle(hud) -> None:
@@ -461,11 +478,12 @@ class TestLiveCaption(unittest.TestCase):
 
     def test_wrap_words_breaks_greedily_and_keeps_long_words_whole(self):
         from indicator import wrap_words
-        self.assertEqual(wrap_words([], 4, 100), [])
-        self.assertEqual(wrap_words([30, 30, 30], 5, 100), [(0, 3)])  # 30+5+30+5+30 = 100 fits
-        self.assertEqual(wrap_words([30, 30, 31], 5, 100), [(0, 2), (2, 3)])
-        self.assertEqual(wrap_words([20, 300, 20], 5, 100), [(0, 1), (1, 2), (2, 3)])
-        lines = wrap_words([17] * 40, 4, 120)
+        self.assertEqual(wrap_words([], 100), [])
+        self.assertEqual(wrap_words([(5, 30), (5, 30), (5, 30)], 100), [(0, 3)])  # 30+5+30+5+30 = 100 fits
+        self.assertEqual(wrap_words([(5, 30), (5, 30), (5, 31)], 100), [(0, 2), (2, 3)])
+        self.assertEqual(wrap_words([(5, 30), (0, 30), (0, 40)], 100), [(0, 3)])  # no space between them
+        self.assertEqual(wrap_words([(5, 20), (5, 300), (5, 20)], 100), [(0, 1), (1, 2), (2, 3)])
+        lines = wrap_words([(4, 17)] * 40, 120)
         self.assertEqual([i for a, b in lines for i in range(a, b)], list(range(40)))
         for a, b in lines:
             self.assertLessEqual(17 * (b - a) + 4 * (b - a - 1), 120)
@@ -549,12 +567,10 @@ class TestLiveCaption(unittest.TestCase):
 
     def test_a_long_text_slides_only_when_a_real_line_begins(self):
         """Past 80 words a window that slid would re-flow the lines and fake new ones."""
-        from indicator import wrap_words
         words = [f"w{i % 7}{'x' * (i % 5)}" for i in range(220)]
         _, hud = self._live(" ".join(words))
         try:
-            widths = [hud._word_width(w) for w in words]
-            real_starts = {a for a, _ in wrap_words(widths, hud._word_width(" "), hl.CAPTION_W)}
+            real_starts = {a for a, _ in self._lines_of(hud, words)}
             seen, slides, previous = [], 0, 0.0
             for _ in range(1500):
                 hud._advance_caption(0.016)
@@ -616,7 +632,7 @@ class TestLiveCaption(unittest.TestCase):
 
     def _lines_of(self, hud, words):
         from indicator import wrap_words
-        return wrap_words([hud._word_width(w) for w in words], hud._word_width(" "), hl.CAPTION_W)
+        return wrap_words([(hud._word_width(" "), hud._word_width(w)) for w in words], hl.CAPTION_W)
 
     def test_only_the_two_lines_that_are_read_count_as_visible(self):
         """The third line is only leaving. A change on it must not rewind the caption, and a
@@ -678,16 +694,87 @@ class TestLiveCaption(unittest.TestCase):
         finally:
             _close(hud)
 
-    def test_an_oversized_word_shows_its_end_on_either_row(self):
-        """What reaches the painter, not the stored line."""
-        long_word = "".join(chr(ord("a") + i % 26) for i in range(200)) + "THE_END"
-        _, hud = self._live(f"before {long_word} following")
+    def _heard(self, hud, *previews):
+        """The strings on the words' two rows after each preview has been written."""
+        for preview in previews:
+            hud.app.live_preview = preview
+            self._settle_caption(hud, 200)
+            yield self._words_image(hud)[2]
+
+    def test_every_word_that_was_heard_is_on_the_leaf_as_it_was_said(self):
+        """Nothing is shortened. A line is as wide as its text, not as the sum of rounded words."""
+        said = "way plan with captions we or be pill this new some them than which us"
+        pick = random.Random(4)
+        texts = [said] + [" ".join(pick.choices(said.split(), k=14)) for _ in range(60)]
+        _, hud = self._live("")
         try:
-            self._settle_caption(hud, 600)
-            _, _, drawn = self._words_image(hud)
-            self.assertEqual(hud._cap_lines[-2][-7:], "THE_END")  # the oversized word is the older row
-            self.assertTrue(any(text.endswith("THE_END") for text in drawn), drawn)
-            self.assertTrue(any(text.endswith("following") for text in drawn), drawn)
+            lines = list(self._heard(hud, *texts))
+            self.assertEqual([" ".join(drawn) for drawn in lines], texts)
+            self.assertIn(2, {len(drawn) for drawn in lines})
+        finally:
+            _close(hud)
+
+    def test_a_word_wider_than_the_leaf_goes_on_in_the_next_line(self):
+        for word in ("abcdefghij" * 6, "\u0e01\u0e33\u0e25\u0e31\u0e07" * 20):   # letters, and Thai, which has marks above a letter
+            with self.subTest(word=word):
+                _, hud = self._live("")
+                try:
+                    [drawn] = self._heard(hud, word + " ends here")
+                    self.assertEqual("".join(drawn), word + " ends here")
+                    self.assertEqual(len(drawn), 2)
+                finally:
+                    _close(hud)
+
+    def test_a_language_without_spaces_is_written_on_and_gets_its_second_line(self):
+        text = "\u4eca\u5929\u7684\u5929\u6c14\u5f88\u597d\u6211\u4eec\u4e00\u8d77\u53bb\u516c\u56ed" * 3   # forty-two characters, about 630 px
+        app, hud = self._live(text[:5])
+        try:
+            self._settle_caption(hud, 200)
+            for heard in range(6, len(text) + 1, 2):
+                before = "".join(self._words_image(hud)[2])
+                app.live_preview = text[:heard]
+                hud._advance_caption(0.016)
+                now = "".join(self._words_image(hud)[2])
+                self.assertEqual(now[:len(before)], before, "the words that were there went away")
+                self._settle_caption(hud, 200)
+            drawn = self._words_image(hud)[2]
+            self.assertEqual("".join(drawn), text)
+            self.assertEqual(len(drawn), 2)
+        finally:
+            _close(hud)
+
+    def test_a_line_breaks_between_characters_where_a_writer_would_break_it(self):
+        """Without spaces every character is a word: a changed one keeps those before it, and no line starts with a stop."""
+        app, hud = self._live("\u4eca\u5929\u7684\u5929\u6c14")
+        try:
+            self._settle_caption(hud, 200)
+            app.live_preview = "\u4eca\u5929\u7684\u7530\u6c14"
+            hud._advance_caption(0.016)
+            self.assertEqual("".join(self._words_image(hud)[2])[:3], "\u4eca\u5929\u7684")
+            full = int(hl.CAPTION_W // hud._word_width("\u4eca"))
+            [drawn] = self._heard(hud, "\u4eca" * full + "\u3002\u5929")
+            self.assertEqual(drawn, ["\u4eca" * (full - 1), "\u4eca\u3002\u5929"])
+        finally:
+            _close(hud)
+
+    def test_a_word_that_gets_longer_keeps_the_part_that_is_written(self):
+        """A service often sends the start of a word first, or a full stop after it."""
+        def right_end(hud):
+            image, _, _ = self._words_image(hud)
+            return max(x for x in range(image.width())
+                       if any(image.pixelColor(x, y).alpha() > 200 for y in range(image.height())))
+
+        app, hud = self._live("we meet on Thu")
+        try:
+            self._settle_caption(hud, 200)
+            end = right_end(hud)
+            for text in ("we meet on Thursday", "we meet on Thursday."):
+                app.live_preview = text
+                hud._advance_caption(0.016)
+                self.assertGreaterEqual(right_end(hud), end - 1, "the word was written from its first letter again")
+                self._settle_caption(hud, 200)
+                self.assertGreater(right_end(hud), end)
+                end = right_end(hud)
         finally:
             _close(hud)
 
@@ -701,6 +788,12 @@ class TestLiveCaption(unittest.TestCase):
             self.assertGreater(hud._cap_shown, 105.0, "the caption started over when the head slid")
             self._settle_caption(hud, 200)
             self.assertTrue(hud._cap_lines[-1].endswith("word121"))
+            signs = "".join(chr(0x4e00 + i) for i in range(120))   # and in a language without spaces
+            app.live_preview = signs[:110]
+            self._settle_caption(hud)
+            app.live_preview = signs[10:]
+            hud._advance_caption(0.016)
+            self.assertGreater(hud._cap_shown, 99.0, "the caption started over when the head slid")
         finally:
             _close(hud)
 
@@ -862,6 +955,73 @@ class TestLiveLayout(unittest.TestCase):
         look(0.5)
         self.assertEqual([k for k, prev in zip(shown, [""] + shown) if k and k != prev], ["words", "label"])
         self.assertEqual(hud._cap_share, 0.0)
+
+    def test_the_words_that_were_there_fade_and_nothing_takes_their_place(self):
+        """Done, or Esc: the app forgets the words at once, and the leaf shows them until they are gone."""
+        for how, after in (("done", ["Done"]), ("cancelled", [])):
+            with self.subTest(how=how):
+                app, hud, run = self._clocked(state=AppState.RECORDING, live_active=True, live_preview=self.TWO_LINES)
+                list(run(3.0))
+                words = _read(hud)
+                self.assertEqual(" ".join(words), self.TWO_LINES)
+                app.state = AppState.PROCESSING if how == "done" else AppState.IDLE
+                app.live_active, app.live_preview = False, ""
+                app.paste_delivered, app.last_status = how == "done", "success" if how == "done" else None
+                hud._sync_from_app()
+                seen = [text for _ in run(0.6) if (text := _read(hud))]
+                self.assertGreater(seen.count(words), 3, "the words were gone at once")
+                self.assertEqual([text for text, _ in itertools.groupby(seen)], [words] + ([after] if after else []))
+
+    def test_the_words_never_leave_the_leaf(self):
+        """While the leaf grows for a second line, and while it shrinks to Done."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage, QPainter
+
+        def ink(hud, draw):
+            image = QImage(hud._canvas_w, hud._canvas_h, QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(0)
+            p = QPainter(image)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            draw(p)
+            p.end()
+            return np.frombuffer(image.constBits(), np.uint8).reshape(hud._canvas_h, -1, 4)[..., 3].copy()
+
+        for how in ("a second line", "done"):
+            with self.subTest(how=how):
+                app, hud, run = self._clocked(state=AppState.RECORDING, live_active=True,
+                                              live_preview="so the plan for next week is to ship")
+                if how == "done":
+                    app.live_preview = self.TWO_LINES
+                list(run(3.0))
+                if how == "done":
+                    app.state, app.live_active, app.live_preview = AppState.PROCESSING, False, ""
+                    app.paste_delivered, app.last_status = True, "success"
+                    hud._sync_from_app()
+                app.live_preview, looked = "" if how == "done" else self.TWO_LINES, 0
+                for frame in run(0.5):
+                    if frame.caption > 0.5:
+                        geo = hl.leaf_geometry(frame)
+                        leaf = ink(hud, lambda p: p.fillPath(hl.leaf_path(geo), Qt.GlobalColor.white))
+                        words = ink(hud, lambda p: hud._paint_words(p, frame))
+                        self.assertGreater(int(words.max()), 0)
+                        self.assertEqual(int(words[leaf == 0].max()), 0, "ink outside of the leaf")
+                        looked += 1
+                self.assertGreater(looked, 3)
+
+    def test_after_the_second_tap_a_light_runs_over_the_words(self):
+        """While Odicto works they are not a still picture; while you speak they stand still to be read."""
+        app, hud, run = self._clocked(state=AppState.RECORDING, live_active=True, live_preview=self.TWO_LINES)
+        list(run(3.0))
+
+        def pictures():
+            images = [TestLiveCaption._words_image(self, hud, now=frame.now)[0] for frame in run(0.5)]
+            return {bytes(image.constBits()) for image in images}
+
+        self.assertEqual(len(pictures()), 1)
+        app.state, app.live_active, app.last_status = AppState.PROCESSING, False, "finalizing"
+        hud._sync_from_app()
+        list(run(0.5))
+        self.assertGreater(len(pictures()), 10)
 
     def test_a_frame_with_captions_paints_the_words_on_the_leaf(self):
         app, hud = _hud(state=AppState.RECORDING, live_active=True, live_preview=self.TWO_LINES)

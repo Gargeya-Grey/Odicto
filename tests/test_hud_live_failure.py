@@ -3,6 +3,7 @@ service the pipeline really uses. No pixels compared."""
 
 from __future__ import annotations
 
+import itertools
 import os
 import unittest
 from unittest.mock import patch
@@ -16,7 +17,7 @@ import hud_leaf as hl
 from app_state import AppState
 from config import Config
 from indicator import GuiState, LIVE_FAILURE_LABELS, live_failure_message, status_label
-from tests.test_hud_motion import _close, _hud
+from tests.test_hud_motion import _close, _hud, _read
 
 KEY = "live_key_rejected"
 FAILED = "live_unavailable"
@@ -145,6 +146,28 @@ class TestLiveFailureOnTheLeaf(unittest.TestCase):
             self.assertEqual(" ".join(hud._cap_lines), "hello there this is live")
         finally:
             _close(hud)
+
+    def test_the_reason_stays_until_the_label_takes_its_place(self):
+        """After the second tap it fades. It must not turn into "Speak, then tap" on the way."""
+        clock = [1000.0]
+        with patch("indicator.time.monotonic", lambda: clock[0]):
+            app, hud = _live(FAILED)
+
+            def read(frames):
+                for _ in range(frames):
+                    clock[0] += 1 / 60
+                    hud._on_tick()
+                    yield " ".join(_read(hud))
+
+            try:
+                reason = live_failure_message(FAILED, "whisper")
+                self.assertEqual(list(read(90))[-1], reason)
+                app.state, app.live_active, app.last_status = AppState.PROCESSING, False, "finalizing"
+                hud._sync_from_app()
+                seen = [text for text in read(40) if text]
+                self.assertEqual([text for text, _ in itertools.groupby(seen)], [reason, status_label(GuiState.PROCESSING, False, "finalizing")])
+            finally:
+                _close(hud)
 
     def test_without_a_failure_the_leaf_asks_for_speech(self):
         _, hud = _live(None)
