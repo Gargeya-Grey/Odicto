@@ -154,7 +154,7 @@ class TestManagedAdmin(unittest.TestCase):
         child.stdin = MagicMock(spec=io.BytesIO)
         child.stdin.closed = False
         with patch.object(dist.subprocess, "Popen", return_value=child), patch.object(dist, "STARTUP_TIMEOUT", 0.3):
-            code, requests, results, errors = self.start_through_task(self.probe(elevated="mic"),
+            code, requests, results, errors = self.start_through_task(self.probe(elevated="speech"),
                                                                       automatic_updates=True)
         self.assertEqual((code, results, requests[0]["strict"]), (1, [1], True))
         self.assertEqual([call.args[0] for call in child.stdin.write.call_args_list], [b"S"])
@@ -169,7 +169,7 @@ class TestManagedAdmin(unittest.TestCase):
         child.stdin = MagicMock(spec=io.BytesIO)
         child.stdin.closed = False
         with patch.object(dist.subprocess, "Popen", return_value=child), patch.object(dist, "STARTUP_TIMEOUT", 0.3), \
-                patch.object(self.manager, "_startup_state", return_value="mic"):
+                patch.object(self.manager, "_startup_state", return_value="speech"):
             self.assertEqual(self.manager.admin_task(), 1)
         self.assertEqual([call.args[0] for call in child.stdin.write.call_args_list], [b"S"])
         token = "a" * 32
@@ -525,7 +525,7 @@ class TestManagedWindowsIdentity(unittest.TestCase):
              patch.object(setup_web.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
             result = setup_web.start_odicto()
         self.assertTrue(result["ok"])
-        self.assertEqual(run.call_args.args[0][-3:], ["run", "--no-auto-updates", "start"])
+        self.assertEqual(run.call_args.args[0][-2:], ["run", "start"])
 
 
 class TestManagedNativeBoundary(unittest.TestCase):

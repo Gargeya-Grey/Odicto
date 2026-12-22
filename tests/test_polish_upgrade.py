@@ -10,6 +10,7 @@ from unittest.mock import Mock, patch
 
 import config
 import setup_web
+import shortcuts
 from tests.test_equivalence import _render_page
 
 
@@ -22,6 +23,11 @@ def private_config(values):
     return module
 
 
+def bound_polish(module) -> str:
+    """The polish shortcut the start would bind for this config."""
+    return shortcuts.usable(module.Config.shortcut_values())[0]["POLISH_HOTKEY"]
+
+
 class TestPolishUpgrade(unittest.TestCase):
     def test_implicit_default_yields_to_each_existing_f8_binding_without_mutation(self):
         cases = ({"HOTKEY": "ctrl+f8", "AI_HOTKEY": "ctrl+shift+f8"},
@@ -32,24 +38,21 @@ class TestPolishUpgrade(unittest.TestCase):
                 module = private_config(values)
                 with redirect_stdout(io.StringIO()):
                     module.Config.validate()
-                    self.assertEqual(module.Config.effective_polish_hotkey(), "")
+                    self.assertEqual(bound_polish(module), "")
                 self.assertEqual(module.Config.POLISH_HOTKEY, "f8")
-                self.assertEqual(len([w for w in module.Config.CONFIG_WARNINGS
-                    if "POLISH_HOTKEY default conflicts" in w]), 1)
 
-    def test_explicit_conflicting_shortcut_is_rejected(self):
-        for key in ("LIVE_HOTKEY", "RESET_CONTEXT_HOTKEY", "CANCEL_HOTKEY", "CTRL_KEEP_CONTEXT_KEYS"):
-            with self.subTest(key=key):
-                module = private_config({"POLISH_HOTKEY": "f8", key: "f8"})
-                with self.assertRaisesRegex(ValueError, "different primary key"):
-                    module.Config.validate()
+    def test_a_shortcut_on_a_taken_key_never_stops_the_start(self):
+        module = private_config({"POLISH_HOTKEY": "ctrl+f7"})
+        with redirect_stdout(io.StringIO()):
+            module.Config.validate()
+            self.assertEqual(bound_polish(module), "f8")
 
     def test_explicit_blank_and_valid_chord_remain_intentional(self):
         for value in ("", "ctrl+shift+p"):
             with self.subTest(value=value):
                 module = private_config({"POLISH_HOTKEY": value})
                 module.Config.validate()
-                self.assertEqual(module.Config.effective_polish_hotkey(), value)
+                self.assertEqual(bound_polish(module), value)
 
     def test_page_preserves_disabled_or_explicit_invalid_shortcut_for_editing(self):
         for value in ("", "f7"):
@@ -67,20 +70,18 @@ class TestPolishUpgrade(unittest.TestCase):
             with ExitStack() as stack:
                 stack.enter_context(patch.object(setup_web, "ENV_PATH", str(env)))
                 stack.enter_context(patch.object(setup_web, "prompt_live_path", return_value=str(Path(directory, "prompt.txt"))))
-                stack.enter_context(patch.object(setup_web, "_page", return_value="saved page"))
                 stack.enter_context(patch.object(setup_web, "restart_odicto", return_value="restart stubbed"))
                 stack.enter_context(patch.object(config.Config, "HOTKEY", "ctrl+grave"))
                 stack.enter_context(patch.object(config.Config, "AI_HOTKEY", "ctrl+shift+grave"))
                 stack.enter_context(patch.object(config.Config, "LIVE_HOTKEY", "f7"))
                 handler = object.__new__(setup_web._Handler)
-                handler._inject_token = lambda body: body
-                handler._send = Mock()
+                handler._send_json = Mock()
                 handler._handle_save({"POLISH_HOTKEY": [""], "SYSTEM_PROMPT": [config.DEFAULT_SYSTEM_PROMPT]})
                 self.assertEqual(setup_web.read_env()["POLISH_HOTKEY"], "")
                 setup_web.merge_env({"POLISH_MODEL": "custom/model"})
                 values = setup_web.read_env()
                 self.assertEqual(values["POLISH_HOTKEY"], "")
-            self.assertEqual(private_config({"POLISH_HOTKEY": values["POLISH_HOTKEY"]}).Config.effective_polish_hotkey(), "")
+            self.assertEqual(bound_polish(private_config({"POLISH_HOTKEY": values["POLISH_HOTKEY"]})), "")
 
     def test_disabled_shortcut_does_not_bind_f8(self):
         from tests.test_reliability import app_fixture
@@ -109,17 +110,15 @@ class TestPolishUpgrade(unittest.TestCase):
                     before = env.read_bytes(), live_prompt.read_bytes()
                     stack.enter_context(patch.object(setup_web, "ENV_PATH", str(env)))
                     stack.enter_context(patch.object(setup_web, "prompt_live_path", return_value=str(live_prompt)))
-                    page = stack.enter_context(patch.object(setup_web, "_page", return_value="error page"))
                     restart = stack.enter_context(patch.object(setup_web, "restart_odicto"))
                     stack.enter_context(patch.object(config.Config, "HOTKEY", "ctrl+grave"))
                     stack.enter_context(patch.object(config.Config, "AI_HOTKEY", "ctrl+shift+grave"))
                     stack.enter_context(patch.object(config.Config, "LIVE_HOTKEY", "f7"))
                     handler = object.__new__(setup_web._Handler)
-                    handler._inject_token = lambda body: body
-                    handler._send = Mock()
+                    handler._send_json = Mock()
                     handler._handle_save({"POLISH_HOTKEY": ["f7"], "SYSTEM_PROMPT": [prompt]})
                     self.assertEqual((env.read_bytes(), live_prompt.read_bytes()), before)
-                    self.assertIn("Hotkey invalid", page.call_args.args[0])
+                    self.assertIn("POLISH_HOTKEY", handler._send_json.call_args.args[0]["shortcuts"])
                     restart.assert_not_called()
 
 

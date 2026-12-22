@@ -485,7 +485,7 @@ To keep talking about the same task, hold **F6** together with **Ctrl+\`** (or w
 | **Continue a conversation** | Hold **F6** + **Ctrl+\`** (or F6 + the AI chord): that capture keeps / continues AI memory. Ctrl+Shift+\` alone is always a fresh one-shot |
 | **Keep focus in the field** | Prefer non-**Alt** chords; Alt often steals browser focus on release |
 | **VS Code note** | Ctrl+\` toggles the terminal there -- while Odicto runs it steals that chord |
-| **Change hotkey** | Edit `HOTKEY=` / `AI_HOTKEY=` in `.env` then restart |
+| **Change hotkey** | Use the Shortcuts page in Setup, or edit `HOTKEY=` / `AI_HOTKEY=` in `.env` then restart. A shortcut that would stop typing is not taken: Odicto uses the standard one, or turns it off, and says so |
 | **Logs** | Use `scripts/windows/run_debug.bat` / `bash scripts/posix/run_debug.sh`, or check `dictation.log` when using the no-console launcher |
 
 ### Stop
@@ -552,7 +552,7 @@ Behavior & UI:
 | `RESET_CONTEXT_HOTKEY` | `f5` | Instant clear of AI multi-turn memory (no recording) |
 | `CTRL_KEEP_CONTEXT_KEYS` | `f6` | Key held during a capture keeps AI conversation memory (default AI is always fresh) |
 | `WHISPER_MODEL_SIZE` | `tiny.en` | `tiny.en` / `base.en` / `small.en` … |
-| `WHISPER_DEVICE` | `auto` | `auto` (tiny/base on CPU; larger models try CUDA) · `cuda` (GPU memory, warmed at startup) · `cpu` |
+| `WHISPER_DEVICE` | `auto` | `auto` (tiny/base on CPU; larger models try CUDA) · `cuda` (GPU memory, warmed at startup; the processor when the card cannot be used) · `cpu` |
 | `WHISPER_VAD` | `false` | Silero VAD before decode; auto-on for clips ≥ 8s, except whispered ones |
 | `LLM_NUM_CTX` | `2048` | Ollama context window |
 | `SYSTEM_PROMPT_FILE` | *(empty)* | Set to `prompt.txt` when you have a private live prompt. Do not point this at other files. |
@@ -642,7 +642,7 @@ invariants not to break.
 | App refuses to start on gemini | `GEMINI_API_KEY` is required when `LLM_PROVIDER=gemini` |
 | Ollama still using RAM on Meta/OpenRouter/Gemini | Odicto is not calling it; quit the Ollama app / service separately (see resource section above) |
 | Slow first run | Whisper/Ollama downloading; later runs are faster |
-| CUDA errors | Set `WHISPER_DEVICE=cpu` in `.env` |
+| CUDA errors | A card that does not load or decode is left for the processor. To skip the card, choose **Processor** on the Speech page (`WHISPER_DEVICE=cpu`) |
 | Import errors, or the launcher says `.venv ... cannot run` | Run the installer again; it repairs `.venv` (see [Moving machines or removing Python](#moving-machines-or-removing-python)) |
 | macOS hotkey/paste doesn't work | Grant **Accessibility** and **Input Monitoring**, then fully quit and restart Odicto |
 | Linux hotkey/paste doesn't work | Run as your normal desktop user in an X11 session; `odicto.py status` shows missing dependencies; Wayland is unsupported |

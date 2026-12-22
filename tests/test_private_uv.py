@@ -625,7 +625,9 @@ class TestEnsurePrivateUv(ManagerCase):
             manager.install_launchers()
         launcher = (self.home / "bin" / "odicto").read_text(encoding="utf-8")
         self.assertIn(shlex.quote(str(private)), launcher)
-        self.assertIn(f"& '{private}' run", (self.home / "bin" / "odicto.ps1").read_text(encoding="utf-8"))
+        # The script finds the private copy from its own folder, so a name with an accent survives.
+        self.assertIn(f"& (Join-Path $root 'tools\\uv\\{UV_NAME}') run",
+                      (self.home / "bin" / "odicto.ps1").read_text(encoding="utf-8"))
 
     def test_launchers_alone_also_make_the_copy(self):
         # An install that finds the newest release already active stages nothing, so only the launchers run.

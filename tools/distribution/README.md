@@ -50,9 +50,14 @@ started by an older bootstrap copies the `uv` on `PATH`. If the user clears the 
 manager's launchers need the installer run again; a newer manager's launchers point into the home.
 
 The POSIX launcher `bin/odicto` holds the absolute, quoted paths of `uv` and of `<home>/launcher.py`. It
-does not derive them from `$0`, because `~/.local/bin/odicto` is a link to it. The Windows `.cmd` and
-`.ps1` launchers need no such fix: the user-level `.cmd` calls the absolute `<home>\bin\odicto.cmd`, and
-`%~dp0` and `$PSScriptRoot` then point into the home.
+does not derive them from `$0`, because `~/.local/bin/odicto` is a link to it.
+
+On Windows both files must survive a user name such as José. PowerShell 5.1 reads a script without a byte
+order mark in the old code page, and `cmd.exe` reads a batch file in the console's code page. `bin\odicto.ps1`
+finds the private `uv` from `$PSScriptRoot` (a `uv` from `PATH` with a letter outside ASCII is written with a
+byte order mark). The user-level `odicto.cmd` calls the absolute `<home>\bin\odicto.cmd`; when that path has a
+letter outside ASCII, it names it from its own folder (`%~dp0..\..\AppData\Local\Odicto\bin\odicto.cmd`),
+and the installer replaces the older text. `%~dp0` and `$PSScriptRoot` then point into the home.
 
 On Linux, `sudo apt-get` and the `uv` installer read no input (`</dev/null`), so the bootstrap works when
 the script comes through a pipe.
@@ -69,8 +74,9 @@ for the WSLg microphone). A test hides WSL by clearing both variables (the test 
 Stable releases include a double-click Windows installer (`Install-Odicto.cmd`) and a
 one-line macOS and Linux installer (`install-odicto.sh`). Both run the verified bootstrap
 and open Setup through the installed command. The installer reports the installed state
-and prints how to reopen Setup before it calls `odicto setup`. The user starts dictation
-from Setup. A new install has no sign-in entry. Repairs keep the existing sign-in choice.
+and says how to open Odicto later before it calls `odicto setup`. The user starts dictation
+from Setup. A new install has no sign-in entry; the switch **Start Odicto when I sign in** on
+Home makes it. Repairs keep the existing sign-in choice.
 Setup owns the separate microphone and speech readiness checks.
 
 On Windows, the installer creates **Odicto**, **Odicto Setup**, and **Stop Odicto** shortcuts
@@ -80,6 +86,11 @@ that runs another copy or a source `Startup\Odicto.lnk` blocks the handoff to Se
 Menu link to the checkout named by a complete migration receipt can forward to the managed
 copy. The installer detects those two source shortcuts. Stop any other source copy yourself
 before installing. Some Windows security policies block the unsigned Windows file.
+
+On macOS the install makes the app `~/Applications/Odicto.app` (`mac_app.py`), and on Linux three
+entries in the applications menu (`linux_menu.py`). Both exist only for the standard home. With another
+`--home` the installer prints the command to reopen Setup. A start makes the app and the entries too when
+they are missing, for an install from before 1.15.0.
 
 On macOS and Linux, run the command for your system.
 
@@ -127,9 +138,9 @@ bash install-managed.sh
 ```
 
 The bootstrap prints the stable command path. Use it to run `odicto setup`, then
-`odicto start`. On macOS grant Accessibility and Input Monitoring when requested.
-Both Mac architectures need their own native installation. An update can require
-renewing OS permissions for the new executable. The installer does not bypass
+`odicto start`. On macOS turn on the switch for **Odicto** under Accessibility and Input
+Monitoring when requested. The app holds the permissions, so an update keeps them.
+Both Mac architectures need their own native installation. The installer does not bypass
 the operating system's consent.
 
 The bootstrap does not migrate or stop an existing source owner. To transfer an
@@ -144,8 +155,8 @@ must never run together.
 
 Only the verified source task shape can be retired automatically. Older limited
 login tasks and changed task settings block preflight, including when no source
-shortcut exists. The owner must inspect and retire that task, then enable managed
-autostart if desired.
+shortcut exists. The owner must inspect and retire that task, then turn on the start at
+sign-in on Home if desired.
 
 Legacy `SYSTEM_PROMPT_FILE` references must first be normalized by saving the
 prompt in source Setup. Migration checks that reference without displaying
@@ -153,8 +164,8 @@ configuration values and refuses a transfer that could silently select a differe
 prompt. A custom destination prompt blocks migration even when the source has none.
 
 macOS/Linux source login-startup entries require owner retirement before
-migration; they are not automatically rewritten. After migration, use
-`odicto autostart` to enable the managed entry.
+migration; they are not automatically rewritten. After migration, turn on **Start Odicto
+when I sign in** on Home, or run `odicto autostart`.
 
 ## Commands
 
@@ -167,7 +178,9 @@ installer edits no profile, not even through `uv`.
 | Command | Behavior |
 | --- | --- |
 | `odicto setup` | Open Setup using the active release and stable settings |
-| `odicto start` | Apply a ready update if possible, invoke the active lifecycle CLI, and check for updates in the background when due |
+| `odicto install` | What the installers run: update, then prove the files of the active release and install it again when one is missing or changed |
+| `odicto open` | What the icon does: start, or open Setup when Odicto already runs or cannot start |
+| `odicto start` | Apply a ready update if possible, invoke the active lifecycle CLI, leave the watcher behind that starts Odicto again after a crash, and check for updates in the background when due |
 | `odicto stop` | Stop through the active lifecycle CLI; never update first |
 | `odicto restart` | Stop, then start through the active lifecycle CLI; it does not check for updates |
 | `odicto config` / `odicto version` | Show the main resolved settings (keys show only as `<set>`) / the version |
@@ -176,17 +189,20 @@ installer edits no profile, not even through `uv`.
 | `odicto help [command]` | List every command, or show one command's help. `odicto COMMAND --help` is the same and never runs the command |
 | `odicto check` | Read the latest stable release tag without changing an install |
 | `odicto stage` | Download, verify, build and check a version without activating it |
-| `odicto update` | Apply a pending ready version or check for a newer stable release |
+| `odicto update` | Check for a newer stable release, then apply the newest ready version |
 | `odicto rollback` | Restore the previous ready version and block automatic reactivation of the failed version |
 | `odicto auto-updates off` | Stop automatic checks and activation |
 | `odicto auto-updates on` | Enable automatic update checks on subsequent launches |
-| `odicto autostart` | Enable one stable startup entry for this managed home |
-| `odicto remove-autostart` | Disable its owned startup entry |
+| `odicto autostart` | Make the one startup entry of this managed home (the switch on Home does the same) |
+| `odicto remove-autostart` | Remove that entry |
 | `odicto admin on` / `odicto admin off` | Change Windows Admin mode with owner-approved UAC when required; when the mode changes, dictation is left stopped |
 | `odicto migrate --source "PATH" --check` | Inspect a source migration without applying it |
 | `odicto migrate --source "PATH"` | Apply or resume a stopped source installation's migration |
 
-Automatic checks run in the background after `start`, at most once every eight hours.
+Automatic checks run in the background after `start`, at most once every eight hours. A running Odicto
+looks once an hour of wall-clock time whether a check is due, and offers a downloaded release in its tray
+menu as **Install update**. A newer release replaces an older one that still waits; without a connection the
+waiting one is used.
 The update lease serializes staging with manual updates and release retirement.
 An automatic download does not hold the manager lease while it fetches or prepares the release.
 Opening Setup uses the active release and keeps it available offline.
@@ -194,6 +210,16 @@ Offline checks and staging failures retain the active release. Explicit `update`
 can retry a version blocked after rollback. The command does not kill an owner to
 activate an update; a busy owner or Setup defers activation and preserves the ready
 pending version for the next launch.
+
+Setup and the tray install a waiting release with the hidden `odicto update --apply
+[--reopen-setup PORT]`. It waits up to 30 seconds for Setup to close, stops Odicto, activates the release and
+starts it as `odicto start` does, with the same rollback. It also installs when automatic updates are off and
+when that version was rolled back before. It writes `update-result.json`, which Setup shows once, and with
+`--reopen-setup` opens Setup again on that port without a second browser tab.
+
+A release proves its files: staging writes `.odicto-files.json` with the size and SHA-256 of each file.
+`odicto install` on an installed version checks them and installs the same version again, in a new folder,
+when one is missing or changed, or when the release has no list. Settings and keys stay.
 
 `odicto update` prints one line per step (check, download and verify, install, health
 check) and one result line. The output of `uv` and of the health check goes to
@@ -208,14 +234,22 @@ managed-home/
   launcher.py               stable entry selecting the active app and updater
   tools/uv/                 the manager's private copy of uv (uv, uvx); the bootstrap never writes it
   bin/odicto[.cmd/.ps1]      shell entry points
+  autostart.json            the startup entry that Odicto made: its path and hash
+  mac-requests/             commands from a terminal that wait for the Mac app
+  odicto.png                the icon of the Linux menu entries
   active.json               atomically replaced ready-release pointer
   pending.json              complete staged release awaiting activation
+  update-result.json        what the last `update --apply` did: version, ok, one sentence, time
+  apply.lock                one `update --apply` at a time
   manager.lock              serializes updater operations
   launch.lock               closes the activation-versus-launch gap
   data/                     private settings, prompt, runtime state and shared locks
     setup.lock
     dictation.lock
+    dictation.pid           the running Odicto; a crash leaves it, a quit and a stop remove it
+    restarted.json          when Odicto was started again after a crash
   releases/vX.Y.Z-HASH-ID/   immutable final code directory and final-location .venv
+    .odicto-files.json      size and SHA-256 of every staged file, without __pycache__
     .odicto-ready.json      written only after installation and hook-free checks
   releases/.trash-vX.Y.Z-HASH-ID/   a retired release, deleted after the lock is released
 ```
@@ -231,7 +265,7 @@ automatically migrated.
 
 Windows administrator tasks are named per managed home and invoke the stable
 `bin/odicto.ps1 admin-task` entry. They have no login trigger. A single owned
-Startup entry supplies login startup when enabled. Admin mode changes preserve
+shortcut in the Startup folder supplies login startup when enabled. Admin mode changes preserve
 that startup preference and leave the app stopped; use `odicto start` afterward.
 The supervisor retains the launch reservation until the exact child proves
 readiness, and cancels an unconfirmed child if its controlling pipe disappears.
@@ -266,15 +300,18 @@ ready flag, before the microphone clause) and `init` (`stage` and `reason`) in
 `dictation-health.json`; `stage` is `speech-download` while the speech model is not in the
 local cache. `odicto.py wait-ready --report-waiting` reads them for a verified owner (same
 pid, token, code root, heartbeat age and process checks as a ready owner). It prints
-`ODICTO-WAITING <state>` and exits 20 for `mic` and `speech`, or 21 for `speech-download`.
+`ODICTO-WAITING <state>` and exits 20 for `mic` and `speech`, 21 for `speech-download`, or
+22 for `hotkeys` (a shortcut cannot be bound, for example because another app uses the key).
 The manager accepts a state only when the exit code and the marker line agree; a dead probe,
 a timeout or any other code is `none`.
 
-- A start that follows an activation (an update) is strict. Only a fully ready owner counts;
-  anything else cancels the child and rolls back, as before. The admin launcher writes
-  `"strict": true` in `admin-request.json`, and the admin task reads it. A request without the
-  field is strict.
-- Any other start accepts `mic` and `speech` at once, and `speech-download` after 45 seconds
+- A start that follows an activation (an update) is strict. A ready owner counts, and so does an
+  owner that waits with `mic` or `speech-download`: a microphone that is not plugged in and a model
+  that is still downloading say nothing about the new release. Every other state rolls the update
+  back. That includes `hotkeys`: the old release held those keys a moment ago, so the new one is
+  suspect. The admin launcher passes `"strict": true` in `admin-request.json`, and the admin task
+  reads it. A request without the field is strict.
+- Any other start accepts `mic`, `speech` and `hotkeys` at once, and `speech-download` after 45 seconds
   (`DOWNLOAD_ACCEPT_SECONDS`; the admin launcher gives up at 70 seconds and Setup Save at 90).
   The hand-off is the same as for a ready owner (the `R` byte under `launch-intent.lock`, the
   admin `released` state). The command exits 0 and prints one line on stderr that says what the
@@ -301,8 +338,8 @@ Known limits:
 - On the start that updates from 1.5.0, the old manager supervises the new app. The rules above
   apply from the next start.
 - A start is strict only when the same command activated the release (`odicto start` with a due
-  update). After a separate `odicto update`, or an update that `odicto setup` applied, the next
-  start is not strict. Those starts never rolled back before this rule either; they now succeed
+  update, and `update --apply`). After a separate `odicto update`, or an update that `odicto setup` applied,
+  the next start is not strict. Those starts never rolled back before this rule either; they now succeed
   with a notice when Odicto waits for a microphone or its speech model. A marker for "this
   release has not had a fully ready start yet" would close the gap; it does not exist.
 - The download state covers the model constructor (download, then load). A load that hangs

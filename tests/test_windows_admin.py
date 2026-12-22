@@ -904,7 +904,7 @@ class TestSetupRestart(unittest.TestCase):
 
     def test_failed_elevated_restart_raises_and_kills_nothing(self):
         self.admin.return_value = 3
-        with self.assertRaisesRegex(RuntimeError, "exit code 3"):
+        with self.assertRaisesRegex(RuntimeError, "did not finish the administrator step"):
             self.setup_web.restart_odicto()
         self.kill.assert_not_called()
         self.spawn.assert_not_called()

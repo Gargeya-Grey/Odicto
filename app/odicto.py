@@ -165,6 +165,10 @@ def cmd_managed_setup(_args) -> int:
     def report_address(port: int, reused: bool) -> None:
         _managed_receipt("setup-reused" if reused else "setup-owned", setup_port=port)
 
+    # Set by `update --apply`: take the same port, for the page that waits there, and open no new tab.
+    reopen = os.environ.pop("ODICTO_SETUP_REOPEN", "")
+    if reopen:
+        os.environ["SETUP_PORT"] = reopen
     _managed_startup_guard()
     lease = StateLease(Path(_data_root()) / "setup.lock")
     reuse = setup_web.take_setup_lease(lease, int(os.getenv("SETUP_PORT", "8765")))
@@ -172,13 +176,14 @@ def cmd_managed_setup(_args) -> int:
         url, port = reuse
         if url:
             report_address(port, True)
-            with suppress(OSError, webbrowser.Error):
-                webbrowser.open(url)
+            if not reopen:
+                with suppress(OSError, webbrowser.Error):
+                    webbrowser.open(url)
             return 0
         print("This installation's Setup is busy; its existing page is not ready yet.", file=sys.stderr)
         return 1
     try:
-        setup_web._run_server(on_listening=report_address)
+        setup_web._run_server(open_browser=not reopen, on_listening=report_address, reopened=bool(reopen))
         return 0
     finally:
         lease.__exit__(None, None, None)
@@ -250,7 +255,7 @@ def _stop_processes() -> int:
 
 # `wait-ready --report-waiting` exits with these when a verified owner runs but is not ready.
 # No runtime produces them (3 is the Windows abort code). The marker line names the state.
-WAITING_EXIT_CODES = {"mic": 20, "speech": 20, "speech-download": 21}
+WAITING_EXIT_CODES = {"mic": 20, "speech": 20, "speech-download": 21, "hotkeys": 22}
 WAITING_MARKER = "ODICTO-WAITING"
 
 
@@ -261,8 +266,8 @@ def _waiting_state(health: dict) -> str | None:
     # An owner that says ready is never "waiting", even when this reader finds its heartbeat old.
     if init.get("reason") == "mic" or (health.get("initialized") is True and health.get("ready") is False):
         return "mic"
-    if init.get("reason") == "speech":
-        return "speech"
+    if init.get("reason") in ("speech", "hotkeys"):
+        return init["reason"]
     if init.get("stage") == "speech-download":
         return "speech-download"
     return None
@@ -272,8 +277,9 @@ def cmd_wait_ready(args) -> int:
     """Wait for the actual owner and microphone, not just an early PID file.
 
     Reading the heartbeat needs no elevation, so a normal process can wait for an elevated owner.
-    With --report-waiting, a verified owner that is not ready but waits for a microphone or its
-    speech model ends the wait too: it prints `ODICTO-WAITING <state>` and exits 20 or 21.
+    With --report-waiting, a verified owner that is not ready but waits for a microphone, its
+    speech model or a shortcut ends the wait too: it prints `ODICTO-WAITING <state>` and exits
+    with that state's code (WAITING_EXIT_CODES).
     """
     import psutil
     from platforms.base import is_odicto_command
@@ -326,7 +332,7 @@ def cmd_wait_ready(args) -> int:
 
 
 _STARTUP_NAMES = {"mic": "the microphone", "speech": "the speech model",
-                  "speech-download": "the speech model (downloading it)", "ai": "the AI engine",
+                  "speech-download": "the speech model (downloading it)",
                   "hotkeys": "the keyboard shortcuts"}
 
 
@@ -434,13 +440,18 @@ def cmd_version(_args) -> int:
     return 0
 
 
+def _start_at_sign_in(enabled: bool) -> int:
+    from pathlib import Path
+    from managed_autostart import switch
+
+    worked, message = switch(Path(os.environ["ODICTO_MANAGED_HOME"]), enabled)
+    print(message, file=sys.stdout if worked else sys.stderr)
+    return 0 if worked else 1
+
+
 def cmd_autostart(_args) -> int:
     if os.environ.get("ODICTO_MANAGED_HOME"):
-        from pathlib import Path
-        from managed_autostart import configure
-        configure(Path(os.environ["ODICTO_MANAGED_HOME"]), True)
-        print("Installed startup entry for the stable managed launcher.")
-        return 0
+        return _start_at_sign_in(True)
     main_py = _main_py()
     venv_py = _venv_python()
     if sys.platform == "darwin":
@@ -490,11 +501,7 @@ X-GNOME-Autostart-enabled=true
 
 def cmd_remove_autostart(_args) -> int:
     if os.environ.get("ODICTO_MANAGED_HOME"):
-        from pathlib import Path
-        from managed_autostart import configure
-        configure(Path(os.environ["ODICTO_MANAGED_HOME"]), False)
-        print("Removed this managed installation's startup entry.")
-        return 0
+        return _start_at_sign_in(False)
     if sys.platform == "darwin":
         plist = os.path.expanduser("~/Library/LaunchAgents/com.odicto.plist")
         subprocess.run(["launchctl", "unload", plist], check=False)

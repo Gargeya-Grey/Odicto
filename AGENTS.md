@@ -157,6 +157,13 @@ supplied it) with:
   caret worker, tail replacement or delayed clipboard restoration remains.
   Keyboard lib name for `` ` `` is `grave`.
   Avoid Alt chords (browser focus loss on Alt release).
+- **Shortcut rules live in `app/shortcuts.py`,** and nowhere else: which keys each system can bind, which
+  keys a shortcut may take, and the one sentence that says why not. Setup asks `refusals` (when a shortcut is
+  recorded, `POST /shortcuts/check`, and again at Save); the start asks `usable` once, in
+  `main.use_usable_shortcuts`, before anything reads a shortcut. A saved shortcut never stops the start: a
+  refused one takes its built-in default when that passes, else it is off, and Home says so
+  (`config.notice`, view `controls`) for a shortcut the user had chosen. A new key or backend needs a row in
+  `shortcuts.KEYS` that matches what the backend can bind (`tests/test_shortcuts.py`).
 - **Terminals are typed into, not pasted into.** No paste chord is universal
   (`Ctrl+V` on Windows Terminal/conhost, `Shift+Insert` on mintty/Git Bash,
   `Ctrl+Shift+V` on most Linux terminals, `Cmd+V` on macOS, and a TUI claims
@@ -172,6 +179,17 @@ supplied it) with:
   chord, so it must never raise. `TYPE_IN_TERMINAL=false` disables the whole
   path; `EXTRA_TERMINAL_APPS` adds a terminal the tables miss. Newlines are
   typed as-is, so a multi-line dictation into a shell runs each line.
+- **A start never ends on what a person can fix while Odicto runs.** The AI service is prepared after
+  dictation is ready (`DictationApp._prepare_ai`), and again at the next Ask AI or Polish while it has no
+  client; until then Ask AI gives the spoken words and a notice says why. Shortcuts that cannot be bound are
+  the waiting state `hotkeys` (exit 22, `init.detail` holds one sentence): every half-bound hook is removed
+  and Odicto tries again. A refused start prints `Cannot start Odicto [code]: <plain sentence>`, a broken
+  setting included; Setup shows that sentence.
+- **Home** (`renderStatus` in `assets/setup_template.html`): one hero state (ready, starting, waiting,
+  stopped, stopped by itself with `crashed_at`), at most one main button, a quiet Restart while Odicto runs
+  (`POST /restart`), one row per notice below the hero (`config.notice(code, message, view)`), and the leaf
+  shows the state (still unless Starting, Listening or Transcribing). An error message stays until closed.
+  Rendering the same state again writes nothing.
 - **STT is independent of `LLM_PROVIDER`:** `STT_PROVIDER=whisper|cohere|gemini|groq|openrouter|auto`
   (default `whisper`). The resolved provider **and model** are used for raw
   dictation and for AI mode. AI mode only adds the LLM on top of that transcript.
@@ -347,7 +365,9 @@ supplied it) with:
   value drifts from a default, when a known key is undocumented, or when the
   example documents a key the app does not read. Update both together.
 - **Prompt files:** `prompt.txt` is the private live prompt (gitignored). If it
-  is missing, `prompt.txt.example` is used. That example must match
+  is missing, or equals the standard prompt of any released version, `prompt.txt.example`
+  is used. Changing `DEFAULT_SYSTEM_PROMPT` means adding the old text's SHA-256 to
+  `config._OLDER_PROMPT_HASHES`. That example must match
   `DEFAULT_SYSTEM_PROMPT` in `config.py` byte-for-byte. Setup Save writes
   `prompt.txt` and sets `SYSTEM_PROMPT_FILE=prompt.txt` with `SYSTEM_PROMPT`
   empty. Do not store a second copy of the body in `.env`.
@@ -386,12 +406,19 @@ supplied it) with:
   Default routing is lowest-latency + no thinking (`OPENROUTER_PROVIDER_SORT=latency`,
   `OPENROUTER_REASONING_EFFORT=none`).
 - **Provider `none`:** raw dictation only; no LLM client; Ollama not started.
+- **A missing AI key never stops Odicto.** OpenRouter, Meta, Gemini or Groq without a key starts and
+  dictates; AI answers are off, Home says so (`config.notice`, view `connections`) and Save says the same.
 - macOS requires **Accessibility** and **Input Monitoring** permissions for
-  `pynput` global hooks and synthetic copy/paste.
+  `pynput` global hooks and synthetic copy/paste. In a managed install the small app
+  `~/Applications/Odicto.app` holds them, and `start`, `setup` and `restart` run inside it
+  (`tools/distribution/mac_app.py`). Never change its script or `Info.plist` without need: a new
+  `mac_app.VERSION` makes every person give all permissions again.
 - Linux uses rootless X11 grabs through python-xlib; Wayland fails preflight.
 - GPU: `WHISPER_DEVICE=auto` keeps **tiny/base on CPU** so login does not pay a
   ~1GB CUDA context for a 75MB model. Larger models (`small` and up) still try
-  CUDA first. Set `WHISPER_DEVICE=cuda` to keep the chosen model resident in
+  CUDA first. A card that does not load or decode is left for the processor; a chosen `cuda` then says so
+  on Home, and Setup offers Graphics card only when a background check finds an NVIDIA card (or it is the
+  saved choice). Set `WHISPER_DEVICE=cuda` to keep the chosen model resident in
   GPU memory from startup. That load runs one silent warmup so the first
   hotkey does not wait on CUDA kernel setup. macOS uses CPU (int8).
   faster-whisper has no Metal backend.
@@ -461,7 +488,7 @@ Tests isolate the lock with `ODICTO_HOOK_LOCK_SCOPE` (`tools/run_tests.py` sets 
 (default `openai/gpt-oss-20b`), separately from `GROQ_STT_MODEL`. The setup page
 offers an editable chat model and the shared saved key on Speech.
 `POLISH_HOTKEY=f8` requests polish separately from dictation. A blank disables it;
-an implicit default that conflicts with an existing shortcut is disabled safely.
+a default `F8` that another shortcut already uses is off, with no notice.
 `POLISH_MODEL` blank uses the selected AI model. Polish replaces the selection in place
 (one paste; Ctrl+Z undoes it), only when the window and the selected text are unchanged
 when the result arrives. It never touches AI memory.
@@ -503,6 +530,25 @@ CPU when its bounded CUDA probe fails, and always on macOS. `SAMPLE_RATE` must b
 - **Providers:** `http_clients.py` holds shared keep-alive clients with connect, read, write
   and pool timeouts. One shared Gemini client runs with SDK retries off. Groq and Gemini
   receive FLAC uploads; OpenRouter stays WAV.
+- **Save:** the page sends it with `fetch` and gets `{saved, message, kind, shortcuts}`. A refused Save
+  writes nothing (neither `.env` nor `prompt.txt`) and leaves the page as it was, with each reason under its
+  shortcut. An accepted one reloads the page on the same view, which then shows the message. A restart that
+  fails is one sentence with its reason; `restart_odicto` raises `RuntimeError` with that reason only.
+- **Start at sign-in (managed install):** off after an install. The switch on Home (`POST /autostart`),
+  `odicto autostart` and `odicto remove-autostart` all call `managed_autostart.switch`. An entry that Odicto did
+  not make is named and kept. Windows gets a minimised `.lnk`; a `.cmd` of an older release is replaced after a start.
+- **Icons (managed install, standard home only):** the install, and a start when they are missing, make the Mac app
+  or three Linux menu entries (`linux_menu.py`). An entry that the person changed or deleted stays so.
+- **A crash is not a stop.** A quit, a sign-out and a requested stop remove `data/dictation.pid`; a crash leaves it.
+  `tools/distribution/watch.py` (one per start) then starts Odicto again, at most three times in an hour, and Home
+  says when. New code that ends Odicto on purpose must remove that file (`DictationApp.remove_pid_file`).
+  Decisions for these three: `docs/engineering-notes.md`, "An icon, a start at sign-in, and a way back after a crash".
+- **Updates (managed install):** `update --apply` is the one operation that installs a waiting release
+  (Setup's **Install X and restart**, the tray's **Install update X**, and Setup's Start). Setup starts it
+  through `app/managed_updates.py` and closes itself; the page reloads when the new Setup answers. Save's
+  restart passes `--no-auto-updates` and never installs. After an update only `mic` and `speech-download`
+  count as started. Decisions: `docs/engineering-notes.md`, "Updates that need no second start". Never run
+  it on a machine that runs Odicto for real.
 - **Setup page:** each launch makes a CSRF token (`X-Odicto-Token` header or hidden field).
   The Host header is checked strictly. Bodies are capped at 1 MiB (411 no length, 400 bad
   length, 413 too large).

@@ -539,7 +539,7 @@ class TestTray(_QtCase):
 
     def test_menu_has_the_new_actions_and_keeps_setup_and_quit(self):
         _, hud = self._hud([])
-        texts = [a.text() for a in hud._tray_menu.actions() if not a.isSeparator()]
+        texts = [a.text() for a in hud._tray_menu.actions() if a.isVisible() and not a.isSeparator()]
         self.assertEqual(texts, ["Copy last dictation", "Recent dictations", "Speech engine", "Open log",
                                  "Setup…", "Quit Odicto"])
         hud._refresh_tray()

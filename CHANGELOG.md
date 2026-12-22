@@ -4,6 +4,21 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.15.0] - 2026-12-22
+
+- **Updates install with one button.** Odicto now looks for a new version while it runs and downloads it in the background. You then find it in the menu of the Odicto icon and on Setup's **Home** and **Updates** pages. Press **Install … and restart**: Odicto closes, installs it and opens again, and the Setup page comes back by itself. If the new version does not start, you keep the one you have, and Setup says so. The update to 1.15.0 itself still comes the old way, at the next start of Odicto with Setup closed.
+- **On a Mac, Odicto is now an app.** Press Command + Space, type `Odicto` and press Return. You need the Terminal only once, to install it. The first time you open the app, macOS asks for its permissions again, this time for Odicto itself.
+- **On Linux, Odicto is in your applications menu**, together with **Odicto Setup** and **Stop Odicto**.
+- **Start Odicto when you sign in.** Turn on **Start Odicto when I sign in** on Setup's **Home** page. On Windows, no black window opens any more when you sign in.
+- **Odicto comes back by itself.** When it stops on its own, it starts again within seconds, at most three times in an hour, and Home says when that was. Quit still means quit.
+- **Home says what is wrong and how to go on.** It names a shortcut that another app already uses, and Odicto keeps trying until that shortcut is free. You can dictate without an AI key, and also while the AI service cannot start. Restart has its own button. When Odicto cannot start, you read the reason in plain words, and the message stays until you close it.
+- **Setup checks a shortcut while you choose it.** It refuses one that would get in the way of typing, copying or pasting, and says why. A saved shortcut that cannot work no longer keeps Odicto from starting: Odicto uses the built-in one for now, or none, and Home names it. The recorder stops when you click somewhere else, change the page or press Save.
+- **Save keeps what you typed.** When something cannot be saved, Setup says what, and everything you typed stays on the page. **Discard** and **Reset** also work after a Save. If you never changed the AI prompt, you now get every new version of it.
+- **Running the installer again repairs Odicto** and keeps your settings. The `odicto` command also works when your Windows user name has an accent, such as José.
+- **A graphics card is used only when it works.** Otherwise Odicto uses the processor, and Setup offers the card only when it finds one.
+
+If you already use Odicto, the Mac app, the Linux menu entries and the restart by itself begin with the second start of this version.
+
 ## [1.14.0] - 2026-12-22
 
 - **Your text ends where you stop.** When a speech engine hears a few seconds of room noise, it can write a phrase that nobody said, such as "thank you for watching", even in another language. Odicto now ends a recording shortly after your last word, so that noise is gone before the engine hears it. When it is not sure that you have finished, for example when you whisper, it keeps everything. Whisper on your computer also writes much more of a long dictation that you whisper.

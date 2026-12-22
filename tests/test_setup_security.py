@@ -8,6 +8,7 @@ import subprocess
 import sys
 import os
 import re
+import shutil
 import tempfile
 import threading
 import unittest
@@ -15,6 +16,29 @@ from http.server import ThreadingHTTPServer
 from unittest import mock
 
 import setup_web
+from tests.test_setup_structure import run_node
+
+# The served page's own fetch, asked from Node. A request to another host is kept back and only looked at.
+_PAGE_FETCH = """
+var BASE = %s, ADDRESSES = %s, answers = {}, given_away = [];
+var location = { href: BASE + '/', origin: BASE };
+var document = { querySelector: function () { return { content: %s }; }, addEventListener: function () {} };
+var window = { fetch: function (url, options) {
+  url = new URL(url, BASE);
+  if (url.origin === BASE) return fetch(url, options);
+  if (new Headers(options.headers || {}).has('X-Odicto-Token')) given_away.push(url.href);
+  return Promise.resolve({ status: 0 });
+} };
+%s
+(async function () {
+  for (var address of ADDRESSES) answers[address] = (await window.fetch(address, { cache: 'no-store' })).status;
+  var model = new URLSearchParams({ model: 'llama3.2' });
+  answers.posted = (await window.fetch('/pull-ollama', { method: 'POST', body: model })).status;
+  await window.fetch('//elsewhere.example/updates');
+  await window.fetch('https://elsewhere.example/save', { method: 'POST', body: model });
+  console.log(JSON.stringify({ answers: answers, given_away: given_away }));
+})();
+"""
 
 
 class SetupSecurityTests(unittest.TestCase):
@@ -83,6 +107,21 @@ class SetupSecurityTests(unittest.TestCase):
         self.assertIsNotNone(m)
         self.assertEqual(m.group(1), b"test-token-abc")
 
+    @unittest.skipUnless(shutil.which("node"), "node not available for the JS checks")
+    def test_the_page_is_let_in_at_every_address_it_names_and_shows_its_token_to_no_other_host(self) -> None:
+        with mock.patch.object(setup_web, "check_update_status", return_value={"state": "current"}), \
+                mock.patch.object(setup_web, "runtime_status", return_value={}), \
+                mock.patch("openrouter_catalog.ensure_openrouter_catalog", return_value={}):
+            page = self._req("GET", "/")[1].decode("utf-8")
+            scripts = re.findall(r"<script>(.*?)</script>", page, re.S)
+            addresses = sorted(set(re.findall(r"'(/[a-z][a-z/-]*(?:\?[^'\s]*)?)'", max(scripts, key=len))))
+            seen = run_node(_PAGE_FETCH % (json.dumps(f"http://127.0.0.1:{self.port}"), json.dumps(addresses),
+                                           json.dumps(self.server.odicto_token),
+                                           next(script for script in scripts if "X-Odicto-Token" in script)))
+        self.assertLessEqual({"/updates", "/updates?again=1", "/updates/progress", "/status"}, set(addresses))
+        self.assertEqual({address: status for address, status in seen["answers"].items() if status == 403}, {})
+        self.assertEqual(seen["given_away"], [])
+
     def test_missing_or_wrong_token_forbidden_no_side_effect(self) -> None:
         for token in (None, "wrong", ""):
             for path in ("/save", "/reset", "/test", "/pull-ollama", "/updates"):
@@ -94,18 +133,16 @@ class SetupSecurityTests(unittest.TestCase):
 
     def test_update_uses_only_the_managed_launcher_and_ignores_form_arguments(self) -> None:
         with mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": self.tmp.name}), \
-                mock.patch.object(setup_web.subprocess, "run", return_value=subprocess.CompletedProcess(
-                    [], 0, stdout='{"version":"2.0.0","ready":true,"automatic":true,"blocked":false}')) as run:
+                mock.patch.object(setup_web.subprocess, "Popen", side_effect=OSError("stand-in")) as spawn:
             status, body = self._post("/updates", b"command=stop&launcher=other")
         self.assertEqual(status, 200)
-        self.assertIn("start Odicto from its usual launcher", json.loads(body)["message"])
-        self.assertEqual(run.call_args.args[0],
+        self.assertFalse(json.loads(body)["ok"])
+        self.assertEqual(spawn.call_args.args[0],
                          [sys.executable, os.path.join(self.tmp.name, "launcher.py"), "update", "--stage-only"])
-        self.assertTrue(run.call_args.kwargs["check"])
 
     def test_source_install_cannot_prepare_update(self) -> None:
         with mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": ""}), \
-                mock.patch.object(setup_web.subprocess, "run") as run:
+                mock.patch.object(setup_web.subprocess, "Popen") as run:
             status, body = self._post("/updates")
         self.assertEqual(status, 200)
         self.assertFalse(json.loads(body)["ok"])

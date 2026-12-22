@@ -7,6 +7,7 @@ shows the open page instead of starting another.
 
 from __future__ import annotations
 
+import contextlib
 import http.client
 import io
 import json
@@ -22,6 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 import setup_web
+from tests.test_setup_structure import functions, run_node
 
 TOKEN = "test-token-lifecycle"
 
@@ -84,8 +86,9 @@ class StatusRouteTests(_ServerCase):
         self.assertEqual(payload["version"], "9.9.9")
         self.assertEqual(
             set(payload), {"service", "version", "running", "ready", "state", "microphone", "admin",
-                           "install_id", "waiting_for", "permission", "mac_permissions_ready", "retiring",
-                           "speech_engine"}
+                           "install_id", "waiting_for", "waiting_detail", "permission",
+                           "mac_permissions_ready", "retiring", "speech_engine", "graphics_card", "notices",
+                           "crashed_at", "run", "update"}
         )
         self.assertEqual(payload["install_id"], setup_web._install_id())
 
@@ -166,8 +169,17 @@ class StartAndAdminRouteTests(_ServerCase):
             self.assertEqual((status, json.loads(body)["ok"]), (200, True))
             status, _, body = self._post("/admin-mode", b"enabled=true")
             self.assertEqual((status, json.loads(body)["enabled"]), (200, True))
-        start.assert_called_once_with()
+        start.assert_called_once_with(self.server.server_address[1])
         admin.assert_called_once_with(True)
+
+    def test_restart_answers_like_start_and_needs_the_token(self) -> None:
+        restart = mock.Mock(return_value={"ok": True, "message": "Odicto restarted."})
+        with mock.patch.object(setup_web, "restart_now", restart):
+            self.assertEqual(self._post("/restart", token="wrong")[0], 403)
+            restart.assert_not_called()
+            status, _, body = self._post("/restart")
+        self.assertEqual((status, json.loads(body)), (200, {"ok": True, "message": "Odicto restarted."}))
+        restart.assert_called_once_with()
 
     def test_start_and_admin_mode_refuse_without_the_token(self) -> None:
         start, admin = mock.Mock(), mock.Mock()
@@ -209,16 +221,51 @@ class StartOdictoTests(unittest.TestCase):
             result = setup_web.start_odicto()
         self.assertTrue(result["ok"], result)
         run.assert_called_once()
-        self.assertEqual(run.call_args.args[0][-3:], ["run", "--no-auto-updates", "start"])
+        self.assertEqual(run.call_args.args[0][-2:], ["run", "start"])
 
-    def test_managed_supervisor_failure_still_reports_failure(self) -> None:
+    def managed_start(self, code, printed=""):
+        def run(command, **kwargs):
+            kwargs["stderr"].write(printed.encode("utf-8"))
+            return types.SimpleNamespace(returncode=code)
         with mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": "/fake-managed"}), \
              mock.patch.object(setup_web.os.path, "isfile", return_value=True), \
-             mock.patch.object(setup_web.subprocess, "run", return_value=types.SimpleNamespace(returncode=3)), \
+             mock.patch.object(setup_web.subprocess, "run", side_effect=run), \
+             mock.patch.object(setup_web.sys, "stderr", io.StringIO()), \
              mock.patch("platforms.preflight.environment_problems", return_value=[]):
-            result = setup_web.start_odicto()
-        self.assertFalse(result["ok"])
-        self.assertIn("exit code 3", result["message"])
+            return setup_web.start_odicto()
+
+    def test_a_refused_start_shows_the_sentence_of_the_launcher(self) -> None:
+        printed = ("Cannot start Odicto [config]: Odicto cannot read one of the AI settings. "
+                   "Open Odicto Setup and check the AI page.\n"
+                   "Odicto exited during startup (code 2); see dictation.log.\n")
+        self.assertEqual(self.managed_start(2, printed), {
+            "ok": False, "message": "Odicto cannot read one of the AI settings. "
+                                    "Open Odicto Setup and check the AI page."})
+
+    def test_a_failed_start_without_a_reason_names_no_exit_code(self) -> None:
+        self.assertEqual(self.managed_start(1, "Odicto exited during startup (code 1).\n"),
+                         {"ok": False, "message": "Odicto did not start. Try again."})
+
+    def test_restart_says_what_happened_without_the_words_of_save(self) -> None:
+        saved = setup_web.RestartMessage
+        cases = (
+            (saved("Settings saved. Odicto is ready with the new settings.", started=True),
+             (True, "Odicto restarted.")),
+            (saved("Settings saved. Odicto is running and still downloads its speech model.", started=True),
+             (True, "Odicto is running and still downloads its speech model.")),
+            (saved("Settings saved. Odicto restarted, but it is not ready yet. "
+                   "Home shows when it is.", started=True),
+             (True, "Odicto restarted, but it is not ready yet. Home shows when it is.")),
+            (saved("Settings saved. Start Odicto with start_dictation.bat to apply them.", started=False),
+             (False, "This setup page runs as administrator. Start Odicto with start_dictation.bat.")),
+            (RuntimeError("the new start failed, so restart your computer"),
+             (False, "Odicto did not restart: the new start failed, so restart your computer.")),
+        )
+        for outcome, expected in cases:
+            with self.subTest(outcome=str(outcome)), \
+                    mock.patch.object(setup_web, "restart_odicto", side_effect=[outcome]):
+                answer = setup_web.restart_now()
+            self.assertEqual((answer["ok"], answer["message"]), expected)
 
     def test_start_result_does_not_depend_on_banner_wording(self) -> None:
         for started in (True, False):
@@ -257,12 +304,12 @@ class StartOdictoTests(unittest.TestCase):
 
     def test_a_raised_restart_failure_becomes_a_message(self) -> None:
         def boom():
-            raise RuntimeError("elevated Odicto restart failed (exit code 5)")
+            raise RuntimeError("the administrator setup is damaged, so install Odicto again")
 
         with mock.patch.object(setup_web, "restart_odicto", boom):
             result = setup_web.start_odicto()
-        self.assertFalse(result["ok"])
-        self.assertIn("exit code 5", result["message"])
+        self.assertEqual(result, {"ok": False, "message": "Odicto did not start: the administrator setup "
+                                                          "is damaged, so install Odicto again."})
 
 
 class AdminModeTests(unittest.TestCase):
@@ -371,12 +418,60 @@ class RuntimeStatusTests(unittest.TestCase):
         with mock.patch.object(setup_web, "_pid_alive", lambda pid: False):
             self.assertFalse(setup_web.runtime_status()["running"])
 
+    def test_only_an_owner_that_died_by_itself_reads_as_a_crash(self) -> None:
+        pid_file = Path(self.tmp.name, "dictation.pid")
+        cases = (
+            ("a crash leaves its pid file behind", "4321", 100.0, False, True),
+            ("a quit and a stop remove it", None, 100.0, False, False),
+            ("another start that never got ready", "4322", 100.0, False, False),
+            ("the computer restarted since", "4321", 300.0, False, False),
+            ("it hangs, but it lives", "4321", 100.0, True, False),
+        )
+        for name, pid, booted, alive, crashed in cases:
+            with self.subTest(name), mock.patch.object(setup_web, "_pid_alive", lambda pid: alive), \
+                    mock.patch("psutil.boot_time", return_value=booted):
+                pid_file.unlink(missing_ok=True)
+                if pid:
+                    pid_file.write_text(pid, encoding="ascii")
+                self._write(pid=4321, updated_at=200.0)
+                self.assertEqual(setup_web.runtime_status()["crashed_at"], 200.0 if crashed else None)
+
+    def test_an_odicto_that_came_back_says_when_the_last_one_crashed(self) -> None:
+        now = time.time()
+        for name, note, said in (
+            ("it runs", {"pid": os.getpid(), "crashed_at": now - 60}, True),
+            ("a later start by a person", {"pid": os.getpid() + 1, "crashed_at": now - 60}, False),
+            ("yesterday is over", {"pid": os.getpid(), "crashed_at": now - 25 * 3600}, False),
+            ("it did not come back", {"times": [now]}, False),
+        ):
+            with self.subTest(name):
+                Path(self.tmp.name, "restarted.json").write_text(json.dumps(note), encoding="utf-8")
+                self._write()
+                self.assertEqual(setup_web.runtime_status()["crashed_at"], now - 60 if said else None)
+
+    def test_a_running_owner_says_what_the_user_should_know(self) -> None:
+        said = [{"code": "shortcut", "message": "Polish is off.", "view": "controls"}]
+        self._write(notices=said)
+        self.assertEqual(setup_web.runtime_status()["notices"], said)
+        self._write()
+        self.assertEqual(setup_web.runtime_status()["notices"], [])
+
     def test_malformed_files_never_raise(self) -> None:
         path = os.path.join(self.tmp.name, "dictation-health.json")
         for text in ("not json", "[]", '{"pid": "1", "updated_at": "x"}', '{"pid": true, "updated_at": true}'):
             with open(path, "w", encoding="utf-8") as handle:
                 handle.write(text)
             self.assertFalse(setup_web.runtime_status()["running"], text)
+
+    def test_a_shortcut_wait_carries_the_sentence_of_the_owner(self) -> None:
+        self._write(init={"reason": "hotkeys", "detail": "Another app already uses F7."}, ready=False)
+        status = setup_web.runtime_status()
+        self.assertEqual((status["waiting_for"], status["waiting_detail"]),
+                         ("hotkeys", "Another app already uses F7."))
+        self._write(init={"reason": "mic", "detail": "Another app already uses F7."}, ready=False)
+        self.assertEqual(setup_web.runtime_status()["waiting_detail"], "")
+        self._write(init={"reason": "hotkeys", "detail": "x" * 500}, ready=False)
+        self.assertEqual(len(setup_web.runtime_status()["waiting_detail"]), 200)
 
     def test_status_reports_only_named_waits_from_a_fresh_owner(self) -> None:
         cases = (
@@ -415,6 +510,64 @@ class RuntimeStatusTests(unittest.TestCase):
             self.assertEqual(setup_web.runtime_status()["permission"]["message"], microphone.message)
             checks.return_value = []
             self.assertIsNone(setup_web.runtime_status()["permission"])
+
+    def _mac_setup(self, app: str, problems=()):
+        """A managed Setup on a Mac: started by a terminal (""), by the open Odicto app, or by one that has closed."""
+        from tools.distribution import mac_app
+
+        stack = contextlib.ExitStack()
+        self.addCleanup(stack.close)
+        for patcher in (mock.patch.object(setup_web.sys, "platform", "darwin"),
+                        mock.patch("platforms.preflight.environment_problems", return_value=list(problems)),
+                        mock.patch("platforms.preflight.macos_program", return_value="Odicto" if app else "Terminal"),
+                        mock.patch.object(mac_app, "inside", return_value=app == "inside"),
+                        mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": self.tmp.name,
+                                                     "ODICTO_MAC_APP": "4711" if app else ""})):
+            stack.enter_context(patcher)
+
+    def test_the_guide_names_the_entry_and_offers_a_command_only_to_a_terminal(self) -> None:
+        from platforms.preflight import Problem
+
+        missing = [Problem("error", "macos_input_monitoring", "Enable Input Monitoring.")]
+        for app, program, command, quit_and_reopen in (("", "Terminal", True, False), ("inside", "Odicto", False, True)):
+            with self.subTest(app=app):
+                self._mac_setup(app, missing)
+                permission = setup_web.runtime_status()["permission"]
+                self.assertEqual((permission["program"], "reopen" in permission, permission["quit_and_reopen"]),
+                                 (program, command, quit_and_reopen))
+
+    def test_a_setup_whose_app_has_closed_asks_for_nothing_and_still_starts_odicto(self) -> None:
+        """macOS closes the app for "Quit & Reopen". This Setup stays open, but macOS answers it for another program."""
+        from platforms.preflight import Problem
+
+        self._mac_setup("closed", [Problem("error", "macos_accessibility", "Enable Accessibility.")])
+        status = setup_web.runtime_status()
+        self.assertIsNone(status["permission"])
+        self.assertFalse(status["mac_permissions_ready"])
+        Path(self.tmp.name, "launcher.py").write_text("", encoding="utf-8")
+        for act, command in ((setup_web.start_odicto, "start"), (setup_web.restart_odicto, "restart")):
+            with self.subTest(command=command), mock.patch.object(
+                    setup_web.subprocess, "run", return_value=types.SimpleNamespace(returncode=0)) as run:
+                act()
+                self.assertEqual(run.call_args_list[0].args[0][-1], command)
+
+    def test_the_page_says_which_switch_to_turn_on(self) -> None:
+        shown = run_node("""
+          var fields = {}, SETUP_PERMISSION = null, HERO_VIEW = '', RESTARTING = false, STARTUP_WAIT_MESSAGES = {};
+          function el(id) { return fields[id] = fields[id] || { textContent: '', hidden: false, setAttribute() {},
+            hasAttribute() { return false; }, toggleAttribute() {} }; }
+          function leafPreviewSync() {} function renderNotices() {} function heroLeafState() {} function setHeroLeaf() {}
+        """ + functions("setStatusText", "setupActionLabel", "renderStatus") + """
+          function look(permission) {
+            renderStatus({ permission: permission, notices: [] });
+            return [el('permission_program').textContent, el('permission_quit').hidden, el('permission_reopen').hidden];
+          }
+          var ask = { code: 'macos_input_monitoring', label: 'Input Monitoring', message: '' };
+          console.log(JSON.stringify([
+            look(Object.assign({ program: 'Odicto', quit_and_reopen: true }, ask)),
+            look(Object.assign({ program: 'Terminal', quit_and_reopen: false, reopen: 'odicto setup' }, ask))]));
+        """)
+        self.assertEqual(shown, [["Odicto", False, True], ["Terminal", True, False]])
 
     def test_accessibility_grant_reaches_setup_without_restarting_the_server(self) -> None:
         from platforms import preflight

@@ -102,8 +102,7 @@ evidence folder outside it.
   bound to `$DATA/setup_serve.port` (it refuses to stand in for another Setup on that port), and opens no
   browser. Ready = `setup_serve.port` exists and `GET /` on that port answers 200. The server reads the template once: restart it after editing
   `assets/setup_template.html`, then reload the tab (the page token changes on every start).
-  A fresh `.venv` must come from `tools/distribution/requirements.lock`; plain `requirements.txt`
-  resolves newer libraries that break the suite.
+  A fresh `.venv` comes from `tools/distribution/requirements.lock`, the versions that a release installs.
 - **Models:** local speech models download to `~/.cache/huggingface` (the owner's, shared with dictation), not to `$DATA`. Start Setup with `HF_HOME=<scratch>` for any run that downloads or deletes a model (`features/local-models.md`), and delete that folder after.
 - **Doctor:** `<python> .agents/skills/verify-odicto/scripts/doctor.py --port 18765 --data-root "$DATA"`.
   Exit 0 means the pid this run wrote is the process listening on the recorded port, the page is this
@@ -111,8 +110,10 @@ evidence folder outside it.
 - **Drive:** T3 Code preview tools on `http://127.0.0.1:18765/#<view>` (`open: false`); set a file with
   `preview_act` `upload`, `selector: #sub_file`. Over HTTP, read the token from
   `<meta name="odicto-token">` and send it as `X-Odicto-Token`; `scripts/subtitles_journey.py` does this.
-- **Never press Start, Save, Reset or the admin switch** there: they launch or restart the dictation
-  app (Hard limits). Prove those with `tests/test_setup_*.py`.
+- **Never press Start, Save, Reset, the admin switch or the sign-in switch** there: they launch or restart the
+  dictation app or write a real startup entry (Hard limits). Prove those with `tests/test_setup_*.py`. The isolated
+  page hides the sign-in switch, because only a managed install has one. To look at it, show the row in the page:
+  `document.getElementById('sign_in_start').hidden = false`.
 - **Test audio:** on macOS `say -o speech.aiff "..."` then `afconvert -f m4af -d aac speech.aiff speech.m4a`.
   Never use a recording of someone else or private content.
 - **Evidence:** screenshots (`preview_snapshot` `save: true`), downloads (path from `preview_status`),

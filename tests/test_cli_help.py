@@ -45,7 +45,7 @@ class FakeManager:
     def bind_dependencies(self):
         pass
 
-    def run(self, command, *, automatic_updates=True):
+    def run(self, command, *, automatic_updates=True, install_waiting=False):
         type(self).ran.append((list(command), automatic_updates))
         return 0
 

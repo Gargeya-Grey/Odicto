@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from platforms import _x11
+from platforms.base import ShortcutTakenError
 
 
 def bitmap(*codes):
@@ -70,7 +71,7 @@ class TestX11Backend(unittest.TestCase):
     def test_grab_conflict_is_reported_and_partial_grabs_released(self):
         backend = self.fixture()
         backend.root.grab_key.side_effect = lambda *args, **kwargs: kwargs["onerror"](RuntimeError(), None)
-        with self.assertRaisesRegex(RuntimeError, "Another application owns"):
+        with self.assertRaisesRegex(ShortcutTakenError, "Another application owns"):
             backend.bind("f8", MagicMock(), True)
         backend.root.ungrab_key.assert_called_once_with(74, backend.X.AnyModifier)
         self.assertFalse(backend.handlers)

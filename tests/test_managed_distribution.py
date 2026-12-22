@@ -132,6 +132,8 @@ class TestManagedDistribution(unittest.TestCase):
         value = json.loads(capabilities.read_text())
         value["managed_admin_mode"] = True
         capabilities.write_text(json.dumps(value))
+        # The file list is taken as the release is staged, so it has to see this edit.
+        dist.atomic_json(directory / ".odicto-files.json", dist._release_files(directory))
         identity = hashlib.sha256(os.path.normcase(str(self.manager.home)).encode()).hexdigest()[:12]
         dist.atomic_json(self.manager.data / ".odicto-admin-enabled", {"schema": 1,
             "home": str(self.manager.home), "task": "Odicto-managed-" + identity})
@@ -146,7 +148,9 @@ exec(compile(Path(sys.argv[1]).read_bytes(), module.__file__, 'exec'), module.__
 module.sys = SimpleNamespace(platform='win32', stderr=sys.stderr, path=sys.path)
 def unexpected(*args, **kwargs):
     raise AssertionError('Repair must use the staged release without network, native dependencies or lifecycle actions')
-module.latest_release = unexpected
+def offline(*args, **kwargs):
+    raise OSError('fixture is offline')
+module.latest_release = offline
 module.Manager.bind_dependencies = unexpected
 module.subprocess.run = unexpected
 module.subprocess.Popen = unexpected
@@ -213,7 +217,7 @@ def verified():
     assert os.getpid()==supervisor
     calls.append(True)
     return 0
-def runtime(self, arguments, automatic_updates):
+def runtime(self, arguments, automatic_updates, install_waiting):
     assert arguments in (['stop'],['restart']) and not automatic_updates
     return verified()
 def unexpected(*args,**kwargs):
@@ -469,8 +473,61 @@ print('NATIVE DEPENDENCY PASS')
             code, repeated, err = self._update_output("--stage-only")
             self.assertEqual(code, 0, err)
             self.assertEqual(repeated, out)
+        # The second request asks for the latest tag and downloads nothing.
+        self.assertEqual(self.requests, requests + [dist.RELEASE_MANIFEST])
         self.assertEqual(self.manager.update(force_check=False)["version"], "v1.3.0")
-        self.assertEqual(self.requests, requests)
+        self.assertEqual(self.requests, requests + [dist.RELEASE_MANIFEST])
+
+    def test_stage_only_names_each_step_for_setup(self):
+        self.initial()
+        self.add_release("v1.3.0")
+        code, out, err = self._update_output("--stage-only")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(json.loads(out)["version"], "1.3.0")
+        self.assertEqual(err.splitlines(), ["ODICTO-STEP check", "ODICTO-STEP download", "ODICTO-STEP install"])
+
+    def test_stage_only_says_why_it_failed(self):
+        # Bug 30: Setup said "Could not prepare an update" for every cause.
+        self.initial()
+        self.add_release("v1.3.0")
+        working_fetch, working_install = self.manager.fetch, self.manager.installer
+
+        def no_connection(url, maximum):
+            raise urllib.error.URLError("fixture has no network")
+
+        def cut_off(url, maximum):
+            if url.endswith(".zip"):
+                raise ConnectionResetError("fixture connection dropped")
+            return working_fetch(url, maximum)
+
+        def disk_full(directory, environment):
+            raise OSError(28, "fixture disk is full")
+
+        def broken(directory, environment):
+            raise subprocess.CalledProcessError(1, ["uv"])
+
+        cases = (("offline", no_connection, working_install, None), ("offline", cut_off, working_install, None),
+                 ("space", working_fetch, disk_full, None), ("space", working_fetch, broken, 100 * 1024 * 1024),
+                 ("prepare", working_fetch, broken, None))
+        for reason, fetch, install, free in cases:
+            with self.subTest(reason=reason, free=free):
+                self.manager.fetch, self.manager.installer = fetch, install
+                disk = SimpleNamespace(free=free if free is not None else 50 * 1024 ** 3)
+                with patch.object(dist.shutil, "disk_usage", return_value=disk):
+                    code, out, err = self._update_output("--stage-only")
+                self.assertEqual((code, out), (1, ""))
+                self.assertIn(f"ODICTO-FAIL {reason}", err.splitlines())
+                self.assertEqual(self.manager.active()["version"], "v1.2.0")
+                # Setup sends the person to this file, so the cause has to be in it.
+                self.assertIn("Preparing an update failed: ", self.manager.update_log.read_text(encoding="utf-8"))
+                self.manager.update_log.unlink()
+
+    def test_stage_only_says_that_another_update_is_already_being_prepared(self):
+        self.initial()
+        with dist.file_lock(self.manager.home / "update.lock"):
+            code, _, err = self._update_output("--stage-only")
+        self.assertEqual(code, 1)
+        self.assertIn("ODICTO-FAIL busy", err.splitlines())
 
     def test_update_shows_steps_and_a_short_result(self):
         self.initial()
@@ -575,6 +632,114 @@ print('NATIVE DEPENDENCY PASS')
         active = self.manager.update(force_check=False)
         self.assertEqual(active["version"], "v1.3.0")
         self.assertEqual(self.requests, requests)
+
+    def waiting(self):
+        return self.manager._read_json(self.manager.home / "pending.json")["version"]
+
+    def test_a_newer_release_wins_over_an_older_one_that_waits(self):
+        # Bug 26: a download that waited for days hid every later release.
+        self.initial()
+        self.manager.stage(self.add_release("v1.3.0"))
+        self.add_release("v1.4.0")
+        self.assertEqual(self.manager.update(stage_only=True)["version"], "v1.4.0")
+        self.assertEqual(self.waiting(), "v1.4.0")
+        self.assertEqual(self.manager.update()["version"], "v1.4.0")
+
+    def test_without_a_connection_the_waiting_release_is_installed(self):
+        self.initial()
+        self.manager.stage(self.add_release("v1.3.0"))
+        self.manager.fetch = lambda url, maximum: (_ for _ in ()).throw(urllib.error.URLError("offline"))
+        self.assertEqual(self.manager.update()["version"], "v1.3.0")
+        self.assertIn("1.3.0", self.manager.update_log.read_text(encoding="utf-8"))
+
+    def test_a_newer_release_that_cannot_be_prepared_leaves_the_waiting_one(self):
+        self.initial()
+        self.manager.stage(self.add_release("v1.3.0"))
+        self.add_release("v1.4.0")
+
+        def broken(directory, environment):
+            raise dist.DistributionError("synthetic install failure")
+
+        self.manager.installer = broken
+        self.assertEqual(self.manager.update()["version"], "v1.3.0")
+
+    def test_the_background_check_replaces_an_older_waiting_release(self):
+        self.initial()
+        self.manager.stage(self.add_release("v1.3.0"))
+        self.add_release("v1.4.0")
+        self.manager._auto_stage()
+        self.assertEqual(self.waiting(), "v1.4.0")
+        self.assertEqual(self.manager.active()["version"], "v1.2.0")
+
+    def test_the_background_check_keeps_a_waiting_release_that_is_the_latest(self):
+        self.initial()
+        first = self.manager.stage(self.add_release("v1.3.0"))
+        self.manager._auto_stage()
+        self.assertEqual(self.manager._read_json(self.manager.home / "pending.json"), first)
+
+    def run_install(self):
+        """`odicto install`, as the installer runs it, with the machine-wide steps stood in."""
+        with patch.object(dist, "Manager", return_value=self.manager), \
+                patch.object(self.manager, "install_launchers"), \
+                patch.object(self.manager, "expose_command", return_value=self.manager.home / "bin/odicto"), \
+                patch.object(self.manager, "install_shortcuts", return_value=[]), \
+                patch.object(dist.sys, "stdout", new_callable=io.StringIO) as out, \
+                patch.object(dist.sys, "stderr", new_callable=io.StringIO) as err:
+            code = dist.main(["--home", str(self.manager.home), "install"])
+        self.assertEqual(code, 0, err.getvalue())
+        return out.getvalue()
+
+    def installed_with_a_part(self):
+        def install(directory, environment):
+            self.install(directory, environment)
+            (directory / ".venv" / "lib").mkdir()
+            (directory / ".venv" / "lib" / "part.py").write_text("PART = 1\n", encoding="utf-8")
+
+        self.manager.installer = install
+        first = self.initial()
+        self.manager.initialize_settings(first)
+        (self.manager.data / ".env").write_text("SYNTHETIC=mine\n", encoding="utf-8")
+        return first
+
+    def test_installing_again_leaves_a_complete_release_alone(self):
+        first = self.installed_with_a_part()
+        cache = self.manager.release_path(first) / ".venv" / "lib" / "__pycache__"
+        cache.mkdir()
+        (cache / "part.pyc").write_bytes(b"written when Python ran")
+        self.run_install()
+        self.assertEqual(self.manager.active()["directory"], first["directory"])
+        self.assertEqual(len(self.installed), 1)
+
+    def test_installing_again_puts_back_what_is_missing_or_damaged(self):
+        # Bug 3: a part was taken out, the installer said the version is active, and it was still gone.
+        damage = {
+            "a missing part": lambda folder: (folder / ".venv/lib/part.py").unlink(),
+            "a changed part of the same size": lambda folder: (folder / ".venv/lib/part.py").write_text(
+                "PART = 2\n", encoding="utf-8"),
+            "a release from before Odicto listed its files": lambda folder: (folder / ".odicto-files.json").unlink(),
+            "a lost ready record": lambda folder: (folder / ".odicto-ready.json").unlink(),
+            "a lost release folder": shutil.rmtree,
+        }
+        current = self.installed_with_a_part()
+        for name, harm in damage.items():
+            with self.subTest(name):
+                harm(self.manager.release_path(current))
+                self.assertIn("Odicto v1.2.0 is active.", self.run_install())
+                repaired = self.manager.active()
+                self.assertNotEqual(repaired["directory"], current["directory"])
+                folder = self.manager.release_path(repaired)
+                self.assertEqual((folder / ".venv/lib/part.py").read_text(encoding="utf-8"), "PART = 1\n")
+                self.assertNotIn(current["directory"], json.dumps(repaired))  # never the way back
+                self.assertEqual((self.manager.data / ".env").read_text(encoding="utf-8"), "SYNTHETIC=mine\n")
+                current = repaired
+
+    def test_a_repair_keeps_the_other_version_as_the_way_back(self):
+        first = self.installed_with_a_part()
+        second = self.manager.stage(self.add_release("v1.3.0"))
+        self.manager.activate(second)
+        (self.manager.release_path(second) / ".venv/lib/part.py").unlink()
+        self.run_install()
+        self.assertEqual(self.manager.rollback()["directory"], first["directory"])
 
     def test_interruption_before_pointer_replace_leaves_previous_version_active(self):
         old = self.initial()

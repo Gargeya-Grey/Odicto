@@ -1274,9 +1274,9 @@ Built on top of the verified backend without weakening any privacy, ownership, o
   capture keeps F7's clipboard behaviour (also when recovered through the tray and pasted via
   F9) and tries cloud failover before keeping audio. An empty or punctuation-only answer keeps
   the audio (`transcriber.has_words`). A Setup save keeps a blank `RECOVER_HOTKEY` or `CANCEL_HOTKEY`
-  blank. `effective_recover_hotkey()` checks legacy `AI_MODIFIER` when `AI_HOTKEY` is blank,
-  requires a function key when unmodified, and leaves dictation bound if the OS rejects the
-  shortcut.
+  blank. The recovery key follows the rules of every shortcut (`app/shortcuts.py`), counts the legacy
+  `AI_MODIFIER` when `AI_HOTKEY` is blank, gives way to every other shortcut, and leaves dictation bound
+  if the OS rejects it.
 - **Limits.** Kept audio dies with the process, and a Setup save restarts Odicto, so a rejected
   key cannot be fixed without losing kept words (the card says so). A cloud choice with no saved
   key still resolves to local Whisper (a setup gap, not a failure). AI mode is not rerun on
@@ -1554,3 +1554,205 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
 - **A normal click opens the menu** on Windows and Linux. Before, only a right click did (macOS opens it by itself).
 - **Rejected.** One more global shortcut (one more key to learn and to clash). A switch that restarts Odicto (it
   loses the kept speech and takes seconds). Rows for engines without a key (a choice that would fail).
+
+## One shortcut check, and a Save that keeps what was typed (December, v1.15.0)
+
+- **Field faults.** Setup accepted shortcuts that stopped typing (`G` for Polish), the start refused some
+  that Setup had saved and then did not run, the recorder stayed on and took the next key typed anywhere, a
+  refused Save reloaded the page and lost what was typed, and a Save froze the standard AI prompt as a
+  private copy.
+
+### Shortcuts
+
+- **One module, three callers.** `app/shortcuts.py` answers the recorder (`POST /shortcuts/check`), Save and
+  the start. The checks that lived in `Config` are gone, except `validate_hotkey_pair`, which a frozen test
+  still calls.
+- **Rules.** A key that types, edits or moves needs Ctrl, Alt or Win (Cmd). Shift alone is not enough:
+  `Shift+A` is a capital letter. `F1` to `F24` may stand alone, except for Dictate and Ask AI. Ctrl or Cmd
+  alone with A, C, S, V, X or Z stays with every app. A lone modifier is refused (rejected: allowing
+  `right ctrl` for Live, because it takes that key from every app). A chord of modifiers only, such as
+  `Ctrl+Win`, stays allowed. A letter of another layout is allowed, because it is a key on that keyboard.
+- **The key table is per system,** taken from what each backend binds. Linux learned the names of the sign
+  keys and of Page Up and Page Down. The plus key is stored as `plus`, because `+` joins the keys of a chord.
+- **A start never fails for a shortcut.** A refused one takes its built-in default, else it is off. Fallbacks
+  are given after every accepted value has its key, so a fallback never takes a key the user chose.
+- **Who gives way.** Keys go in one order (Dictate, Ask AI, Live, Polish, Bring back speech, then the three
+  fixed keys), with two exceptions that keep working setups working: a Polish the user did not choose gives
+  way to the fixed keys, and Bring back speech gives way to all. So `CANCEL_HOTKEY=f8` still cancels.
+- **Chosen means different from the default,** not present in `.env`, because the template writes every key.
+  A shortcut nobody chose changes without a notice.
+- **The page shows the saved value when the user chose it,** else what is bound, so a row never shows a key
+  that nobody set and that does nothing.
+- **The recorder** stops on a click elsewhere, a change of view, Save, a page that loses focus, and after 8 s.
+  It still cannot record a chord of modifiers only; a saved one stays.
+
+### Save
+
+- **Save goes by `fetch`** and answers JSON. A refused Save writes nothing and changes nothing on the page. An
+  accepted one reloads the same view; the message waits in `sessionStorage`. Rejected: keeping the form post
+  and filling the page again from the server, which needs every field, secrets included, to come back.
+- **Fixed keys keep their key at Save,** so the row that can be changed is the one named.
+- **A missing AI key turns AI answers off** for OpenRouter, Meta, Gemini and Groq alike, and Save restarts.
+  Before, OpenRouter without a key kept Odicto from starting, so dictation was lost with it.
+- **The standard prompt is compared with LF line ends,** and the SHA-256 of each older standard prompt is
+  listed. A `prompt.txt` equal to any of them counts as not changed, for reading and at the next Save.
+- **A failed restart is one sentence with its reason,** and `restart_odicto` raises the reason only, so no
+  caller can say "Settings saved" twice. A new copy that did not start is shown as an error.
+
+## Updates that need no second start (December, v1.15.0)
+
+A person who installed with one click must get an update without a terminal. Before, a downloaded release
+waited for a start from outside Setup (Setup's own lock refused it), and nothing said so.
+
+- **One operation installs.** `launcher.py update --apply` waits up to 30 s for Setup to close, stops Odicto,
+  then activates and starts through the same code as `run(["start"])`, with the same rollback. Setup and the
+  tray both start it as their own process, so it outlives whoever asked. `apply.lock` lets one run at a time;
+  the second one leaves and the first one reports. `manager.lock`, the launch lock, `setup.lock` and the
+  instance lock still guard the activation itself. It leaves `update-result.json` (version, ok, one sentence,
+  time), which Setup shows once and then deletes. The tray only reads it, and shows a failure once.
+  Rejected: activating from inside Setup (it holds the lock that activation takes) or from the running app
+  (it holds the other one).
+- **It installs what the user asked for.** It takes the waiting release when automatic updates are off and
+  when that version was rolled back before. Success clears `blocked_version`; a failure sets it as at every
+  start. The tray does not offer a rolled-back release; Setup does, with "Try again".
+- **The manager that runs the operation is the installed one.** So the rules below apply to updates made
+  from the first release that has them.
+- **Setup closes itself and comes back.** The route answers, then shuts the server down. The operation opens
+  Setup on the same port without a second tab. The page asks `/status` every two seconds and reloads when the
+  run id changes (the new server has a new page token). After three minutes it says how to open Setup. A
+  Setup opened this way waits five minutes for its page.
+- **The download stays one request.** `POST /updates` returns when the release is ready, and the page asks
+  `GET /updates/progress` for the step meanwhile. `update --stage-only` names its steps and its reason for a
+  failure on stderr; Setup owns the words. Rejected: a background job with its own state, for one button.
+- **Start installs the waiting release** (with automatic updates on and no rollback), because Start from the
+  menu does. With unsaved changes on the page it only starts, so a restart never loses them. Save's restart
+  still passes `--no-auto-updates`.
+- **After an update, `mic` and `speech-download` count as started**, nothing else. An unplugged microphone and
+  a model that is still downloading say nothing about the new release. `speech` (the model did not load) does.
+- **The newest release wins**, also over one that already waits. Without a connection the waiting one is used.
+- **A release proves its files.** Staging writes `.odicto-files.json` (path, size and SHA-256 of every file,
+  except `__pycache__`). `odicto install` installs the same version again, in a new folder, when a file is
+  missing or changed, or when the release has no list. The damaged folder is never kept as the way back.
+  Rejected: repairing in place (a half repair looks like a good release).
+- **The running app looks for updates.** Every hour of wall-clock time it starts
+  `update --automatic-stage`, which decides itself whether a check is due (every eight hours). Rejected:
+  reading `automatic-check.json` in the app, a second copy of the manager's rule.
+- **Windows command files stay readable.** Windows PowerShell 5.1 reads a script without a byte order mark in
+  the old code page, and `cmd.exe` reads a batch file in the console's code page. So `bin\odicto.ps1` finds the
+  private uv from its own folder (a uv from `PATH` with a letter outside ASCII is written with a byte order
+  mark), and `%USERPROFILE%\.local\bin\odicto.cmd` names the launcher by the way from its own folder (`%~dp0`).
+  When that way still has such a letter, the command is not added and the installer says so. Rejected:
+  `chcp 65001` (it changes the user's console for good).
+- **Proof.** `tools/ci_install_restart_check.py` asks Setup for Restart and for Install and restart in two staged
+  releases, ends Odicto as a crash does, and stops it. CI runs it with real processes on all three systems. Only
+  the dictation is a stand-in, because a CI machine has no microphone and gives no permissions. The page has no
+  part in it. `tests/test_setup_security.py` asks every address that the page names through the page's own `fetch`,
+  because the page once showed no token at two of them.
+
+## A start that says what is wrong, and a Home that shows it (December, v1.15.0)
+
+A person who installed with one click reads no log. Bugs 52, 53, 60, 62 and 63.
+
+### The start
+
+- **The AI service is not a start-up step.** It was step three of four, retried with backoff, so a
+  stopped Ollama or a wrong setting kept dictation off. `_prepare_ai` now runs after "ready", and
+  again at the next Ask AI or Polish while there is no client. Rejected: a background retry loop (it
+  asks a slow or wrong service again and again when nobody wants AI); the step with a time limit (it
+  still delays "ready"). Ollama is not started twice while the process we started still runs.
+- **Ask AI without a client keeps a highlighted selection.** The words are an instruction about that
+  text, so pasting them over it would destroy it. Without a selection the spoken words are pasted, as
+  when the AI does not answer.
+- **Shortcuts that cannot be bound are a waiting state** (`hotkeys`, exit 22), like a missing
+  microphone. Every hook that did bind is removed before the next try, so no half set ever works.
+  The sentence is made where the error is caught, because only there is the chord known. The health
+  file carries `detail` only for this state.
+- **Every refused start prints `Cannot start Odicto [code]:`.** The manager already reads that line.
+  A broken setting names the page that holds it, not the key in `.env`.
+- **Start, Save and Restart run the launcher in one place** (`_run_launcher`), so all three can show the
+  reason it prints. It reads the output from a temporary file, not from pipes: the app that starts
+  inherits the handles, so reading a pipe to its end would wait until Odicto quits.
+- **Restart from Home is the restart that Save does.** `restart_odicto` raises only a reason, and each
+  button puts its own sentence around it. Rejected: a second restart path to keep in step.
+
+### Home
+
+- **One state, at most one main button.** Restart is quiet, because a running Odicto needs nothing.
+  A crash is shown with its time, and the date when it was not today.
+- **The same state again writes nothing.** The page polls every few seconds; a rewrite would move the
+  focus and make a screen reader repeat itself. Notice rows are rebuilt only when the list changes.
+- **The leaf shows the state** (it was always "Listening"). It moves only while something happens;
+  off is dim. Rejected: a leaf that is identity only (bug 60); motion in the ready state (movement
+  with no news, and a frame loop while the page sits open).
+- **An error message stays until it is closed.** 7 s was too short to read and act on. The same error
+  again is one message. Esc closes the newest, unless a dialog, a menu or a recorder owns Esc.
+
+### The graphics card
+
+- **A saved `cuda` never stops the start.** It was a `RuntimeError` that the start retried for ever.
+  No driver, a model that does not load, and a failed first decode (the usual missing CUDA library,
+  which only shows there) all end on the processor, with a notice. `auto` falls back the same way and
+  says nothing, because `auto` leaves the device to Odicto.
+- **Setup offers Graphics card only after a check found one.** The check is the existing
+  out-of-process probe, run in the background once per Setup, so no page waits for it; the page learns
+  the answer from `/status`. A saved `cuda` stays in the list so it can be changed. A Mac is not
+  asked. Rejected: probing while the page renders (seconds on a cold computer).
+
+## An icon, a start at sign-in, and a way back after a crash (December, v1.15.0)
+
+A person who installed with one line had a command and no icon. macOS gave the permissions to "Terminal", and
+the start at sign-in ran as a helper named `uv` that had none of them. Bugs 1, 5 and 16 to 21.
+
+### The Mac app
+
+- **macOS gives a permission to the app that started a program,** and shows that app in System Settings. So
+  `~/Applications/Odicto.app` starts everything: one name, one icon, one set of permissions.
+- **Commands go through it.** `start`, `setup` and `restart` from a terminal, at sign-in or from a Setup whose app
+  has closed leave a request file, open the app, and show the output and the exit code of what ran there
+  (`mac_app.forward` and `serve`). A terminal that already has both keyboard permissions runs them itself, so
+  nobody who used Odicto before must give a permission again.
+- **It is built on the Mac** with `osacompile` and `codesign`, two programs of macOS itself. The same source gives
+  the same signature on every Mac. macOS ties the permissions to it, so an update of Odicto never builds the app
+  again. Only a new `mac_app.VERSION` does, and it costs every person three clicks. Rejected: a notarised app
+  with an installer (a paid developer account); a Python bundle made with each release (new permissions with
+  every update).
+- **The app has no window and closes by itself.** Every 30 s it looks whether a program of this home runs.
+- **Only the standard home has an app,** because the app finds the install through `$HOME`. An app of somebody else
+  with this name is kept.
+- **Proof.** `tools/ci_mac_app_check.py` opens the real app with a stand-in Odicto, on CI and on any Mac. It asks
+  for no permission. Real consent dialogs need a person.
+
+### The Linux menu
+
+- **Three entries, the same three as on Windows** (`manager.SHORTCUTS`). Each runs one command of the stable
+  launcher, so an update never touches them.
+- **Made together and only once.** `odicto.desktop` is written last. While it is there nothing is made or repaired,
+  so an entry that the person changed or deleted stays so. Rejected: an owner mark in each file and a repair at
+  every start, for files whose content never changes.
+- **Only for the standard home,** so a second install never takes the entries of the first.
+
+### The start at sign-in
+
+- **One switch on Home and two commands, one function** (`managed_autostart.switch`), so all three say the same
+  sentence. It is off after an install. Rejected: on by default, because nobody asked for it.
+- **Windows gets a minimised shortcut.** The `.cmd` file of older releases opened a black window at every sign-in
+  until Odicto was ready. The first start that the manager of 1.15.0 runs replaces it, when it is on and still the
+  file that Odicto wrote.
+- **A shortcut belongs to Odicto by its path in the receipt, not by its hash,** because Windows writes its own
+  details into it. Every other entry is compared by hash, and a Linux entry also by its command, because the
+  startup settings of a desktop write into the file.
+- **The switch shows what the computer will do.** Task Manager and the startup settings of a Linux desktop can
+  turn the entry off, and the switch reads both. Turning it on removes the mark of Task Manager.
+
+### Odicto comes back after a crash
+
+- **`data/dictation.pid` tells a crash from a stop.** A quit and a sign-out remove it, and a requested stop
+  removes it after the process has ended. A crash leaves it.
+- **One small watcher for each start** (`tools/distribution/watch.py`, about 17 MB). It looks every 3 s whether
+  the process lives, waits 3 s for a stop to finish, and starts Odicto as the icon does, without an update. After
+  three starts in an hour it leaves Odicto off. `data/restarted.json` lets Home say for a day when it happened.
+- **A second watcher is harmless.** The start takes the locks, so one of the two gets "another copy runs" and ends.
+- **Known limits.** Ending Odicto in Task Manager or Activity Monitor counts as a crash. When a Linux session ends
+  the X server first, Odicto cannot remove the file, and Home may name a stop that was a sign-out.
+- **Rejected.** launchd's KeepAlive, a systemd unit and a Windows service: three systems that also bring Odicto back
+  after the person stopped it. A guard inside the app, because the crash takes it along.

@@ -1,3 +1,4 @@
+import hashlib
 import os
 import re
 import unicodedata
@@ -31,6 +32,36 @@ CONFIG_WARNINGS: list[str] = []
 def _warn_config(message: str) -> None:
     CONFIG_WARNINGS.append(message)
     print(f"Warning: {message}", flush=True)
+
+
+# What the user should know about this start. Setup's Home shows it while Odicto runs.
+NOTICES: list[dict] = []
+
+
+# The setting that holds each AI service's key, and the service's name.
+_AI_KEYS = {"meta": ("META_API_KEY", "Meta"), "openrouter": ("OPENROUTER_API_KEY", "OpenRouter"),
+            "groq": ("GROQ_API_KEY", "Groq"), "gemini": ("GEMINI_API_KEY", "Gemini")}
+
+
+def ai_key_setting(provider: str) -> str:
+    """The setting that holds this AI service's key; "" when it needs none."""
+    return _AI_KEYS.get(provider, ("", ""))[0]
+
+
+def ai_off_sentence(provider: str) -> str:
+    return f"AI answers are off until you add your {_AI_KEYS[provider][1]} key."
+
+
+def notice(code: str, message: str, view: str = "") -> None:
+    """Say one or two plain sentences on Home. ``view`` names the Setup view that fixes it, for its button."""
+    entry = {"code": code, "message": message, "view": view}
+    if entry not in NOTICES:
+        NOTICES.append(entry)
+
+
+def clear_notice(code: str) -> None:
+    """Take back the notices of ``code``: what they said is not true any more."""
+    NOTICES[:] = [entry for entry in NOTICES if entry["code"] != code]
 
 
 def _parse_env_number(name: str, kind):
@@ -266,7 +297,6 @@ def _present(key: str) -> bool:
 # once here because load_dotenv(ROOT / ".env", override=True) above has already merged .env
 # into os.environ.
 _PRESENT_AT_IMPORT: frozenset = frozenset(k for k in ENV_DEFAULTS if _present(k))
-_POLISH_HOTKEY_EXPLICIT_AT_IMPORT = "POLISH_HOTKEY" in os.environ
 
 # Import-time snapshot of resolved class attributes, filled right after the
 # Config class body (see below). Resolvers treat "attribute differs from its
@@ -364,6 +394,21 @@ PROMPT_EXAMPLE_NAME = "prompt.txt.example"
 
 def _prompt_dir() -> str:
     return str(DATA_ROOT)
+
+
+# SHA-256 of the standard prompts Odicto shipped before the one above (LF line ends, no outer
+# white space). Add the old one here whenever DEFAULT_SYSTEM_PROMPT changes.
+_OLDER_PROMPT_HASHES = frozenset({
+    "1eab04753f186a776536e49e12fbd5720584bc1cf7f17223f8e962f69f1759bf",
+    "c2b93736a1f5de5b56c831aa21f2480d20e0e5ee74199a967db00540195691a7",
+})
+
+
+def is_standard_prompt(text: str) -> bool:
+    """True for a standard prompt of any version, so a saved copy of it is not the user's change."""
+    body = (text or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    return (body == DEFAULT_SYSTEM_PROMPT.strip()
+            or hashlib.sha256(body.encode("utf-8")).hexdigest() in _OLDER_PROMPT_HASHES)
 
 
 def _read_utf8_prompt(path: str) -> str:
@@ -464,9 +509,12 @@ def parse_hold_hotkey(hotkey: str) -> Tuple[Tuple[str, ...], str]:
         "ctrl+`"           -> (("ctrl",), "grave")
         "scroll lock"      -> ((), "scroll lock")
     """
+    text = hotkey.strip()
+    if text == "+" or re.search(r"\+\s*\+$", text):
+        text = text[:-1] + "plus"  # the + key itself, not one more separator
     parts = [
         normalize_key_name(p)
-        for p in re.split(r"\s*\+\s*", hotkey.strip())
+        for p in re.split(r"\s*\+\s*", text)
         if p.strip()
     ]
     if not parts:
@@ -1027,100 +1075,15 @@ class Config:
         locales = [spoken_languages.gemini_locale(word) for word in cls._language_words()]
         return list(dict.fromkeys(locales)) if all(locales) else []
 
-    @staticmethod
-    def validate_polish_hotkey(value, *reserved):
-        if not value:
-            return
-        modifiers, primary = parse_hold_hotkey(value)
-        normalized = {normalize_modifier_name(modifier) for modifier in modifiers}
-        for modifier in normalized:
-            if modifier.startswith("left ") and "right " + modifier[5:] in normalized:
-                raise ValueError("Polish shortcut cannot require both exclusive modifier sides")
-        reserved_keys = [parse_hold_hotkey(key)[1] for key in reserved if key]
-        if primary in reserved_keys:
-            raise ValueError("Polish shortcut must use a different primary key from other shortcuts")
-
-    @staticmethod
-    def validate_live_hotkey(value, *reserved):
-        if not value:
-            return
-        modifiers, primary = parse_hold_hotkey(value)
-        normalized = {normalize_modifier_name(modifier) for modifier in modifiers}
-        for modifier in normalized:
-            if modifier.startswith("left ") and "right " + modifier[5:] in normalized:
-                raise ValueError("Live shortcut cannot require both exclusive modifier sides")
-        if not normalized and (len(primary) == 1 or primary == "grave"):
-            raise ValueError(
-                f"LIVE_HOTKEY '{value}' needs at least one modifier for a character key "
-                "(a bare character key would be blocked from normal typing)."
-            )
-        reserved_keys = [parse_hold_hotkey(key)[1] for key in reserved if key]
-        if primary in reserved_keys:
-            raise ValueError("Live shortcut must use a different primary key from other shortcuts")
-
-    @staticmethod
-    def resolve_polish_hotkey(value, *reserved, explicit=True):
-        try:
-            Config.validate_polish_hotkey(value, *reserved)
-        except ValueError:
-            if explicit:
-                raise
-            return ""
-        return value
-
-    @staticmethod
-    def validate_recover_hotkey(value: str, *reserved: str) -> None:
-        """Raise ValueError when a recovery shortcut is invalid, a bare typing key, or conflicts."""
-        value = (value or "").strip().lower()
-        if not value:
-            return
-        modifiers, primary = parse_hold_hotkey(value)
-        for modifier in modifiers:
-            normalize_modifier_name(modifier)  # raises for an unknown modifier
-        # Without a modifier only a function key: any other key (a letter, space, enter, an
-        # arrow) is part of normal typing, and the hook would swallow it.
-        if not modifiers and not re.fullmatch(r"f([1-9]|1[0-9]|2[0-4])", primary):
-            raise ValueError(
-                f"Recovery shortcut '{value}' needs a modifier or a function key (F1-F24)."
-            )
-        taken = {parse_hold_hotkey(key)[1] for key in reserved if key}
-        if primary in taken:
-            raise ValueError(
-                f"Recovery shortcut '{value}' shares its key with another Odicto shortcut."
-            )
-
     @classmethod
-    def effective_recover_hotkey(cls) -> str:
-        """RECOVER_HOTKEY, or "" when it is blank, invalid or shares a primary key with another shortcut."""
-        value = cls.RECOVER_HOTKEY
-        if not value:
-            return ""
-        others = [cls.HOTKEY, cls.AI_HOTKEY, cls.LIVE_HOTKEY, cls.RESET_CONTEXT_HOTKEY,
-                  cls.CANCEL_HOTKEY, cls.POLISH_HOTKEY, *cls.CTRL_KEEP_CONTEXT_KEYS]
-        if not cls.AI_HOTKEY and cls.AI_MODIFIER:
-            others.append(cls.AI_MODIFIER)
-        try:
-            cls.validate_recover_hotkey(value, *others)
-            return value
-        except ValueError:
-            pass
-        warning = f"RECOVER_HOTKEY '{value}' is invalid or already bound; the recovery key is disabled."
-        if warning not in cls.CONFIG_WARNINGS:
-            _warn_config(warning)
-        return ""
+    def shortcut_values(cls) -> dict:
+        """Every shortcut setting as text, for the checks in ``shortcuts``."""
+        import shortcuts
 
-    @classmethod
-    def effective_polish_hotkey(cls):
-        explicit = (_POLISH_HOTKEY_EXPLICIT_AT_IMPORT or
-                    cls.POLISH_HOTKEY != _IMPORT_SNAPSHOT.get("POLISH_HOTKEY", cls.POLISH_HOTKEY))
-        resolved = cls.resolve_polish_hotkey(cls.POLISH_HOTKEY, cls.HOTKEY,
-            cls.LIVE_HOTKEY, cls.RESET_CONTEXT_HOTKEY, cls.CANCEL_HOTKEY,
-            *cls.CTRL_KEEP_CONTEXT_KEYS, explicit=explicit)
-        if cls.POLISH_HOTKEY and not resolved:
-            warning = "POLISH_HOTKEY default conflicts with an existing shortcut; selection polish disabled."
-            if warning not in cls.CONFIG_WARNINGS:
-                _warn_config(warning)
-        return resolved
+        values = {name: getattr(cls, name) for name in shortcuts.FIELDS}
+        values["CTRL_KEEP_CONTEXT_KEYS"] = ",".join(cls.CTRL_KEEP_CONTEXT_KEYS)
+        values["AI_MODIFIER"] = cls.AI_MODIFIER
+        return values
 
     @classmethod
     def speech_vocabulary_prompt(cls) -> str:
@@ -1151,22 +1114,24 @@ class Config:
     @classmethod
     def prompt_source_label(cls) -> str:
         """Where the live AI prompt is coming from (for setup + `odicto config`)."""
-        if _read_utf8_prompt(prompt_live_path()):
+        live = _read_utf8_prompt(prompt_live_path())
+        if live and not is_standard_prompt(live):
             return "prompt.txt"
         file_ref = (cls.SYSTEM_PROMPT_FILE or "").strip()
         if file_ref and file_ref.replace("\\", "/") not in (
             PROMPT_LIVE_NAME,
             f"./{PROMPT_LIVE_NAME}",
         ):
-            if _read_utf8_prompt(
+            referenced = _read_utf8_prompt(
                 file_ref
                 if os.path.isabs(file_ref)
                 else os.path.join(_prompt_dir(), file_ref)
-            ):
+            )
+            if referenced and not is_standard_prompt(referenced):
                 return f".env (SYSTEM_PROMPT_FILE={file_ref})"
         if cls._explicit("SYSTEM_PROMPT", ("SYSTEM_PROMPT",)):
             raw = (cls.SYSTEM_PROMPT or "").strip()
-            if raw and raw != DEFAULT_SYSTEM_PROMPT.strip():
+            if raw and not is_standard_prompt(raw):
                 return ".env (SYSTEM_PROMPT)"
         if _read_utf8_prompt(prompt_example_path()):
             return "prompt.txt.example"
@@ -1182,7 +1147,7 @@ class Config:
         when ``prompt.txt`` is absent, until the next setup Save migrates them.
         """
         live = _read_utf8_prompt(prompt_live_path())
-        if live:
+        if live and not is_standard_prompt(live):
             return live
 
         file_ref = (cls.SYSTEM_PROMPT_FILE or "").strip()
@@ -1194,7 +1159,7 @@ class Config:
                 else os.path.join(_prompt_dir(), file_ref)
             )
             legacy = _read_utf8_prompt(path)
-            if legacy:
+            if legacy and not is_standard_prompt(legacy):
                 print(
                     f"Notice: using SYSTEM_PROMPT_FILE '{file_ref}'. "
                     f"Save setup to move this into {PROMPT_LIVE_NAME}.",
@@ -1204,7 +1169,7 @@ class Config:
 
         if cls._explicit("SYSTEM_PROMPT", ("SYSTEM_PROMPT",)):
             raw = (cls.SYSTEM_PROMPT or "").strip()
-            if raw and raw != DEFAULT_SYSTEM_PROMPT.strip():
+            if raw and not is_standard_prompt(raw):
                 print(
                     f"Notice: using inline SYSTEM_PROMPT from .env. "
                     f"Save setup to move this into {PROMPT_LIVE_NAME}.",
@@ -1225,6 +1190,9 @@ class Config:
         tier that won ('.env (KEY)' or 'default'); secrets are masked to a
         set/unset marker. Presentation lives in the CLI, data lives here.
         """
+        import shortcuts
+
+        bound = shortcuts.usable(cls.shortcut_values())[0]
         rows: list = []
 
         def add(group: str, label: str, value, source: str, secret: bool = False) -> None:
@@ -1427,7 +1395,7 @@ class Config:
         )
         add("AI", "Groq chat model", cls.GROQ_MODEL, _source_of("GROQ_MODEL"))
         add("AI", "Clipboard image", cls.AI_CLIPBOARD_IMAGE, _source_of("AI_CLIPBOARD_IMAGE"))
-        add("Polish", "Selection shortcut", cls.effective_polish_hotkey() or "(disabled)", _source_of("POLISH_HOTKEY"))
+        add("Polish", "Selection shortcut", bound["POLISH_HOTKEY"] or "(disabled)", _source_of("POLISH_HOTKEY"))
         add("Polish", "Polish model", cls.POLISH_MODEL, _source_of("POLISH_MODEL"))
         add("Speech to text", "Groq STT model", cls.GROQ_STT_MODEL, _source_of("GROQ_STT_MODEL"))
         add(
@@ -1449,7 +1417,7 @@ class Config:
         add("Timing", "STT deadline (s)", cls.STT_DEADLINE_SECONDS, _source_of("STT_DEADLINE_SECONDS"))
         add("Timing", "LLM deadline (s)", cls.LLM_DEADLINE_SECONDS, _source_of("LLM_DEADLINE_SECONDS"))
         add("Timing", "Cancel hotkey", cls.CANCEL_HOTKEY or "(disabled)", _source_of("CANCEL_HOTKEY"))
-        add("Timing", "Recovery hotkey", cls.effective_recover_hotkey() or "(disabled)", _source_of("RECOVER_HOTKEY"))
+        add("Timing", "Recovery hotkey", bound["RECOVER_HOTKEY"] or "(disabled)", _source_of("RECOVER_HOTKEY"))
         add("Timing", "Log transcripts", cls.LOG_TRANSCRIPTS, _source_of("LOG_TRANSCRIPTS"))
         add("Timing", "Polish max chars", cls.POLISH_MAX_CHARS, _source_of("POLISH_MAX_CHARS"))
         add("Timing", "Audio cues", cls.PLAY_AUDIO_CUES, _source_of("PLAY_AUDIO_CUES"))
@@ -1495,24 +1463,14 @@ class Config:
         for warning in config_warnings():
             print(f"Warning: {warning}", flush=True)
 
-        if cls.LLM_PROVIDER == "openrouter" and not cls.effective_api_key():
-            raise ValueError(
-                "OPENROUTER_API_KEY is required when LLM_PROVIDER is 'openrouter'"
-            )
-        if cls.LLM_PROVIDER == "meta" and not cls.effective_api_key():
+        if ai_key_setting(cls.LLM_PROVIDER) and not cls.effective_api_key():
+            # Dictation needs no AI service, so a missing key never stops the start.
             print(
-                "Warning: META_API_KEY is empty while "
-                "LLM_PROVIDER='meta'. AI mode will fall back to raw transcript "
-                "until a key is set in .env.",
+                f"Warning: {ai_key_setting(cls.LLM_PROVIDER)} is empty while "
+                f"LLM_PROVIDER='{cls.LLM_PROVIDER}'. AI mode pastes the raw transcript until a key is set.",
                 flush=True,
             )
-        if cls.LLM_PROVIDER == "gemini" and not cls.effective_api_key():
-            print(
-                "Warning: GEMINI_API_KEY is empty while "
-                "LLM_PROVIDER='gemini'. AI mode will fall back to raw transcript "
-                "until a key is set in .env.",
-                flush=True,
-            )
+            notice("ai_key", f"{ai_off_sentence(cls.LLM_PROVIDER)} Dictation works.", "connections")
         if cls.LLM_REASONING_EFFORT and cls.LLM_REASONING_EFFORT not in (
             "minimal",
             "low",
@@ -1591,48 +1549,6 @@ class Config:
         if cls.LLM_NUM_CTX < 256:
             raise ValueError(f"LLM_NUM_CTX must be >= 256, got {cls.LLM_NUM_CTX}")
 
-        dict_mods, dict_primary = parse_hold_hotkey(cls.HOTKEY)
-        if not dict_mods:
-            raise ValueError(
-                f"HOTKEY '{cls.HOTKEY}' needs at least one modifier. A bare primary "
-                "would be globally suppressed (the key could never be typed in any app)."
-            )
-        if cls.RESET_CONTEXT_HOTKEY:
-            reset_key = cls.RESET_CONTEXT_HOTKEY.split("+")[-1].strip()
-            if reset_key == dict_primary:
-                raise ValueError(
-                    f"RESET_CONTEXT_HOTKEY '{cls.RESET_CONTEXT_HOTKEY}' must not use "
-                    f"the dictation primary key '{dict_primary}'"
-                )
-        if cls.AI_HOTKEY:
-            validate_hotkey_pair(cls.HOTKEY, cls.AI_HOTKEY)
-        if cls.AI_MODIFIER:
-            if cls.AI_MODIFIER == dict_primary or cls.AI_MODIFIER in dict_mods:
-                raise ValueError(
-                    f"AI_MODIFIER '{cls.AI_MODIFIER}' must be distinct from HOTKEY parts "
-                    f"({cls.HOTKEY})"
-                )
-        cls.effective_polish_hotkey()
-        if cls.LIVE_HOTKEY:
-            cls.validate_live_hotkey(cls.LIVE_HOTKEY)
-        live_key = parse_hold_hotkey(cls.LIVE_HOTKEY)[1] if (cls.LIVE_HOTKEY or "").strip() else ""
-        if live_key:
-            if live_key == dict_primary:
-                raise ValueError(
-                    f"LIVE_HOTKEY '{cls.LIVE_HOTKEY}' must not use the dictation "
-                    f"primary key '{dict_primary}'"
-                )
-            reset_key = (
-                cls.RESET_CONTEXT_HOTKEY.split("+")[-1].strip()
-                if cls.RESET_CONTEXT_HOTKEY
-                else ""
-            )
-            if reset_key and live_key == reset_key:
-                raise ValueError(
-                    f"LIVE_HOTKEY '{cls.LIVE_HOTKEY}' must be distinct from "
-                    f"RESET_CONTEXT_HOTKEY '{cls.RESET_CONTEXT_HOTKEY}'"
-                )
-
 
 # Snapshot resolved attribute values once, right after the class body. Used by
 # Config._explicit() so post-import mutations (unit-test patch.object calls)
@@ -1642,7 +1558,6 @@ _IMPORT_SNAPSHOT.update(
     {
         name: getattr(Config, name)
         for name in (
-            "POLISH_HOTKEY",
             "GROQ_MODEL",
             "LLM_MODEL",
             "OLLAMA_MODEL",

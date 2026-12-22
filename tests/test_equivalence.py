@@ -160,24 +160,29 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # engine. Every state changed by those two lines only.
 # 2026-12-22, second speech review (v1.14.0): Save sends the speech engine only when it was chosen on the page. Every state
 # changed by the same five script lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'a36d68d8871d9db6c4422e80dad045e0c73b661c19a118eda559c9b0305d3e4e',
- 'admin_unavailable': '9cd10569813baf6f9e9aa568ddb525e7641abe681be28483719d68ab1d854d6b',
- 'fresh_empty_env': '20630e399a6f17f15e06b0d72d9e3adabebf6a5b12a74c211b6bcf8a5d3d7ffe',
- 'history_and_custom': '68b7c6d2f1f4336446251013be5b8554cfa2f63ba2a76cdb4282c9838c8785ea',
- 'hotkey_short': '791c6c1d27f9081c26f944b73927f574cf34a2dd512d1faab40cbc3df52bff25',
- 'msg_err': '42894a4dec24ea3750f5e6c68e9afbb78da17e1d7ffad65d0e4a56406ac548f3',
- 'msg_neutral': 'c14ca29cf2a6e8cd80fc1e06f099a3f2eff07353074fd2aa20e423c770ba7a5b',
- 'msg_ok': '99f05cb0c18d5eee010f22d15f7cac683c223eabd672bec3614768054bd9c5ae',
- 'polish_enabled': 'ea2917f95dd72d2a80c50ecb2e74a15bb7dff95809051d718ec22417b0a03890',
- 'prompt_from_file': '17785d0fc80c61c9d19915b7bcee03ff4b81e3cca0aa6c27880945a8aed1c808',
- 'prompt_from_inline_env': '7d23fee4e6322c31c84398aaa053df46f8c22bc3377efcc3250a96b645735188',
- 'provider_gemini': 'b66295aaf7e507d52309177168489693be401ffc447e51dd64d6329f89158edc',
- 'provider_groq': '6f736ef3442e24f2742ee02cafd7fc19b6db95a20006a47afc8de6e475d2a8ed',
- 'provider_meta': 'c8711f636753ed019cad726a31a256bda713bafd1fb58dc496376071fa94f44f',
- 'provider_none': '20630e399a6f17f15e06b0d72d9e3adabebf6a5b12a74c211b6bcf8a5d3d7ffe',
- 'provider_ollama': '5a277761b36f2ef9d79d4b636725ae65a810aa19e5122fbc630023d01f80b350',
- 'provider_openrouter': '0cf73222b3ca4bf6342b8d535203d5871b42668befc0030b211561d4bb7b9df8',
- 'stt_gemini': 'a9cc51d0fac326a2cc3c5269e1275d82f4fd584de9d37fa57906e1ecfc5f0d92'}
+# 2026-12-22, v1.15.0: a Home that says what is wrong (one state, notices, Restart, the sign-in switch, the update row),
+# one shortcut check while a shortcut is recorded and at Save, a Save that keeps the page, updates that install from
+# Setup, a graphics card that shows only when it is found, the page token at every address of Setup, and the VERSION
+# badge. Before rebasing, the released v1.14.0 tree reproduced every old golden. Every state changed by the same 561
+# lines and nothing else, and msg_err also by its role, alert.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'bdf40d55ce20e815460406a9e1aa289f70430b436c31993c2a7e69c91f616bf8',
+ 'admin_unavailable': 'a9ec4e75728a1c0161f09da2ecbd97881daf06982852b5ca3ac41d325e94734b',
+ 'fresh_empty_env': '5834704785c6ddd0cb14341d3bd4c930fd2fb7a3992f2ed488c9b9b0fde3a6b5',
+ 'history_and_custom': 'dd7bce6a127e2b164223725beae881cc9ed79fbdec8c1ac54139331376305f8c',
+ 'hotkey_short': 'ee13a9dfb3aad67dad624f8ea9446fb21a409bb90ba8db4c237d477845c41a4f',
+ 'msg_err': '48dc8da7f2fae421d393c7b1293f18a5f1cd56851ddc5b3324e8fc099eb12b87',
+ 'msg_neutral': 'e6e140efda20ece478a0e5d1bf89bfe5524edc1170aa2548a6f9b59a0f380c90',
+ 'msg_ok': '532de08c92a4485d73aeb3e7ee94333ca45e695487402efc38d1fbbb104304fa',
+ 'polish_enabled': '5d8b0ac2d2d4c43f1eb801ce91d84377819d5597831cd45206a66d2bca67103e',
+ 'prompt_from_file': '11046710c197e863a3df65e5da91c7cef5f9aa029405a6c93cab15e696d22f35',
+ 'prompt_from_inline_env': '4fc8a0e7a4a604d429edcda9127c8f2db8b49ad987b84b1b1d25047b0144fbf1',
+ 'provider_gemini': '06d7d11af91acca7c13a44a3116b05d526aff937a6c931b172ab5f307f09644f',
+ 'provider_groq': 'd680f6d703d957cbd3750de0a833c9b2d73a2f92c7db9e15f71f29f5d9ce873f',
+ 'provider_meta': 'dab813ce1b1a3d8106d4f236858ba5a38c4ecb0dbd6a7c0eeff6f25d1e4b5da6',
+ 'provider_none': '5834704785c6ddd0cb14341d3bd4c930fd2fb7a3992f2ed488c9b9b0fde3a6b5',
+ 'provider_ollama': '3e24c4922ff82c4875f6bc9ae23882030577d28345a9ac100681448a7bb2cc8f',
+ 'provider_openrouter': 'a8ebf8cf1ee704bbdc75aad71e53a2adb29f9cff9fb5804fb0b0bb6a0d6f53d3',
+ 'stt_gemini': '652f3b3d511ee40e848150f4d25e5161656f67c8e909958c0e23ddd208c3f8ce'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

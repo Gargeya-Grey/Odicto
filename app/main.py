@@ -189,9 +189,11 @@ attach_pythonw_log()
 
 import numpy as np
 
+import managed_updates
 from app_state import AppState
-from config import Config, parse_hold_hotkey, normalize_modifier_name
+from config import Config, NOTICES, parse_hold_hotkey, normalize_modifier_name, clear_notice, notice as home_notice
 from recorder import AudioRecorder, CUE_SECONDS, START_CUE_HZ, play_beep
+import shortcuts
 from local_live import LocalLiveSession
 from transcriber import (
     CLOUD_STT_PROVIDERS,
@@ -221,6 +223,7 @@ from typer import (
 )
 
 import platforms
+from platforms.base import ShortcutTakenError
 from platforms.preflight import environment_problems, macos_microphone_problem
 from platforms.polish_field import IneligibleField, focused_polish_field
 
@@ -355,6 +358,18 @@ def cloud_stt_failure_notice(error: CloudSttFailed) -> tuple:
 def ai_failover_detail(primary: str, used: str, error_kind: str) -> str:
     reason = "limit" if error_kind in _LIMIT_KINDS else "failed"
     return f"{provider_display_name(primary)} {reason} · used {provider_display_name(used)}"
+
+
+def _shortcut_failure(error: Exception) -> str:
+    """One plain sentence on why the shortcuts are not bound."""
+    chord = getattr(error, "chord", "")
+    if not chord:
+        return "Odicto could not set up its shortcuts."
+    from indicator import hotkey_label  # lazy: it imports Qt
+
+    if isinstance(error, ShortcutTakenError):
+        return f"Another app already uses {hotkey_label(chord)}."
+    return f"Odicto could not set up the shortcut {hotkey_label(chord)}."
 
 
 def ai_failure_reason(kind: str) -> str:
@@ -680,19 +695,28 @@ class DictationApp:
             return  # test instances and nonowners must never overwrite runtime evidence
         path = os.path.join(str(DATA_ROOT), "dictation-health.json")
         temporary = path + f".{os.getpid()}.tmp"
+        managed = os.environ.get("ODICTO_MANAGED_HOME")
+        updates = managed_updates.Watch(managed) if managed else None
         while not self._closing.is_set():
             self._health_wakeup.clear()
+            try:
+                if updates:
+                    self._tell_update(updates.tick())
+            except Exception:
+                pass  # updating must not break dictation
             try:
                 microphone = self.recorder.health_snapshot() if self.recorder else None
                 ready = (self.ready and microphone is not None and not microphone["closed"]
                          and microphone["callback_count"] > 0 and microphone["callback_age_s"] <= 3)
                 snapshot = {"pid": os.getpid(), "updated_at": time.time(),
                             "launch_token": os.environ.get("ODICTO_LAUNCH_TOKEN", ""),
+                            "mac_app": os.environ.get("ODICTO_MAC_APP", ""),
                             "code_root": str(ROOT),
                             "ready": ready, "state": self.state.name,
                             "status": self.last_status,
                             "initialized": bool(self.ready),
                             "init": self._init_snapshot(),
+                            "notices": NOTICES,
                             "microphone": microphone}
                 with open(temporary, "w", encoding="utf-8") as f:
                     json.dump(snapshot, f)
@@ -707,6 +731,14 @@ class DictationApp:
         except OSError:
             pass
 
+    def _tell_update(self, news: str | None) -> None:
+        """Say that an install did not work: on Setup's Home and as a tray message."""
+        if not news:
+            return
+        home_notice("update", news, "updates")
+        if self.indicator is not None:
+            self.indicator.show_news(news)
+
     def _init_snapshot(self) -> dict:
         """The start-up stage and the last failed reason, for the heartbeat.
 
@@ -720,7 +752,10 @@ class DictationApp:
                 stage = "speech-download"
         except Exception:
             pass  # diagnostics must not break dictation
-        return {"stage": stage, "reason": getattr(self, "_init_reason", None)}
+        snapshot = {"stage": stage, "reason": getattr(self, "_init_reason", None)}
+        if snapshot["reason"] == "hotkeys" and getattr(self, "_init_detail", ""):
+            snapshot["detail"] = self._init_detail  # one plain sentence, for Home
+        return snapshot
 
     # ------------------------------------------------------------------ UI push
     def _start_hotkey_worker(self) -> None:
@@ -986,9 +1021,6 @@ class DictationApp:
 
         self._report_environment()
 
-        if Config.LLM_PROVIDER == "ollama":
-            self._ensure_ollama_running()
-
         # Retry the failed steps with backoff until ready or shutdown. A failed
         # start must not leave a lock-holding process with no hooks and no retry.
         attempt = 0
@@ -1076,8 +1108,33 @@ class DictationApp:
             )
         print("Press Ctrl+C in this terminal window to terminate.")
         print("==================================================")
+        # Dictation is ready. Only now the AI service, which can be slow or fail.
+        self._prepare_ai()
         if getattr(self, "_runtime_enabled", False) and self.refiner is not None:
             self.refiner.warm_deferred_client()
+
+    def _prepare_ai(self) -> None:
+        """Build the AI engine when it is missing. Never raises; Home says why AI answers are off.
+
+        Asked once after the start, then once for each Ask AI or polish that finds no engine.
+        """
+        with self.__dict__.setdefault("_ai_lock", threading.Lock()):
+            if self.refiner is not None or self._closing.is_set():
+                return
+            if Config.LLM_PROVIDER == "ollama" and not self._ensure_ollama_running():
+                home_notice("ai", "Odicto could not start Ollama, so Ask AI gives your spoken words for now. "
+                                  "Check that Ollama is installed, or choose another service on the AI page.", "ai")
+                return
+            try:
+                refiner = TextRefiner(defer_openai=getattr(self, "_runtime_enabled", False))
+                refiner.preload()
+            except Exception as e:
+                print(f"!!! AI init error: {e}", file=sys.stderr)
+                home_notice("ai", "Odicto could not start the AI, so Ask AI gives your spoken words for now. "
+                                  "Check the AI page.", "ai")
+                return
+            self.refiner = refiner
+            clear_notice("ai")
 
     def _report_environment(self) -> None:
         """Print preflight problems and config warnings once; remember the first error."""
@@ -1149,16 +1206,6 @@ class DictationApp:
                 print(f"!!! Speech engine init error: {e}", file=sys.stderr)
                 return "speech"
             self._init_step_done("speech")
-        if self.refiner is None:
-            self._init_stage = "ai"
-            try:
-                refiner = TextRefiner(defer_openai=getattr(self, "_runtime_enabled", False))
-                refiner.preload()
-                self.refiner = refiner
-            except Exception as e:
-                print(f"!!! AI init error: {e}", file=sys.stderr)
-                return "ai"
-            self._init_step_done("ai")
 
         # Bind global press/release hooks for hold-to-talk (ctrl+grave / ctrl+shift+grave).
         self._init_stage = "hotkeys"
@@ -1179,6 +1226,8 @@ class DictationApp:
                 platforms.unhook_all()
             except Exception:
                 pass
+            self.recover_hotkey = ""
+            self._init_detail = _shortcut_failure(e)
             return "hotkeys"
         return None
 
@@ -1318,7 +1367,11 @@ class DictationApp:
             options = {"modifier_sets": modifier_sets} if backend == "x11" else {}
             if backend == "pynput":
                 options["can_decline"] = can_decline
-            platforms.hook_key(key, handler, suppress=suppress, **options)
+            try:
+                platforms.hook_key(key, handler, suppress=suppress, **options)
+            except Exception as error:
+                error.chord = "+".join((*modifier_sets[0], key))  # for the sentence Home shows
+                raise
 
         def primary_handler(event: object) -> bool:
             event_type = getattr(event, "event_type", None)
@@ -1392,10 +1445,10 @@ class DictationApp:
                 return False
             return True
 
-        polish_key = Config.effective_polish_hotkey()
+        polish_key = Config.POLISH_HOTKEY
         if polish_key and bind_tap(polish_key, "polish"):
             print(f"Selection polish hotkey bound: '{polish_key}'", flush=True)
-        recover_key = Config.effective_recover_hotkey()
+        recover_key = Config.RECOVER_HOTKEY
         self.recover_hotkey = recover_key if recover_key and bind_tap(recover_key, "recover") else ""
         if self.recover_hotkey:
             print(f"Recovery hotkey bound: '{recover_key}' (brings back what you said)", flush=True)
@@ -1474,8 +1527,8 @@ class DictationApp:
             flush=True,
         )
 
-    def _ensure_ollama_running(self) -> None:
-        """Starts a local Ollama server if port 11434 is not already listening."""
+    def _ensure_ollama_running(self) -> bool:
+        """Starts a local Ollama server if port 11434 is not already listening. True when it listens."""
         import socket
 
         port_open = False
@@ -1489,11 +1542,13 @@ class DictationApp:
 
         if port_open:
             print("Ollama server is already running on port 11434.")
-            return
+            return True
 
         print("Ollama server is offline. Spawning Ollama server process...")
         try:
-            self.ollama_process = platforms.spawn_detached(["ollama", "serve"])
+            # A server that still boots from the last try is waited for, not started twice.
+            if self.ollama_process is None or self.ollama_process.poll() is not None:
+                self.ollama_process = platforms.spawn_detached(["ollama", "serve"])
             print("Waiting for Ollama server to boot...")
             boot_start = time.time()
             while time.time() - boot_start < 10.0:
@@ -1502,12 +1557,13 @@ class DictationApp:
                     try:
                         s.connect(("127.0.0.1", 11434))
                         print("Ollama server is active and port 11434 is bound!")
-                        return
+                        return True
                     except Exception:
                         time.sleep(0.2)
             print("Warning: Ollama did not become ready within 10s.")
         except Exception as e:
             print(f"Warning: Failed to launch Ollama server: {e}")
+        return False
 
     def run(self) -> None:
         """Blocks the main thread running the indicator event loop or keyboard wait."""
@@ -1520,6 +1576,17 @@ class DictationApp:
             print("\nReceived termination signal. Shutting down dictation app...")
         finally:
             self._shutdown()
+
+    def remove_pid_file(self) -> None:
+        """This end was asked for. A pid file that stays behind means a crash, and Odicto then starts again."""
+        if self._runtime_enabled and platforms.lock_is_held():
+            try:
+                with open(self.pid_file, encoding="ascii") as f:
+                    owned = f.read().strip() == str(os.getpid())
+                if owned:
+                    os.remove(self.pid_file)
+            except OSError:
+                pass
 
     def _shutdown(self) -> None:
         """Release resources, keyboard hooks, PID file, and any Ollama we spawned.
@@ -1605,14 +1672,7 @@ class DictationApp:
         self._cleanup_temp_file()
         self.clear_recent_dictations()
 
-        if self._runtime_enabled and platforms.lock_is_held():
-            try:
-                with open(self.pid_file, encoding="ascii") as f:
-                    owned = f.read().strip() == str(os.getpid())
-                if owned:
-                    os.remove(self.pid_file)
-            except OSError:
-                pass
+        self.remove_pid_file()
 
         if getattr(self, "ollama_process", None) is not None:
             print("Shutting down Ollama server to free system memory...")
@@ -1990,6 +2050,8 @@ class DictationApp:
                 self.last_status = "polish_target"
                 return
             if self.refiner is None:
+                self._run_stage(self._prepare_ai, Config.LLM_DEADLINE_SECONDS, cycle, "odicto-ai-start")
+            if self.refiner is None:
                 self.last_status = "polish_fallback"
                 return
             refiner = self.refiner
@@ -2243,7 +2305,8 @@ class DictationApp:
             image_bytes: Optional[bytes] = None
             app_identity: Optional[dict] = None
             sel_stage: Optional[_Stage] = None
-            if use_llm and self.refiner is not None and not context:
+            # Also without an AI engine: a highlighted selection is never replaced by the instruction.
+            if use_llm and not context:
                 sel_stage = cycle.probe or _Stage(self._capture_selection, "odicto-sel")
 
             # Prefer the in-memory buffer; fall back to disk only if missing.
@@ -2334,10 +2397,16 @@ class DictationApp:
                     # The spoken words stay one key away, whatever the AI step answers.
                     self._remember_dictation(raw_text, "spoken", seq=capture_seq)
 
+            if use_llm and self.refiner is None:
+                self._run_stage(self._prepare_ai, Config.LLM_DEADLINE_SECONDS, cycle, "odicto-ai-start")
             notice = "ai_fallback" if use_llm and self.refiner is None else ""
             notice_detail: Optional[str] = None
             # Text the probe read from the target app: a paste would overwrite it.
             selection_in_target = bool(context) and sel_stage is not None
+            if notice and selection_in_target:
+                self.last_notice_detail = f"{ai_failure_reason('')} · text kept"
+                self.last_status = "ai_kept_selection"
+                return
             if use_llm and self.refiner is not None:
                 if not keep_history and getattr(self.refiner, "conversation_history", None):
                     print(
@@ -2914,6 +2983,46 @@ class DictationApp:
             self.paste_delivered = False
             print("System Idle. Ready.")
 
+def use_usable_shortcuts() -> None:
+    """Bind only shortcuts that work: a saved bad one never keeps Odicto from starting."""
+    result, refused = shortcuts.usable(Config.shortcut_values())
+    for name in shortcuts.FIELDS:
+        setattr(Config, name, result[name])
+    Config.CTRL_KEEP_CONTEXT_KEYS = tuple(
+        key for key in result["CTRL_KEEP_CONTEXT_KEYS"].split(",") if key)
+    for refusal in refused:
+        now = shortcuts.label(result[refusal.field])
+        message = f"{refusal.reason} " + (f"It uses {now} for now." if now else "It is off for now.")
+        print(f"Warning: {message}", flush=True)
+        if shortcuts.chosen(refusal.field, refusal.value):
+            home_notice(f"shortcut_{refusal.field.lower()}", message, "controls")
+
+
+def refuse_start(code: str, sentence: str) -> None:
+    """Exit 2 with the line that the launcher and Setup's Start read."""
+    print(f"Cannot start Odicto [{code}]: {sentence}", file=sys.stderr, flush=True)
+    sys.exit(2)
+
+
+def refuse_settings(error: Exception) -> None:
+    """A setting the start cannot use: the detail for the log, the page to open for the person."""
+    detail = str(error)
+    print(f"Config error: {detail}", file=sys.stderr, flush=True)
+    for page, names in (("Speech", ("STT", "TRANSCRIBE")), ("AI", ("LLM", "OPENROUTER", "META_", "GEMINI"))):
+        if any(name in detail for name in names):
+            refuse_start("config", f"Odicto cannot read one of the {page} settings. "
+                                   f"Open Odicto Setup and check the {page} page.")
+    refuse_start("config", "Odicto cannot read one of its settings. Open Odicto Setup, check your settings "
+                           "and press Save.")
+
+
+def leave_without_lock() -> None:
+    """End a start that may not hook the keyboard. A running copy is no refusal: exit 75."""
+    if _LOCK_REFUSED:
+        sys.exit(EXIT_ANOTHER_OWNER)
+    refuse_start("lock", "Odicto could not check that only one copy runs. Restart the computer and try again.")
+
+
 def stop_for_startup_blockers(blockers) -> None:
     """Print each blocker, lead a macOS user to the missing switch, then exit 2.
 
@@ -2948,7 +3057,7 @@ if __name__ == "__main__":
 
     _pid_path = os.path.join(_install_root(), "dictation.pid")
     if not claim_install(_pid_path):
-        sys.exit(EXIT_ANOTHER_OWNER if _LOCK_REFUSED else 2)
+        leave_without_lock()
 
     # Write PID as soon as we own the install so start scripts can confirm
     # launch without waiting for Whisper load / initialize_app.
@@ -2962,11 +3071,11 @@ if __name__ == "__main__":
     import windows_admin
     windows_admin.start_quit_listener(_install_root(), lambda: globals().get("app"))
 
+    use_usable_shortcuts()
     try:
         Config.validate()
     except Exception as e:
-        print(f"Config error: {e}", file=sys.stderr, flush=True)
-        sys.exit(2)
+        refuse_settings(e)
 
     try:
         app = DictationApp(runtime=True)

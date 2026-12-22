@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import config  # noqa: E402
 import indicator  # noqa: E402
 import recorder  # noqa: E402
+import shortcuts  # noqa: E402
 import setup_web  # noqa: E402
 from config import Config  # noqa: E402
 from recorder import AudioRecorder, list_input_devices, resolve_input_device  # noqa: E402
@@ -285,13 +286,12 @@ class TestSetupAudioDevicesAndRecoveryKey(_Roots):
         self.assertEqual(saved.get("RECOVER_HOTKEY"), "")
 
     def test_validate_recover_hotkey_rejects_typing_keys_and_conflicts(self):
-        Config.validate_recover_hotkey("", "ctrl+grave")
-        Config.validate_recover_hotkey("f9", "ctrl+grave", "f7", "f8")
-        Config.validate_recover_hotkey("ctrl+alt+r", "ctrl+grave", "f7", "f8")
-        with self.assertRaises(ValueError):
-            Config.validate_recover_hotkey("a", "ctrl+grave")
-        with self.assertRaises(ValueError):
-            Config.validate_recover_hotkey("f7", "ctrl+grave", "f7")
+        others = {"HOTKEY": "ctrl+grave", "LIVE_HOTKEY": "f7", "POLISH_HOTKEY": "f8"}
+        for value in ("", "f9", "ctrl+alt+r"):
+            self.assertEqual(shortcuts.refusals({**others, "RECOVER_HOTKEY": value}), [], value)
+        for value in ("a", "f7"):
+            refused = shortcuts.refusals({**others, "RECOVER_HOTKEY": value})
+            self.assertEqual([refusal.field for refusal in refused], ["RECOVER_HOTKEY"], value)
 
 
 if __name__ == "__main__":
