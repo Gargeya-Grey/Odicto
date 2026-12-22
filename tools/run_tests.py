@@ -105,9 +105,9 @@ GATE = {
     # Plus 9 portable checks for Cohere Transcribe 2 Nano (ONNX) and local live captions
     # (tests/test_cohere_transcribe.py): 2599.
     # Plus 12 for setup clarity: all eight shortcuts, the vocabulary chips, Win for Cmd, the mic picker script: 2611.
-    # Plus 117 portable checks for v1.14.0: the voice detector, the stop key, listed languages, slow engines,
-    # Cohere for dictation, the Speech page and the tray's engine switch: 2728.
-    "floor": 2728,
+    # Plus 136 portable checks for v1.14.0: the voice detector, the stop key, listed languages, slow engines,
+    # Cohere for dictation, the Speech page, the tray's engine switch and the settings lock: 2747.
+    "floor": 2747,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.
