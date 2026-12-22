@@ -130,7 +130,7 @@ without an API key. For local dictation, Odicto downloads the selected model on 
 if it is missing.
 Change the microphone, vocabulary, Polish settings or hotkeys as needed. Add a provider key
 for the cloud features you choose. If you speak more than one language, list them on **Speech**
-under **Languages** (for example "English, Hindi"), so your text stays in those languages.
+under **Languages** (for example "English, Hindi"), so Odicto has less to guess.
 
 Closing Setup shuts down its web server. Dictation is a separate background app.
 

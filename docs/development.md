@@ -347,7 +347,7 @@ LIVE_STT_PROVIDER=auto       # auto = the same provider and model as STT_PROVIDE
 | `GEMINI_TRANSCRIBE_MODE` | `verbatim` (default) writes every word. `smart` rewrites: it drops "um", applies your corrections and spoken edits, and can leave words out. Gemini only |
 | `GEMINI_TRANSCRIBE_MODEL` | Unary model (`gemini-transcribe-1`) used for raw dictation and AI mode. A saved retired id (`gemini-3.5-transcribe`) is read as `gemini-transcribe-1` |
 | `GEMINI_TRANSCRIBE_LIVE_MODEL` | Live API model (`gemini-transcribe-live-1`) used while F7 is on Gemini. A saved `gemini-3.5-transcribe-live` is read as `gemini-transcribe-live-1` |
-| `GEMINI_TRANSCRIBE_LANGUAGE` | The languages you speak, for every speech engine (legacy key name): names, codes or locales with commas (`English, hi, en-US`). Blank = detect. One: every engine uses that language. Several: text in any other language is asked for again in one of yours |
+| `GEMINI_TRANSCRIBE_LANGUAGE` | The languages you speak, for every speech engine (legacy key name): names, codes or locales with commas (`English, hi, en-US`). Blank = detect. One: every engine uses that language. Several: Gemini gets the list, local Whisper chooses among them, and text from Groq in another language is asked for again when it is clear which of yours it is |
 | `GEMINI_TRANSCRIBE_VOCABULARY` | Personal spelling hints, comma or newline separated (Gemini, Groq, local Whisper and polish; legacy key name) |
 | `LIVE_STT_PROVIDER` | `auto` follows `STT_PROVIDER`. Gemini streams. Cohere shows captions while you speak. The others transcribe the clip when you tap stop |
 | `LIVE_HOTKEY` | Tap-to-talk key (default `f7`). Empty disables. Captured while Odicto runs |

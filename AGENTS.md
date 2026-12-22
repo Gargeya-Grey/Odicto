@@ -207,8 +207,10 @@ supplied it) with:
     (`app/voice_detector.py`), because Whisper writes phrases for noise. Any doubt keeps the whole recording.
   - **Stop waits for a word that still sounds**, half a second at most (`DictationApp._let_the_last_word_end`).
   - **Listed languages** serve every engine: `GEMINI_TRANSCRIBE_LANGUAGE` (legacy name) takes names or codes with
-    commas. One is a hint for all engines. With several, an answer in a language that is not listed is asked for
-    once more in a listed one (`app/spoken_languages.py`).
+    commas (`app/spoken_languages.py`). One is a hint for all engines, and a service that refuses it is asked
+    without it: a hint never costs the text. With several, Gemini gets the list and local Whisper takes the most
+    likely listed one. A cloud Whisper answer in another language is asked for once more only when it is clear in
+    which one (`better_fit`), because a wrong forced language gives nonsense.
   - **A slow cloud engine gets one helper** after 3 to 10 s: the next provider with a saved key. The first text wins.
   - **`cohere` runs on this computer**, always word for word, without Hindi or Tamil. Only Setup downloads its model.
     Its F7 captions are captions only; the whole recording makes the text at stop.

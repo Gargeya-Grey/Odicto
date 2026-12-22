@@ -23,7 +23,7 @@ import numpy as np
 import gemini_models
 from config import Config
 from speech_pieces import join_pieces, split_at_pauses
-from spoken_languages import better_fit, same_speech
+from spoken_languages import better_fit, iso, same_speech
 from voice_detector import voice_meter
 from http_clients import error_summary
 from provider_health import ProviderError, classify_provider_error, provider_health
@@ -458,14 +458,21 @@ def drop_hallucinated_segments(segments: list) -> list:
     return kept
 
 
-def _whisper_language(model_name: str) -> Optional[str]:
-    """``en`` for an English-only model; else the one listed language, or None (detect)."""
-    return "en" if str(model_name or "").endswith(".en") else Config.stt_language_hint() or None
+def _model_languages(model, model_name: str) -> list:
+    """The listed languages as this Whisper model knows them.
+
+    Only the large-v3 models have Cantonese. Another one takes it for Chinese, and writes nonsense when it is
+    told a language that it does not have.
+    """
+    if str(model_name or "").endswith(".en"):
+        return ["en"]
+    token_id = getattr(getattr(model, "hf_tokenizer", None), "token_to_id", None)
+    cantonese = "yue" if token_id is None or token_id("<|yue|>") is not None else "zh"
+    return list(dict.fromkeys(cantonese if code == "yue" else code for code in Config.listed_languages()))
 
 
-def _listed_instead(info) -> str:
+def _listed_instead(info, listed: list) -> str:
     """The most likely listed language when local Whisper chose one that is not listed, else ""."""
-    listed = Config.listed_languages()
     if len(listed) < 2 or "" in listed or getattr(info, "language", "") in listed:
         return ""
     chances = dict(getattr(info, "all_language_probs", None) or ())
@@ -653,7 +660,6 @@ class WhisperTranscriber:
             "vad_filter": use_vad,
             "condition_on_previous_text": False,
             "without_timestamps": True,
-            "language": _whisper_language(Config.WHISPER_MODEL_SIZE),
             "word_timestamps": False,
         }
         vocabulary = Config.speech_vocabulary_prompt()
@@ -672,11 +678,13 @@ class WhisperTranscriber:
         with _WHISPER_INFERENCE_LOCK:
             if self.model is None:
                 self._load_model(reloading=True)
+            listed = _model_languages(self.model, Config.WHISPER_MODEL_SIZE)
             try:
-                segments, info = self.model.transcribe(audio, **transcribe_kwargs)
-                language = _listed_instead(info)
+                segments, info = self.model.transcribe(
+                    audio, language=listed[0] or None if len(listed) == 1 else None, **transcribe_kwargs)
+                language = _listed_instead(info, listed)
                 if language:  # nothing is decoded yet: the segments are lazy
-                    segments, _ = self.model.transcribe(audio, **{**transcribe_kwargs, "language": language})
+                    segments, _ = self.model.transcribe(audio, language=language, **transcribe_kwargs)
                 kept = [segment for segment in segments if segment.text]
             finally:
                 self._last_model_use = time.monotonic()
@@ -969,6 +977,15 @@ def _language_name(payload: Optional[dict]) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
+def _language_refused(error: BaseException, languages, service: str) -> bool:
+    """True when the listed language can be why the service said no: ask it again without. A hint never costs the text."""
+    problem = classify_provider_error(error)
+    if not languages or problem.kind != "other" or problem.status_code != 400:
+        return False
+    print(f"{service} STT asked again without the language ({error_summary(error)})", flush=True)
+    return True
+
+
 def _languages_differ(whole: dict, pieces: List[Optional[dict]]) -> bool:
     """True when a piece detected a language other than the whole clip's."""
     names = [_language_name(payload) for payload in (whole, *pieces)]
@@ -1043,7 +1060,7 @@ class CloudTranscriber(_LocalWhisperFallback):
     ) -> dict:
         url, api_key, model = endpoint
         make_body = _openrouter_body if self.kind == "openrouter" else _groq_body
-        body, content_type = make_body(model, data, fmt, response_format, language)
+        body, content_type = make_body(model, data, fmt, response_format, iso(language))
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": content_type}
         return _post_bytes(url, body, headers, timeout=timeout)
 
@@ -1057,8 +1074,13 @@ class CloudTranscriber(_LocalWhisperFallback):
         listed = Config.listed_languages()
         # Only Whisper models are known to name the language (and OpenRouter hosts other models).
         name_language = name_language or (not language and len(listed) > 1 and "whisper" in endpoint[2].lower())
-        first = self._request(endpoint, data, fmt, "verbose_json" if name_language else "json", language,
-                              stt_deadline_seconds())
+        answer_format = "verbose_json" if name_language else "json"
+        try:
+            first = self._request(endpoint, data, fmt, answer_format, language, stt_deadline_seconds())
+        except Exception as e:
+            if not _language_refused(e, language, "Cloud"):
+                raise
+            first = self._request(endpoint, data, fmt, answer_format, "", stt_deadline_seconds())
         better = better_fit(_language_name(first), listed) if name_language and _transcript_from_payload(first) else ""
         left = ends_at - time.monotonic() - PIECE_DEADLINE_MARGIN_SECONDS
         if not better or left <= 0:
@@ -1343,8 +1365,10 @@ class GeminiTranscriber(_LocalWhisperFallback):
 
         resolved = (mode or Config.gemini_transcribe_mode()).strip().lower()
         model = Config.GEMINI_TRANSCRIBE_MODEL or gemini_models.TRANSCRIBE_MODEL
-        try:
-            interaction = self._client.interactions.create(
+        config = _transcription_config_payload(resolved)
+
+        def ask():
+            return self._client.interactions.create(
                 model=model,
                 timeout=min(GEMINI_STT_TIMEOUT_CAP, stt_deadline_seconds()),
                 input=[
@@ -1354,10 +1378,17 @@ class GeminiTranscriber(_LocalWhisperFallback):
                         "mime_type": f"audio/{audio_format}",
                     }
                 ],
-                generation_config={
-                    "transcription_config": _transcription_config_payload(resolved)
-                },
+                generation_config={"transcription_config": config},
             )
+
+        try:
+            try:
+                interaction = ask()
+            except Exception as e:
+                if not _language_refused(e, config["language_codes"], "Gemini"):
+                    raise
+                config = {**config, "language_codes": []}
+                interaction = ask()
         except Exception as e:
             detail = str(getattr(e, "message", "")) or str(e)
             return self._whisper_fallback(audio, detail.strip() or type(e).__name__, allow_local_fallback, error=e)

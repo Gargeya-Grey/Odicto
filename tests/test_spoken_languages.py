@@ -57,7 +57,9 @@ class TestAskAgain(unittest.TestCase):
     def test_which_language_to_ask_for(self):
         cases = ((("en", "hi"), "Hindi", ""), (("en", "hi"), "English", ""), (("en", "hi"), "Urdu", "hi"),
                  (("en", "ur"), "Hindi", "ur"), (("en", "ta", "hi"), "Urdu", "hi"), (("en", "hi"), "Indonesian", "hi"),
-                 (("en", "ta", "hi"), "Malayalam", "ta"), (("en",), "Urdu", ""), ((), "Urdu", ""), (("en", "hi"), "", ""),
+                 # Tamil or Hindi? Nobody knows, so a guess must not overwrite the answer.
+                 (("en", "ta", "hi"), "Malayalam", ""), (("ta", "hi"), "Malayalam", ""),
+                 (("en",), "Urdu", ""), ((), "Urdu", ""), (("en", "hi"), "", ""),
                  (("en", "hi"), "Klingon", "hi"), (("en", ""), "Urdu", ""))
         for spoken, heard, expected in cases:
             with self.subTest(spoken=spoken, heard=heard):
@@ -126,6 +128,25 @@ class TestCloudWritesOnlyListedLanguages(unittest.TestCase):
             with self.subTest(second):
                 self.assertEqual(self._run(_Cloud(URDU, second), "English, Hindi"), URDU["text"])
 
+    def test_a_language_that_the_service_refuses_costs_no_words(self):
+        refused = RuntimeError("HTTP 400 language must be one of the following values")
+        refused.status_code = 400
+        cloud = _Cloud({"text": "the words"}, refused)
+        self.assertEqual(self._run(cloud, "Cantonese", kind="openrouter", model="openai/whisper-1"), "the words")
+        self.assertEqual(cloud.asked, ["yue", ""])
+
+    def test_another_failure_with_a_language_is_asked_once(self):
+        cloud = _Cloud({"text": "never asked"}, RuntimeError("HTTP 500"))
+        with self.assertRaises(transcriber.LocalFallbackDisabled):
+            self._run(cloud, "Hindi")
+        self.assertEqual(cloud.asked, ["hi"])
+
+    def test_a_service_gets_the_official_code_of_javanese(self):
+        # Whisper calls it "jw". Groq's list has "jv".
+        cloud = _Cloud(AssertionError("asked without a language"), {"text": "sugeng enjing"})
+        self.assertEqual(self._run(cloud, "Javanese"), "sugeng enjing")
+        self.assertEqual(cloud.asked, ["jv"])
+
     def test_silence_is_asked_once(self):
         self.assertEqual(self._run(_Cloud({"text": "", "language": "Japanese"}), "English, Hindi"), "")
 
@@ -165,11 +186,34 @@ class TestCloudWritesOnlyListedLanguages(unittest.TestCase):
         self.assertEqual(sorted(asked), [(False, ""), (False, ""), (False, "hi"), (False, "hi"), (True, "")])
 
 
+class TestGeminiKeepsTheWords(unittest.TestCase):
+    def _run(self, answers, languages):
+        """Gemini that gives ``answers`` in turn. Returns the text and the languages of each request."""
+        gemini = transcriber.GeminiTranscriber.__new__(transcriber.GeminiTranscriber)
+        gemini._client = client = MagicMock()
+        client.interactions.create.side_effect = answers
+        with listed(languages), redirect_stdout(io.StringIO()):
+            text = gemini.transcribe(voice(2.0), allow_local_fallback=False)
+        return text, [call.kwargs["generation_config"]["transcription_config"]["language_codes"]
+                      for call in client.interactions.create.call_args_list]
+
+    def test_a_language_that_gemini_refuses_costs_no_words(self):
+        refused = RuntimeError("INVALID_ARGUMENT")
+        refused.code = 400
+        answers = [refused, SimpleNamespace(output_text="the words")]
+        self.assertEqual(self._run(answers, "spa"), ("the words", [["spa"], []]))
+
+    def test_another_failure_is_asked_once(self):
+        with self.assertRaises(transcriber.LocalFallbackDisabled):
+            self._run([RuntimeError("HTTP 500")], "Hindi")
+
+
 class TestLocalWhisperWritesOnlyListedLanguages(unittest.TestCase):
-    def _run(self, chances, languages, size="small"):
+    def _run(self, chances, languages, size="small", lacks=""):
         """Local Whisper that names the likeliest of ``chances``. Returns the languages it was asked for."""
         whisper = transcriber.WhisperTranscriber.__new__(transcriber.WhisperTranscriber)
         whisper._idle_release, whisper.model = False, MagicMock()
+        whisper.model.hf_tokenizer.token_to_id = lambda token: None if token == f"<|{lacks}|>" else 50000
         info = SimpleNamespace(language=max(chances, key=chances.get), all_language_probs=list(chances.items()))
         whisper.model.transcribe.side_effect = lambda audio, **kwargs: (iter([SimpleNamespace(text=" ok")]), info)
         with listed(languages), patch.object(Config, "WHISPER_MODEL_SIZE", size), patch.object(
@@ -187,6 +231,13 @@ class TestLocalWhisperWritesOnlyListedLanguages(unittest.TestCase):
         self.assertEqual(self._run({"ur": 0.6, "hi": 0.3}, ""), [None])
         self.assertEqual(self._run({"ur": 0.6, "hi": 0.3}, "Hindi"), ["hi"])
         self.assertEqual(self._run({"en": 1.0}, "English, Hindi", size="tiny.en"), ["en"])
+
+    def test_a_model_that_has_no_cantonese_is_told_chinese(self):
+        """Only the large-v3 models have it. Another one wrote "Hello Hello Hello" for every sentence."""
+        self.assertEqual(self._run({"zh": 0.9}, "Cantonese", lacks="yue"), ["zh"])
+        self.assertEqual(self._run({"zh": 0.9, "en": 0.05}, "English, Cantonese", lacks="yue"), [None])
+        self.assertEqual(self._run({"ja": 0.6, "zh": 0.3, "en": 0.1}, "English, Cantonese", lacks="yue"), [None, "zh"])
+        self.assertEqual(self._run({"yue": 0.9}, "Cantonese", size="large-v3"), ["yue"])
 
 
 if __name__ == "__main__":

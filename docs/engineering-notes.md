@@ -1453,8 +1453,15 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
 - **Fix.** Setup's Speech page has a **Languages** field. It keeps the key `GEMINI_TRANSCRIBE_LANGUAGE`, so old
   settings work, and takes names, codes or locales. With one language, every engine is told that language. With
   several, Gemini gets the list, local Whisper takes the most likely listed one, and a cloud Whisper answer in
-  a language that is not listed is asked for once more in a listed one. The second request gets 5 s at most,
-  and the first answer stays when it fails.
+  a language that is not listed is asked for once more. The second request gets 5 s at most, and the first
+  answer stays when it fails.
+- **Only when it is clear in which language:** the twin of Hindi or Urdu, or the one listed language beside
+  English. With "English, Tamil, Hindi" an answer called Malayalam stays as it is. A language that is forced on
+  other speech gives nonsense, and the first version took the first one in the list.
+- **A hint never costs the text.** Only the large-v3 models have Cantonese. Told "Cantonese", the `base` model
+  wrote "Hello Hello Hello" for every sentence, so those models are told Chinese (`transcriber._model_languages`).
+  Services get Javanese as `jv`, the code in Groq's list (Whisper itself says `jw`), and a service that refuses a
+  language (HTTP 400) is asked once more without it.
 - **`app/spoken_languages.py`** is one table: Whisper's code and name, and the locale Gemini documents. A word
   that is no language is left out, and Setup points at it. Hindi and Urdu are one spoken language in two
   alphabets, so neither is a switch from the other.

@@ -2,7 +2,7 @@
 
 Whisper names the language of a recording before it writes it. For real Hindi speakers it said "Urdu" for
 about one clip in four, and then wrote their Hindi in Urdu letters (docs/engineering-notes.md, "Only the
-languages you speak"). With the list from Setup such an answer is asked for once more, in a listed language.
+languages you speak"). With the list from Setup such an answer is asked for once more, in the language it must be.
 """
 
 import re
@@ -61,6 +61,11 @@ def gemini_locale(value: str) -> str:
     return _LOCALES.get(code, "")
 
 
+def iso(code: str) -> str:
+    """The code that a web service expects. Whisper alone writes Javanese "jw"."""
+    return "jv" if code == "jw" else code
+
+
 def same_speech(one: str, other: str) -> bool:
     """True for two names of one spoken language. Hindi and Urdu sound the same."""
     first, second = (code_of(name) or str(name or "").strip().lower() for name in (one, other))
@@ -68,7 +73,10 @@ def same_speech(one: str, other: str) -> bool:
 
 
 def better_fit(heard, spoken: Sequence[str]) -> str:
-    """The listed language to ask for when Whisper heard one that is not listed. Empty: keep the answer."""
+    """The listed language to ask for when Whisper heard one that is not listed. Empty: keep the answer.
+
+    A language that is forced on other speech gives nonsense, so this names one only when no other listed one fits.
+    """
     if not heard or len(spoken) < 2 or "" in spoken:
         return ""
     code = code_of(heard)
@@ -78,4 +86,5 @@ def better_fit(heard, spoken: Sequence[str]) -> str:
     if twin in spoken:
         return twin
     # Whisper named real English right in all 90 test clips, so an odd name means another language.
-    return next((language for language in spoken if language != "en"), "")
+    others = [language for language in spoken if language != "en"]
+    return others[0] if len(others) == 1 else ""
