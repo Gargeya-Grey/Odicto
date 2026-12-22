@@ -1421,17 +1421,29 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
 - **Fix: one detector, two uses.** `app/voice_detector.py` runs Silero VAD, a 1.2 MB file inside the
   faster-whisper package, on onnxruntime alone. `cut_after_voice` cuts a recording 1 s after its last voice
   when more than 2 s follow it. `split_at_pauses` makes a piece only when it holds 2 s of voice.
-- **Every doubt keeps the whole recording:** no detector, an error, or no voice found at all.
+- **Every doubt keeps the whole recording:** no detector, an error, no voice found at all, or an ending that may
+  be a whisper.
+- **A whisper is no voice to the detector,** and even less so right after a loud voice, because its state carries
+  over. The first version cut a whispered ending away in 60 % of cases. So the part that would go is read once
+  more, alone. A whisper gives small chances there, with a mean of 0.02 or more over one second. With 73 real
+  whispers (FSD50K) in 36 versions each, 1.2 % still lost words. The price is some noise that stays: a quiet
+  ending was cut in 100 % of cases, typing in 71 %, breathing in 50 %, coughing in none.
+- **Local Whisper had the same fault before.** faster-whisper's own voice filter runs from 8 s on, and only 11 %
+  of the words in a whispered dictation arrived. `only_whispered` now switches it off when a recording holds
+  less than 1 s of voice and may be a whisper: 59 % arrive with `tiny.en`, 61 % with `base`. None of 138 normal
+  dictations of that length lost the filter. Subtitles still filters every file.
 - **Measured.** With at most 3 s after the last word, 0 of 424 recordings got an invented ending. With 3.5 to
   6 s, 75 of 348 did, and none of those 75 after the fix. All 36 real "Thank you" endings stayed. In 140
-  dictations with real voices, 39 words in 30 dictations stood after the real end, now 4 words in 2.
+  dictations with real voices, 39 words in 30 dictations stood after the real end, now 8 words in 5.
 - **Why these numbers.** A chance of 0.3 in two windows in a row missed 1 of 512 short words that were cut out
   of fluent speech (0.5 missed 11) and none of 136 words said alone. The detector can stop 0.6 s before a soft
   last sound ends, so 1 s is kept. With 1 s of voice Whisper named a wrong language for 29 of 80 real Hindi
   speakers, with 2 s for 8. It costs 7 to 10 MB of memory and about 1.8 ms per second of audio.
 - **Rejected.** A list of phrases to delete: people do end a mail with "Thank you". A filter on Whisper's own
   certainty: it moved the language-switch figures by about 0.4 points. A guard against repeated phrases: 2 of
-  140 dictations looped, and in both the first answer was nonsense too.
+  140 dictations looped, and in both the first answer was nonsense too. For the whisper: a rule on loudness
+  (58 % of the noisy endings stayed), a cut behind the last whisper-like second (words lost in 7 to 13 %), and
+  no filter in local Whisper at all (word errors in English from 18.6 % to 24.6 %).
 
 ### The end of the last word
 
@@ -1466,7 +1478,10 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
   that is no language is left out, and Setup points at it. Hindi and Urdu are one spoken language in two
   alphabets, so neither is a switch from the other.
 - **Measured on the same 140 dictations** (v1.13.0, then this version, then with "English, Hindi" listed): word
-  errors 32.1 %, 31.9 %, 25.5 %; dictations with text in a wrong alphabet 46, 21, 0; requests 516, 464, 511.
+  errors 32.1 %, 32.1 %, 25.7 %; dictations with text in a wrong alphabet 46, 22, 0; requests 516, 464, 510.
+- **Hindi needs the list.** Without it, Hindi that Whisper takes for Urdu comes out in Urdu letters from start to
+  end (10 of 40 dictations), where v1.13.0 mixed both alphabets (22 of 40). Word errors in Hindi are 49.9 %
+  without the list (47.7 % in v1.13.0) and 33.9 % with it.
 
 ### A slow speech engine
 
@@ -1476,6 +1491,10 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
   One helper at most: more uploads at once would slow each other down. The pill says `Gemini slow · used Groq`.
 - **Measured with stand-ins.** An engine that needs 1, 4, 8, 14 or 30 s cost 1.0, 4.0, 8.0, 14.0 and 15.4 s.
   Now it costs 1.0, 3.4, 3.4, 3.4 and 3.4 s.
+- **An answer without words does not win.** The other provider keeps working, and its text is used.
+- **One moment ends the whole stage** (`ends_at`), for the helper, the pieces and a second question about the
+  language. A provider that is asked late has less than its own deadline left, and before this rule a good first
+  answer could be lost while Odicto waited for a second one.
 - **Being slow is no failure.** The slow provider is not put on a cooldown, and its late answer or error still
   reaches `provider_health`.
 - **Privacy.** The rule is unchanged: a recording goes only to providers whose key the user saved. The README
@@ -1513,9 +1532,11 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
 - **F7 follows when `LIVE_STT_PROVIDER=auto`.** An explicit live engine is not touched.
 - **Light checks.** The menu opens on the screen's own thread, so it looks for a model's files on the disk and
   loads no speech library (`whisper_on_disk`, `cohere_weights_cached`).
-- **Two processes write `.env` now,** Setup and the running app. Both would use one `.env.tmp`: two at once failed
-  in 10 of 10 trials. Each process has its own temporary file, and a replace that Windows refuses while the
-  other one reads is tried again for 0.8 s. After that, 0 of 10 failed.
+- **Two processes write `.env` now,** Setup and the running app. Two that saved at once lost or failed a save in
+  7 of 10 runs, and a switch in the tray could put back an old file without the key that Setup had just saved.
+  One lock (`setup_web._one_env_writer`, the file `.env.lock`) is held from the read to the replacement, so
+  every save starts from the result of the one before it. After that, 0 of 10 runs lost anything. A replace that
+  Windows refuses while the other process reads is tried again for 0.8 s.
 - **A normal click opens the menu** on Windows and Linux. Before, only a right click did (macOS opens it by itself).
 - **Rejected.** One more global shortcut (one more key to learn and to clash). A switch that restarts Odicto (it
   loses the kept speech and takes seconds). Rows for engines without a key (a choice that would fail).

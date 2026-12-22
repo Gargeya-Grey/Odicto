@@ -9,12 +9,15 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import numpy as np
 
+import transcriber
 import voice_detector
-from tests.voice_sounds import RATE, breath, room, typing, voice
+from config import Config
+from tests.voice_sounds import RATE, breath, room, typing, voice, whisper
 
 APP = Path(__file__).resolve().parent.parent / "app"
 
@@ -53,6 +56,15 @@ class TestCutAfterVoice(unittest.TestCase):
                 audio = _join(room(0.4), voice(3.0), typing(seconds))
                 self.assertIs(voice_detector.cut_after_voice(audio, RATE), audio)
 
+    def test_a_whispered_ending_keeps_the_recording_whole(self):
+        # The detector hears no voice in a whisper, and even less right after a loud voice.
+        for level in (0.005, 0.01, 0.02):
+            with self.subTest(level):
+                said = whisper(3.0, level) + room(3.0, seed=2)
+                audio = _join(room(0.4), voice(3.0), room(1.0, seed=1), said, room(3.0, seed=3))
+                self.assertEqual(voice_detector.voice_meter(said, RATE)(0, said.size, 9.0), 0.0)
+                self.assertIs(voice_detector.cut_after_voice(audio, RATE), audio)
+
     def test_a_recording_without_a_voice_is_left_alone(self):
         # A very soft speaker can sound like this to the detector: never drop the words.
         audio = typing(8.0)
@@ -76,6 +88,39 @@ class TestCutAfterVoice(unittest.TestCase):
             self.assertIs(voice_detector.cut_after_voice(audio, RATE), audio)
         with patch.object(voice_detector, "_chances", broken):
             self.assertIs(voice_detector.cut_after_voice(audio, RATE), audio)
+        answers = [voice_detector._chances(voice_detector._load(), audio), RuntimeError("no memory")]
+        with patch.object(voice_detector, "_chances", side_effect=answers):  # it fails after it found the voice
+            self.assertIs(voice_detector.cut_after_voice(audio, RATE), audio)
+
+
+class TestLocalWhisperFilter(unittest.TestCase):
+    """faster-whisper removes the parts without a voice from a recording of 8 s or more."""
+
+    def _filtered(self, audio, forced=False):
+        asked = []
+
+        def decode(_audio, **options):
+            asked.append(options["vad_filter"])
+            return iter([SimpleNamespace(text=" ok")]), None
+
+        whisper = transcriber.WhisperTranscriber.__new__(transcriber.WhisperTranscriber)
+        whisper._idle_release, whisper.model = False, SimpleNamespace(transcribe=decode)
+        with patch.object(Config, "WHISPER_VAD", forced):
+            whisper.transcribe(audio)
+        return asked
+
+    def test_a_whispered_recording_is_not_filtered(self):
+        said = whisper(9.0) + room(9.0)
+        self.assertEqual(self._filtered(said), [False])
+        self.assertEqual(self._filtered(_join(voice(0.3), said)), [False])  # one word aloud
+
+    def test_every_other_long_recording_is(self):
+        for name, audio in (("voice", _join(voice(4.0), typing(6.0))), ("quiet", room(9.0)), ("typing", typing(9.0))):
+            with self.subTest(name):
+                self.assertEqual(self._filtered(audio), [True])
+
+    def test_the_setting_wins(self):
+        self.assertEqual(self._filtered(whisper(9.0), forced=True), [True])
 
 
 class TestVoiceMeter(unittest.TestCase):

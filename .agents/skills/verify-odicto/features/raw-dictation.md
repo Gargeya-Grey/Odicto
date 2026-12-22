@@ -8,7 +8,7 @@ Tap the dictation chord, speak, tap again: the transcript is pasted (typed into 
 - Mode choice from the modifiers held when the primary key goes down (`_match_active_chord`).
 - Cloud STT (Groq here). When it fails or is slow, the next cloud service with a saved key helps.
 - Stop waits for a word that still sounds, half a second at most.
-- Seconds of noise after the last word are cut before the engine hears them.
+- Seconds of noise after the last word are cut before the engine hears them. An ending that may be a whisper stays.
 
 ## How to get to it (user POV)
 
@@ -31,6 +31,8 @@ pill shows Working, then a check, and the text appears.
 5. Ending with noise: ask for one sentence, then five seconds of typing on another keyboard or
    desk noise, then stop. Expect the sentence alone, with no "thank you" or foreign phrase after it.
 6. Early stop: ask the owner to press stop while they still say the last word. Expect the whole word.
+7. Whispered ending: ask for one sentence aloud, one second of quiet, one sentence whispered close to the
+   microphone, then stop. Expect words of the whispered sentence too (Groq or Gemini; a small local model hears few).
 
 ## Gotchas
 

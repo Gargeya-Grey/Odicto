@@ -576,7 +576,8 @@ class Config:
     WHISPER_DEVICE: str = _default_env("WHISPER_DEVICE")
     # Silero VAD before decode. Off by default: hold-to-talk clips are already
     # bounded, and VAD adds latency plus a risk of clipping the first syllable.
-    # Forced on for recordings >= 8s in transcriber.py, or set WHISPER_VAD=true.
+    # Forced on for recordings >= 8s that are not whispered, in transcriber.py,
+    # or set WHISPER_VAD=true.
     WHISPER_VAD: bool = _env_bool("WHISPER_VAD", _def("WHISPER_VAD"))
 
     # Speech-to-text backend. Independent of LLM_PROVIDER.

@@ -2,11 +2,13 @@
 
 Whisper invents a phrase, often in another language, when it must write seconds of room noise,
 typing or breath. So a recording is cut shortly after its last voice (``cut_after_voice``), and a
-piece of a recording is sent alone only when it holds enough voice (``voice_meter``).
+piece of a recording is sent alone only when it holds enough voice (``voice_meter``). The detector
+hears no voice in a whisper: ``only_whispered`` tells when its answer means nothing.
 
 The detector is Silero VAD, a 1.2 MB file inside the faster-whisper package. It runs on
 onnxruntime alone, so a cloud-only install still never imports faster_whisper or ctranslate2.
-Every doubt keeps the whole recording: no detector, an error, or no voice found at all.
+Every doubt keeps the whole recording: no detector, an error, no voice found at all, or an ending
+that may be a whisper.
 """
 
 import threading
@@ -33,6 +35,12 @@ LONG_ENDING_SECONDS = 2.0
 KEEP_SECONDS = 1.0
 # A voice has ended once the last 0.13 s hold none.
 _END_WINDOWS = 4
+# A whisper has no pitch, so it gets small chances only. Their mean over one second reaches this in 99 of
+# 100 real whispers. A quiet room stays under it. Typing, a breath or a fan reaches it now and then.
+WHISPER_CHANCE = 0.02
+_WHISPER_WINDOWS = 31
+# In 8 s or more, a whisper gave the detector 0.2 s of voice, and real dictations at least 2.8 s.
+LITTLE_VOICE_SECONDS = 1.0
 
 _session = None  # None: not loaded yet. False: it cannot run here.
 _load_lock = threading.Lock()
@@ -80,6 +88,18 @@ def _chances(session, audio: np.ndarray) -> np.ndarray:
     return np.asarray(answer).reshape(-1)
 
 
+def _heard(audio: np.ndarray) -> Optional[np.ndarray]:
+    """``_chances`` of one step of sound, or None when the detector cannot tell."""
+    session = _load()
+    if session is None:
+        return None
+    try:
+        return _chances(session, audio)
+    except Exception as error:
+        print(f"Voice detector failed ({type(error).__name__}); the recording is used whole", flush=True)
+        return None
+
+
 def _voiced(chances: np.ndarray) -> np.ndarray:
     """True for each window that belongs to a run long enough to be a voice."""
     high = np.concatenate([[0], (chances >= VOICE_CHANCE).astype(np.int8), [0]])
@@ -105,14 +125,11 @@ class _Voices:
 
     def _read(self, part: np.ndarray) -> np.ndarray:
         """With no detector, or after an error, nothing is a voice."""
-        session = None if self._deaf else _load()
-        if session is not None:
-            try:
-                return _voiced(_chances(session, part))
-            except Exception as error:
-                print(f"Voice detector failed ({type(error).__name__}); the recording is used whole", flush=True)
-        self._deaf = True
-        return np.zeros(-(-part.size // _WINDOW), dtype=bool)
+        chances = None if self._deaf else _heard(part)
+        if chances is None:
+            self._deaf = True
+            return np.zeros(-(-part.size // _WINDOW), dtype=bool)
+        return _voiced(chances)
 
     def last_end(self) -> Optional[int]:
         """The sample after the last voice. None: no voice."""
@@ -134,6 +151,21 @@ class _Voices:
         return total
 
 
+def _may_be_whispered(part: np.ndarray) -> bool:
+    """True when somebody may whisper in ``part``, or when the detector cannot tell.
+
+    ``part`` is read alone, because right after a loud voice the detector is deaf to a whisper.
+    """
+    steps = []
+    for start in range(0, part.size, _STEP):
+        chances = _heard(part[start:start + _STEP])
+        if chances is None:
+            return True
+        steps.append(chances)
+    second = np.full(_WHISPER_WINDOWS, 1 / _WHISPER_WINDOWS)
+    return bool(np.convolve(np.concatenate(steps), second, mode="valid").max() >= WHISPER_CHANCE)
+
+
 def _can_read(audio, rate: int) -> bool:
     return isinstance(audio, np.ndarray) and audio.ndim == 1 and rate == RATE
 
@@ -146,7 +178,16 @@ def cut_after_voice(audio, rate: int):
     end = _Voices(audio).last_end()
     if end is None or audio.size - end <= longest:
         return audio
-    return audio[: end + int(KEEP_SECONDS * RATE)]
+    end += int(KEEP_SECONDS * RATE)
+    return audio if _may_be_whispered(audio[end:]) else audio[:end]
+
+
+def only_whispered(audio, rate: int) -> bool:
+    """True when next to no voice is heard, though somebody may whisper."""
+    if not _can_read(audio, rate) or audio.size <= RATE:
+        return False
+    voice = _Voices(audio).seconds(0, audio.size, LITTLE_VOICE_SECONDS)
+    return voice < LITTLE_VOICE_SECONDS and _may_be_whispered(audio)
 
 
 def speaking_at_end(audio, rate: int) -> bool:

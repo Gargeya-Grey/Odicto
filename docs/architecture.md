@@ -235,7 +235,9 @@ Valid empty cloud speech responses remain empty instead of invoking another
 recognizer. Exact digital silence bypasses local Whisper decoding; no amplitude
 threshold suppresses quiet speech. A recording with more than 2 s after its last voice is
 cut 1 s after that voice, because Whisper invents words for noise (`voice_detector.py`).
-Any doubt keeps the whole recording. Gemini unary speech requests use a 15-second
+Any doubt, such as an ending that may be a whisper, keeps the whole recording. Local
+Whisper filters recordings of 8 s or more with its own detector, except a whispered
+one, which that detector cannot hear. Gemini unary speech requests use a 15-second
 HTTP timeout without SDK retries; Gemini AI requests default to 30 seconds. Selection
 polish waits 4 s plus 1 s per 100 characters, at least 10 s, capped at
 `LLM_DEADLINE_SECONDS`. These are HTTP phase/inactivity bounds,
@@ -317,7 +319,7 @@ The Home hero and the Appearance preview draw the leaf with one painter (the `le
 | `app/model_jobs.py` | Setup's one local-model download at a time: a child process Cancel can end, progress read from the disk; holds the model's lease until its process has exited; `maintain()` is the same tick | `ModelJobs` |
 | `app/speech_recovery.py` | Speech no service could transcribe yet: RAM only, bounded expiry, single-owner claims. Pure, no I/O | `SpeechKeeper`, `KeptSpeech` |
 | `app/speech_pieces.py` | Pause cuts for Groq speech, so a language switch keeps each language. Each piece holds at least 2.5 s and 2 s of voice. Numpy only | `split_at_pauses`, `join_pieces` |
-| `app/voice_detector.py` | Finds the voice in a recording with the Silero file that ships inside faster-whisper, on onnxruntime alone. Cuts seconds of noise after the last word, counts the voice in a piece, and tells whether a voice still sounds at stop. With no detector or an error it changes nothing | `cut_after_voice`, `voice_meter`, `speaking_at_end`, `prewarm` |
+| `app/voice_detector.py` | Finds the voice in a recording with the Silero file that ships inside faster-whisper, on onnxruntime alone. Cuts seconds of noise after the last word, counts the voice in a piece, tells whether a voice still sounds at stop, and tells a recording that may be whispered. With no detector or an error the recording stays whole | `cut_after_voice`, `voice_meter`, `speaking_at_end`, `only_whispered`, `prewarm` |
 | `app/spoken_languages.py` | The languages a user can list: Whisper's code and name, and Gemini's documented locale. Which listed language to ask for when Whisper heard another one. Pure, stdlib only | `code_of`, `gemini_locale`, `better_fit`, `same_speech` |
 | `app/transcriber.py` | The speech engines: Whisper, Cohere, batch Gemini / Groq / OpenRouter, Gemini Live; and the hand-over to another cloud provider when one fails or is slow | `WhisperTranscriber`, `CohereTranscriber`, `CloudTranscriber`, `GeminiTranscriber`, `GeminiLiveSession`, `transcribe_cloud_with_failover`, `engine_name`, `float32_to_wav_bytes` |
 | `app/cohere_onnx.py` | Cohere Transcribe 2 Nano on onnxruntime. `cohere_folder` finds its files and never downloads; Setup's model download fetches them | `CohereOnnxModel`, `cohere_weights_cached`, `download_cohere_weights` |

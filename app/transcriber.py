@@ -24,7 +24,7 @@ import gemini_models
 from config import Config
 from speech_pieces import join_pieces, split_at_pauses
 from spoken_languages import better_fit, iso, same_speech
-from voice_detector import voice_meter
+from voice_detector import only_whispered, voice_meter
 from http_clients import error_summary
 from provider_health import ProviderError, classify_provider_error, provider_health
 from http_clients import (
@@ -647,11 +647,11 @@ class WhisperTranscriber:
         # Hold-to-talk already bounds the utterance. Silero VAD on short clips
         # costs extra CPU and can clip the first syllable; skip it unless the
         # clip is long enough that silence-trimming pays off, or the user
-        # forced WHISPER_VAD=true.
+        # forced WHISPER_VAD=true. It would remove a whisper as if it were noise.
         use_vad = bool(Config.WHISPER_VAD)
         if not use_vad and isinstance(audio, np.ndarray) and audio.size:
-            duration_s = float(audio.size) / float(Config.SAMPLE_RATE or 16000)
-            use_vad = duration_s >= 8.0
+            rate = int(Config.SAMPLE_RATE or 16000)
+            use_vad = audio.size / rate >= 8.0 and not only_whispered(audio, rate)
 
         transcribe_kwargs = {
             "beam_size": 1,

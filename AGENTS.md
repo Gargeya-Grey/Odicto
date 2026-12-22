@@ -204,7 +204,9 @@ supplied it) with:
   `tiny.en`) only when Whisper is the active or chosen backup backend.
 - **Speech rules** (reasons and numbers: `docs/engineering-notes.md`, "Speech repairs and the engine switch"):
   - **Noise after the last voice is cut** before an engine hears it, and a Groq piece holds at least 2 s of voice
-    (`app/voice_detector.py`), because Whisper writes phrases for noise. Any doubt keeps the whole recording.
+    (`app/voice_detector.py`), because Whisper writes phrases for noise. Any doubt keeps the whole recording. The
+    detector hears no voice in a whisper, so a possible whisper is a doubt, and local Whisper runs without its own
+    voice filter for a whispered recording (`only_whispered`).
   - **Stop waits for a word that still sounds**, half a second at most (`DictationApp._let_the_last_word_end`).
   - **Listed languages** serve every engine: `GEMINI_TRANSCRIBE_LANGUAGE` (legacy name) takes names or codes with
     commas (`app/spoken_languages.py`). One is a hint for all engines, and a service that refuses it is asked
@@ -216,7 +218,7 @@ supplied it) with:
     Its F7 captions are captions only; the whole recording makes the text at stop.
   - **The tray menu's Speech engine** switches between two dictations, without a restart
     (`DictationApp.use_speech_engine`), and saves `STT_PROVIDER`. So the running app writes `.env` too: every writer
-    goes through `setup_web._replace_env`. A normal click on the icon opens the menu.
+    holds `setup_web._one_env_writer` from its read to its replacement. A normal click on the icon opens the menu.
 - **HUD style:** five keys choose how the HUD leaf looks: `HUD_WAVEFORM=reach|stream`,
   `HUD_TEXTURE=veins|plain`, `HUD_EDGE=rim|soft`, `HUD_SHAPE=leaf|capsule` and
   `HUD_SIZE=1x|1.3x|1.5x` (the first value of each is the default). A blank or unknown value

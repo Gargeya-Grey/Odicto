@@ -496,7 +496,7 @@ Run your OS's stop script (see table above), or close the debug console with Ctr
 
 - Raw dictation never waits on the clipboard or the LLM.
 - AI mode runs Whisper and selection-copy **at the same time**, so clipboard wait does not sit in front of STT.
-- Short hold-to-talk clips skip Silero VAD (set `WHISPER_VAD=true` if you want it always on).
+- Clips under 8 s and whispered recordings skip Silero VAD (set `WHISPER_VAD=true` if you want it always on).
 - Leave `LLM_MAX_TOKENS` blank or use `0` for the provider's default. Set a positive value to request a shorter answer.
 - Gemini thinking stays at `minimal` unless you change it; higher thinking levels are slower.
 
@@ -553,7 +553,7 @@ Behavior & UI:
 | `CTRL_KEEP_CONTEXT_KEYS` | `f6` | Key held during a capture keeps AI conversation memory (default AI is always fresh) |
 | `WHISPER_MODEL_SIZE` | `tiny.en` | `tiny.en` / `base.en` / `small.en` … |
 | `WHISPER_DEVICE` | `auto` | `auto` (tiny/base on CPU; larger models try CUDA) · `cuda` (GPU memory, warmed at startup) · `cpu` |
-| `WHISPER_VAD` | `false` | Silero VAD before decode; auto-on for clips ≥ 8s |
+| `WHISPER_VAD` | `false` | Silero VAD before decode; auto-on for clips ≥ 8s, except whispered ones |
 | `LLM_NUM_CTX` | `2048` | Ollama context window |
 | `SYSTEM_PROMPT_FILE` | *(empty)* | Set to `prompt.txt` when you have a private live prompt. Do not point this at other files. |
 | `SYSTEM_PROMPT` | *(empty)* | Leave blank. The prompt body lives in `prompt.txt` or `prompt.txt.example`, not in `.env`. |

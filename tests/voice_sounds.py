@@ -2,6 +2,7 @@
 
 ``voice`` is a buzz at a changing pitch through moving vowel resonances. The real voice detector
 hears it as a voice; ``room``, ``typing`` and ``breath`` are the sounds it must not hear as one.
+``whisper`` is air through the same resonances: the detector does not hear a voice there either.
 """
 import numpy as np
 
@@ -24,6 +25,20 @@ def voice(seconds: float, pitch: float = 120.0, level: float = 0.1, syllable: fl
                 gain[here] += weight / (1 + ((harmonic * pitches[here] - centre) / 90.0) ** 2)
         out += gain / harmonic ** 0.3 * np.sin(harmonic * phase)
     out *= np.sin(np.pi * (time / syllable % 1)) ** 0.5
+    return (out * level / np.sqrt(np.mean(out ** 2))).astype(np.float32)
+
+
+def whisper(seconds: float, level: float = 0.01, syllable: float = 0.22, seed: int = 0) -> np.ndarray:
+    rng = np.random.default_rng(seed + 300)
+    length = int(syllable * RATE)
+    hertz = np.fft.rfftfreq(length, 1 / RATE)
+    syllables = []
+    for index in range(-(-int(seconds * RATE) // length)):
+        gain = sum(weight / (1 + ((hertz - centre) / 90.0) ** 2)
+                   for centre, weight in zip(_VOWELS[index % len(_VOWELS)], (1.0, 0.6, 0.3)))
+        air = np.fft.irfft(np.fft.rfft(rng.standard_normal(length)) * gain * (hertz > 450), length)
+        syllables.append(air * np.sin(np.linspace(0, np.pi, length)) ** 0.5)
+    out = np.concatenate(syllables)[: int(seconds * RATE)]
     return (out * level / np.sqrt(np.mean(out ** 2))).astype(np.float32)
 
 
