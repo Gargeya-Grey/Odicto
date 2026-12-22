@@ -273,7 +273,7 @@ class TestPixelGrid(unittest.TestCase):
 
     def test_small_glyph_rects_have_whole_edges(self):
         for dpr in DPRS:
-            r = hl._dev_rect(10.3, 7.7, 12.3, 9.7, dpr)
+            r = hl.device_rect(10.3, 7.7, 12.3, 9.7, dpr)
             for v in (r.x(), r.y(), r.width(), r.height()):
                 self.assertAlmostEqual(v * dpr, round(v * dpr), delta=1e-6)
             self.assertGreaterEqual(r.width() * dpr, 1.0 - 1e-6)

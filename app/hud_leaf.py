@@ -75,7 +75,7 @@ WARN = FOREST.warn
 DANGER = FOREST.danger
 INK = FOREST.ink
 
-_TIP_ROUND = 4.0            # radius of the soft tip
+TIP_ROUND = 4.0            # radius of the soft tip
 _MAX_COLS = (VOICE_W - STEM_GAP - 6) // PITCH   # 23 pixel columns per row
 _FALL = tuple(1.0 - 0.62 * (j / _MAX_COLS) for j in range(_MAX_COLS))
 _BODY_MARGIN = 3.0          # image bleed around the body (the rim and AA fringe)
@@ -369,7 +369,7 @@ def leaf_path(geo: LeafGeometry, shape: str) -> QPainterPath:
     ee = r + max(0.0, min(TIP_LEN, w * 0.4) - r) * tf
     ty = y + h * (0.5 + geo.droop * tf)
     k = 0.5523
-    rr = _TIP_ROUND * tf
+    rr = TIP_ROUND * tf
 
     def lerp(a: tuple[float, float], b: tuple[float, float]) -> QPointF:
         return QPointF(a[0] + (b[0] - a[0]) * tf, a[1] + (b[1] - a[1]) * tf)
@@ -403,7 +403,7 @@ def _dev(v: float, dpr: float) -> int:
     return math.floor(v * dpr + 0.5)
 
 
-def _dev_rect(x0: float, y0: float, x1: float, y1: float, dpr: float) -> QRectF:
+def device_rect(x0: float, y0: float, x1: float, y1: float, dpr: float) -> QRectF:
     """A rect whose four edges sit on whole device pixels (never thinner than one)."""
     dx0, dy0 = _dev(x0, dpr), _dev(y0, dpr)
     dx1, dy1 = max(_dev(x1, dpr), dx0 + 1), max(_dev(y1, dpr), dy0 + 1)
@@ -464,7 +464,7 @@ def label_width(metrics: QFontMetricsF, label: str, ai: bool, stem: Stem) -> flo
 
 
 # --------------------------------------------------------------------------- colours
-def _qc(c: tuple[int, int, int], a: float = 1.0) -> QColor:
+def qcolor(c: tuple[int, int, int], a: float = 1.0) -> QColor:
     return QColor(c[0], c[1], c[2], int(_clamp(a) * 255.0 + 0.5))
 
 
@@ -478,7 +478,7 @@ def _accent(stem: Stem, ai: bool, pal: Palette = FOREST) -> tuple[int, int, int]
     return pal.moon if ai else pal.jade
 
 
-def _lcg(seed: int):
+def lcg(seed: int):
     while True:
         seed = (seed * 1664525 + 1013904223) & 0xFFFFFFFF
         yield seed / 4294967296.0
@@ -487,7 +487,7 @@ def _lcg(seed: int):
 @lru_cache(maxsize=1)
 def _grain_base() -> QImage:
     """128 x 128 noise: light flecks and dark flecks, alpha 0..15 of 255, fixed seed."""
-    rnd = _lcg(3)
+    rnd = lcg(3)
     n = _GRAIN_TILE * _GRAIN_TILE
     buf = bytearray(n * 4)
     for k in range(n):
@@ -694,8 +694,8 @@ def _vein_pen(geo: LeafGeometry, alpha: float, fall: float, width: float, dmax: 
     frame of the entry and of a width change.
     """
     g = QLinearGradient(geo.stem_x, 0.0, geo.stem_x - dmax, 0.0)
-    g.setColorAt(0.0, _qc(pal.vein, alpha))
-    g.setColorAt(1.0, _qc(pal.vein, alpha * (1.0 - fall)))
+    g.setColorAt(0.0, qcolor(pal.vein, alpha))
+    g.setColorAt(1.0, qcolor(pal.vein, alpha * (1.0 - fall)))
     return QPen(QBrush(g), width, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                 Qt.PenJoinStyle.RoundJoin)
 
@@ -721,7 +721,7 @@ def _draw_veins(q: QPainter, geo: LeafGeometry, pal: Palette = FOREST) -> None:
     for sign in (-1, 1):
         q.drawPath(_polyline([QPointF(sx - d, cy + _outer_y(sign, d, geo)) for d in ds]))
     cross = QPainterPath()
-    rnd = _lcg(9)
+    rnd = lcg(9)
     for _ in range(30):
         i = int(next(rnd) * (ROWS - 1))
         d = 5.0 + next(rnd) * (dmax - 14.0)
@@ -741,11 +741,11 @@ def _vertical(top: float, h: float, stops: Sequence[tuple[float, QColor]]) -> QL
 def _under_layer(q: QPainter, geo: LeafGeometry, tint: Optional[str],
                  pal: Palette = FOREST) -> None:
     box = QRectF(geo.left - 1, geo.top - 1, geo.w + 2, geo.h + 2)
-    q.fillRect(box, _vertical(geo.top, geo.h, [(0.0, _qc(pal.surface_top, 227 / 255)),
-                                               (1.0, _qc(pal.surface_bottom, 240 / 255))]))
+    q.fillRect(box, _vertical(geo.top, geo.h, [(0.0, qcolor(pal.surface_top, 227 / 255)),
+                                               (1.0, qcolor(pal.surface_bottom, 240 / 255))]))
     cool = QLinearGradient(geo.left, 0.0, geo.stem_x, 0.0)   # the tip is cooler and darker
-    cool.setColorAt(0.0, _qc(pal.cool, 107 / 255))
-    cool.setColorAt(1.0, _qc(pal.cool, 0.0))
+    cool.setColorAt(0.0, qcolor(pal.cool, 107 / 255))
+    cool.setColorAt(1.0, qcolor(pal.cool, 0.0))
     q.fillRect(QRectF(box.left(), box.top(), geo.stem_x - box.left(), box.height()), cool)
     if tint:
         q.fillRect(box, QColor(130, 95, 20, 15) if tint == "notice" else QColor(120, 45, 45, 15))
@@ -755,8 +755,8 @@ def _pool_layer(q: QPainter, geo: LeafGeometry, col: tuple[int, int, int]) -> No
     """Soft light on the voice side. Drawn at full strength; the caller sets the opacity."""
     centre = QPointF(geo.stem_x - 16.0, geo.cy)
     g = QRadialGradient(centre, 52.0)
-    g.setColorAt(0.0, _qc(col, 1.0))
-    g.setColorAt(1.0, _qc(col, 0.0))
+    g.setColorAt(0.0, qcolor(col, 1.0))
+    g.setColorAt(1.0, qcolor(col, 0.0))
     q.fillRect(QRectF(geo.left - 1, geo.top - 1, geo.w + 2, geo.h + 2), g)
 
 
@@ -775,17 +775,17 @@ def _over_layer(q: QPainter, geo: LeafGeometry, texture: str, dpr: float,
     q.setOpacity(grain_strength(texture))
     q.drawTiledPixmap(box, _grain_tile(dpr))
     q.setOpacity(1.0)
-    q.fillRect(box, _vertical(geo.top, geo.h, [(0.0, _qc(pal.sheen, 22 / 255)),
-                                               (0.38, _qc(pal.sheen, 0.0)),
+    q.fillRect(box, _vertical(geo.top, geo.h, [(0.0, qcolor(pal.sheen, 22 / 255)),
+                                               (0.38, qcolor(pal.sheen, 0.0)),
                                                (0.7, QColor(0, 0, 0, 0)),
                                                (1.0, QColor(0, 0, 0, 51))]))   # sheen above, shade below
 
 
 def _rim(q: QPainter, geo: LeafGeometry, shape: str, edge: str, pal: Palette = FOREST) -> None:
     ra = 0.18 if edge == "rim" else 0.07
-    rim = _vertical(geo.top, geo.h, [(0.0, _qc(pal.rim, ra)),
-                                     (0.55, _qc(pal.rim, ra * 0.3)),
-                                     (1.0, _qc(pal.rim, ra * 0.12))])
+    rim = _vertical(geo.top, geo.h, [(0.0, qcolor(pal.rim, ra)),
+                                     (0.55, qcolor(pal.rim, ra * 0.3)),
+                                     (1.0, qcolor(pal.rim, ra * 0.12))])
     inner = replace(geo, left=geo.left + 0.5, top=geo.top + 0.5, w=geo.w - 1, h=geo.h - 1)
     q.setPen(QPen(QBrush(rim), 1.0))
     q.setBrush(Qt.BrushStyle.NoBrush)
@@ -966,7 +966,7 @@ class LeafPainter:
 
     def _paint_ai_glyph(self, p: QPainter, x: float, base: float,
                         col: tuple[int, int, int], dpr: float) -> None:
-        color = _qc(col, AI_ALPHA)
+        color = qcolor(col, AI_ALPHA)
         x = _snap(x, dpr)
         top = base - 10.0
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
@@ -975,7 +975,7 @@ class LeafPainter:
                 for c, bit in enumerate(bits):
                     if bit == "1":
                         x0, y0 = x + c * PIX, top + r * PIX
-                        p.fillRect(_dev_rect(x0, y0, x0 + PIX, y0 + PIX, dpr), color)
+                        p.fillRect(device_rect(x0, y0, x0 + PIX, y0 + PIX, dpr), color)
             x += 8.0
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
@@ -989,7 +989,7 @@ class LeafPainter:
             x += AI_GLYPH_W + AI_GAP
         ink = DANGER if stem is Stem.ERROR else WARN if stem is Stem.NOTICE else INK
         p.setFont(self._font)
-        p.setPen(_qc(ink, 0.78 if stem in (Stem.LISTEN, Stem.WORK) else 0.92))
+        p.setPen(qcolor(ink, 0.78 if stem in (Stem.LISTEN, Stem.WORK) else 0.92))
         p.drawText(QPointF(x, base), frame.label)
         word_w = self._text_width(frame.label)
         if stem is Stem.WORK:
@@ -1004,9 +1004,9 @@ class LeafPainter:
         span = word_w + 50.0 + 2.0 * (reach - 18.0)
         at = ((now * 0.6) % 1.5) / 1.5 * span - 25.0 - (reach - 18.0) + x
         g = QLinearGradient(at - reach, 0.0, at + reach, 0.0)
-        g.setColorAt(0.0, _qc(col, 0.0))
-        g.setColorAt(0.5, _qc(pal.glint))
-        g.setColorAt(1.0, _qc(col, 0.0))
+        g.setColorAt(0.0, qcolor(col, 0.0))
+        g.setColorAt(0.5, qcolor(pal.glint))
+        g.setColorAt(1.0, qcolor(col, 0.0))
         p.setPen(QPen(QBrush(g), 1.0))
         p.drawText(QPointF(x, base), label)
 
@@ -1017,8 +1017,8 @@ class LeafPainter:
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         for d in range(3):
             x0 = _snap(x + d * 4.0, dpr)
-            p.fillRect(_dev_rect(x0, base - 2.0, x0 + 2.0, base, dpr),
-                       _qc(col, 0.8 if d < lit else 0.22))
+            p.fillRect(device_rect(x0, base - 2.0, x0 + 2.0, base, dpr),
+                       qcolor(col, 0.8 if d < lit else 0.22))
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
     # ------------------------------------------------------------------ stem and seed
@@ -1037,7 +1037,7 @@ class LeafPainter:
         p.setPen(Qt.PenStyle.NoPen)
         for i in (2, 1):
             g = i * 1.6
-            p.setBrush(_qc(col, 0.12 * halo * (1.0 - i / 3.0)))
+            p.setBrush(qcolor(col, 0.12 * halo * (1.0 - i / 3.0)))
             p.drawRoundedRect(QRectF(x - wd / 2 - g, top - g, wd + 2 * g, hh + 2 * g),
                               (wd + 2 * g) / 2, (wd + 2 * g) / 2)
         if stem is Stem.NOTICE:
@@ -1045,10 +1045,10 @@ class LeafPainter:
         elif stem is Stem.WORK:
             self._stem_bead(p, x, top, wd, hh, frame.now, col, pal)
         else:
-            p.setBrush(_qc(col, 0.95 * (1.0 - morph) if glyph else 0.94))
+            p.setBrush(qcolor(col, 0.95 * (1.0 - morph) if glyph else 0.94))
             p.drawRoundedRect(QRectF(x - wd / 2, top, wd, hh), wd / 2, wd / 2)
             if not glyph:
-                p.setBrush(_qc(pal.stem_hi, 128 / 255))
+                p.setBrush(qcolor(pal.stem_hi, 128 / 255))
                 p.drawRect(QRectF(x - 0.5, top + 3.0, 1.0, max(0.0, hh - 6.0)))
             else:
                 self._stem_glyph(p, stem, x, cy, since, col)
@@ -1056,17 +1056,17 @@ class LeafPainter:
     @staticmethod
     def _stem_bang(p: QPainter, x: float, top: float, wd: float, hh: float,
                    col: tuple[int, int, int]) -> None:
-        p.setBrush(_qc(col, 0.95))
+        p.setBrush(qcolor(col, 0.95))
         p.drawRoundedRect(QRectF(x - wd / 2, top, wd, max(0.0, hh - 7.0)), wd / 2, wd / 2)
         p.drawEllipse(QPointF(x, top + hh - 1.5), 1.6, 1.6)
 
     @staticmethod
     def _stem_bead(p: QPainter, x: float, top: float, wd: float, hh: float, now: float,
                    col: tuple[int, int, int], pal: Palette = FOREST) -> None:
-        p.setBrush(_qc(col, 0.45))
+        p.setBrush(qcolor(col, 0.45))
         p.drawRoundedRect(QRectF(x - wd / 2, top, wd, hh), wd / 2, wd / 2)
         by = top + 3.0 + (hh - 10.0) * (0.5 + 0.5 * math.sin(now * math.pi * 1.4))
-        p.setBrush(_qc(pal.bead, 242 / 255))
+        p.setBrush(qcolor(pal.bead, 242 / 255))
         p.drawRoundedRect(QRectF(x - wd / 2, by, wd, 5.0), wd / 2, wd / 2)
 
     @staticmethod
@@ -1094,7 +1094,7 @@ class LeafPainter:
                 path.moveTo(x + s, cy - s)
                 path.lineTo(x + s - 2 * s * b, cy - s + 2 * s * b)
         p.setBrush(Qt.BrushStyle.NoBrush)
-        p.setPen(QPen(_qc(col, 0.98), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+        p.setPen(QPen(qcolor(col, 0.98), 2.2, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                       Qt.PenJoinStyle.RoundJoin))
         p.drawPath(path)
 
@@ -1110,10 +1110,10 @@ class LeafPainter:
         sx = geo.stem_x + math.sin(prog * 6.0) * 1.5
         a = (1.0 - prog * prog) * min(1.0, prog * 8.0)
         g = QRadialGradient(QPointF(sx, y), 6.0)
-        g.setColorAt(0.0, _qc(pal.jade, 0.45 * a))
-        g.setColorAt(1.0, _qc(pal.jade, 0.0))
+        g.setColorAt(0.0, qcolor(pal.jade, 0.45 * a))
+        g.setColorAt(1.0, qcolor(pal.jade, 0.0))
         p.setPen(Qt.PenStyle.NoPen)
         p.setBrush(g)
         p.drawRect(QRectF(sx - 6.0, y - 6.0, 12.0, 12.0))
-        p.setBrush(_qc(pal.glint, a))
+        p.setBrush(qcolor(pal.glint, a))
         p.drawEllipse(QPointF(sx, y), 1.3, 1.3)
