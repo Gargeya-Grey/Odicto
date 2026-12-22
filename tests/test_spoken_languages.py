@@ -2,8 +2,10 @@
 import io
 import json
 import threading
+import time
 import unittest
 from contextlib import redirect_stdout
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -71,6 +73,13 @@ class TestAskAgain(unittest.TestCase):
         self.assertFalse(spoken_languages.same_speech("Hindi", "English"))
 
 
+def _refusal(status):
+    """The error of a service that answers ``status``."""
+    error = RuntimeError(f"HTTP {status}")
+    error.status_code = status
+    return error
+
+
 URDU = {"text": "سب کچھ ٹھیک ہے", "language": "Urdu"}
 HINDI = {"text": "सब कुछ ठीक है", "language": "Hindi"}
 
@@ -123,23 +132,12 @@ class TestCloudWritesOnlyListedLanguages(unittest.TestCase):
     def test_with_no_list_the_answer_is_used_as_it_is(self):
         self.assertEqual(self._run(_Cloud(URDU), ""), URDU["text"])
 
-    def test_a_failed_or_empty_second_answer_keeps_the_first(self):
-        for second in (RuntimeError("HTTP 500"), {"text": " ", "language": "Hindi"}):
+    def test_a_failed_refused_or_empty_second_answer_keeps_the_first(self):
+        for second in (RuntimeError("HTTP 500"), _refusal(400), {"text": " ", "language": "Hindi"}):
             with self.subTest(second):
-                self.assertEqual(self._run(_Cloud(URDU, second), "English, Hindi"), URDU["text"])
-
-    def test_a_language_that_the_service_refuses_costs_no_words(self):
-        refused = RuntimeError("HTTP 400 language must be one of the following values")
-        refused.status_code = 400
-        cloud = _Cloud({"text": "the words"}, refused)
-        self.assertEqual(self._run(cloud, "Cantonese", kind="openrouter", model="openai/whisper-1"), "the words")
-        self.assertEqual(cloud.asked, ["yue", ""])
-
-    def test_another_failure_with_a_language_is_asked_once(self):
-        cloud = _Cloud({"text": "never asked"}, RuntimeError("HTTP 500"))
-        with self.assertRaises(transcriber.LocalFallbackDisabled):
-            self._run(cloud, "Hindi")
-        self.assertEqual(cloud.asked, ["hi"])
+                cloud = _Cloud(URDU, second)
+                self.assertEqual(self._run(cloud, "English, Hindi"), URDU["text"])
+                self.assertEqual(cloud.asked, ["", "hi"])
 
     def test_a_service_gets_the_official_code_of_javanese(self):
         # Whisper calls it "jw". Groq's list has "jv".
@@ -186,26 +184,140 @@ class TestCloudWritesOnlyListedLanguages(unittest.TestCase):
         self.assertEqual(sorted(asked), [(False, ""), (False, ""), (False, "hi"), (False, "hi"), (True, "")])
 
 
-class TestGeminiKeepsTheWords(unittest.TestCase):
-    def _run(self, answers, languages):
-        """Gemini that gives ``answers`` in turn. Returns the text and the languages of each request."""
-        gemini = transcriber.GeminiTranscriber.__new__(transcriber.GeminiTranscriber)
-        gemini._client = client = MagicMock()
-        client.interactions.create.side_effect = answers
-        with listed(languages), redirect_stdout(io.StringIO()):
-            text = gemini.transcribe(voice(2.0), allow_local_fallback=False)
-        return text, [call.kwargs["generation_config"]["transcription_config"]["language_codes"]
-                      for call in client.interactions.create.call_args_list]
+class TestAnExtraNeverCostsTheText(unittest.TestCase):
+    """A language, vocabulary or a longer answer helps. A service that refuses one is asked for the plain text."""
 
-    def test_a_language_that_gemini_refuses_costs_no_words(self):
-        refused = RuntimeError("INVALID_ARGUMENT")
-        refused.code = 400
-        answers = [refused, SimpleNamespace(output_text="the words")]
-        self.assertEqual(self._run(answers, "spa"), ("the words", [["spa"], []]))
+    SERVICES = {"groq": "whisper-large-v3-turbo", "openrouter": "openai/whisper-large-v3", "gemini": ""}
+    # What the user sets, and what the request then carries. Every service writes these words in its body.
+    EXTRAS = (("Hindi", "", b'"language"'), ("English, Hindi", "", b"verbose_json"), ("", "Odicto", b'"prompt"'))
+    GEMINI_EXTRAS = (("Hindi", "", b"hi-IN"), ("English, Hindi", "", b"hi-IN"), ("", "Odicto", b"custom_vocabulary"))
 
-    def test_another_failure_is_asked_once(self):
-        with self.assertRaises(transcriber.LocalFallbackDisabled):
-            self._run([RuntimeError("HTTP 500")], "Hindi")
+    def _run(self, service, languages, vocabulary, refuses, error):
+        """``service`` raises ``error`` for each request that holds ``refuses``. Returns the text and the requests."""
+        sent = []
+
+        def answer(body):
+            sent.append(body)
+            if refuses in body:
+                raise error
+            return "the words"
+
+        if service == "gemini":
+            backend = transcriber.GeminiTranscriber.__new__(transcriber.GeminiTranscriber)
+            backend._client = SimpleNamespace(interactions=SimpleNamespace(create=lambda **request: SimpleNamespace(
+                output_text=answer(json.dumps(request["generation_config"]).encode()))))
+        else:
+            transcriber._split_budget.reset()
+            self.addCleanup(transcriber._split_budget.reset)
+            backend = transcriber.CloudTranscriber(service)
+            backend._endpoint = lambda: ("https://example.invalid/transcribe", "synthetic-key", self.SERVICES[service])
+        with patch.object(transcriber, "_post_bytes", lambda _url, body, _headers, timeout=None: {"text": answer(body)}), listed(
+                languages), patch.object(Config, "GEMINI_TRANSCRIBE_VOCABULARY", vocabulary), redirect_stdout(io.StringIO()):
+            try:
+                return backend.transcribe(voice(2.0), allow_local_fallback=False), sent
+            except transcriber.LocalFallbackDisabled:
+                return None, sent
+
+    def _each(self):
+        for service in self.SERVICES:
+            for languages, vocabulary, mark in self.GEMINI_EXTRAS if service == "gemini" else self.EXTRAS:
+                yield service, languages, vocabulary, mark
+
+    def test_a_refused_extra_is_left_out(self):
+        for service, languages, vocabulary, mark in self._each():
+            for status in (400, 404, 422):
+                with self.subTest(service, mark=mark, status=status):
+                    text, sent = self._run(service, languages, vocabulary, mark, _refusal(status))
+                    self.assertEqual((text, len(sent)), ("the words", 2))
+                    self.assertIn(mark, sent[0])
+                    for _languages, _vocabulary, extra in self.EXTRAS + self.GEMINI_EXTRAS:
+                        self.assertNotIn(extra, sent[1])
+
+    def test_a_service_that_refuses_the_plain_request_too_is_asked_twice_at_most(self):
+        for service in self.SERVICES:
+            for languages, requests in (("Hindi", 2), ("", 1)):
+                with self.subTest(service, languages=languages):
+                    text, sent = self._run(service, languages, "", b"", _refusal(400))
+                    self.assertEqual((text, len(sent)), (None, requests))
+
+    def test_a_failure_that_is_no_refusal_is_asked_once(self):
+        for service in self.SERVICES:
+            for status in (401, 402, 429, 500, 503):
+                with self.subTest(service, status=status):
+                    text, sent = self._run(service, "Hindi", "Odicto", b"", _refusal(status))
+                    self.assertEqual((text, len(sent)), (None, 1))
+
+
+class TestTheSecondQuestionHasATotalLimit(unittest.TestCase):
+    """An HTTP timeout limits each step. A slow line took minutes, and the first answer was lost with the stage."""
+
+    def setUp(self):
+        self.requests, self.stop, self.slow = [], threading.Event(), True
+        test = self
+
+        class _Service(BaseHTTPRequestHandler):
+            """Answers the first request at once, and the second one letter by letter when ``slow`` is set."""
+
+            def do_POST(self):
+                self.rfile.read(int(self.headers["Content-Length"]))
+                test.requests.append(time.monotonic())
+                first = len(test.requests) == 1
+                body = json.dumps(URDU if first else HINDI).encode()
+                step = 1 if test.slow and not first else len(body)
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                try:
+                    for at in range(0, len(body), step):
+                        self.wfile.write(body[at:at + step])
+                        self.wfile.flush()
+                        if step == 1 and test.stop.wait(0.1):
+                            return
+                except OSError:
+                    pass  # the caller hung up
+
+            def log_message(self, *_args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), _Service)
+        server.daemon_threads = True
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        self.addCleanup(self.stop.set)
+        self.url = f"http://127.0.0.1:{server.server_port}"
+
+    def _transcribe(self, seconds_left, first_takes=0.0):
+        backend = transcriber.CloudTranscriber("openrouter")
+        backend._endpoint = lambda: (self.url, "synthetic-key", "openai/whisper-large-v3")
+        request, started = backend._request, time.monotonic()
+
+        def slowly(*args, **kwargs):
+            answer = request(*args, **kwargs)
+            if len(self.requests) == 1:
+                time.sleep(first_takes)
+            return answer
+
+        backend._request = slowly
+        with listed("English, Hindi"), patch.object(transcriber, "ASK_AGAIN_SECONDS", 0.6), redirect_stdout(io.StringIO()):
+            text = backend.transcribe(voice(2.0), allow_local_fallback=False, ends_at=started + seconds_left)
+        return text, time.monotonic() - started
+
+    def test_a_dripping_answer_ends_on_time(self):
+        for seconds_left, at_most in ((30.0, 1.5), (0.9, 0.9)):  # its own limit, and the end of the stage
+            with self.subTest(seconds_left=seconds_left):
+                self.requests.clear()
+                text, took = self._transcribe(seconds_left)
+                self.assertEqual((text, len(self.requests)), (URDU["text"], 2))
+                self.assertLess(took, at_most)
+
+    def test_after_a_slow_first_answer_it_is_asked_only_when_the_time_is_there(self):
+        self.slow = False
+        for seconds_left, expected in ((30.0, (HINDI["text"], 2)), (1.8, (URDU["text"], 1))):
+            with self.subTest(seconds_left=seconds_left):
+                self.requests.clear()
+                text, _took = self._transcribe(seconds_left, first_takes=0.8)
+                self.assertEqual((text, len(self.requests)), expected)
 
 
 class TestLocalWhisperWritesOnlyListedLanguages(unittest.TestCase):

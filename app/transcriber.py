@@ -829,9 +829,10 @@ def _post_bytes(
 ) -> dict:
     """POST through the shared keep-alive pool and parse a JSON object.
 
-    ``timeout`` is the request budget in seconds (default
-    ``STT_DEADLINE_SECONDS``): connect is capped at 5 s; read and write each
-    get the whole budget. Raises RuntimeError on HTTP or bad JSON.
+    ``timeout`` limits each step in seconds (default ``STT_DEADLINE_SECONDS``):
+    connect at most 5 s, then every single read and write. It is no limit for the
+    whole request, so on a slow line the caller must stop waiting by itself.
+    Raises RuntimeError on HTTP or bad JSON.
     """
     budget = stt_deadline_seconds() if timeout is None else max(0.5, float(timeout))
     try:
@@ -873,7 +874,8 @@ def _transcript_from_payload(payload: dict) -> Optional[str]:
     return None
 
 
-# The second request, in a listed language, gets at most this long. The first answer waits for it.
+# The first answer waits this long for the second one, in a listed language, or 1.5 times as long as it
+# took itself when that is more.
 ASK_AGAIN_SECONDS = 5.0
 # After the whole clip answers or fails, pieces get at most this long to finish.
 PIECE_GRACE_SECONDS = 1.5
@@ -943,16 +945,15 @@ def _start_daemon(fn: Callable, *args) -> Future:
     return future
 
 
-def _groq_body(model: str, audio_bytes: bytes, audio_format: str, response_format: str, language: str) -> tuple:
+# What a request carries beside the model and the audio. Each one helps, and a service may refuse it.
+_NO_EXTRAS = {"response_format": "json", "language": "", "vocabulary": ""}
+
+
+def _groq_body(model: str, audio_bytes: bytes, audio_format: str, response_format: str, language: str,
+               vocabulary: str) -> tuple:
     """Multipart body for Groq ``/audio/transcriptions``: (body, content_type)."""
-    fields = {"model": model, "response_format": response_format}
-    vocabulary = Config.speech_vocabulary_prompt()
-    if vocabulary:
-        fields["prompt"] = vocabulary
-    if language:
-        fields["language"] = language
     return _encode_multipart(
-        fields,
+        {"model": model, "response_format": response_format, "prompt": vocabulary, "language": language},
         "file",
         f"clip.{audio_format}",
         audio_bytes,
@@ -960,7 +961,8 @@ def _groq_body(model: str, audio_bytes: bytes, audio_format: str, response_forma
     )
 
 
-def _openrouter_body(model: str, audio_bytes: bytes, audio_format: str, response_format: str, language: str) -> tuple:
+def _openrouter_body(model: str, audio_bytes: bytes, audio_format: str, response_format: str, language: str,
+                     vocabulary: str) -> tuple:
     """JSON body for OpenRouter ``/audio/transcriptions``: (body, content_type)."""
     payload: dict = {
         "model": model,
@@ -970,7 +972,6 @@ def _openrouter_body(model: str, audio_bytes: bytes, audio_format: str, response
         payload["response_format"] = response_format
     if language:
         payload["language"] = language
-    vocabulary = Config.speech_vocabulary_prompt()
     if vocabulary:
         payload["prompt"] = vocabulary
     return json.dumps(payload).encode("utf-8"), "application/json"
@@ -982,12 +983,15 @@ def _language_name(payload: Optional[dict]) -> str:
     return value.strip() if isinstance(value, str) else ""
 
 
-def _language_refused(error: BaseException, languages, service: str) -> bool:
-    """True when the listed language can be why the service said no: ask it again without. A hint never costs the text."""
+def _extras_refused(error: BaseException, service: str) -> bool:
+    """True when an extra can be why the service said no: ask it for the plain text. An extra never costs the text.
+
+    404 is OpenRouter's answer when no host of the model takes one of them.
+    """
     problem = classify_provider_error(error)
-    if not languages or problem.kind != "other" or problem.status_code != 400:
+    if problem.kind not in ("other", "model_not_found") or problem.status_code not in (400, 404, 422):
         return False
-    print(f"{service} STT asked again without the language ({error_summary(error)})", flush=True)
+    print(f"{service} STT asked again with the audio alone ({error_summary(error)})", flush=True)
     return True
 
 
@@ -1060,14 +1064,12 @@ class CloudTranscriber(_LocalWhisperFallback):
             Config.OPENROUTER_STT_MODEL or "openai/whisper-large-v3",
         )
 
-    def _request(
-        self, endpoint: tuple, data: bytes, fmt: str, response_format: str, language: str, timeout: float
-    ) -> dict:
+    def _request(self, endpoint: tuple, data: bytes, fmt: str, extras: dict = _NO_EXTRAS) -> dict:
         url, api_key, model = endpoint
         make_body = _openrouter_body if self.kind == "openrouter" else _groq_body
-        body, content_type = make_body(model, data, fmt, response_format, iso(language))
+        body, content_type = make_body(model, data, fmt, **extras)
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": content_type}
-        return _post_bytes(url, body, headers, timeout=timeout)
+        return _post_bytes(url, body, headers, timeout=stt_deadline_seconds())
 
     def _ask(self, endpoint: tuple, data: bytes, fmt: str, language: str, ends_at: float,
              name_language: bool = False) -> dict:
@@ -1079,27 +1081,32 @@ class CloudTranscriber(_LocalWhisperFallback):
         listed = Config.listed_languages()
         # Only Whisper models are known to name the language (and OpenRouter hosts other models).
         name_language = name_language or (not language and len(listed) > 1 and "whisper" in endpoint[2].lower())
-        answer_format = "verbose_json" if name_language else "json"
+        extras = {"response_format": "verbose_json" if name_language else "json", "language": iso(language),
+                  "vocabulary": Config.speech_vocabulary_prompt()}
+        started = time.monotonic()
         try:
-            first = self._request(endpoint, data, fmt, answer_format, language, stt_deadline_seconds())
+            first = self._request(endpoint, data, fmt, extras)
         except Exception as e:
-            if not _language_refused(e, language, "Cloud"):
+            if extras == _NO_EXTRAS or not _extras_refused(e, "Cloud"):
                 raise
-            first = self._request(endpoint, data, fmt, answer_format, "", stt_deadline_seconds())
+            return self._request(endpoint, data, fmt)
         better = better_fit(_language_name(first), listed) if name_language and _transcript_from_payload(first) else ""
-        left = ends_at - time.monotonic() - PIECE_DEADLINE_MARGIN_SECONDS
-        if not better or left <= 0:
+        now = time.monotonic()
+        took = now - started
+        limit = min(max(ASK_AGAIN_SECONDS, 1.5 * took), ends_at - now - PIECE_DEADLINE_MARGIN_SECONDS)
+        if not better or took >= limit:  # the same upload takes about as long again
             return first
         print(f"Cloud STT asked again in {better} (it heard {_language_name(first)})", flush=True)
+        # Not on this thread: no HTTP timeout ends a slow request in time, and the first answer is good.
+        again = _start_daemon(self._request, endpoint, data, fmt, {**extras, "language": iso(better)})
         if self.kind == "groq":
             _split_budget.note(1)
+            again.add_done_callback(_watch_split_rate_limit)
         try:
-            second = self._request(endpoint, data, fmt, "verbose_json", better, min(ASK_AGAIN_SECONDS, left))
-        except Exception as e:  # the first answer is still good
-            if self.kind == "groq":
-                _pause_split_on_rate_limit(e)
+            second = again.result(timeout=limit)
+        except Exception:
             return first
-        return dict(second, language=better) if _transcript_from_payload(second) else first
+        return dict(second, language=better) if has_words(_transcript_from_payload(second)) else first
 
     def transcribe(
         self,
@@ -1371,8 +1378,9 @@ class GeminiTranscriber(_LocalWhisperFallback):
         resolved = (mode or Config.gemini_transcribe_mode()).strip().lower()
         model = Config.GEMINI_TRANSCRIBE_MODEL or gemini_models.TRANSCRIBE_MODEL
         config = _transcription_config_payload(resolved)
+        plain = {"mode": config["mode"], "language_codes": []}
 
-        def ask():
+        def ask(transcription_config):
             return self._client.interactions.create(
                 model=model,
                 timeout=min(GEMINI_STT_TIMEOUT_CAP, stt_deadline_seconds()),
@@ -1383,17 +1391,16 @@ class GeminiTranscriber(_LocalWhisperFallback):
                         "mime_type": f"audio/{audio_format}",
                     }
                 ],
-                generation_config={"transcription_config": config},
+                generation_config={"transcription_config": transcription_config},
             )
 
         try:
             try:
-                interaction = ask()
+                interaction = ask(config)
             except Exception as e:
-                if not _language_refused(e, config["language_codes"], "Gemini"):
+                if config == plain or not _extras_refused(e, "Gemini"):
                     raise
-                config = {**config, "language_codes": []}
-                interaction = ask()
+                interaction = ask(plain)
         except Exception as e:
             detail = str(getattr(e, "message", "")) or str(e)
             return self._whisper_fallback(audio, detail.strip() or type(e).__name__, allow_local_fallback, error=e)
