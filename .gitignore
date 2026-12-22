@@ -1,6 +1,7 @@
 # Secrets & local config
 .env
-.env.*.tmp
+.env.lock
+.env.tmp
 prompt.txt
 *.pid
 .odicto-admin-enabled

@@ -19,6 +19,7 @@ from app_state import AppState
 from config import Config
 from indicator import DictationIndicator, GuiState, orb_kind, status_label
 from provider_health import reset_provider_health
+from state_lock import StateLease
 from tests.test_reliability import app_fixture
 from transcriber import CohereTranscriber
 
@@ -125,7 +126,7 @@ class TestSwitch(_Base):
         self.switch("gemini")
         self.assertEqual(Path(self.env).read_text(encoding="utf-8"),
                          ENV.replace("STT_PROVIDER=groq   ", "STT_PROVIDER=gemini"))
-        self.assertEqual(os.listdir(os.path.dirname(self.env)), [".env"])
+        self.assertEqual(sorted(os.listdir(os.path.dirname(self.env))), [".env", ".env.lock"])  # no copy of the keys
 
     def test_the_pill_names_the_new_engine(self):
         self.switch("gemini")
@@ -247,20 +248,36 @@ class TestSwitch(_Base):
             self.app.process_and_paste(AUDIO, False)
         self.assertEqual((self.app.last_status, len(self.app._keeper())), ("speech_kept", 1))
 
-    def test_a_save_from_setup_at_the_same_moment_breaks_nothing(self):
-        """The tray and Setup are two processes. With one temporary file for both, one of the saves failed."""
+    def test_a_key_saved_in_setup_at_the_same_moment_is_kept(self):
+        """The tray and Setup are two processes. Setup saves while the tray has read the file and not yet written it."""
+        code = ("import sys; sys.path[:0] = ['app', '.']; import setup_web; setup_web.ENV_PATH = sys.argv[1]\n"
+                "print('ready', flush=True); sys.stdin.readline()\n"
+                "setup_web.merge_env({'GROQ_API_KEY': 'key-two'})")
+        setup = subprocess.Popen([sys.executable, "-B", "-c", code, self.env], cwd=ROOT, text=True,
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(setup.kill)
+        self.assertEqual(setup.stdout.readline(), "ready\n")
         put_in_place = os.replace
 
-        def while_setup_saves(source, target):
-            subprocess.run([sys.executable, "-B", "-c",
-                            "import sys; sys.path[:0] = ['app', '.']; import setup_web; setup_web.ENV_PATH = sys.argv[1]; "
-                            "setup_web.set_env_key('HUD_SIZE', '1x')", self.env], cwd=ROOT, check=True)
+        def after_setup_began(source, target):
+            if not setup.stdin.closed:
+                setup.stdin.close()  # the end of its input is the signal to save
+                time.sleep(0.5)  # enough for the whole save when nothing holds it back
             put_in_place(source, target)
 
-        with patch("os.replace", while_setup_saves):
+        with patch("os.replace", after_setup_began):
             self.switch("gemini")
+        setup.stdout.close()
+        self.assertEqual(setup.wait(10), 0)
+        saved = setup_web.read_env_raw()
+        self.assertEqual((saved["GROQ_API_KEY"], saved["STT_PROVIDER"]), ("key-two", "gemini"))
         self.assertEqual(self.label(), "Speech · Gemini")
-        self.assertIn("STT_PROVIDER=gemini\n", Path(self.env).read_text(encoding="utf-8"))
+
+    def test_a_save_that_never_gets_its_turn_says_so(self):
+        with StateLease(self.env + ".lock"), patch.object(setup_web, "_ENV_LOCK_SECONDS", 0.05):
+            self.switch("gemini")
+        self.assertEqual(self.label(), "Gemini · not saved")
+        self.assertEqual(Path(self.env).read_text(encoding="utf-8"), ENV)
 
     def test_a_save_waits_while_another_program_reads_the_settings(self):
         """Windows refuses to replace a file that is open."""

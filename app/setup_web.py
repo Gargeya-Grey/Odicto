@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import contextlib
 import errno
-import functools
 import html
 import json
 import os
@@ -34,6 +33,7 @@ from typing import Callable
 from urllib.parse import parse_qs, quote, unquote
 
 import spoken_languages
+from state_lock import StateLease
 from theme import DEFAULT_THEME, PRESETS as THEME_PRESETS, hud_palette, page_theme, parse_theme, theme_hue_k
 from version import app_version
 from config import (
@@ -288,21 +288,32 @@ def validate_provider_requirements(provider: str, updates: dict, merged: dict) -
 
 
 _ENV_WRITE_LOCK = threading.RLock()
+_ENV_LOCK_SECONDS = 5.0
 
 
-def _serialised_env_write(fn):
-    """The server is threaded: a Mode click during a Save must not lose a write."""
-    @functools.wraps(fn)
-    def locked(*args, **kwargs):
-        with _ENV_WRITE_LOCK:
-            return fn(*args, **kwargs)
-    return locked
+@contextlib.contextmanager
+def _one_env_writer():
+    """Held from the read of ``.env`` to its replacement, by every function that changes the file.
+
+    Setup's server has many threads, and the running app writes the file too (its tray saves the speech
+    engine). Without this the later save puts back what the other one has just changed, a new key included.
+    """
+    with _ENV_WRITE_LOCK, contextlib.ExitStack() as held:
+        last_try = time.monotonic() + _ENV_LOCK_SECONDS
+        while True:
+            try:
+                held.enter_context(StateLease(ENV_PATH + ".lock"))
+                break
+            except (BlockingIOError, PermissionError) as busy:
+                if time.monotonic() > last_try:
+                    raise TimeoutError("the settings file is in use") from busy
+                time.sleep(0.02)
+        yield
 
 
 def _replace_env(text: str, newline: str | None = None) -> None:
-    """Put ``text`` in ``.env`` in one step, owner-only. The running app writes it too (its tray saves the speech
-    engine), so each process has a temporary file of its own, and Windows refuses while the other one reads."""
-    tmp = f"{ENV_PATH}.{os.getpid()}.tmp"
+    """Put ``text`` in ``.env`` in one step, owner-only. Windows refuses while another process reads the file."""
+    tmp = ENV_PATH + ".tmp"
     try:
         with open(tmp, "w", encoding="utf-8", newline=newline) as f:
             f.write(text)
@@ -385,7 +396,7 @@ def _template_lines() -> list:
     return [f"{k}=" for k in sorted(EDITABLE_KEYS)]
 
 
-@_serialised_env_write
+@_one_env_writer()
 def merge_env(updates: dict) -> None:
     """Rewrite .env anchored on .env.example so slots stay categorized.
 
@@ -473,7 +484,7 @@ def merge_env(updates: dict) -> None:
     _replace_env("\n".join(out).rstrip() + "\n")
 
 
-@_serialised_env_write
+@_one_env_writer()
 def set_env_key(key: str, value: str) -> None:
     """Change one assignment in ``.env`` and nothing else.
 
@@ -499,7 +510,7 @@ def set_env_key(key: str, value: str) -> None:
     _replace_env("".join(lines), newline="")
 
 
-@_serialised_env_write
+@_one_env_writer()
 def reset_env() -> None:
     """Reset ``.env`` to the shipped ``.env.example`` (blank placeholders)."""
     if not os.path.exists(ENV_EXAMPLE_PATH):
@@ -2279,7 +2290,11 @@ class _Handler(BaseHTTPRequestHandler):
             updates["SYSTEM_PROMPT_FILE"] = PROMPT_LIVE_NAME if custom else ""
             updates["SYSTEM_PROMPT"] = ""
 
-        merge_env(updates)
+        try:
+            merge_env(updates)
+        except OSError as e:
+            self._send(self._inject_token(_page(f"Not saved ({e.strerror or e}). Try again.", "err")))
+            return
         merged = read_env_raw()
         provider = (
             updates.get("LLM_PROVIDER") or merged.get("LLM_PROVIDER") or "none"
@@ -2467,7 +2482,6 @@ def _lifetime_thread(server, stop: threading.Event, poll_s: float = 1.0) -> thre
 
 
 def run_server(port: int = 8765, open_browser: bool = True) -> None:
-    from state_lock import StateLease
     lease = StateLease(DATA_ROOT / "setup.lock")
     reuse = take_setup_lease(lease, int(os.getenv("SETUP_PORT", str(port))))
     if reuse is not None:

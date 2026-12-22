@@ -267,8 +267,8 @@ class TestControlBordersAreVisible(unittest.TestCase):
                 self.assertGreaterEqual(contrast(ring, ground[name]), 3.0, (hue, k, name))
 
 
-class TestAnswerLimitRefusal(unittest.TestCase):
-    def test_a_bad_limit_is_refused_in_the_words_the_page_uses(self):
+class TestRefusedSave(unittest.TestCase):
+    def save(self, fields, merge_env=None):
         import http.client
         import os
         import tempfile
@@ -282,6 +282,7 @@ class TestAnswerLimitRefusal(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             env_path = os.path.join(tmp, ".env")
             with mock.patch.object(setup_web, "ENV_PATH", env_path), \
+                    mock.patch.object(setup_web, "merge_env", merge_env or setup_web.merge_env), \
                     mock.patch.object(setup_web, "restart_odicto") as restart:
                 server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)
                 server.odicto_token = "tok"
@@ -289,7 +290,7 @@ class TestAnswerLimitRefusal(unittest.TestCase):
                 thread.start()
                 try:
                     conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
-                    conn.request("POST", "/save", urllib.parse.urlencode({"LLM_MAX_TOKENS": "-5"}).encode(), {
+                    conn.request("POST", "/save", urllib.parse.urlencode(fields).encode(), {
                         "Host": "127.0.0.1:%d" % server.server_address[1], "X-Odicto-Token": "tok",
                         "Content-Type": "application/x-www-form-urlencoded"})
                     body = conn.getresponse().read().decode("utf-8")
@@ -299,8 +300,18 @@ class TestAnswerLimitRefusal(unittest.TestCase):
                     server.server_close()
                     thread.join(timeout=5)
                 restart.assert_not_called()
+        return body
+
+    def test_a_bad_limit_is_refused_in_the_words_the_page_uses(self):
+        body = self.save({"LLM_MAX_TOKENS": "-5"})
         self.assertIn("Enter zero or a positive whole number for the longest answer.", body)
         self.assertNotIn("maximum output tokens", body)
+
+    def test_a_save_that_cannot_write_the_file_says_so(self):
+        def busy(updates):
+            raise TimeoutError("the settings file is in use")
+
+        self.assertIn("Not saved (the settings file is in use). Try again.", self.save({"HUD_SIZE": "1x"}, merge_env=busy))
 
 
 if __name__ == "__main__":
