@@ -344,13 +344,27 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         self.assertEqual(text, "local text")
         local.assert_called_once()
 
-    def test_empty_whole_clip_stays_empty(self):
-        text, _fake, _local = self._run({
-            "whole": {"text": "", "language": "English"},
-            self.first: {"text": "Thank you.", "language": "English"},
-            self.second: {"text": "धन्यवाद", "language": "Hindi"},
-        })
-        self.assertEqual(text, "")
+    def test_the_pieces_replace_a_whole_clip_without_words(self):
+        # Each piece holds 2 s of voice or more, so its words are no invention for noise.
+        for empty in ("", "."):
+            with self.subTest(empty):
+                text, _fake, _local = self._run({
+                    "whole": {"text": empty, "language": "English"},
+                    self.first: {"text": "The first half.", "language": "English"},
+                    self.second: {"text": "धन्यवाद", "language": "Hindi"},
+                })
+                self.assertEqual(text, "The first half. धन्यवाद")
+
+    def test_a_piece_without_words_makes_no_half_text(self):
+        for empty in ("", "..."):
+            with self.subTest(empty):
+                text, _fake, local = self._run({
+                    "whole": {"text": "", "language": "English"},
+                    self.first: {"text": "The first half.", "language": "English"},
+                    self.second: {"text": empty, "language": "English"},
+                })
+                self.assertEqual(text, "")
+                local.assert_not_called()
 
     def test_invalid_piece_ends_the_wait_for_a_hung_piece(self):
         release = threading.Event()

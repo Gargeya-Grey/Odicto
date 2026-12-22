@@ -11,11 +11,14 @@ from unittest.mock import MagicMock, patch
 import numpy as np
 
 import speech_recovery
+import transcriber
 from app_state import AppState
 from config import Config
 from indicator import GuiState, status_label
+from provider_health import reset_provider_health
 from tests.test_reliability import app_fixture
 from tests.test_setup_appearance import _Roots
+from tests.voice_sounds import breath, room, typing, voice
 from transcriber import CloudTranscriber
 
 AUDIO = np.ones(1600, dtype=np.float32) * 0.1
@@ -191,6 +194,89 @@ class TestKeptSpeech(_Base):
         self.assertEqual(self.app.last_status, "speech_kept")
         item, _ = self.keeper.claim_newest(time.monotonic())
         self.assertTrue(item.live)
+
+
+class _Service:
+    """A speech service that answers ``answer`` or raises it, once ``first`` is set. None: it never answers."""
+
+    def __init__(self, name, answer, first=None):
+        self.provider_name, self.answer, self.first, self.asked = name, answer, first, threading.Event()
+
+    def transcribe(self, audio, mode=None, allow_local_fallback=True):
+        self.asked.set()
+        if self.first is not None:
+            self.first.wait(5)
+        if isinstance(self.answer, Exception):
+            raise self.answer
+        return self.answer
+
+
+class TestAnEmptyAnswerIsNoProof(_Base):
+    """A service can answer without a word though somebody spoke. Only silence that all agree on is thrown away."""
+
+    VOICE = np.concatenate([room(0.4), voice(1.5), room(0.4)])
+    ANSWERS = {"text": "the words", "empty": " ", "dots": "...", "error": RuntimeError("HTTP 503"), "never": None}
+    # What happens to a recording without a voice. One with a voice is never thrown away.
+    #            the helper: none, text, empty, dots, error, never
+    OUTCOMES = {"empty": ("empty", "pasted", "empty", "empty", "kept", "kept"),
+                "dots": ("empty", "pasted", "empty", "empty", "kept", "kept"),
+                "error": ("kept", "pasted", "kept", "kept", "kept", "kept"),
+                "never": ("kept", "pasted", "kept", "kept", "kept", "kept")}
+
+    def setUp(self):
+        super().setUp()
+        self.over = threading.Event()
+        self.addCleanup(self.over.set)
+        self.addCleanup(reset_provider_health)
+        for target, name, value in ((transcriber, "_slow_after", lambda _audio: 0.02), (transcriber, "FAILOVER_MIN_REMAINING_S", 0.05),
+                                    (Config, "GROQ_API_KEY", "synthetic"), (Config, "OPENROUTER_API_KEY", "")):
+            patcher = patch.object(target, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def dictate(self, audio, chosen, helper):
+        """One dictation. The chosen service answers after the helper was asked."""
+        reset_provider_health()
+        self.keeper.clear()
+        self.paste.reset_mock()
+        second = None if helper is None else _Service("gemini", self.ANSWERS[helper], self.over if helper == "never" else None)
+        first = self.over if chosen == "never" else second.asked if second else None
+        self.app.transcriber = _Service("groq", self.ANSWERS[chosen], first)
+        with patch.object(Config, "GEMINI_API_KEY", "synthetic" if second else ""), patch.object(
+                transcriber, "build_cloud_transcriber", lambda _name: second), patch.object(
+                Config, "STT_DEADLINE_SECONDS", 0.25 if "never" in (chosen, helper) else 20.0):
+            self.app.process_and_paste(audio, False)
+        if self.paste.called:
+            return "pasted"
+        self.assertEqual(len(self.keeper), int(self.app.last_status == "speech_kept"))
+        return "kept" if len(self.keeper) else self.app.last_status
+
+    def test_whoever_answers_in_whatever_order_no_words_are_lost(self):
+        helpers = (None, "text", "empty", "dots", "error", "never")
+        for chosen, outcomes in self.OUTCOMES.items():
+            for helper, quiet in zip(helpers, outcomes):
+                for sound, audio, expected in (("typing", typing(2.0), quiet),
+                                               ("voice", self.VOICE, "kept" if quiet == "empty" else quiet)):
+                    with self.subTest(sound, chosen=chosen, helper=helper):
+                        self.assertEqual(self.dictate(audio, chosen, helper), expected)
+
+    def test_a_mistaken_tap_says_no_speech(self):
+        for name, audio in (("quiet", room(1.5)), ("typing", typing(3.0)), ("breath", breath(3.0))):
+            with self.subTest(name):
+                self.assertEqual(self.dictate(audio, "empty", None), "empty")
+                self.assertEqual(self.label(), "No speech")
+
+    def test_a_local_backup_that_hears_nothing_is_no_proof_either(self):
+        self.app.transcriber.local_fallback.return_value = ""
+        with patch.object(Config, "LOCAL_SPEECH_BACKUP", True):
+            self.fail_capture()
+        self.assertEqual((self.app.last_status, len(self.keeper)), ("speech_kept", 1))
+
+    def test_another_engine_brings_the_words_back(self):
+        self.assertEqual(self.dictate(self.VOICE, "empty", None), "kept")
+        self.app.transcriber = _Service("groq", "the words")
+        self.press_recover()
+        self.paste.assert_called_once_with("the words")
 
 
 class TestRecoveryKey(_Base):

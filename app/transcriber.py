@@ -861,6 +861,11 @@ def _post_bytes(
     return payload
 
 
+def has_words(text: Optional[str]) -> bool:
+    """A transcript worth using: at least one letter or digit, in any script."""
+    return any(c.isalnum() for c in text or "")
+
+
 def _transcript_from_payload(payload: dict) -> Optional[str]:
     text = payload.get("text")
     if isinstance(text, str):
@@ -1175,7 +1180,8 @@ class CloudTranscriber(_LocalWhisperFallback):
 
         Whisper decodes each request in one language. The whole clip keeps the
         best punctuation; a piece that hears another language means the whole
-        clip translated or dropped that part, so the joined pieces win.
+        clip translated or dropped that part, so the joined pieces win. They also
+        stand in for a whole clip that failed or came back without words.
         Returns ``(text, error of the whole clip or None)``; text is None when nothing usable came back.
         """
         flat = _mono(audio)
@@ -1201,23 +1207,22 @@ class CloudTranscriber(_LocalWhisperFallback):
         except Exception as e:  # any failure moves to the pieces
             whole_error = e
         whole_text = _transcript_from_payload(whole) if whole is not None else None
-        if whole_text == "":
-            return "", None  # the whole clip heard no speech; pieces never add any
         # A fixed bound, so the pipeline's failover and fallback keep their turn. The
         # wait ends early once a piece cannot be used, because the split can no longer win.
         left = ends_at - time.monotonic() - PIECE_DEADLINE_MARGIN_SECONDS
         _wait_for_usable_pieces(piece_futures, max(0.0, min(PIECE_GRACE_SECONDS, left)))
         piece_texts = [_piece_text(f) for f in piece_futures]
         usable = all(piece_texts)
-        if whole_text is not None:
+        if has_words(whole_text):
             if usable and _languages_differ(whole, [f.result() for f in piece_futures]):
                 print(f"Groq STT kept a language switch ({len(pieces)} pieces)", flush=True)
                 return join_pieces(piece_texts), None
             return whole_text, None
         if usable:
-            print(f"Groq STT used {len(pieces)} pieces (whole clip failed)", flush=True)
+            why = "failed" if whole_text is None else "came back without words"
+            print(f"Groq STT used {len(pieces)} pieces (whole clip {why})", flush=True)
             return join_pieces(piece_texts), whole_error
-        return None, whole_error
+        return whole_text, whole_error
 
 
 def _mono(audio: np.ndarray) -> np.ndarray:
@@ -1228,15 +1233,15 @@ def _mono(audio: np.ndarray) -> np.ndarray:
 
 
 def _piece_text(future: Future) -> Optional[str]:
-    """A finished piece's non-empty text; None for a failed, late, invalid or empty piece.
+    """The words of a finished piece; None for a failed, late or invalid piece, or one without words.
 
-    Every piece holds sound, so an empty piece is a miss and never stands for silence.
+    Every piece holds a voice, so a piece without words is a miss and never stands for silence.
     """
     if not future.done() or future.cancelled() or future.exception() is not None:
         return None
     payload = future.result()
     text = _transcript_from_payload(payload) if isinstance(payload, dict) else None
-    return text or None
+    return text if has_words(text) else None
 
 
 def _wait_for_usable_pieces(futures: List[Future], timeout: float) -> None:
@@ -1510,9 +1515,10 @@ def transcribe_cloud_with_failover(
     ``failover`` and ``attempts``. A primary in cooldown is skipped when another provider is
     ready. A failover-eligible error moves on to the next provider. After ``_slow_after`` with no
     answer one more provider is asked beside the slow one. Both need ``FAILOVER_MIN_REMAINING_S``
-    left of ``deadline_s``, and nobody is asked once ``cancel`` is set. The first text wins; an
-    answer without words ends nothing while the other provider still works. When every provider
-    fails this raises ``CloudSttFailed`` (a ``LocalFallbackDisabled``); local Whisper never runs here.
+    left of ``deadline_s``, and nobody is asked once ``cancel`` is set. The first text wins. An
+    answer without words proves nothing by itself: the text is ``""`` only when every provider that
+    was asked gave one. With no text and a failure this raises ``CloudSttFailed`` (a
+    ``LocalFallbackDisabled``); local Whisper never runs here.
     """
     primary = cloud_transcriber_name(primary_transcriber)
     route: dict = {"primary": primary, "used": None, "error_kind": None,
@@ -1571,7 +1577,7 @@ def transcribe_cloud_with_failover(
         answer = next(future for future in asked if future in done)  # two at once: the one asked first
         name, exc = asked.pop(answer), answer.exception()
         if exc is None:
-            if answer.result():
+            if has_words(answer.result()):
                 route["used"], route["failover"] = name, name != primary
                 return answer.result(), route
             heard_nothing = name
@@ -1583,10 +1589,10 @@ def transcribe_cloud_with_failover(
         last_error, last_kind, last_name = exc, err, name
         if asked:
             continue
-        if heard_nothing or not err.is_failover_eligible or time_left() < FAILOVER_MIN_REMAINING_S:
+        if not err.is_failover_eligible or time_left() < FAILOVER_MIN_REMAINING_S:
             break
         ask_next()
-    if heard_nothing:
+    if heard_nothing and last_error is None:
         route["used"], route["failover"] = heard_nothing, heard_nothing != primary
         return "", route
     error = last_kind or ProviderError(kind="other")

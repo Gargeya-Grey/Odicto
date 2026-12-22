@@ -123,6 +123,18 @@ class TestLocalWhisperFilter(unittest.TestCase):
         self.assertEqual(self._filtered(whisper(9.0), forced=True), [True])
 
 
+class TestVoiceHeard(unittest.TestCase):
+    def test_one_short_word_is_a_voice(self):
+        for seconds in (0.25, 1.0):
+            self.assertTrue(voice_detector.voice_heard(_join(room(0.6), voice(seconds), room(12.0)), RATE))
+
+    def test_other_sounds_are_not(self):
+        for name, audio in (("quiet", room(12.0)), ("typing", typing(4.0)), ("breath", breath(4.0)),
+                            ("a path", "clip.wav"), ("nothing", None), ("empty", np.zeros(0, np.float32))):
+            with self.subTest(name):
+                self.assertFalse(voice_detector.voice_heard(audio, RATE))
+
+
 class TestVoiceMeter(unittest.TestCase):
     def test_it_counts_the_voice_between_two_samples(self):
         audio = _join(room(1.0), voice(3.0), typing(12.0), voice(2.0))

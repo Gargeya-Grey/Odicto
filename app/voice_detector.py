@@ -182,6 +182,11 @@ def cut_after_voice(audio, rate: int):
     return audio if _may_be_whispered(audio[end:]) else audio[:end]
 
 
+def voice_heard(audio, rate: int) -> bool:
+    """True when somebody spoke aloud, if only one short word. False when the detector cannot tell."""
+    return _can_read(audio, rate) and _Voices(audio).last_end() is not None
+
+
 def only_whispered(audio, rate: int) -> bool:
     """True when next to no voice is heard, though somebody may whisper."""
     if not _can_read(audio, rate) or audio.size <= RATE:

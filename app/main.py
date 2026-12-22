@@ -205,6 +205,7 @@ from transcriber import (
     cloud_transcriber_name,
     configured_cloud_stt_fallbacks,
     engine_name,
+    has_words,
     transcribe_cloud_with_failover,
     whisper_on_disk,
 )
@@ -295,11 +296,6 @@ def _speech_engine_names() -> dict:
         "cohere": ("Cohere Transcribe 2 Nano", "on this computer, 14 languages"),
         "whisper": ("Whisper", f"on this computer{english}"),
     }
-
-
-def _has_words(text: str) -> bool:
-    """A transcript worth pasting: at least one letter or digit, in any script."""
-    return any(c.isalnum() for c in text or "")
 
 
 def effective_stt_deadline(audio) -> float:
@@ -2322,7 +2318,11 @@ class DictationApp:
                     return
             if cycle.cancel.is_set():
                 raise _Abort("cancelled")
-            if not _has_words(raw_text):
+            if not has_words(raw_text):
+                if voice_detector.voice_heard(audio_source, Config.SAMPLE_RATE):
+                    # A service can answer without a word though somebody spoke.
+                    print("!!! No words came back, but a voice is in the recording.", file=sys.stderr, flush=True)
+                    self._keep_failed_speech(audio_source, cycle, live)
                 print(">>> Empty transcription. Paste cancelled.")
                 self.last_status = "empty"
                 return
@@ -2668,7 +2668,12 @@ class DictationApp:
         from http_clients import error_summary
 
         def _keep(name: str) -> None:
-            why = skip_reason if outcome == "skipped" else error_summary(stage.error or TimeoutError())
+            if outcome == "skipped":
+                why = skip_reason
+            elif outcome == "done" and stage.error is None:
+                why = "no words"
+            else:
+                why = error_summary(stage.error or TimeoutError())
             print(f"!!! No text from {name} ({why}).", file=sys.stderr, flush=True)
             self._keep_failed_speech(audio_source, cycle, captured_live)
 
@@ -2694,7 +2699,7 @@ class DictationApp:
             notice = "stt_fallback"
         outcome, stage = self._run_stage(lambda: fallback(audio_source), seconds, cycle,
                                          "odicto-stt-local")
-        if outcome == "done" and stage.error is None:
+        if outcome == "done" and stage.error is None and has_words(stage.value):
             return stage.value, notice, detail
         _keep("local Whisper")
 
@@ -2774,7 +2779,7 @@ class DictationApp:
                 if keeper.remaining(item, time.monotonic()) > 0:
                     self._show_idle_status("speech_kept", self._kept_label())
                 return
-            if not _has_words(text):
+            if not has_words(text):
                 print("Speech retry failed (empty answer)", flush=True)
                 keeper.release(item, time.monotonic())
                 released = True
