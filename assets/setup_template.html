@@ -3878,6 +3878,10 @@ function followSavedEngine(saved) {
   if (untouched) { choice.value = saved; syncSttProvider(); }
   markDirty();
 }
+// Between two looks at it the page can hold an older engine, so Save sends only one that was chosen here.
+function sendOnlyAChosenEngine(e) {
+  if (e.formData.get('STT_PROVIDER') === SAVED_ENGINE) e.formData.delete('STT_PROVIDER');
+}
 function markDirty() {
   var changed = FORM_BASELINE ? formDiffers(FORM_BASELINE, formState()) : true;
   if (changed === DIRTY) return;
@@ -3899,6 +3903,7 @@ function initDirtyTracking() {
   form.addEventListener('input', handler);
   form.addEventListener('change', handler);
   snapshotForm();
+  form.addEventListener('formdata', sendOnlyAChosenEngine);
   form.addEventListener('submit', function () {
     DIRTY = false;
     // The response page opens on the same section.

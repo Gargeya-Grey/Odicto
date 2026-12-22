@@ -158,24 +158,26 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # saved. Every state changed by the same 257 lines. Every state but stt_gemini also changed by Smart mode's new default, off.
 # 2026-12-22, speech review (v1.14.0): the Languages note and the Bring back speech note say only what is true for every
 # engine. Every state changed by those two lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'cfedfd8aa5b2343b515e198b58cf75a68a4b9c87829f0949eaf48b417a9f7cb6',
- 'admin_unavailable': '431e5c5a482cb93c8570cc1c4e079e5ba37c1e3b4983f130fb87a32ac2314079',
- 'fresh_empty_env': '6df01afae2918a9383a6d4fb3601412bb4064e9cf9ead3b443e6a1944a7ae04b',
- 'history_and_custom': 'afabeeac482474dcb6335ade5c8f47a57584e612d9d6bd971ce99c02e2238b0e',
- 'hotkey_short': 'd18ae280be6c41cc521e620a61cf75ff9f5bfe9cbfe8ecd135422d11c0d9ac85',
- 'msg_err': 'cef4f8db03a83499bd1dcc0a8561ed8dc39c87ed74c520f1e37f28875f33d0d6',
- 'msg_neutral': 'af08120d88649998879d4215db7f116421556087a045a81f310516999441bb51',
- 'msg_ok': '2150bc297f3cda157c0c99623c91f954d3db2d3867c625fed29e27af0d1f2c8a',
- 'polish_enabled': '34fb6b53e62deb96ff89b02c5bf4435df8b38157a7812a36d9e35d71d4ac55e5',
- 'prompt_from_file': 'a42c5694df5e3cb2cf445979f3e466f431f85cd542c0bcb77acddc902c50f1a1',
- 'prompt_from_inline_env': '81e51cc6d41b801079e594afa893778e4465686608ff40df66af024105269597',
- 'provider_gemini': 'c615f8d9f9315e683c387e1e326c16517ad40597f77b4ae7aa7b5064923917dc',
- 'provider_groq': '2cdd6a44c56093af3ff072a87b27215ebb9d40f58fa181671f0174e4bae3734e',
- 'provider_meta': '4e5087fa8884d0a5b27ac8ebe9c481720d3ad50c053bafacf5dfce21edfc1208',
- 'provider_none': '6df01afae2918a9383a6d4fb3601412bb4064e9cf9ead3b443e6a1944a7ae04b',
- 'provider_ollama': 'b873c7ed4977c43cfcc3047d19983125d8aea15a52ebc01df4ddf4fed6644fcd',
- 'provider_openrouter': 'beeca12936231b952437a0d520caa512e4f752acc99039d0e0893a8fc34885e6',
- 'stt_gemini': '082080381312a73e738fc373416a2a5e7e6880c70497b772b56ce850f491bbdd'}
+# 2026-12-22, second speech review (v1.14.0): Save sends the speech engine only when it was chosen on the page. Every state
+# changed by the same five script lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'a36d68d8871d9db6c4422e80dad045e0c73b661c19a118eda559c9b0305d3e4e',
+ 'admin_unavailable': '9cd10569813baf6f9e9aa568ddb525e7641abe681be28483719d68ab1d854d6b',
+ 'fresh_empty_env': '20630e399a6f17f15e06b0d72d9e3adabebf6a5b12a74c211b6bcf8a5d3d7ffe',
+ 'history_and_custom': '68b7c6d2f1f4336446251013be5b8554cfa2f63ba2a76cdb4282c9838c8785ea',
+ 'hotkey_short': '791c6c1d27f9081c26f944b73927f574cf34a2dd512d1faab40cbc3df52bff25',
+ 'msg_err': '42894a4dec24ea3750f5e6c68e9afbb78da17e1d7ffad65d0e4a56406ac548f3',
+ 'msg_neutral': 'c14ca29cf2a6e8cd80fc1e06f099a3f2eff07353074fd2aa20e423c770ba7a5b',
+ 'msg_ok': '99f05cb0c18d5eee010f22d15f7cac683c223eabd672bec3614768054bd9c5ae',
+ 'polish_enabled': 'ea2917f95dd72d2a80c50ecb2e74a15bb7dff95809051d718ec22417b0a03890',
+ 'prompt_from_file': '17785d0fc80c61c9d19915b7bcee03ff4b81e3cca0aa6c27880945a8aed1c808',
+ 'prompt_from_inline_env': '7d23fee4e6322c31c84398aaa053df46f8c22bc3377efcc3250a96b645735188',
+ 'provider_gemini': 'b66295aaf7e507d52309177168489693be401ffc447e51dd64d6329f89158edc',
+ 'provider_groq': '6f736ef3442e24f2742ee02cafd7fc19b6db95a20006a47afc8de6e475d2a8ed',
+ 'provider_meta': 'c8711f636753ed019cad726a31a256bda713bafd1fb58dc496376071fa94f44f',
+ 'provider_none': '20630e399a6f17f15e06b0d72d9e3adabebf6a5b12a74c211b6bcf8a5d3d7ffe',
+ 'provider_ollama': '5a277761b36f2ef9d79d4b636725ae65a810aa19e5122fbc630023d01f80b350',
+ 'provider_openrouter': '0cf73222b3ca4bf6342b8d535203d5871b42668befc0030b211561d4bb7b9df8',
+ 'stt_gemini': 'a9cc51d0fac326a2cc3c5269e1275d82f4fd584de9d37fa57906e1ecfc5f0d92'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
