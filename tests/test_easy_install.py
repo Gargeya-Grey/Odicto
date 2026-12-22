@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -61,6 +62,11 @@ class TestEasyInstallerBuild(unittest.TestCase):
         self.assertEqual(lines.count(builder.MARKER), 1)
         self.assertEqual(self.built.count(builder.MARKER), 1)
         self.assertLess(lines.index("exit /b %ODICTO_STATUS%"), lines.index(builder.MARKER))
+
+    def test_it_looks_for_the_menu_items_that_the_manager_makes(self):
+        """A second list in the installer once asked for an argument that no shortcut had any more."""
+        looked_for = re.findall(r"Test-OdictoLink 'Odicto\\(.+?)\.lnk' '(\w+)'", self.built)
+        self.assertEqual(set(looked_for), {(name, command) for name, command, _ in dist.SHORTCUTS})
 
     def test_installer_calls_only_setup(self):
         tail = self.built.split("$odicto = ", 1)[1]

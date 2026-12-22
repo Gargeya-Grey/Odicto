@@ -557,7 +557,7 @@ def private_directory(path: Path, *, exist_ok: bool = False, parents: bool = Fal
 # Start Menu items of a managed Windows install: (file name, command, description).
 SHORTCUTS = (("Odicto", "open", "Start Odicto dictation"),
              ("Odicto Setup", "setup", "Open the Odicto setup page"),
-             ("Stop Odicto", "stop", "Stop Odicto"))
+             ("Stop Odicto", "stop", "Stop Odicto dictation"))
 
 # Values arrive in environment variables, so no path is ever quoted into the script.
 SHORTCUT_SCRIPT = r"""

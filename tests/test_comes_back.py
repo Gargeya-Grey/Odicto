@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -161,6 +162,12 @@ class TestTheWatcher(unittest.TestCase):
 
 
 class TestTheRealProcess(unittest.TestCase):
+    def test_only_code_that_knows_windows_asks_with_signal_zero(self):
+        """There os.kill(pid, 0) is Ctrl+C for every program of the terminal. Ask watch.alive."""
+        asks = [path.relative_to(ROOT).as_posix() for folder in ("app", "tools") for path in (ROOT / folder).rglob("*.py")
+                if re.search(r"os\.kill\(.+, 0\)", path.read_text(encoding="utf-8"))]
+        self.assertEqual(sorted(asks), ["tools/distribution/manager.py", "tools/distribution/watch.py"])
+
     def test_a_killed_program_brings_the_launcher(self):
         with tempfile.TemporaryDirectory() as folder:
             home = Path(folder)

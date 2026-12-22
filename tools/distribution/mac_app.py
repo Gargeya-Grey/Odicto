@@ -23,6 +23,8 @@ import tempfile
 import time
 import uuid
 
+from tools.distribution.watch import alive as _alive
+
 NAME = "Odicto.app"
 IDENTIFIER = "com.odicto.app"
 # macOS ties the permissions to the exact files of the app. A new number builds it again on every Mac, and every
@@ -249,16 +251,6 @@ def _relay(request) -> int:
         if app is not None and "pid" in app and not _alive(app["pid"]):
             return 1
         time.sleep(0.2)
-
-
-def _alive(pid) -> bool:
-    try:
-        os.kill(int(pid), 0)
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        pass
-    return True
 
 
 def serve(home) -> bool:
