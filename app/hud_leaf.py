@@ -60,10 +60,9 @@ DOTS_W = 17
 RISE_PX = 12.0
 DROOP = 0.06
 DROOP_ERROR = 0.11
-CARD_MIN_W = 420
-CARD_H = 58
-CARD_GAP = 6
-CARD_RADIUS = 14
+CAPTION_W = 384             # F7: the room for the words, right of the stem
+CAPTION_LINE = 20           # F7: line pitch; a second line makes the leaf this much taller
+CAPTION_H = LEAF_H + CAPTION_LINE   # F7: the tallest leaf (two lines)
 ENTER_S = 0.62
 LEAVE_S = 0.5
 LABEL_PX = 13
@@ -311,6 +310,12 @@ class LeafGeometry:
     cy: float
     tip: float
     droop: float
+    open_h: float = LEAF_H       # the leaf's height once it is open (h grows to it)
+
+    @property
+    def scale(self) -> float:
+        """How much taller than the usual leaf this one is: rows and veins spread with it."""
+        return self.open_h / LEAF_H
 
 
 @dataclass
@@ -327,6 +332,8 @@ class LeafFrame:
     now: float                   # monotonic seconds
     voice: VoiceEnvelope
     droop: float = DROOP
+    height: float = LEAF_H       # the open leaf's height; F7 grows it for a second line
+    caption: float = 0.0         # who has the text side: 0 the label, 1 the F7 words (the widget's)
 
 
 def leaf_width(label_w: float) -> float:
@@ -337,11 +344,12 @@ def leaf_geometry(frame: LeafFrame) -> LeafGeometry:
     o = frame.opening
     right_span = TEXT_GAP + frame.label_w + RIGHT_INSET
     stem_x = frame.cx - (right_span - VOICE_W) / 2.0
-    cy = frame.bottom + (1.0 - o.rise) * RISE_PX - LEAF_H / 2.0
-    h = 5.0 + (LEAF_H - 5.0) * o.open_h
+    cy = frame.bottom + (1.0 - o.rise) * RISE_PX - frame.height / 2.0
+    h = 5.0 + (frame.height - 5.0) * o.open_h
     left = stem_x - 2.5 - (VOICE_W - 2.5) * o.open_l
     right = stem_x + 2.5 + (right_span - 2.5) * o.open_r
-    return LeafGeometry(left, cy - h / 2.0, right - left, h, stem_x, cy, o.tip, frame.droop)
+    return LeafGeometry(left, cy - h / 2.0, right - left, h, stem_x, cy, o.tip, frame.droop,
+                        frame.height)
 
 
 def leaf_path(geo: LeafGeometry, shape: str) -> QPainterPath:
@@ -427,7 +435,7 @@ def voice_cells(geo: LeafGeometry, dpr: float) -> list[tuple[int, int, QRectF]]:
         x_dev = _dev(geo.stem_x - STEM_GAP - (j + 1) * PITCH + (PITCH - PIX), dpr)
         d = geo.stem_x - x_dev / dpr - PIX / 2.0
         s, tip_y = _row_shift(d, geo)
-        pitch = max(cell + 1, _dev(ROW_PITCH * (1.0 - 0.62 * s), dpr))
+        pitch = max(cell + 1, _dev(ROW_PITCH * geo.scale * (1.0 - 0.62 * s), dpr))
         mid = math.floor((geo.cy + tip_y) * dpr - cell / 2.0 + 0.5)
         for i in range(ROWS):
             y_dev = mid + (i - (ROWS - 1) // 2) * pitch
@@ -563,7 +571,7 @@ def _local(geo: LeafGeometry, reg: _Region) -> LeafGeometry:
 
 def _geo_key(geo: LeafGeometry) -> tuple[float, ...]:
     return tuple(round(v, 3) for v in (geo.left, geo.top, geo.w, geo.h, geo.stem_x, geo.cy,
-                                       geo.tip, geo.droop))
+                                       geo.tip, geo.droop, geo.open_h))
 
 
 # --------------------------------------------------------------------------- shadow
@@ -670,12 +678,12 @@ def _build_shadow(geo: LeafGeometry, shape: str, reg: _Region, dpr: float) -> QI
 # --------------------------------------------------------------------------- surface layers
 def _vein_y(i: float, d: float, geo: LeafGeometry) -> float:
     s, tip_y = _row_shift(d, geo)
-    return (i - (ROWS - 1) / 2.0) * ROW_PITCH * (1.0 - 0.62 * s) + tip_y
+    return (i - (ROWS - 1) / 2.0) * ROW_PITCH * geo.scale * (1.0 - 0.62 * s) + tip_y
 
 
 def _outer_y(sign: int, d: float, geo: LeafGeometry) -> float:
     s = _smooth(_clamp((d - 10.0) / (VOICE_W - 12.0)))
-    return sign * 12.5 * (1.0 - 0.8 * s) + geo.droop * geo.h * geo.tip * s
+    return sign * 12.5 * geo.scale * (1.0 - 0.8 * s) + geo.droop * geo.h * geo.tip * s
 
 
 def _vein_pen(geo: LeafGeometry, alpha: float, fall: float, width: float, dmax: float,
@@ -815,24 +823,6 @@ def _build_body(geo: LeafGeometry, style: HudStyle, tint: Optional[str],
     return layers
 
 
-# --------------------------------------------------------------------------- caption card
-def card_rect(geo: LeafGeometry, content: float = 1.0, dpr: float = 1.0) -> QRectF:
-    """Where the caption card sits: centred above the leaf, wide enough for its text."""
-    cw = max(float(CARD_MIN_W), geo.w)
-    x = _snap(geo.left + geo.w / 2.0 - cw / 2.0, dpr)
-    y = _snap(geo.top - CARD_GAP - CARD_H + (1.0 - content) * 6.0, dpr)
-    return QRectF(x, y, cw, float(CARD_H))
-
-
-def _card_path(rect: QRectF, grow: float = 0.0, dy: float = 0.0) -> QPainterPath:
-    r = rect.adjusted(-grow, -grow + dy, grow, grow + dy)
-    radius = _clamp(CARD_RADIUS + grow, 0.0, min(r.width(), r.height()) / 2.0)
-    path = QPainterPath()
-    if r.width() > 0.0 and r.height() > 0.0:
-        path.addRoundedRect(r, radius, radius)
-    return path
-
-
 # --------------------------------------------------------------------------- painter
 _GLYPH = {"A": ("010", "101", "111", "101", "101"), "I": ("111", "010", "010", "010", "111")}
 
@@ -848,7 +838,6 @@ class LeafPainter:
         self._shadow: Optional[tuple[tuple, _Region, QImage]] = None
         self._body: Optional[_Body] = None
         self._cells: Optional[tuple[tuple, list[tuple[int, int, QRectF]]]] = None
-        self._card: Optional[tuple[tuple, _Region, QImage, QImage]] = None
 
     # ------------------------------------------------------------------ public
     def paint(self, p: QPainter, frame: LeafFrame, style: HudStyle) -> None:
@@ -857,7 +846,7 @@ class LeafPainter:
         if o.fade <= 0.0:
             return
         dpr = pixel_ratio(p.device().devicePixelRatioF(), style)
-        geo = self._geometry(frame, style, dpr)
+        geo = self.geometry(frame, style, dpr)
         pal = style.palette
         col = _accent(frame.stem, frame.ai, pal)
         p.save()
@@ -878,21 +867,8 @@ class LeafPainter:
         self._paint_seed(p, frame, geo, pal)
         p.restore()
 
-    def paint_card(self, p: QPainter, rect: QRectF, style: HudStyle, opacity: float) -> None:
-        if opacity <= 0.0:
-            return
-        dpr = pixel_ratio(p.device().devicePixelRatioF(), style)
-        shadow, surface, reg = self._card_images(rect, style, dpr)
-        p.save()
-        p.scale(style.scale, style.scale)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
-        p.setOpacity(p.opacity() * opacity)
-        p.drawImage(QPointF(reg.ox, reg.oy), shadow)
-        p.drawImage(QPointF(reg.ox, reg.oy), surface)
-        p.restore()
-
     # ------------------------------------------------------------------ geometry
-    def _geometry(self, frame: LeafFrame, style: HudStyle, dpr: float) -> LeafGeometry:
+    def geometry(self, frame: LeafFrame, style: HudStyle, dpr: float) -> LeafGeometry:
         geo = leaf_geometry(frame)
         sx = _snap(geo.stem_x, dpr)
         geo = replace(geo, left=geo.left + (sx - geo.stem_x), stem_x=sx)
@@ -951,11 +927,13 @@ class LeafPainter:
         if clip:
             p.setClipPath(leaf_path(geo, style.shape))
         self._paint_voice(p, frame, geo, style, col, dpr)
-        self._paint_label(p, frame, geo, col, dpr, style.palette)
+        if frame.caption < 0.5:   # one text at a time: the F7 words are gone before the label comes
+            p.setOpacity(p.opacity() * (1.0 - 2.0 * frame.caption))
+            self._paint_label(p, frame, geo, col, dpr, style.palette)
         p.restore()
 
     def _voice_cells(self, geo: LeafGeometry, dpr: float) -> list[tuple[int, int, QRectF]]:
-        key = (dpr, geo.stem_x, geo.cy, geo.h, geo.droop, geo.tip)
+        key = (dpr, geo.stem_x, geo.cy, geo.h, geo.droop, geo.tip, geo.open_h)
         if self._cells is None or self._cells[0] != key:
             self._cells = (key, voice_cells(geo, dpr))
         return self._cells[1]
@@ -1015,15 +993,17 @@ class LeafPainter:
         p.drawText(QPointF(x, base), frame.label)
         word_w = self._text_width(frame.label)
         if stem is Stem.WORK:
-            self._paint_shimmer(p, frame.label, x, base, word_w, now, col, pal)
+            self.paint_shimmer(p, frame.label, x, base, word_w, now, col, pal)
         elif stem is Stem.LISTEN:
             self._paint_dots(p, x + word_w, base, now, col, dpr)
 
-    def _paint_shimmer(self, p: QPainter, label: str, x: float, base: float, word_w: float,
-                       now: float, col: tuple[int, int, int], pal: Palette = FOREST) -> None:
-        span = word_w + 50.0
-        at = ((now * 0.6) % 1.5) / 1.5 * span - 25.0 + x
-        g = QLinearGradient(at - 18.0, 0.0, at + 18.0, 0.0)
+    def paint_shimmer(self, p: QPainter, label: str, x: float, base: float, word_w: float,
+                      now: float, col: tuple[int, int, int], pal: Palette = FOREST,
+                      reach: float = 18.0) -> None:
+        """A band of light, ``reach`` px to each side, runs over the text while Odicto works."""
+        span = word_w + 50.0 + 2.0 * (reach - 18.0)
+        at = ((now * 0.6) % 1.5) / 1.5 * span - 25.0 - (reach - 18.0) + x
+        g = QLinearGradient(at - reach, 0.0, at + reach, 0.0)
         g.setColorAt(0.0, _qc(col, 0.0))
         g.setColorAt(0.5, _qc(pal.glint))
         g.setColorAt(1.0, _qc(col, 0.0))
@@ -1050,7 +1030,8 @@ class LeafPainter:
         morph = _EASE(_seg(since, 0.0, 0.28))
         glyph = stem is Stem.DONE or stem is Stem.ERROR
         wd = STEM_W + (1.0 - grow) * 2.5
-        hh = max(2.5, STEM_H * grow * (1.0 - morph * 0.62 if glyph else 1.0))
+        full = geo.open_h - (LEAF_H - STEM_H)
+        hh = max(2.5, full * grow * (1.0 - morph * 0.62 if glyph else 1.0))
         top = cy - hh / 2.0
         halo = 0.5 + 0.5 * _clamp(frame.voice.level) if stem is Stem.LISTEN else 0.6
         p.setPen(Qt.PenStyle.NoPen)
@@ -1136,36 +1117,3 @@ class LeafPainter:
         p.drawRect(QRectF(sx - 6.0, y - 6.0, 12.0, 12.0))
         p.setBrush(_qc(pal.glint, a))
         p.drawEllipse(QPointF(sx, y), 1.3, 1.3)
-
-    # ------------------------------------------------------------------ caption card
-    def _card_images(self, rect: QRectF, style: HudStyle,
-                     dpr: float) -> tuple[QImage, QImage, _Region]:
-        reg = _Region.around(rect.x(), rect.y(), rect.width(), rect.height(), _SHADOW_MARGIN, dpr)
-        local = QRectF(rect.x() - reg.ox, rect.y() - reg.oy, rect.width(), rect.height())
-        key = (dpr, style.size, style.edge, style.theme, round(local.x(), 3), round(local.y(), 3),
-               round(local.width(), 3), reg.w_dev, reg.h_dev)
-        if self._card is None or self._card[0] != key:
-            self._card = (key, reg, _build_card_shadow(local, reg, dpr),
-                          _build_card_surface(local, style.edge, reg, dpr, style.palette))
-        return self._card[2], self._card[3], self._card[1]
-
-
-def _build_card_shadow(local: QRectF, reg: _Region, dpr: float) -> QImage:
-    return _gaussian_shadow(_card_path(local, 0.0, 4.0), reg, dpr, 7.0, 0.4)
-
-
-def _build_card_surface(local: QRectF, edge: str, reg: _Region, dpr: float,
-                        pal: Palette = FOREST) -> QImage:
-    img = _new_image(reg.w_dev, reg.h_dev, dpr)
-    q = _begin(img)
-    q.fillRect(local, _vertical(local.top(), local.height(), [(0.0, _qc(pal.card_top, 230 / 255)),
-                                                              (1.0, _qc(pal.card_bottom, 240 / 255))]))
-    q.drawTiledPixmap(local, _grain_tile(dpr))
-    q.fillRect(local, _vertical(local.top(), local.height(), [(0.0, _qc(pal.sheen, 18 / 255)),
-                                                              (0.3, _qc(pal.sheen, 0.0))]))
-    _mask(q, _coverage(_card_path(local), reg.w_dev, reg.h_dev, dpr))
-    q.setPen(QPen(_qc(pal.rim, 0.15 if edge == "rim" else 0.06), 1.0))
-    q.setBrush(Qt.BrushStyle.NoBrush)
-    q.drawPath(_card_path(local.adjusted(0.5, 0.5, -0.5, -0.5)))
-    q.end()
-    return img

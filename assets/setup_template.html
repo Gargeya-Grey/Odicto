@@ -4625,7 +4625,7 @@ function renderDictationFlow() {
 const THEME_PRESETS = {forest:[165, 1], ocean:[232, 1], plum:[318, 0.95], ember:[32, 1], graphite:[230, 0.12]};
 const THEME_HEX_K = {DIVISOR:0.13, MIN:0.08, MAX:1, NEUTRAL:0.02};
 const THEME_FOREST = {jade:[142,220,187], surface_top:[27,64,46], surface_bottom:[9,31,22], cool:[3,18,24], vein:[205,245,222],
-  sheen:[225,255,238], rim:[215,250,230], card_top:[24,58,42], card_bottom:[10,32,23], glint:[240,255,248],
+  sheen:[225,255,238], rim:[215,250,230], glint:[240,255,248],
   stem_hi:[244,255,250], bead:[238,255,248]};
 function themeToLinear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
 function themeFromLinear(c) { return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }

@@ -22,7 +22,6 @@ from unittest import mock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QRectF
 from PySide6.QtGui import QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
@@ -43,8 +42,8 @@ ALL = tuple(theme.PRESETS) + CUSTOM
 # The leaf colours as the painter drew them before themes existed. Forest must stay these, exactly.
 FOREST_TODAY = {
     "jade": (142, 220, 187), "surface_top": (27, 64, 46), "surface_bottom": (9, 31, 22), "cool": (3, 18, 24),
-    "vein": (205, 245, 222), "sheen": (225, 255, 238), "rim": (215, 250, 230), "card_top": (24, 58, 42),
-    "card_bottom": (10, 32, 23), "glint": (240, 255, 248), "stem_hi": (244, 255, 250), "bead": (238, 255, 248),
+    "vein": (205, 245, 222), "sheen": (225, 255, 238), "rim": (215, 250, 230),
+    "glint": (240, 255, 248), "stem_hi": (244, 255, 250), "bead": (238, 255, 248),
     "warn": (242, 194, 122), "danger": (242, 163, 155), "ink": (231, 229, 223), "moon": (178, 214, 244),
 }
 FIXED = ("warn", "danger", "ink", "moon")
@@ -246,12 +245,10 @@ class TestHudStyleTheme(unittest.TestCase):
         self.assertNotIn("theme", hl.HUD_STYLE_CHOICES)
 
 
-def _render(painter: hl.LeafPainter, frame: hl.LeafFrame, style: hl.HudStyle, card: bool = False) -> bytes:
+def _render(painter: hl.LeafPainter, frame: hl.LeafFrame, style: hl.HudStyle) -> bytes:
     img = QImage(360, 160, QImage.Format.Format_ARGB32_Premultiplied)
     img.fill(0xFF101010)
     p = QPainter(img)
-    if card:
-        painter.paint_card(p, hl.card_rect(hl.leaf_geometry(frame), 1.0, 1.0), style, 1.0)
     painter.paint(p, frame, style)
     p.end()
     return bytes(img.constBits())
@@ -263,7 +260,7 @@ class TestHudPainterTheme(unittest.TestCase):
         self.font = hl.label_font(family)
         self.painter_font = self.font
 
-    def _frame(self, stem=hl.Stem.LISTEN, label="Listening") -> hl.LeafFrame:
+    def _frame(self, stem=hl.Stem.LISTEN, label="Listening", height=hl.LEAF_H) -> hl.LeafFrame:
         from PySide6.QtGui import QFontMetricsF
         metrics = QFontMetricsF(self.font)
         v = hl.VoiceEnvelope()
@@ -271,24 +268,26 @@ class TestHudPainterTheme(unittest.TestCase):
             v.advance(0.016, [0.9, 0.7, 0.5, 0.8, 0.3])
         return hl.LeafFrame(cx=180.0, bottom=120.0, label_w=hl.label_width(metrics, label, False, stem),
                             opening=hl.OPEN, stem=stem, ai=False, label=label, since_state=5.0, since_enter=5.0,
-                            now=3.3, voice=v, droop=hl.DROOP)
+                            now=3.3, voice=v, droop=hl.DROOP, height=height)
 
-    def test_a_theme_changes_the_leaf_and_the_caption_card(self) -> None:
-        frame = self._frame()
-        forest = _render(hl.LeafPainter(self.font), frame, hl.HudStyle(), card=True)
-        for name in ("ocean", "#c06a8f"):
-            self.assertNotEqual(_render(hl.LeafPainter(self.font), frame, hl.HudStyle(theme=name), card=True),
-                                forest, name)
+    def test_a_theme_changes_the_leaf_and_the_taller_f7_leaf(self) -> None:
+        for height in (hl.LEAF_H, hl.CAPTION_H):
+            frame = self._frame(height=height)
+            forest = _render(hl.LeafPainter(self.font), frame, hl.HudStyle())
+            for name in ("ocean", "#c06a8f"):
+                self.assertNotEqual(_render(hl.LeafPainter(self.font), frame, hl.HudStyle(theme=name)),
+                                    forest, (name, height))
 
     def test_one_painter_follows_a_theme_change_and_never_shows_a_stale_layer(self) -> None:
-        frame = self._frame()
         shared = hl.LeafPainter(self.font)
         sequence = ("forest", "ocean", "forest", "#c06a8f", "ocean")
         for name in sequence:
-            style = hl.HudStyle(theme=name)
-            fresh = _render(hl.LeafPainter(self.font), frame, style, card=True)
-            self.assertEqual(_render(shared, frame, style, card=True), fresh, name)
-            self.assertEqual(_render(shared, frame, style, card=True), fresh, name)   # the settled, cached frame
+            for height in (hl.LEAF_H, hl.CAPTION_H):
+                frame = self._frame(height=height)
+                style = hl.HudStyle(theme=name)
+                fresh = _render(hl.LeafPainter(self.font), frame, style)
+                self.assertEqual(_render(shared, frame, style), fresh, name)
+                self.assertEqual(_render(shared, frame, style), fresh, name)   # the settled, cached frame
 
     def test_the_default_style_and_an_explicit_forest_paint_the_same(self) -> None:
         frame = self._frame(hl.Stem.WORK, "Transcribing")

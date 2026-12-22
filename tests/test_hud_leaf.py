@@ -18,7 +18,7 @@ from unittest.mock import MagicMock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPointF, QRectF
+from PySide6.QtCore import QPointF
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
@@ -49,10 +49,10 @@ def _font():
 
 
 def _frame(stem=hl.Stem.LISTEN, ai=False, label="Listening", opening=hl.OPEN, label_w=90.0,
-           droop=hl.DROOP, voice=None, cx=170.0, bottom=72.0, since=5.0):
+           droop=hl.DROOP, voice=None, cx=170.0, bottom=72.0, since=5.0, height=hl.LEAF_H, caption=0.0):
     return hl.LeafFrame(cx=cx, bottom=bottom, label_w=label_w, opening=opening, stem=stem, ai=ai,
                         label=label, since_state=since, since_enter=5.0, now=3.3,
-                        voice=voice or hl.VoiceEnvelope(), droop=droop)
+                        voice=voice or hl.VoiceEnvelope(), droop=droop, height=height, caption=caption)
 
 
 class TestTimeline(unittest.TestCase):
@@ -225,6 +225,16 @@ class TestGeometry(unittest.TestCase):
         bud = hl.leaf_path(geo, "leaf").boundingRect()
         self.assertAlmostEqual(bud.width(), geo.w, delta=0.5)
 
+    def test_a_taller_leaf_grows_upward_from_the_same_bottom_edge(self):
+        low, tall = (hl.leaf_geometry(_frame(height=h)) for h in (hl.LEAF_H, hl.CAPTION_H))
+        self.assertEqual(low.top + low.h, tall.top + tall.h)
+        self.assertEqual(low.top - tall.top, hl.CAPTION_LINE)
+        self.assertEqual((low.left, low.w, low.stem_x), (tall.left, tall.w, tall.stem_x))
+        for shape in hl.HUD_STYLE_CHOICES["shape"]:
+            box = hl.leaf_path(tall, shape).boundingRect()
+            self.assertAlmostEqual(box.top(), tall.top, delta=0.5)
+            self.assertAlmostEqual(box.bottom(), tall.top + tall.h, delta=0.5)
+
     def test_unknown_shape_is_rejected(self):
         with self.assertRaises(ValueError):
             hl.leaf_path(hl.leaf_geometry(_frame()), "sharp")
@@ -232,7 +242,8 @@ class TestGeometry(unittest.TestCase):
 
 class TestPixelGrid(unittest.TestCase):
     def test_voice_cells_sit_on_whole_device_pixels(self):
-        geos = [hl.leaf_geometry(_frame(droop=d)) for d in (hl.DROOP, hl.DROOP_ERROR)]
+        geos = [hl.leaf_geometry(_frame(droop=d, height=h))
+                for d in (hl.DROOP, hl.DROOP_ERROR) for h in (hl.LEAF_H, 43.7, hl.CAPTION_H)]
         geos.append(hl.LeafGeometry(40.3, 20.7, 250.9, 36.0, 124.37, 38.71, 1.0, hl.DROOP))
         for dpr, geo in itertools.product(DPRS, geos):
             cells = hl.voice_cells(geo, dpr)
@@ -252,6 +263,13 @@ class TestPixelGrid(unittest.TestCase):
         cells = hl.voice_cells(hl.leaf_geometry(_frame()), 2.0)
         ys = {i: r.y() for i, j, r in cells if j == 0}
         self.assertEqual(sorted(ys, key=ys.get), list(range(hl.ROWS)))
+
+    def test_the_rows_spread_with_a_taller_leaf(self):
+        def spread(height):   # a fine device grid: each row is snapped to it
+            rows = [r.y() for i, j, r in hl.voice_cells(hl.leaf_geometry(_frame(height=height)), 8.0) if j == 0]
+            return max(rows) - min(rows)
+
+        self.assertAlmostEqual(spread(hl.CAPTION_H) / spread(hl.LEAF_H), hl.CAPTION_H / hl.LEAF_H, delta=0.05)
 
     def test_small_glyph_rects_have_whole_edges(self):
         for dpr in DPRS:
@@ -305,7 +323,8 @@ class TestSize(unittest.TestCase):
                              dpr * hl.HUD_SIZE_SCALE[size])
 
     def test_voice_cells_land_on_whole_device_pixels_at_every_size_and_ratio(self):
-        geos = [hl.leaf_geometry(_frame(droop=d)) for d in (hl.DROOP, hl.DROOP_ERROR)]
+        geos = [hl.leaf_geometry(_frame(droop=d, height=h))
+                for d in (hl.DROOP, hl.DROOP_ERROR) for h in (hl.LEAF_H, 43.7, hl.CAPTION_H)]
         geos.append(hl.LeafGeometry(40.3, 20.7, 250.9, 36.0, 124.37, 38.71, 1.0, hl.DROOP))
         for size, dpr, geo in itertools.product(SIZES[1:], DPRS, geos):
             style = hl.HudStyle(size=size)
@@ -446,19 +465,32 @@ class TestRender(unittest.TestCase):
         self.assertEqual(p.opacity(), 0.5)
         p.end()
 
-    def test_caption_card_paints_inside_its_rect(self):
-        geo = hl.leaf_geometry(_frame())
-        for dpr in DPRS:
-            img = self._image(dpr, 460, 170)
-            rect = hl.card_rect(geo, 1.0, dpr)
-            self.assertGreaterEqual(rect.width(), hl.CARD_MIN_W)
-            self.assertEqual(rect.height(), hl.CARD_H)
-            p = QPainter(img)
-            self.painter.paint_card(p, rect, hl.HudStyle(), 1.0)
-            self.painter.paint_card(p, rect, hl.HudStyle("reach", "veins", "soft", "leaf"), 0.5)
+    def test_the_label_gives_the_text_side_to_the_f7_words(self):
+        """caption 0: the label at full strength. From the half on it is not drawn at all."""
+        drawn = []
+
+        class Spy(QPainter):
+            def drawText(self, *args):
+                drawn.append(round(self.opacity(), 3))
+                return super().drawText(*args)
+
+        for caption, opacity in ((0.0, 1.0), (0.25, 0.5), (0.5, None), (1.0, None)):
+            drawn.clear()
+            img = self._image(1.0)
+            p = Spy(img)
+            self.painter.paint(p, _frame(caption=caption), hl.HudStyle())
             p.end()
-            c = rect.center()
-            self.assertGreater(img.pixelColor(round(c.x() * dpr), round(c.y() * dpr)).alpha(), 0)
+            self.assertEqual(drawn[:1], [] if opacity is None else [opacity], caption)
+
+    def test_a_taller_leaf_paints_its_surface_and_a_longer_stem(self):
+        for dpr, style in itertools.product(DPRS, (hl.HudStyle(), hl.HudStyle(texture="plain", shape="capsule"))):
+            img = self._image(dpr, 340, 120)
+            frame = _frame(height=hl.CAPTION_H, caption=1.0, bottom=92.0)
+            self._paint(img, frame, style)
+            geo = hl.leaf_geometry(frame)
+            for y in (geo.top + 4.0, geo.cy, geo.top + geo.h - 4.0):   # the stem reaches both ends
+                px = img.pixelColor(int(geo.stem_x * dpr), int(y * dpr))
+                self.assertGreater(px.green(), 150, (dpr, y))
 
     def test_module_does_not_import_the_app(self):
         code = ("import sys; sys.path.insert(0, 'app'); import hud_leaf; "

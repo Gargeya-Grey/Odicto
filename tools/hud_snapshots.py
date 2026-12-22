@@ -39,8 +39,8 @@ from indicator import BRAND_FONT_FAMILY, load_brand_font
 CELL_W, CELL_H = 304, 96          # logical px; a multiple of 4 keeps 1.25x and 1.5x whole
 DARK, LIGHT = "#16181b", "#f4f2ec"
 BANDS = [0.92, 0.74, 0.5, 0.8, 0.28]       # a fixed voice pattern, top row first
-SAMPLE = ("so the plan for next week is to ship the new pill first",
-          "and then look at the live captions once the texture work has settled")
+SAMPLE = ("so the plan for next week is to ship the new pill",
+          "first and then look at the live captions")
 
 
 # --------------------------------------------------------------------------- scene
@@ -219,31 +219,37 @@ def sheet_backdrops(out: Path, scene: Scene, dpr: float = 2.0) -> None:
     sheet(out / "backdrops.png", cells, 3, scene.family)
 
 
-def sheet_card(out: Path, scene: Scene, dpr: float = 2.0) -> None:
+def sheet_f7(out: Path, scene: Scene, dpr: float = 2.0) -> None:
+    """The long F7 leaf, one line and two. The widget writes the words; here they are only placed."""
     v = scene.voice()
-    w, h = 460.0, 168.0
+    w, h = 584.0, 120.0
     cells = []
-    for bg in ("dark", "light"):
-        f = scene.frame(hl.Stem.LISTEN, "Listening", ai=True, voice=v, w=w, h=h)
+    for bg, style in (("dark", hl.HudStyle()), ("light", hl.HudStyle()), ("dark", hl.HudStyle(texture="plain")),
+                      ("dark", hl.HudStyle(shape="capsule", edge="soft"))):
+        for lines in (SAMPLE[1:], SAMPLE):
+            f = scene.frame(hl.Stem.LISTEN, "", voice=v, w=w, h=h)
+            f.label_w, f.caption = float(hl.CAPTION_W), 1.0
+            f.height = float(hl.LEAF_H + (len(lines) - 1) * hl.CAPTION_LINE)
 
-        def draw(p: QPainter, f: hl.LeafFrame = f) -> None:
-            geo = hl.leaf_geometry(f)
-            rect = hl.card_rect(geo, 1.0, p.device().devicePixelRatioF())
-            scene.painter.paint_card(p, rect, hl.HudStyle(), 1.0)
-            scene.painter.paint(p, f, hl.HudStyle())
-            draw_card_text(p, rect, scene.family)
+            def draw(p: QPainter, f: hl.LeafFrame = f, style: hl.HudStyle = style,
+                     lines: Sequence[str] = lines) -> None:
+                scene.painter.paint(p, f, style)
+                draw_words(p, f, lines, scene.family)
 
-        cells.append((f"caption card, {bg}", cell(w, h, dpr, bg, draw)))
-    sheet(out / "card.png", cells, 2, scene.family)
+            cells.append((f"F7 {bg} {style.texture} {style.shape}, {len(lines)} line(s)",
+                          cell(w, h, dpr, bg, draw)))
+    sheet(out / "f7.png", cells, 2, scene.family)
 
 
-def draw_card_text(p: QPainter, rect: QRectF, family: str) -> None:
+def draw_words(p: QPainter, frame: hl.LeafFrame, lines: Sequence[str], family: str) -> None:
     f = QFont(family)
-    f.setPixelSize(14)
+    f.setPixelSize(15)
+    f.setWeight(QFont.Weight.Medium)
     p.setFont(f)
-    for row, line in enumerate(SAMPLE):
-        p.setPen(QColor(231, 229, 223, 140 if row == 0 else 235))
-        p.drawText(QPointF(rect.x() + 18, rect.y() + 12 + row * 20 + 10), line)
+    x = hl.leaf_geometry(frame).stem_x + hl.TEXT_GAP
+    for row, line in enumerate(reversed(lines)):
+        p.setPen(QColor(*hl.INK, 255 if row == 0 else 178))
+        p.drawText(QPointF(x, frame.bottom - hl.LEAF_H / 2.0 + 5.0 - row * hl.CAPTION_LINE), line)
 
 
 # --------------------------------------------------------------------------- timing
@@ -283,7 +289,7 @@ def main() -> int:
     sheet_scales(args.out, scene)
     sheet_motion(args.out, scene)
     sheet_backdrops(args.out, scene)
-    sheet_card(args.out, scene)
+    sheet_f7(args.out, scene)
     ms = median_paint_ms(scene)
     print(f"median paint, settled LISTEN, dpr 1.5, 300 paints: {ms:.3f} ms (budget 3 ms)")
     del app
