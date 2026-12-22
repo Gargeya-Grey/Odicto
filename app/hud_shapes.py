@@ -4,7 +4,7 @@ The silhouettes of the HUD: six outlines as numbers. No painter, no clock, no Qt
 An outline has a voice side, left of the stem, and a text side, right of it. hud_leaf fills it.
 A living voice (hud_voices) asks the same numbers where the walls are (``vessel``), so what is
 drawn and what holds the water cannot differ. The Setup page has the same outlines in
-JavaScript (assets/setup_template.html); tests/test_voice_parity.py runs both and compares them.
+JavaScript (assets/setup_template.html); tests/test_leaf_preview_parity.py runs both and compares them.
 
 Everything is in design pixels. ``d`` is the distance left of the stem, and y goes down.
 A shape says how it looks when it is open; its box (LeafGeometry) says how far it has opened.
@@ -244,7 +244,10 @@ class Vessel(NamedTuple):
     line: tuple[float, float]   # from where to where the middle has 2 px of room on both sides
 
     def at(self, d: float) -> tuple[float, float]:
-        return float(np.interp(d, D, self.top)), float(np.interp(d, D, self.bottom))
+        k = min(max(int(d), 0), VOICE_W - 1)
+        share = min(max(d - k, 0.0), 1.0)
+        (t0, t1), (b0, b1) = self.top[k:k + 2].tolist(), self.bottom[k:k + 2].tolist()
+        return t0 + (t1 - t0) * share, b0 + (b1 - b0) * share
 
 
 ACROSS = np.linspace(-0.5, 0.5, 41)     # heights in a vessel, as shares of its whole height

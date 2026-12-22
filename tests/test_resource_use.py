@@ -690,7 +690,7 @@ class TestHudRestsWhenIdle(unittest.TestCase):
             hud._sync_from_app()
             self.assertEqual(hud.gui_state, GuiState.RECORDING)
             _settle(hud)
-            self.assertEqual(hud._tick.interval(), 16)  # recording is never slowed
+            self.assertEqual(hud._tick.interval(), 16)  # recording never rests
         finally:
             _close_hud(hud)
 
@@ -718,6 +718,51 @@ class TestHudRestsWhenIdle(unittest.TestCase):
             self.assertEqual(hud._tick.interval(), 16)
         finally:
             _close_hud(hud)
+
+
+class TestHudNeverBurdensTheComputer(unittest.TestCase):
+    """While the pill moves it takes no more than a fifth of one processor core, on any computer."""
+
+    def setUp(self) -> None:
+        from app_state import AppState
+
+        self.hud = _make_hud(state=AppState.RECORDING)
+        self.addCleanup(_close_hud, self.hud)
+        self.hud._sync_from_app()
+        _settle(self.hud)
+
+    def _run(self, seconds: float, *costs: float) -> list:
+        """The waits between the frames, on a computer where a frame takes ``costs`` ms, in turns:
+        half of it to move the voice, half of it to paint."""
+        clock, waits = [0.0], []
+
+        def half(*_args) -> None:
+            clock[0] += costs[len(waits) % len(costs)] / 2000.0
+
+        with (patch("indicator.time.perf_counter", lambda: clock[0]),
+              patch.object(self.hud._field, "advance", half), patch.object(self.hud._painter, "paint", half)):
+            while sum(waits) < 1000.0 * seconds:
+                self.hud._on_tick()
+                self.hud.grab()
+                waits.append(self.hud._tick.interval())
+        return waits
+
+    def test_a_slower_computer_gets_fewer_frames_and_a_free_one_gets_them_back(self):
+        for cost, wait in ((1.0, 16), (3.1, 16), (3.4, 33), (6.5, 33), (6.8, 50), (30.0, 50), (5.5, 33), (2.5, 16)):
+            with self.subTest(ms=cost):
+                self.assertEqual(set(self._run(12.0, cost)[-60:]), {wait})
+
+    def test_a_cost_at_the_limit_does_not_make_it_change_all_the_time(self):
+        waits = [wait for _ in range(6) for cost in (3.3, 3.1) for wait in self._run(6.0, cost)]
+        self.assertEqual(sum(a != b for a, b in zip(waits, waits[1:])), 1)
+
+    def test_one_long_frame_is_not_a_slow_computer(self):
+        self.assertEqual(set(self._run(5.0, 1.0) + self._run(0.016, 150.0) + self._run(5.0, 1.0)), {16})
+
+    def test_the_entry_does_not_count(self):
+        """It draws every layer anew, and is over at once."""
+        self.hud._phase, self.hud._phase_t0 = "entering", time.monotonic() + 60.0
+        self.assertEqual(set(self._run(5.0, 30.0)), {16})
 
 
 if __name__ == "__main__":

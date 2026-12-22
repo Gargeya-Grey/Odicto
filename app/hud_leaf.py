@@ -350,7 +350,9 @@ def leaf_geometry(frame: LeafFrame, shape: str = "leaf") -> LeafGeometry:
                         frame.droop, frame.height, shape)
 
 
+@lru_cache(maxsize=2)
 def leaf_path(geo: LeafGeometry) -> QPainterPath:
+    """The outline. One frame asks for the same one many times, so nobody may change it."""
     path = QPainterPath()
     for points in outline(geo):
         path.addPolygon(QPolygonF([QPointF(x, y) for x, y in points.tolist()]))
@@ -625,25 +627,18 @@ def _shadow_stack(sigma: float, alpha: float) -> tuple[tuple[float, float], ...]
     return tuple(layers)
 
 
-def _fill_stack(q: QPainter, build: Callable[[float], QPainterPath],
-                sigma: float, alpha: float) -> None:
-    for grow, a in _shadow_stack(sigma, alpha):
-        path = build(grow)
-        if not path.isEmpty():
-            q.fillPath(path, QColor.fromRgbF(0.0, 0.0, 0.0, a))
-
-
-def _grown(geo: LeafGeometry, grow: float, dy: float) -> LeafGeometry:
-    g = max(grow, -(min(geo.w, geo.h) / 2.0 - 0.5))
-    return replace(geo, left=geo.left - g, top=geo.top - g + dy, w=geo.w + 2 * g, h=geo.h + 2 * g)
-
-
 def _build_shadow(geo: LeafGeometry, reg: _Region, dpr: float) -> QImage:
-    local = _local(geo, reg)
     # A canvas shadowBlur of 16 is a Gaussian with sigma 8, and 3 one with sigma 1.5.
-    img = _gaussian_shadow(leaf_path(_grown(local, 0.0, 5.0)), reg, dpr, 8.0, 0.5)
+    img = _gaussian_shadow(leaf_path(geo).translated(-reg.ox, 5.0 - reg.oy), reg, dpr, 8.0, 0.5)
+    middle_x, middle_y = geo.left + geo.w / 2.0, geo.top + geo.h / 2.0
+    path = leaf_path(geo).translated(-middle_x, -middle_y)      # it grows from its middle
     q = _begin(img)
-    _fill_stack(q, lambda g: leaf_path(_grown(local, g, 1.0)), 1.5, 0.32)
+    q.translate(middle_x - reg.ox, middle_y - reg.oy + 1.0)
+    for grow, a in _shadow_stack(1.5, 0.32):
+        q.save()
+        q.scale(1.0 + 2.0 * grow / geo.w, 1.0 + 2.0 * grow / geo.h)
+        q.fillPath(path, QColor.fromRgbF(0.0, 0.0, 0.0, a))
+        q.restore()
     q.end()
     return img
 
@@ -689,11 +684,12 @@ def _draw_veins(q: QPainter, geo: LeafGeometry, pal: Palette = FOREST) -> None:
     sx, cy = geo.stem_x, geo.cy
     first = max(3.0, vessel(geo.shape, geo.open_h, geo.droop).line[0])      # none in the gap of the split shape
     ds = [first + s * (dmax - first) / n for s in range(n + 1)]
+    rows = [(sx - d, *_rows_at(d, geo)) for d in ds]
     q.setBrush(Qt.BrushStyle.NoBrush)
     for i in range(ROWS):
         mid = i == (ROWS - 1) // 2
         q.setPen(_vein_pen(geo, 0.2 if mid else 0.12, 0.7, 0.9 if mid else 0.6, dmax, pal))
-        q.drawPath(_polyline([QPointF(sx - d, cy + _vein_y(i, d, geo)) for d in ds]))
+        q.drawPath(_polyline([QPointF(x, cy + (i - (ROWS - 1) / 2.0) * pitch + middle) for x, pitch, middle in rows]))
     q.setPen(_vein_pen(geo, 0.07, 0.6, 0.5, dmax, pal))
     for sign in (-1, 1):
         q.drawPath(_polyline([QPointF(sx - d, cy + _outer_y(sign, d, geo)) for d in ds]))
@@ -758,13 +754,13 @@ def _over_layer(q: QPainter, geo: LeafGeometry, texture: str, dpr: float,
                                                (1.0, QColor(0, 0, 0, 51))]))   # sheen above, shade below
 
 
-def _rim(q: QPainter, geo: LeafGeometry, edge: str, pal: Palette = FOREST) -> None:
+def _rim(q: QPainter, geo: LeafGeometry, path: QPainterPath, edge: str, pal: Palette = FOREST) -> None:
     """The light on the edge. The mask of the body keeps the inner half of the line: one pixel."""
     ra = 0.18 if edge == "rim" else 0.07
     rim = _vertical(geo.top, geo.h, [(0.0, qcolor(pal.rim, ra)),
                                      (0.55, qcolor(pal.rim, ra * 0.3)),
                                      (1.0, qcolor(pal.rim, ra * 0.12))])
-    q.strokePath(leaf_path(geo), QPen(QBrush(rim), 2.0))
+    q.strokePath(path, QPen(QBrush(rim), 2.0))
 
 
 @dataclass
@@ -779,14 +775,14 @@ class _Body:
 
 def _build_body(geo: LeafGeometry, style: HudStyle, tint: Optional[str],
                 col: tuple[int, int, int], reg: _Region, dpr: float) -> list[QImage]:
-    local = _local(geo, reg)
-    coverage = _coverage(leaf_path(local), reg.w_dev, reg.h_dev, dpr)
+    local, path = _local(geo, reg), leaf_path(geo).translated(-reg.ox, -reg.oy)
+    coverage = _coverage(path, reg.w_dev, reg.h_dev, dpr)
     layers = []
     pal = style.palette
     for paint in (lambda q: _under_layer(q, local, tint, pal),
                   lambda q: _pool_layer(q, local, col),
                   lambda q: (_over_layer(q, local, style.texture, dpr, pal),
-                             _rim(q, local, style.edge, pal))):      # the rim is the top layer
+                             _rim(q, local, path, style.edge, pal))):      # the rim is the top layer
         img = _new_image(reg.w_dev, reg.h_dev, dpr)
         q = _begin(img)
         paint(q)

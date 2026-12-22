@@ -188,8 +188,29 @@ _DT_MAX = 0.05             # a stalled or slowed tick never jumps an animation
 _SUCCESS_HOLD_MS = 1200
 # Paint interval while the leaf animates, and while it only holds a finished,
 # unchanging frame (a standing error such as "Mic unavailable").
-_ANIM_TICK_MS = 16
+_ANIM_TICKS_MS = (16, 33, 50)   # 60 frames a second, or 30, or 20 (see _Pace)
 _STATIC_TICK_MS = 250
+_CORE_SHARE = 0.2          # the leaf may take this much of one processor core, not more
+
+
+class _Pace:
+    """How long the leaf waits between two frames, so that it never burdens the computer.
+
+    It is the shortest wait for which the frames fit into ``_CORE_SHARE`` of one core. On a slow
+    computer, or on a busy one, there are fewer frames. All motion is in seconds, so it gets
+    coarser and not slower. A shorter wait must fit with room to spare, or it would change all
+    the time.
+    """
+
+    def __init__(self) -> None:
+        self.ms = _ANIM_TICKS_MS[0]
+        self.cost = 0.0             # ms that one frame takes, over the last two seconds
+
+    def spent(self, seconds: float) -> None:
+        """One frame took this long."""
+        self.cost += (1000.0 * seconds - self.cost) * self.ms / 2000.0
+        fits = (ms for ms in _ANIM_TICKS_MS if self.cost <= _CORE_SHARE * ms * (0.9 if ms < self.ms else 1.0))
+        self.ms = next(fits, _ANIM_TICKS_MS[-1])
 
 
 def cubic_bezier(x1: float, y1: float, x2: float, y2: float) -> Callable[[float], float]:
@@ -704,8 +725,10 @@ class DictationIndicator(QWidget):
             self._do_flash_reset, Qt.ConnectionType.QueuedConnection
         )
 
+        self._pace = _Pace()
+        self._work_s = 0.0          # what this frame has cost so far: its tick, then its paint
         self._tick = QTimer(self)
-        self._tick.setInterval(_ANIM_TICK_MS)  # ~60 FPS
+        self._tick.setInterval(self._pace.ms)
         self._tick.timeout.connect(self._on_tick)
         self._tick.start()
         self._stem_now()
@@ -1344,8 +1367,8 @@ class DictationIndicator(QWidget):
             self._wake_tick()
 
     def _wake_tick(self) -> None:
-        if self._tick.interval() != _ANIM_TICK_MS:
-            self._tick.setInterval(_ANIM_TICK_MS)
+        if self._tick.interval() == _STATIC_TICK_MS:
+            self._tick.setInterval(self._pace.ms)
             self._last_tick = None  # the wait at the slow interval is not animation time
 
     def _is_static(self, now: float) -> bool:
@@ -1370,6 +1393,7 @@ class DictationIndicator(QWidget):
 
     # ----------------------------------------------------------------- tick
     def _on_tick(self) -> None:
+        began = time.perf_counter()
         now = time.monotonic()
         # Real time since the last tick, capped so a stall never jumps an animation.
         dt = 0.016 if self._last_tick is None else min(max(now - self._last_tick, 0.0), _DT_MAX)
@@ -1400,9 +1424,10 @@ class DictationIndicator(QWidget):
 
         # A finished, unchanging leaf (a standing "Mic unavailable") needs no
         # 60 FPS repaint. Any app change or state change wakes the tick again.
-        interval = _STATIC_TICK_MS if self._is_static(now) else _ANIM_TICK_MS
+        interval = _STATIC_TICK_MS if self._is_static(now) else self._pace.ms
         if self._tick.interval() != interval:
             self._tick.setInterval(interval)
+        self._work_s = time.perf_counter() - began
 
     def _advance_stem(self, dt: float) -> None:
         self._glyph_fade = min(1.0, self._glyph_fade + dt / _STEM_SETTLE_S)
@@ -1615,6 +1640,7 @@ class DictationIndicator(QWidget):
         )
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        began = time.perf_counter()
         now = time.monotonic()
         frame = self._leaf_frame(now)
         opening = frame.opening
@@ -1631,6 +1657,8 @@ class DictationIndicator(QWidget):
         if frame.caption > 0.5 and opening.content > 0.001:
             self._paint_words(p, frame)
         p.end()
+        if self._phase == "open":   # the entry and the exit draw every layer anew, and are over at once
+            self._pace.spent(self._work_s + time.perf_counter() - began)
 
     def _paint_words(self, p: QPainter, frame: LeafFrame) -> None:
         """The F7 words on the leaf, right of the stem, in the place the label has."""

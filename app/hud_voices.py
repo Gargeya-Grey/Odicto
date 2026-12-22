@@ -16,9 +16,10 @@ Each one asks its vessel (hud_shapes) where the walls are, so it fits every shap
 
 ``d`` is the distance left of the stem and ``y`` is down from the centre line, both in design
 pixels. Every rate is per second. The Setup page draws the same voices in JavaScript
-(assets/setup_template.html); tests/test_voice_parity.py runs both and compares them.
+(assets/setup_template.html); tests/test_leaf_preview_parity.py runs both and compares them.
 
-Imports hud_leaf, hud_shapes, theme, PySide6 and numpy only. hud_leaf never imports this.
+Imports hud_leaf, hud_shapes, theme, PySide6 and numpy only. hud_leaf takes nothing from here but
+a type, for the type checker.
 """
 
 from __future__ import annotations
@@ -181,10 +182,20 @@ class LivingVoice:
 
 
 # --------------------------------------------------------------------------- water
-@lru_cache(maxsize=1)
-def _pairs(count: int) -> tuple[np.ndarray, np.ndarray]:
-    i, j = np.divmod(np.arange(count * count), count)
-    return i, j
+def _near_pairs(d: np.ndarray, y: np.ndarray, reach: float) -> tuple[np.ndarray, ...]:
+    """Every two drops that are nearer to each other than ``reach``, once: (i, j, the way from j to i
+    along d and along y, its length). In order along the leaf, a drop has to look at the next k only:
+    a few thousand pairs, where all of them are 39,060."""
+    n, order = d.size, d.argsort()
+    x = d[order]
+    k = max(1, int((x.searchsorted(x + reach) - np.arange(n)).max()) - 1)
+    gx, gy = (line[:, None] - np.ndarray((n, k), float, np.append(line, np.full(k, 1e6)), 8, (8, 8))   # the next k
+              for line in (x, y[order]))
+    away = gx * gx + gy * gy
+    close = np.flatnonzero(away < reach * reach)
+    i, ahead = np.divmod(close, k)
+    return (order[i], order[i + ahead + 1], gx.ravel()[close], gy.ravel()[close],
+            np.sqrt(away.ravel()[close]) + 1e-6)
 
 
 @lru_cache(maxsize=64)
@@ -207,9 +218,10 @@ class Water(LivingVoice):
     REACH = 3.615               # px at which two drops feel each other
     REST = 1.6                  # how many near ones a drop likes to have
     STIFF, NEAR = 0.0394, 0.1643    # how hard they press; these and REACH go with 1 / sqrt(COUNT)
-    HOP = 0.5                   # px: the most that pressure moves a drop in one step
-    STEP = 1.0 / 120.0          # fixed, so the water does not depend on the frame rate
-    GRAVITY, DRAG, VISCOSITY = 560.0, 0.45, 0.03
+    HOP = 0.5                   # px: the most that pressure moves a drop at once
+    STEP = 1.0 / 60.0           # fixed, so the water does not depend on the frame rate
+    PARTS = 2                   # they press this often in a step: with once, a still pool trembles
+    GRAVITY, DRAG, VISCOSITY = 560.0, 0.45, 0.06
     LIFT, KICK, SPRAY = 9000.0, 17000.0, 9000.0     # px/s2 from a band, and from a syllable: up, and out
     SWAY, ROCK = 26.0, 240.0    # px/s2 along the leaf, in silence and while Odicto works
     SPEED = 260.0
@@ -273,12 +285,11 @@ class Water(LivingVoice):
         self.debt = 0.0
 
     def _step(self, frame: hl.LeafFrame, walls: Vessel, t: float) -> None:
-        dt, wall, n = self.STEP, self.WALL + self.uneven, self.COUNT
-        zones, begins = _pool(self.shape, round(frame.height, 2), round(frame.droop, 4))
-        self.old, vel = self.pos, self.vel
-        d, y = self.old.T
+        n, dt, wall = self.COUNT, self.STEP / self.PARTS, self.WALL + self.uneven
+        self.old, (d, y), (vd, vy) = self.pos, self.pos.T, self.vel.T
 
         # What moves it: weight, the bands under the pool, the syllable, the bead.
+        zones, begins = _pool(self.shape, round(frame.height, 2), round(frame.droop, 4))
         beat = 0.12 + 0.88 * np.maximum(0.0, np.sin(2.0 * math.pi * self.BEATS * t + np.arange(5) * 1.9)) ** 2
         drive = np.array(frame.voice.rows) ** 1.3 * beat
         lift = (drive * np.exp(-((d[:, None] - zones) / 6.5) ** 2)).sum(1)
@@ -286,43 +297,45 @@ class Water(LivingVoice):
         thrown = np.clip(1.0 - (d - begins) / 22.0, 0.0, 1.0) * self.onset
         along = (self.SWAY * math.sin(t * 1.9) * (1.0 - self.work)
                  + self.ROCK * math.sin(frame.now * BEAD) * self.work)
-        vel = vel + dt * np.stack([self.SPRAY * thrown + along,
-                                   self.GRAVITY - self.LIFT * lift * deep - self.KICK * thrown], 1)
-        vel = np.clip(vel * math.exp(-self.DRAG * dt), -self.SPEED, self.SPEED)
-        pos = self.old + vel * dt
+        faster_d = dt * (self.SPRAY * thrown + along)
+        faster_y = dt * (self.GRAVITY - self.LIFT * lift * deep - self.KICK * thrown)
+        drag = math.exp(-self.DRAG * dt)
 
-        # How the drops press on each other. Only a few of all the pairs are near enough. A drop in
-        # a crowd may not go far in one step: it would jump over the next one, into the next crowd,
-        # and shoot through a pool that lies still.
-        x32, y32 = pos.T.astype(np.float32)
-        gx, gy = (x32[:, None] - x32).ravel(), (y32[:, None] - y32).ravel()
-        r2 = gx * gx + gy * gy
-        r2[::n + 1] = np.inf                  # not a drop with itself
-        close = np.flatnonzero(r2 < self.REACH * self.REACH)
-        i, j = (index[close] for index in _pairs(n))
-        gx, gy, r = gx[close], gy[close], np.sqrt(r2[close]) + 1e-6
-        q = 1.0 - r / self.REACH
-        press = self.STIFF * (np.bincount(i, q * q, n) - self.REST)
-        push = self.NEAR * np.bincount(i, q * q * q, n)
-        move = ((press[i] + press[j]) * q + (push[i] + push[j]) * q * q) / r
-        dx, dy = np.bincount(i, move * gx, n), np.bincount(i, move * gy, n)
-        less = self.HOP / np.maximum(self.HOP, np.hypot(dx, dy))
-        d, y = pos[:, 0] + dx * less, pos[:, 1] + dy * less
+        for _ in range(self.PARTS):
+            was_d, was_y = d, y
+            d = d + np.clip((vd + faster_d) * drag, -self.SPEED, self.SPEED) * dt
+            y = y + np.clip((vy + faster_y) * drag, -self.SPEED, self.SPEED) * dt
 
-        # The vessel holds them. A slope pushes at a right angle: straight up would lift a drop
-        # that runs into it for free, and the pool would never come to rest. Its ends push along.
-        for side, line, slopes in ((-1.0, walls.top, walls.top_slope), (1.0, walls.bottom, walls.bottom_slope)):
-            slope = np.interp(d, D, slopes)
-            out = np.maximum(0.0, side * (y - np.interp(d, D, line)) + wall) * side / (1.0 + slope * slope)
-            d, y = d + out * slope, y - out
-        near, far = (np.interp(y / walls.height, ACROSS, end) for end in (walls.near, walls.far))
-        d = np.clip(d, np.maximum(4.5 + self.uneven, near + wall), far - wall)
+            # How the drops press on each other. In a crowd a drop may not go far at once: it would
+            # jump over the next one, into the next crowd, and shoot through a pool that lies still.
+            i, j, gx, gy, r = _near_pairs(d, y, self.REACH)
+            q = 1.0 - r / self.REACH
+            press, push = q * q, q * q * q
+            press = self.STIFF * (np.bincount(i, press, n) + np.bincount(j, press, n) - self.REST)
+            push = self.NEAR * (np.bincount(i, push, n) + np.bincount(j, push, n))
+            move = ((press[i] + press[j]) * q + (push[i] + push[j]) * q * q) / r
+            dx, dy = (np.bincount(i, move * g, n) - np.bincount(j, move * g, n) for g in (gx, gy))
+            less = self.HOP / np.maximum(self.HOP, np.hypot(dx, dy))
+            d, y = d + dx * less, y + dy * less
+
+            # The vessel holds them. A slope pushes at a right angle: straight up would lift a drop
+            # that runs into it for free, and the pool would never come to rest. Its ends push along.
+            for side, line, slopes in ((-1.0, walls.top, walls.top_slope), (1.0, walls.bottom, walls.bottom_slope)):
+                slope = np.interp(d, D, slopes)
+                out = np.maximum(0.0, side * (y - np.interp(d, D, line)) + wall) * side / (1.0 + slope * slope)
+                d, y = d + out * slope, y - out
+            near, far = (np.interp(y / walls.height, ACROSS, end) for end in (walls.near, walls.far))
+            d = np.clip(d, np.maximum(4.5 + self.uneven, near + wall), far - wall)
+            vd, vy = (d - was_d) / dt, (y - was_y) / dt
+
+        # They take each other along, and the ones with nothing above them shine.
+        vel, thick = np.stack([vd, vy], 1), q * self.VISCOSITY * 0.5
+        pulls = [thick * (v[j] - v[i]) for v in (vd, vy)]
         self.pos = np.stack([d, y], 1)
-        vel = (self.pos - self.old) / dt
-        thick = q * self.VISCOSITY * 0.5
-        self.vel = vel + np.stack([np.bincount(i, thick * (vel[j, c] - vel[i, c]), n) for c in (0, 1)], 1)
-        above = np.bincount(i, np.maximum(0.0, gy) / r * q, n)
-        self.skin = self.skin + (np.clip(1.0 - above / 0.55, 0.0, 1.0) - self.skin) * 0.2
+        self.vel = vel + np.stack([np.bincount(i, a, n) - np.bincount(j, a, n) for a in pulls], 1)
+        below = gy / r * q
+        above = np.bincount(i, np.maximum(0.0, below), n) + np.bincount(j, np.maximum(0.0, -below), n)
+        self.skin = self.skin + (np.clip(1.0 - above / 0.55, 0.0, 1.0) - self.skin) * 0.36
 
     def _draw(self, p: QPainter, frame: hl.LeafFrame, geo: hl.LeafGeometry, style: hl.HudStyle,
               col: tuple[int, int, int], dpr: float, walls: Vessel) -> None:
@@ -609,7 +622,8 @@ class Ripple(LivingVoice):
         lit = self.lit(frame, d, y)
         size = 1 + ((pitch - 2) * np.minimum(1.0, 1.3 * lit) + 0.5).astype(np.int64)   # one pixel stays free
         here = np.clip(1.6 * self.presence - 0.6 * d / hl.VOICE_W, 0.0, 1.0)            # the tip goes first
-        _squares(p, geo, d, y, size, col, (0.16 + 0.84 * lit) * here, dpr)
+        light = 0.12 + 0.88 * np.minimum(1.0, 1.7 * lit)     # on a 1x screen a dot cannot grow: there only its light makes the ring
+        _squares(p, geo, d, y, size, col, light * here, dpr)
 
 
 @lru_cache(maxsize=64)
