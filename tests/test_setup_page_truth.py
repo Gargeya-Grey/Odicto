@@ -61,7 +61,10 @@ var fields = [
   { name: 'AI_CLIPBOARD_IMAGE', type: 'checkbox', checked: false, value: 'on', getAttribute: function () { return null; } },
   { name: '', type: 'text', value: 'a field with no name', getAttribute: function () { return null; } },
   { name: 'SEARCH', type: 'text', value: '', getAttribute: function (a) { return a === 'data-nodirty' ? 'true' : null; } },
-  { name: '_odicto_token', type: 'hidden', value: 'late', getAttribute: function () { return null; } }
+  { name: '_odicto_token', type: 'hidden', value: 'late', getAttribute: function () { return null; } },
+  { name: 'HUD_SHAPE', type: 'radio', checked: true, value: 'leaf', getAttribute: function () { return null; } },
+  { name: 'HUD_SHAPE', type: 'radio', checked: false, value: 'drop', getAttribute: function () { return null; } },
+  { name: 'HUD_SHAPE', type: 'radio', checked: false, value: 'slate', getAttribute: function () { return null; } }
 ];
 var bar = { hidden: true };
 function el(id) { return id === 'setupForm' ? { elements: fields } : (id === 'savebar' ? bar : null); }
@@ -88,6 +91,15 @@ fields[1].value = 'ocean'; markDirty(); seen.push(bar.hidden);
 fields[1].value = 'forest'; markDirty(); seen.push(bar.hidden);
 console.log(JSON.stringify(seen));""")
         self.assertEqual(got, [False, True])
+
+    def test_a_choice_among_pictures_counts_while_it_differs(self):
+        got = self.scenario("""
+function choose(value) { fields.forEach(function (f) { if (f.type === 'radio') f.checked = f.value === value; }); markDirty(); seen.push(bar.hidden); }
+var seen = [];
+snapshotForm();
+choose('drop'); choose('slate'); choose('leaf');
+console.log(JSON.stringify([seen, formState().HUD_SHAPE]));""")
+        self.assertEqual(got, [[False, False, True], "leaf"])
 
     def test_two_changes_need_both_put_back(self):
         got = self.scenario("""

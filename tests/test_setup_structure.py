@@ -380,7 +380,7 @@ var document = { activeElement: null, documentElement: { style: { setProperty: f
 var THEME_PRESETS = { forest: 1, ocean: 1, plum: 1, ember: 1, graphite: 1 };
 function themeParse(v) { return THEME_PRESETS[v] ? v : (/^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null); }
 function themeHueK() { return [165, 1]; } function themeNum(v) { return v; } function themePalette() { return {}; }
-var LEAF = { ready: false }; var CURRENT_VIEW = 'appearance'; var dirty = 0; function markDirty() { dirty++; } function leafPaintStill() {}
+var LEAF = { ready: false }; var CURRENT_VIEW = 'appearance'; var dirty = 0; function markDirty() { dirty++; } function leafPreviewSync() {}
 """
 
     def run_keys(self, steps: str):

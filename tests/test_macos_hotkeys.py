@@ -424,6 +424,8 @@ class TestMacOSHotkeyBackend(unittest.TestCase):
             _h_tw=SimpleNamespace(snap=lambda _: None),
             _label_target=90.0,
             _pill_h=30.0,
+            _is_live_layout=lambda: False,
+            _field=None,
             _fit_canvas=lambda shrink=False: None,
             _appear_target=0.0,
             _reposition_bottom_center=lambda: None,

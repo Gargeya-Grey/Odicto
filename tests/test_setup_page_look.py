@@ -176,6 +176,13 @@ def page_contrast_checks(hue: float, k: float, scheme: str = "dark") -> list:
     ground["danger-chip"] = over(danger, 0.13, ground["glass"])
     rules.append(("warn", warn, 4.5, on("warn-chip")))
     rules.append(("danger", danger, 4.5, on("danger-chip")))
+    # The switch on the pill's stage, where the stage is brightest. The stage is dark in both schemes.
+    stage, glow = tokens.get("stage", tokens["well"]), tokens.get("stage-glow", tokens["accent-soft"])
+    lit = over(*glow, over(*stage, ground["canvas"]))
+    knob = over((1.0, 1.0, 1.0), 0.09, over((0.0, 0.0, 0.0), 0.32, lit))
+    rules.append(("stage-text", tokens["stage-text"][0], 4.5, {"stage": lit, "knob": knob}))
+    rules.append(("stage-muted", tokens["stage-muted"][0], 4.5, {"stage": lit}))
+    rules.append(("stage-accent", tokens["stage-accent"][0], 3.0, {"stage": lit, "knob": knob}))  # the mark and the focus ring
     checks = []
     for name, colour, minimum, surfaces_ in rules:
         for surface, rgb in surfaces_.items():
@@ -259,10 +266,11 @@ def _declared(block: str) -> list:
 
 
 # Tokens the light block need not repeat: shape, motion, type and layout are not colours, and the filled action,
-# the leaf colours and the derived hairlines read the tokens the light block does set.
+# the leaf colours and the derived hairlines read the tokens the light block does set. What is written on the
+# pill's stage is the same in both schemes, because the stage is dark in both.
 _SHARED = {"h", "k", "r-group", "r-control", "r-option", "r-pill", "ease", "t-fast", "t-med", "t-slow", "font", "mono",
            "rail-w", "col", "action", "action-hi", "leaf-a", "leaf-b", "vein", "hover", "sel-line", "halo",
-           "hi-edge"}
+           "hi-edge", "stage-text", "stage-muted", "stage-accent", "stage-lamp"}
 
 
 class TestLightSchemeIsComplete(unittest.TestCase):
@@ -344,10 +352,10 @@ class TestPageLoadsNothingFromTheNetwork(unittest.TestCase):
 
 class TestOneLeafPainter(unittest.TestCase):
     def test_the_hero_and_the_preview_share_one_painter(self) -> None:
-        for name in ("leafDraw", "leafSurface", "leafVoice", "leafLabel", "leafStem"):
+        for name in ("leafDraw", "leafSurface", "leafBrush", "leafLabel", "leafCaption", "leafStem"):
             self.assertEqual(len(re.findall(r"function %s\(" % name, SOURCE)), 1, name)
-        self.assertIn("leafDraw(ctx, h.inst, now, LEAF_HERO.W / 2, LEAF_HERO.BOTTOM)", SOURCE)
-        self.assertIn("leafDraw(ctx, LEAF.inst, now, LEAF_VIEW.W / 2 / size, LEAF_VIEW.BOTTOM / size)", SOURCE)
+        self.assertEqual(re.findall(r"(?<!function )leafDraw\([^)]*", SOURCE),
+                         ["leafDraw(ctx, this.leaf, canvas.width / 2 / sc, v.BOTTOM * dpr / sc, sc"])
 
     def test_the_hero_leaf_has_a_canvas_on_home(self) -> None:
         home = SOURCE[SOURCE.index('id="view-overview"'):SOURCE.index('id="view-connections"')]

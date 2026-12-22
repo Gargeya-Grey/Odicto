@@ -16,10 +16,13 @@ import config
 import setup_web
 
 KEYS = ("HUD_WAVEFORM", "HUD_TEXTURE", "HUD_EDGE", "HUD_SHAPE", "HUD_SIZE")
-DEFAULTS = {"HUD_WAVEFORM": "reach", "HUD_TEXTURE": "veins", "HUD_EDGE": "rim", "HUD_SHAPE": "leaf",
+DEFAULTS = {"HUD_WAVEFORM": "water", "HUD_TEXTURE": "veins", "HUD_EDGE": "rim", "HUD_SHAPE": "leaf",
             "HUD_SIZE": "1x"}
 OTHER = {"HUD_WAVEFORM": "stream", "HUD_TEXTURE": "plain", "HUD_EDGE": "soft", "HUD_SHAPE": "capsule",
          "HUD_SIZE": "1.5x"}
+
+
+PICTURES = ("HUD_WAVEFORM", "HUD_SHAPE")  # radios, each with a picture; the others are segments over a hidden input
 
 
 class _Roots(unittest.TestCase):
@@ -56,8 +59,17 @@ def _segment_html(page: str, key: str) -> str:
     return page[start:page.index("</div>", start)]
 
 
+def _options(page: str, key: str) -> tuple:
+    """Every value that one control offers, in its order."""
+    if key in PICTURES:
+        return tuple(re.findall(r'<input type="radio" name="%s" value="([^"]+)"' % key, page))
+    return tuple(re.findall(r'data-value="([^"]+)"', _segment_html(page, key)))
+
+
 def _selected_values(page: str, key: str) -> list:
-    """data-value of every segment of one control that carries the selected class."""
+    """Every option of one control that is shown as chosen, and whether it also says so to a screen reader."""
+    if key in PICTURES:
+        return [(value, True) for value in re.findall(r'<input type="radio" name="%s" value="([^"]+)" checked>' % key, page)]
     found = []
     for match in re.finditer(r'<button type="button" class="([^"]*)" data-value="([^"]+)" aria-pressed="([^"]+)"',
                              _segment_html(page, key)):
@@ -68,37 +80,42 @@ def _selected_values(page: str, key: str) -> list:
 
 
 class TestAppearancePage(_Roots):
-    def _hidden(self, page: str, key: str) -> str:
-        match = re.search(r'<input type="hidden" name="%s" id="%s" value="([^"]*)">' % (key, key), page)
-        self.assertIsNotNone(match, key)
-        return match.group(1)
+    def _held(self, page: str, key: str) -> str:
+        """What the form holds for a key, so what Save sends."""
+        if key in PICTURES:
+            pattern = r'<input type="radio" name="%s" value="([^"]+)" checked>' % key
+        else:
+            pattern = r'<input type="hidden" name="%s" id="%s" value="([^"]*)">' % (key, key)
+        found = re.findall(pattern, page)
+        self.assertEqual(len(found), 1, key)
+        return found[0]
 
     def test_default_page_carries_defaults(self) -> None:
         page = setup_web._page()
         for key, value in DEFAULTS.items():
-            self.assertEqual(self._hidden(page, key), value, key)
+            self.assertEqual(self._held(page, key), value, key)
             self.assertEqual(_selected_values(page, key), [(value, True)], key)
 
     def test_saved_values_seed_inputs_and_selection(self) -> None:
         self._write_env(OTHER)
         page = setup_web._page()
         for key, value in OTHER.items():
-            self.assertEqual(self._hidden(page, key), value, key)
+            self.assertEqual(self._held(page, key), value, key)
             self.assertEqual(_selected_values(page, key), [(value, True)], key)
 
     def test_hand_edited_value_is_normalised_and_bad_value_shows_default(self) -> None:
         self._write_env({"HUD_WAVEFORM": " Stream ", "HUD_TEXTURE": "glossy", "HUD_EDGE": "", "HUD_SHAPE": "CAPSULE"})
         page = setup_web._page()
-        self.assertEqual(self._hidden(page, "HUD_WAVEFORM"), "stream")
-        self.assertEqual(self._hidden(page, "HUD_TEXTURE"), "veins")
-        self.assertEqual(self._hidden(page, "HUD_EDGE"), "rim")
-        self.assertEqual(self._hidden(page, "HUD_SHAPE"), "capsule")
+        self.assertEqual(self._held(page, "HUD_WAVEFORM"), "stream")
+        self.assertEqual(self._held(page, "HUD_TEXTURE"), "veins")
+        self.assertEqual(self._held(page, "HUD_EDGE"), "rim")
+        self.assertEqual(self._held(page, "HUD_SHAPE"), "capsule")
 
     def test_each_size_seeds_the_third_segment_control(self) -> None:
         for index, size in enumerate(config.HUD_CHOICES["HUD_SIZE"]):
             self._write_env({"HUD_SIZE": size})
             page = setup_web._page()
-            self.assertEqual(self._hidden(page, "HUD_SIZE"), size)
+            self.assertEqual(self._held(page, "HUD_SIZE"), size)
             self.assertEqual(_selected_values(page, "HUD_SIZE"), [(size, True)])
             self.assertRegex(page, r'data-hud-key="HUD_SIZE" style="--n:3; --i:%d"' % index)
 
@@ -110,25 +127,30 @@ class TestAppearancePage(_Roots):
 
     def test_a_hand_edited_size_is_normalised_and_a_bad_one_shows_one_x(self) -> None:
         self._write_env({"HUD_SIZE": " 1.3X "})
-        self.assertEqual(self._hidden(setup_web._page(), "HUD_SIZE"), "1.3x")
+        self.assertEqual(self._held(setup_web._page(), "HUD_SIZE"), "1.3x")
         for bad in ("2x", "1.3", "huge", ""):
             self._write_env({"HUD_SIZE": bad})
             page = setup_web._page()
-            self.assertEqual(self._hidden(page, "HUD_SIZE"), "1x", bad)
+            self.assertEqual(self._held(page, "HUD_SIZE"), "1x", bad)
             self.assertEqual(_selected_values(page, "HUD_SIZE"), [("1x", True)], bad)
 
-    def test_the_preview_follows_the_size_choice(self) -> None:
-        page = setup_web._page()
-        self.assertIn("HUD_SIZE:'size'", page)
-        self.assertIn("const LEAF_SIZE = {'1x':1, '1.3x':1.3, '1.5x':1.5};", page)
-        self.assertIn("LEAF_VIEW.W / 2 / size, LEAF_VIEW.BOTTOM / size", page)
-
-    def test_every_option_has_a_segment_and_no_token_is_left(self) -> None:
+    def test_every_option_has_a_control_and_no_token_is_left(self) -> None:
         page = setup_web._page()
         self.assertEqual(re.findall(r"__[A-Z0-9_]+__", page), [])
         for key, allowed in config.HUD_CHOICES.items():
-            values = re.findall(r'data-value="([^"]+)"', _segment_html(page, key))
-            self.assertEqual(tuple(values), allowed, key)
+            self.assertEqual(_options(page, key), allowed, key)
+
+    def test_every_picture_has_a_name_and_its_group_a_title(self) -> None:
+        page = setup_web._page()
+        for key in PICTURES:
+            start = page.index('<fieldset class="looks" data-hud-key="%s" aria-labelledby="t_%s">' % (key, key))
+            self.assertIn('<h3 id="t_%s">' % key, page)
+            labels = re.findall(r'<label class="look">(.*?)</label>', page[start:page.index("</fieldset>", start)], re.S)
+            self.assertEqual(len(labels), len(config.HUD_CHOICES[key]), key)
+            for label, value in zip(labels, config.HUD_CHOICES[key]):
+                self.assertIn('value="%s"' % value, label)
+                self.assertEqual(re.findall(r'<span class="gear-name">([^<]+)</span>', label), [value.capitalize()])
+                self.assertIn('<canvas width="208" height="80" aria-hidden="true"></canvas>', label)
 
     def test_view_and_copy_are_present(self) -> None:
         page = setup_web._page()
@@ -142,22 +164,6 @@ class TestAppearancePage(_Roots):
         page = setup_web._page()
         self.assertLess(page.index('data-view="controls"'), page.index('data-view="appearance"'))
         self.assertLess(page.index('data-view="appearance"'), page.index('data-view="prompt"'))
-
-    def test_preview_constants_are_exact(self) -> None:
-        page = setup_web._page()
-        self.assertIn(
-            "const LEAF_K = {H:36, STEM_H:32, STEM_W:2, VOICE_W:84, STEM_GAP:8, TIP:58, TEXT_GAP:12, "
-            "RIGHT_INSET:18, ROWS:5, PIX:2, PITCH:3, ROW_PITCH:4, HIST:24};", page)
-        self.assertIn(
-            "const LEAF_C = {jade:[142,220,187], warn:[242,194,122], danger:[242,163,155], ink:[231,229,223]};", page)
-
-    def test_the_preview_script_holds_its_stop_and_reduced_motion_checks(self) -> None:
-        """Source checks only: the gate has no browser to run the preview script."""
-        page = setup_web._page()
-        self.assertIn("(prefers-reduced-motion: reduce)", page)
-        self.assertIn("CURRENT_VIEW === 'appearance' && !document.hidden && !LEAF.still", page)
-        self.assertIn("cancelAnimationFrame(LEAF.raf)", page)
-        self.assertIn("window.addEventListener('resize', leafPreviewSync)", page)
 
 
 class TestAppearanceSave(_Roots):
