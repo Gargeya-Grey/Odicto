@@ -430,8 +430,10 @@ class CohereOnnxFamily(FasterWhisperFamily):
         return "Loaded only while transcribing a file."
 
     def delete_warning(self, model: LocalModel, env: dict) -> str:
-        if self.used_by_dictation(model, env):
+        if _env_text(env, "STT_PROVIDER").lower() == "cohere":
             return "Dictation uses this model. Choose another speech engine first, or your next dictation fails."
+        if self.used_by_dictation(model, env):
+            return "Live dictation uses this model. Without it, Whisper on this computer takes over."
         return ""
 
     def transcribe(self, model: LocalModel, samples, language: str,

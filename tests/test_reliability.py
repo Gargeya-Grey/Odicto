@@ -41,6 +41,7 @@ def app_fixture():
     app.live_preview = ""
     app._live_committed = ""
     app._speech_backends = {}
+    app._live_build = threading.Lock()
     app._engine_switch = threading.Lock()
     app._wanted_engine = ""
     app._last_cycle_end = 0.0
@@ -448,7 +449,7 @@ class TestReliability(unittest.TestCase):
 
     def test_preview_survives_finalization_but_clears_on_every_pipeline_exit(self):
         from indicator import DictationIndicator
-        for outcome in ("success", "empty", "error"):
+        for outcome in ("success", "empty", "speech_kept", "error"):
             with self.subTest(outcome=outcome):
                 app = app_fixture()
                 app.live_preview = app._live_committed = "current F7 preview"
@@ -457,13 +458,15 @@ class TestReliability(unittest.TestCase):
                 def paste(*args, **kwargs):
                     self.assertEqual(app.live_preview, "current F7 preview")
                     self.assertEqual(app.state, AppState.PROCESSING)
-                with patch.object(app, "_live_transcribe", return_value="words" if outcome == "success" else "",
-                                  side_effect=RuntimeError("STT failed") if outcome == "error" else None), patch(
+                    if outcome == "error":
+                        raise RuntimeError("paste failed")
+                with patch.object(app, "_live_transcribe", return_value="" if outcome == "empty" else "words",
+                                  side_effect=RuntimeError("STT failed") if outcome == "speech_kept" else None), patch(
                     "main.paste_text", side_effect=paste
                 ), patch.object(Config, "POLISH_DICTATION", False), patch.object(
                     Config, "effective_stt_provider", return_value="whisper"
                 ), patch.object(Config, "effective_live_stt_provider", return_value="whisper"):
-                    # Pinned engines: the "error" exit must not depend on the machine's .env.
+                    # Pinned engines: the exits must not depend on the machine's .env.
                     app.process_and_paste(np.zeros(10), False, live=True)
                 self.assertEqual(app.last_status, outcome)
                 self.assertEqual(app.state, AppState.IDLE)

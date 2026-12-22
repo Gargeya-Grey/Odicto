@@ -1267,8 +1267,9 @@ Built on top of the verified backend without weakening any privacy, ownership, o
   delivery, and history/consumption commits before `paste_text()` so a cleared item never pastes
   or reappears and a paste failure never loses a transcript. `SpeechKeeper.remaining()` and
   `consume()` enforce the 10-minute lifetime even on claimed items, capping the STT deadline to
-  the remaining lifetime and discarding expired results. A user whose own engine is local
-  Whisper gets it as before; kept audio runs only when Whisper would load unasked. A kept F7
+  the remaining lifetime and discarding expired results. From 1.14.0 a recording is kept
+  whichever engine made no text, a local one too: a Whisper that was slow, broken or still
+  downloading lost the words before. A kept F7
   capture keeps F7's clipboard behaviour (also when recovered through the tray and pasted via
   F9) and tries cloud failover before keeping audio. An empty or punctuation-only answer keeps
   the audio (`_has_words`). A Setup save keeps a blank `RECOVER_HOTKEY` or `CANCEL_HOTKEY`
@@ -1480,7 +1481,9 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
   28 s failed or gained a word, a letter without a piece of its own came out as a code such as `<0xE2>`, and the
   page promised 0.9 GB of memory.
 - **The model is fetched in Setup only.** A dictation never downloads 722 MB. Without the model the choice gives
-  way to Whisper, and the start prints a warning.
+  way to Whisper, for `F7` too, and the start prints a warning. A choice of "on this computer" never becomes a
+  request to a service. The first `F7` with Whisper can find its model still missing; the recording is then kept,
+  and `F9` waits for the download that already runs (`DictationApp._live_build`).
 - **A long recording is cut at a quiet moment** near 25 s (`speech_engines.plan_parts`), never at exactly 28 s.
 - **Always word for word.** The Smart switch belongs to Gemini, so its saved value no longer changes Cohere.
 - **F7 captions of a local engine are captions only.** The whole recording makes the text at stop. A caption can

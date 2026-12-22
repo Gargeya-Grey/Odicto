@@ -239,6 +239,33 @@ class TestSwitch(_Base):
             self.assertTrue(self.until(lambda: self.app.last_status == "speech_ready"))
         self.assertEqual(self.app.recent_dictations()[0]["text"], "cohere words")
 
+    def test_f7_on_this_computer_never_goes_to_a_service(self):
+        """Cohere was chosen for F7 and its model is gone. The recording went to Groq."""
+        self.cohere_here.return_value = False
+        with patch.object(Config, "LIVE_STT_PROVIDER", "cohere"):
+            self.assertEqual(self.dictate(live=True), "whisper words")
+        self.assertEqual(self.dictate(), "groq words")
+
+    def test_words_of_f7_wait_for_a_model_that_still_downloads(self):
+        """The first F7 on this computer can need more than its time. A retry takes the model that is on its way."""
+        here, made = threading.Event(), []
+        self.addCleanup(here.set)
+
+        def downloading(**_):
+            made.append("whisper")
+            here.wait(5.0)
+            return _whisper()
+
+        with patch("main.WhisperTranscriber", downloading), patch.object(Config, "LIVE_STT_PROVIDER", "whisper"):
+            with patch.object(Config, "STT_DEADLINE_SECONDS", 0.1):
+                self.app.state = AppState.PROCESSING
+                self.app.process_and_paste(AUDIO, False, live=True)
+            self.assertEqual((self.app.last_status, len(self.app._keeper())), ("speech_kept", 1))
+            self.app._recover_speech()
+            here.set()
+            self.assertTrue(self.until(lambda: self.app.last_status == "speech_recovered"))
+        self.assertEqual((self.paste.call_args.args[0], made), ("whisper words", ["whisper"]))
+
     def test_words_are_kept_when_the_model_was_deleted_meanwhile(self):
         self.app.transcriber = CohereTranscriber(idle_release=False)
         self.cohere_here.return_value = False

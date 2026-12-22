@@ -970,11 +970,14 @@ class Config:
 
         ``auto`` follows ``effective_stt_provider`` so one setting covers
         raw dictation, AI mode, and the live tap. An explicit live value
-        still overrides. One that cannot run follows the speech provider too, whose
-        engine is loaded: another one could start a download inside a dictation.
+        still overrides. A cloud service without a key follows the speech provider too. Cohere
+        without its model gives way to local Whisper: who chose an engine on this computer has
+        not agreed to send the recording anywhere.
         """
         chosen = cls.LIVE_STT_PROVIDER
-        return chosen if cls.stt_has_credentials(chosen) else cls.effective_stt_provider()
+        if cls.stt_has_credentials(chosen):
+            return chosen
+        return "whisper" if chosen == "cohere" else cls.effective_stt_provider()
 
     @classmethod
     def stt_model_label(cls, provider: str = "") -> str:
@@ -1575,7 +1578,7 @@ class Config:
                     flush=True,
                 )
         if "cohere" in (cls.STT_PROVIDER, cls.LIVE_STT_PROVIDER) and not cls.stt_has_credentials("cohere"):
-            print("Warning: the Cohere speech model is not on this computer. Another engine is used until you "
+            print("Warning: the Cohere speech model is not on this computer. Local Whisper is used until you "
                   "download it in Setup, under Speech.", flush=True)
 
         if cls.SAMPLE_RATE != 16000:

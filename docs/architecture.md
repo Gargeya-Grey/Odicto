@@ -521,8 +521,9 @@ sequenceDiagram
 Only Gemini uses the streaming session. Cohere shows captions from this computer
 (`local_live.py`), and the whole recording makes the text at stop. Other F7 providers
 transcribe once at stop. Explicit `LIVE_STT_PROVIDER` choices are honored and lazily cached
-independently of the ordinary speech provider; one that cannot run (no key, or no Cohere
-model) follows the speech provider. A Gemini final or an available draft skips batch STT.
+independently of the ordinary speech provider. A cloud choice without a key follows the speech
+provider. Cohere without its model gives way to local Whisper, because a choice of "on this
+computer" must never send the recording to a service. A Gemini final or an available draft skips batch STT.
 Only an empty Live result falls back to the selected speech engine. Callbacks from an old capture
 are ignored by epoch; no callback or background cleanup edits the target field.
 
@@ -680,6 +681,9 @@ graph TD
     Helper -->|"nobody answers"| Backup{"LOCAL_SPEECH_BACKUP?"}
     Backup -->|true| Whisper["Fall back to local Whisper"]
     Backup -->|false| Kept["Keep audio in RAM<br/>F9 or tray retries"]
+    Whisper -->|"no text"| Kept
+    LocalSTT["Whisper or Cohere chosen"] -->|"no text"| Kept
+    LocalSTT -->|text| Done
     CloudOK -->|yes| Done["Transcript ready"]
     Whisper --> Done
     Kept --> Done
@@ -736,8 +740,9 @@ Whisper. The model is downloaded in Setup only, never by a dictation. The tray m
 builds the engine with the same function as a start, swaps it in between two dictations and
 saves the key. `GEMINI_TRANSCRIBE_LANGUAGE` lists the languages the user speaks, for every
 engine (`spoken_languages.py`). A cloud engine with no answer after 3 to 10 s gets help from
-the next provider with a saved key. When every cloud provider fails, the audio stays in RAM for a background cloud retry and the recovery key
-(`app/speech_recovery.py`); local Whisper runs only with `LOCAL_SPEECH_BACKUP=true`.
+the next provider with a saved key. When no engine makes text, a local one included, the audio
+stays in RAM for the recovery key and the tray (`app/speech_recovery.py`). After a cloud failure,
+local Whisper runs first with `LOCAL_SPEECH_BACKUP=true`.
 `WHISPER_DEVICE=cuda` loads that fallback (or the active local model) into GPU
 memory at startup and runs one silent warmup so the first hotkey is not cold.
 

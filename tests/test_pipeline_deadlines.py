@@ -94,14 +94,14 @@ class TestStageDeadlines(_Base):
             app.process_and_paste(np.zeros(10), False)
         self.assertEqual(deadlines, [0.1, 0.1], "cloud and local STT each wait STT_DEADLINE_SECONDS")
         self.paste.assert_not_called()
-        self.assertEqual(app.last_status, "stt_timeout")
+        self.assertEqual((app.last_status, len(app._keeper())), ("speech_kept", 1))
         self.assertEqual(app.state, AppState.IDLE)
         release.set()
         release_local.set()
         time.sleep(0.1)
         self.paste.assert_not_called()
 
-    def test_whisper_only_timeout_is_an_error_without_fallback(self):
+    def test_whisper_only_timeout_keeps_the_audio_without_fallback(self):
         app = app_fixture()
         slow, release = _blocking("late words")
         self.addCleanup(release.set)
@@ -112,8 +112,8 @@ class TestStageDeadlines(_Base):
             app.process_and_paste(np.zeros(10), False)
         app.transcriber.local_fallback.assert_not_called()
         self.paste.assert_not_called()
-        self.assertEqual(app.last_status, "stt_timeout")
-        self.assertIn("timed out", status_label(GuiState.ERROR, last_status=app.last_status))
+        self.assertEqual((app.last_status, len(app._keeper())), ("speech_kept", 1))
+        self.assertIn("Speech failed", status_label(GuiState.ERROR, last_status=app.last_status))
 
     def _cloud_app(self, post):
         """Real CloudTranscriber with a fake HTTP post and a counting fake Whisper."""

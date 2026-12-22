@@ -185,6 +185,9 @@ class TestCohereConfigAndRegistry(unittest.TestCase):
         warning = family.delete_warning(row, {"STT_PROVIDER": "cohere"})
         self.assertIn("Dictation uses this model", warning)
         self.assertNotIn("download it again", warning)  # a dictation never downloads it
+        # Only F7 uses it: nothing fails, and nothing goes to a service.
+        self.assertEqual(family.delete_warning(row, {"STT_PROVIDER": "groq", "LIVE_STT_PROVIDER": "cohere"}),
+                         "Live dictation uses this model. Without it, Whisper on this computer takes over.")
 
     def test_whisper_is_no_part_of_dictation_while_cohere_runs(self):
         row = local_models.get_model("tiny.en")
@@ -210,15 +213,15 @@ class TestCohereConfigAndRegistry(unittest.TestCase):
             with mock.patch.object(Config, "LIVE_STT_PROVIDER", "cohere"):
                 self.assertEqual(Config.effective_live_stt_provider(), "cohere")
 
-    def test_cohere_without_its_model_gives_way_to_an_engine_that_runs(self):
+    def test_cohere_without_its_model_gives_way_to_whisper(self):
+        """Somebody who chose an engine on this computer has not agreed to send the recording anywhere."""
         with mock.patch("cohere_onnx.cohere_weights_cached", return_value=False), \
              mock.patch.object(Config, "GROQ_API_KEY", "gsk-test"):
             with mock.patch.object(Config, "STT_PROVIDER", "cohere"):
                 self.assertEqual(Config.effective_stt_provider(), "whisper")
-            # F7 follows the speech engine. Local Whisper could start a download of its own.
             with mock.patch.object(Config, "LIVE_STT_PROVIDER", "cohere"), \
                  mock.patch.object(Config, "STT_PROVIDER", "groq"):
-                self.assertEqual(Config.effective_live_stt_provider(), "groq")
+                self.assertEqual(Config.effective_live_stt_provider(), "whisper")
 
     def test_a_dictation_never_downloads_the_model(self):
         downloads = []

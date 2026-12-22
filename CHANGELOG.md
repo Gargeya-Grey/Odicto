@@ -12,6 +12,7 @@ section as the release notes and refuses a version that has no section.
 - **Gemini writes every word you say.** Word for word is now the default. **Smart transcription** tidies your text, and can leave words out. If you have saved Setup before, Odicto keeps your saved choice: to change it, turn Smart transcription off on the **Speech** page and press Save.
 - **Tell Odicto which languages you speak.** On the **Speech** page, under **Languages**, write for example "English, Hindi". Your text then stays in those languages and in their own letters, with every speech engine.
 - **A slow service no longer holds you up.** When a cloud speech service has no answer after about 3 seconds, Odicto also asks the next one whose key you saved, and uses the first answer. The pill tells you when that happened.
+- **`F9` works with every speech engine.** When Whisper or Cohere on your computer is too slow or fails, Odicto now keeps your recording for 10 minutes too. Press `F9` to try again.
 - **Cohere now works for dictation.** Until now, choosing Cohere in Setup still used Whisper. Download the model once on the **Speech** page (722 MB) and choose Cohere: your voice stays on your computer, and `F7` shows captions while you speak. It knows 14 languages, not Hindi or Tamil, and uses about 2 GB of memory while it runs.
 
 ## [1.13.0] - 2026-12-10

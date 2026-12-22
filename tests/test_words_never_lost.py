@@ -95,6 +95,16 @@ class TestKeptSpeech(_Base):
         self.assertEqual(self.app.last_status, "speech_kept")
         self.assertEqual(len(self.keeper), 1)
 
+    def test_a_failed_whisper_dictation_is_kept_too(self):
+        """A model that is broken or too slow for this computer lost the words."""
+        self.app.transcriber = MagicMock(spec=["transcribe"])
+        with patch.object(Config, "effective_stt_provider", return_value="whisper"):
+            self.fail_capture()
+            self.assertEqual((self.app.last_status, len(self.keeper)), ("speech_kept", 1))
+            self.app.transcriber.transcribe.return_value = "the words came back"
+            self.press_recover()
+        self.paste.assert_called_once_with("the words came back")
+
     def test_cloud_failure_without_bound_key_points_to_the_tray(self):
         self.app.recover_hotkey = ""
         self.fail_capture()
@@ -107,6 +117,12 @@ class TestKeptSpeech(_Base):
             self.app.process_and_paste(AUDIO, False)
         self.paste.assert_called_once_with("local words")
         self.assertEqual(len(self.keeper), 0)
+
+    def test_words_are_kept_when_the_local_backup_fails_too(self):
+        self.app.transcriber.local_fallback.side_effect = RuntimeError("no model")
+        with patch.object(Config, "LOCAL_SPEECH_BACKUP", True):
+            self.fail_capture()
+        self.assertEqual((self.app.last_status, len(self.keeper)), ("speech_kept", 1))
 
     def test_ai_mode_keeps_the_spoken_words_beside_the_reply(self):
         self.app.transcriber.transcribe.return_value = "कल की मीटिंग का सार लिखो"

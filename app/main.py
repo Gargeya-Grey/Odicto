@@ -270,7 +270,7 @@ def audio_duration_seconds(audio) -> float:
 
 
 def _keeps_failed_speech() -> bool:
-    """Failed speech is kept for a retry unless local Whisper is the user's own choice."""
+    """Failed cloud speech is kept for a retry, unless local Whisper is the user's own choice and makes the text."""
     return not Config.LOCAL_SPEECH_BACKUP and Config.effective_stt_provider() != "whisper"
 
 
@@ -617,6 +617,7 @@ class DictationApp:
         # shows Done then while the clipboard restore wait still runs.
         self.paste_delivered: bool = False
         self._speech_backends = {}
+        self._live_build = threading.Lock()
         # The tray's speech engine switch: one at a time, and the last click wins.
         self._engine_switch = threading.Lock()
         self._wanted_engine: str = ""
@@ -832,18 +833,22 @@ class DictationApp:
         self._notify_ui()
 
     def _live_backend(self, provider: Optional[str] = None):
-        """Return (and cache) the transcriber object for F7 batch fallback."""
+        """Return (and cache) the transcriber object for F7 batch fallback.
+
+        Whisper can download its model here. A retry waits for that one instead of starting another.
+        """
         provider = provider or Config.effective_live_stt_provider()
         if provider == Config.effective_stt_provider():
             return self.transcriber
-        backend = self._speech_backends.get(provider)
-        if backend is None:
-            backend = (GeminiTranscriber() if provider == "gemini" else
-                       CloudTranscriber(provider) if provider in ("groq", "openrouter") else
-                       CohereTranscriber(idle_release=True) if provider == "cohere" else
-                       WhisperTranscriber())
-            self._speech_backends[provider] = backend
-        return backend
+        with self._live_build:
+            backend = self._speech_backends.get(provider)
+            if backend is None:
+                backend = (GeminiTranscriber() if provider == "gemini" else
+                           CloudTranscriber(provider) if provider in ("groq", "openrouter") else
+                           CohereTranscriber(idle_release=True) if provider == "cohere" else
+                           WhisperTranscriber())
+                self._speech_backends[provider] = backend
+            return backend
 
     def _live_transcribe(self, audio, allow_local_fallback: bool = True) -> str:
         return self._live_backend().transcribe(
@@ -1862,7 +1867,8 @@ class DictationApp:
                         session.start()
                     elif live_provider == "cohere":
                         session = LocalLiveSession(
-                            transcribe_fn=self._live_backend("cohere").transcribe,
+                            transcribe_fn=lambda *args, **kwargs: self._live_backend("cohere").transcribe(
+                                *args, **kwargs),
                             on_interim=lambda text: self._on_live_interim(text, epoch),
                             on_final=lambda text: self._on_live_final(text, epoch),
                             on_error=lambda rejected: self._on_live_error(rejected, epoch),
@@ -2659,14 +2665,15 @@ class DictationApp:
         if engine_name(backend) == "cohere":
             provider = "cohere"  # the config names Whisper as soon as Setup has deleted the model
         fallback = getattr(backend, "local_fallback", None)
-        if provider != "whisper" and (_keeps_failed_speech() or not callable(fallback)):
-            # A cloud user never gets a local model unasked: keep the audio for F9 / tray retry.
+        from http_clients import error_summary
+
+        def _keep(name: str) -> None:
+            why = skip_reason if outcome == "skipped" else error_summary(stage.error or TimeoutError())
+            print(f"!!! No text from {name} ({why}).", file=sys.stderr, flush=True)
             self._keep_failed_speech(audio_source, cycle, captured_live)
-        if provider == "whisper" or not callable(fallback):
-            if outcome == "done":
-                raise stage.error
-            print(f"!!! Speech-to-text timed out after {seconds:g}s.", file=sys.stderr, flush=True)
-            raise _Abort("stt_timeout")
+
+        if provider == "whisper" or not callable(fallback) or _keeps_failed_speech():
+            _keep(provider)  # a cloud user never gets a local model unasked
         detail: Optional[str] = None
         if outcome == "skipped":
             print(f"{provider} STT skipped ({skip_reason}); using local Whisper", flush=True)
@@ -2676,7 +2683,6 @@ class DictationApp:
                 notice = ""
         elif outcome == "done":
             error = stage.error
-            from http_clients import error_summary
             print(f"{provider} STT fallback to Whisper ({error_summary(error)})", flush=True)
             if isinstance(error, CloudSttFailed):
                 notice, detail = cloud_stt_failure_notice(error)
@@ -2688,10 +2694,9 @@ class DictationApp:
             notice = "stt_fallback"
         outcome, stage = self._run_stage(lambda: fallback(audio_source), seconds, cycle,
                                          "odicto-stt-local")
-        if outcome == "done":
-            return stage.result(), notice, detail
-        print(f"!!! Local Whisper also timed out after {seconds:g}s.", file=sys.stderr, flush=True)
-        raise _Abort("stt_timeout")
+        if outcome == "done" and stage.error is None:
+            return stage.value, notice, detail
+        _keep("local Whisper")
 
     # ------------------------------------------------------------ kept speech
     def _keeper(self) -> SpeechKeeper:
@@ -2716,7 +2721,7 @@ class DictationApp:
         return f"Text ready · {key} to paste" if key else "Text ready · see tray"
 
     def _keep_failed_speech(self, audio, cycle: _Cycle, live: bool) -> None:
-        """Every speech service failed and no local backup was chosen: keep the audio in RAM.
+        """No engine that may run made text: keep the audio in RAM.
 
         Always raises: _Abort("speech_kept"), _Abort("nothing_to_recover") if a retried item
         expired or was cleared, or _Abort("stt_timeout") with no audio to keep.
