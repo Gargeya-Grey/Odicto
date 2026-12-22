@@ -456,14 +456,15 @@ class TestRipple(unittest.TestCase):
         self.assertIn(self.rings(film, 3.0 * hv.Ripple.PING_S, SILENCE), (2, 3))
 
     def test_every_dot_is_crisp_and_stands_alone(self):
-        """In every step of the grid one row and one column of device pixels stays empty. A dot that is
-        not on whole pixels, or one that is too large, would spill into it."""
-        for shape, dpr in itertools.product(SHAPES, (1.0, 1.25, 1.5, 2.0, 3.0)):
-            light = Film("ripple", shape).run(0.9, syllables).picture(dpr)[..., 3]
+        """In every step of the grid one row and one column of device pixels stays empty (two while no dot
+        is at its largest). A dot that is not on whole pixels, or one that is too large, would spill into it."""
+        ratios = {hl.pixel_ratio(dpr, hl.HudStyle(size=size)) for dpr in (1.0, 1.25, 1.5, 1.75, 2.0, 3.0) for size in hl.HUD_SIZE_SCALE}
+        for shape, dpr, height in itertools.product(SHAPES, sorted(ratios), (hl.LEAF_H, hl.CAPTION_H)):
+            light = Film("ripple", shape, height).run(0.9, syllables).picture(dpr)[..., 3]
             pitch = max(2, int(hv.Ripple.PITCH * dpr + 0.5))
             for lines in (light.max(0), light.max(1)):
                 empty = [step for step in range(pitch) if not lines[step::pitch].any()]
-                self.assertEqual(len(empty), 1, (shape, dpr))
+                self.assertIn(len(empty), (1, 2), (shape, dpr, height))
 
 
 class TestInTheWidget(unittest.TestCase):

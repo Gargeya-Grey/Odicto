@@ -393,7 +393,8 @@ def _rows_at(d: float, geo: LeafGeometry) -> tuple[float, float]:
 
 
 def voice_cells(geo: LeafGeometry, dpr: float) -> list[tuple[int, int, QRectF]]:
-    """The pixel cells as (row, column, rect), 5 x 23 in a leaf. Row 0 is the top row.
+    """The pixel cells as (row, column, rect), 5 x 23 in a leaf. Row 0 is the top row, and column 0
+    the first one, counted from the stem, that the shape has room for.
 
     The five rows are the leaf's parallel veins: level near the stem, bending together
     toward the tip. Every rect edge lies on a whole device pixel, every cell has the
@@ -415,7 +416,8 @@ def voice_cells(geo: LeafGeometry, dpr: float) -> list[tuple[int, int, QRectF]]:
             y = y_dev / dpr - geo.cy
             if max(t0, t1) <= y and y + cell / dpr <= min(b0, b1):
                 cells.append((i, j, QRectF(x_dev / dpr, y_dev / dpr, cell / dpr, cell / dpr)))
-    return cells
+    first = min((j for _, j, _ in cells), default=0)
+    return [(i, j - first, rect) for i, j, rect in cells]
 
 
 # --------------------------------------------------------------------------- text

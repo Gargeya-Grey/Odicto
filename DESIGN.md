@@ -1477,6 +1477,7 @@ mid     = floor((cy + tipDrop)·dpr − cell/2 + 0.5)
 y_dev   = mid + (i − 2)·pitch                          rows i = 0..4
 ```
 - In Drop, Sprout and Split they spread and close with the walls; in Slate they stay level. A cell that has no room is left out.
+  Split keeps the first four columns free. There `j` counts from the fifth, so silence and a quiet voice show as in every other shape.
 - Rows are drawn **without antialiasing**. Neighbours always keep at least 1 device pixel apart.
 - Row 0 is the top row and shows the **highest** frequency band. Five bands come from the recorder.
 - Alpha falls with distance from the stem: `1 - 0.62 × (j / 23)`.

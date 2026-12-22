@@ -1410,11 +1410,12 @@ class TestVoice(unittest.TestCase):
             _close(hud)
 
     def test_out_of_range_bands_are_clamped(self):
-        _, hud, _ = self._recording([7.0, -3.0, 0.0, 0.0, 0.0])
+        _, hud, _ = self._recording([7.0, -3.0, 0.0, math.nan, 0.0])
         try:
             hud._advance_voice(1.0)
             self.assertLessEqual(max(hud._voice.rows), 1.0)
             self.assertGreaterEqual(min(hud._voice.rows), 0.0)
+            self.assertEqual(hud._voice.rows[1], 0.0, "a band that is not a number was loud")
         finally:
             _close(hud)
 

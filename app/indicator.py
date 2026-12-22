@@ -1482,7 +1482,7 @@ class DictationIndicator(QWidget):
             try:
                 got = list(recorder.get_bands(hl.ROWS))
                 if len(got) == hl.ROWS:
-                    bands = list(reversed([max(0.0, min(1.0, float(x))) for x in got]))
+                    bands = list(reversed([min(1.0, max(0.0, float(x))) for x in got]))   # not a number: 0
             except Exception:
                 bands = [0.0] * hl.ROWS
         self._voice.advance(dt, bands)

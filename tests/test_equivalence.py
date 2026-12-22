@@ -162,25 +162,25 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # changed by the same five script lines only.
 # 2026-12-22, living voices and shapes of the pill: Voice and Shape are radios with a picture each, the preview is a port of the
 # new painter with a switch between a dictation and F7, and the form leaves an unchecked radio out. The page before it gave
-# every recorded hash; every state changed by the same 1421 lines (415 out, 1006 in) only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '709dfba35d654157b7d749e922548d571e4809a38fdeea6d8a8856534e7cc2cd',
- 'admin_unavailable': '6c30abe3836fe0f9caf848516aae84bfa78d4ce4c528a30991f58a96bd64294d',
- 'fresh_empty_env': '21d2d7cc841f1259f4e161fe5af5cc59fe2b40b351ecb25554693bf983e0d656',
- 'history_and_custom': '0ae252863535a90fbdc56cc881ff789a79d38e80646e01f283872230f0316fe8',
- 'hotkey_short': '1a3ecb0fbce2af06df312c69bbca66c9c73b1e2227c5722f161f9717fa390041',
- 'msg_err': '0ce52c419c288a235bd054f0f4d7c716ee73904db93a365baae56e069bb3fd02',
- 'msg_neutral': '2447daeb9ae9700b9f9a0b91af75ba1f8e9bb2f2ffb08bd1eae6693175acf4a2',
- 'msg_ok': '8738e797fd3c7eb71e2bc16c551a1306d530e9a4ce6fba6d1d439fb18d45e73c',
- 'polish_enabled': '68dbf9bd1598176cc4639011e9e53c7890618810aa017e6bf45faffb8f76a2b5',
- 'prompt_from_file': '7060e7ea4af5bde381349a6778f722e07cbc889cb502cdfd15cc3ab11446ce36',
- 'prompt_from_inline_env': '2349c5222d5451b3f2b7baeab18573fe83376a51133b8324d776a8628d16f4ee',
- 'provider_gemini': '4f31140a6e78e2f8d76069d9329fa1245ac695f96f52f988278b4e6404db25d0',
- 'provider_groq': '1ac5fcc0554371fe04b54d8465a979cd204c30813346879507d47b4c1e9b4678',
- 'provider_meta': 'b87f8724eafe4733287c55d9fffcaec0dd07bd6e14ec59c5b5cb265f840484e4',
- 'provider_none': '21d2d7cc841f1259f4e161fe5af5cc59fe2b40b351ecb25554693bf983e0d656',
- 'provider_ollama': '61bcef089625511ecb2533f53fee083ccc6e3b4a64bf6073983ba21ff60aa5ee',
- 'provider_openrouter': 'd4ad8c62fdbc6874e8c0dd1018c1deb49af15f32eb8bfec3f7639a14abbb4024',
- 'stt_gemini': '38f49a78d6cff6793444f640acd642930e3b8f7ad6a78f8963ff47a0cf27e786'}
+# every recorded hash; every state changed by the same 1450 lines (429 out, 1021 in) only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'c5789d06d13eaed71de98d076a9f1dd23ed87404579c698c01d3ac275ee396d8',
+ 'admin_unavailable': 'ad3eb2237e85dd04b9bb639c403b28879973dec650955cf674cc48bab415b6d3',
+ 'fresh_empty_env': '15ca954bb67fb2e4ca84c7346370bf2c744df248f845b8e01ab7edf506fb8cb0',
+ 'history_and_custom': '80889ecc5c2f5d370a74736d4afed6c607b1fd43ed757701a4bf6c70154ef866',
+ 'hotkey_short': '027e5754d98b4bf36f5fdddcb7a31fe1563209af83e3639a07262f1b268bc6c5',
+ 'msg_err': '28ab30ef815287c4001f8a4d034d44ebb0b8b6507db310390b41cb04cc0886cc',
+ 'msg_neutral': '84b5e206410daa4d3dfb7a1f3bac27d5d4c47efc9d239c4fe146878f7d23d547',
+ 'msg_ok': '441eda4f338ce0f9060761c0a6f21f2f02ecc7429bf584cdc65934ba40121a5c',
+ 'polish_enabled': '6ec16793702dce285dc200b97053e5a759889bef31c67341890bf53f8a5e27f7',
+ 'prompt_from_file': '8dcbb1e909c1181ccf0bcf45449dfcba5c386c78fa13d06967fd7b620fa0c338',
+ 'prompt_from_inline_env': 'cb1e6e2fbbee6b20f7e26b390f8924eb986591bc9a3bb61193196cd65f851404',
+ 'provider_gemini': '8f1af2d4af7c70060c5a5daaff58d7f9ab4296a1b181e697945b84463d1ca8e9',
+ 'provider_groq': 'a748da452a410ea9e8394d11a26f4b1d83ef904ada492847d49f08bcd009e679',
+ 'provider_meta': '006aa209a85e642710d09d178cb37d09719d551d7fb983ea7b69c16bea4a053d',
+ 'provider_none': '15ca954bb67fb2e4ca84c7346370bf2c744df248f845b8e01ab7edf506fb8cb0',
+ 'provider_ollama': 'd2807da0a122581fc143ec5c211cb0e349be44b84c76b2cc52b3030704e90cd9',
+ 'provider_openrouter': '53329b179d125b471cf301aa686141c76d6ac008c500db6994d171fd161292fa',
+ 'stt_gemini': '19e402f573bbc6bce76a22fba92acf2b749da36fcda6d0c49d445c14c56f6888'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

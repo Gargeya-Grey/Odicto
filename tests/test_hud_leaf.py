@@ -38,7 +38,7 @@ from indicator import (
 
 ROOT = Path(__file__).resolve().parent.parent
 FIELDS = ("rise", "grow", "open_h", "open_l", "open_r", "tip", "content", "fade")
-DPRS = (1.0, 1.25, 1.5, 2.0)
+DPRS = (1.0, 1.25, 1.5, 1.75, 2.0)
 SIZES = tuple(hl.HUD_SIZE_SCALE)
 
 
@@ -275,6 +275,27 @@ class TestPixelGrid(unittest.TestCase):
             path = hl.leaf_path(geo)
             for _, _, r in cells:
                 self.assertTrue(path.contains(r.adjusted(0.1, 0.1, -0.1, -0.1)), (geo.shape, geo.open_h, r))
+
+    def test_the_pixel_rows_show_silence_and_a_quiet_voice_in_every_shape(self):
+        """Where a shape keeps the voice away from the stem, the voice starts there: nothing of it is hidden."""
+        def light(shape, waveform, seconds, loud):
+            style, voice = hl.HudStyle(waveform, shape=shape), hl.VoiceEnvelope()
+            for _ in range(round(seconds * 50)):
+                voice.advance(0.02, [loud] * hl.ROWS)
+            frame = _frame(voice=voice)
+            img = QImage(340, 100, QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(0)
+            p = QPainter(img)
+            hl.LeafPainter(_font())._paint_voice(p, frame, hl.leaf_geometry(frame, shape), style, style.palette.jade, 1.0)
+            p.end()
+            return int(np.frombuffer(img.constBits(), np.uint8).reshape(100, -1, 4)[..., 3].sum())
+
+        for waveform in ("reach", "stream"):
+            for seconds, loud in ((0.02, 0.0), (0.1, 0.12), (0.1, 0.3)):
+                want = light("leaf", waveform, seconds, loud)
+                self.assertGreater(want, 0)
+                for shape in hl.SHAPES:
+                    self.assertEqual(light(shape, waveform, seconds, loud), want, (shape, waveform, loud))
 
     def test_top_row_is_row_zero(self):
         cells = hl.voice_cells(hl.leaf_geometry(_frame()), 2.0)
