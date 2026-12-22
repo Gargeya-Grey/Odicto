@@ -143,16 +143,16 @@ supplied it) with:
   (`HOTKEY_TOGGLE=true`). Set `HOTKEY_TOGGLE=false` to hold the chord while
   speaking instead. Hold **F6** + **Ctrl+`** (`CTRL_KEEP_CONTEXT_KEYS`)
   to keep / continue AI memory. Tap **F7** (`LIVE_HOTKEY`) to start live
-  dictation; tap again to finalize and insert once. Interim Gemini captions appear
-  in the HUD. Stop remains PROCESSING through finalization. It returns when the
+  dictation; tap again to finalize and insert once. Interim Gemini words appear
+  on the HUD leaf itself, right of the stem. Stop remains PROCESSING through finalization. It returns when the
   first final after the end of speech arrives (the service sends the whole utterance
   as one final), or after ~2.5s without one. A final or draft skips batch STT
   (`docs/engineering-notes.md`, "F7 stop wait").
-  When the Live call fails while you speak, the leaf says "Captions off" and, with no captions
-  on the card yet, the card says why and that the text still arrives. A rejected
+  When the Live call fails while you speak, the leaf says why, in the place of the words, and that
+  the text still arrives. A rejected
   Gemini key names the service that makes the text, `Config.live_key_rejected_stt_provider()`
   (Groq, OpenRouter or local Whisper; Gemini gives way to local Whisper only with
-  `LOCAL_SPEECH_BACKUP=true`, else `""` and the card says the words are kept for the
+  `LOCAL_SPEECH_BACKUP=true`, else `""` and the leaf says the words are kept for the
   recovery key), the same call `_run_stt` makes. F7 leaves its final text on the clipboard outside terminals; no
   caret worker, tail replacement or delayed clipboard restoration remains.
   Keyboard lib name for `` ` `` is `grave`.
@@ -225,15 +225,19 @@ supplied it) with:
     (`DictationApp.use_speech_engine`), and saves `STT_PROVIDER`. So the running app writes `.env` too: every writer
     holds `setup_web._one_env_writer` from its read to its replacement. A normal click on the icon opens the menu.
     Setup's Save sends the engine only when it was chosen on the page.
-- **HUD style:** five keys choose how the HUD leaf looks: `HUD_WAVEFORM=reach|stream`,
-  `HUD_TEXTURE=veins|plain`, `HUD_EDGE=rim|soft`, `HUD_SHAPE=leaf|capsule` and
-  `HUD_SIZE=1x|1.3x|1.5x` (the first value of each is the default). A blank or unknown value
-  uses the default, with one warning. The widget reads them once at start. `HUD_SIZE` scales
-  the whole HUD (leaf, pixel voice, label, AI mark, caption card, shadow); its distance from the
+- **HUD style:** five keys choose how the HUD leaf looks:
+  `HUD_WAVEFORM=water|fire|silk|ripple|reach|stream` (the voice), `HUD_TEXTURE=veins|plain`, `HUD_EDGE=rim|soft`,
+  `HUD_SHAPE=leaf|capsule|drop|sprout|split|slate` and `HUD_SIZE=1x|1.3x|1.5x` (the first value of each is the
+  default). A blank or unknown value uses the default, with one warning. The widget reads them once at start.
+  `HUD_SIZE` scales the whole HUD (leaf, voice, label, AI mark, F7 words, shadow); its distance from the
   bottom of the screen and its centring stay. `plain` draws no veins and keeps a faint grain: 40 % of the Veins grain strength
-  (`hud_leaf.PLAIN_GRAIN`). The painter is `app/hud_leaf.py`; the state, clock and window are
-  `app/indicator.py`. The setup page's Appearance view sets the five keys, with a live preview
-  of the leaf at the chosen size.
+  (`hud_leaf.PLAIN_GRAIN`). The painter is `app/hud_leaf.py`, the six outlines are `app/hud_shapes.py` (numbers, no Qt), the
+  four living voices are `app/hud_voices.py` (`water`, `fire`, `silk`, `ripple`; `reach` and `stream` are pixel rows in the
+  painter); the state, clock, F7 words and window are `app/indicator.py`. The setup page's Appearance view sets the five
+  keys, with a live preview: `const HUD` in `assets/setup_template.html` is a port of the shapes and voices, and
+  `tests/test_leaf_preview_parity.py` runs both sides and compares them, so change both together.
+  The HUD never takes more than a fifth of one processor core: it measures its own frames and paints 60, 30 or
+  20 times a second (`indicator._Pace`; the page's `leafFrame` has the same rule). A hidden HUD paints nothing.
 - **Theme colour:** `THEME_COLOR=forest|ocean|plum|ember|graphite|#rrggbb` (default `forest`) sets the colour of
   the HUD and of the setup page. A value is stripped and lower-cased; blank or unknown uses `forest`, with one
   warning; `merge_env` writes only an allowed value. `app/theme.py` (no Qt) holds the maths. A theme is a hue and a

@@ -4,6 +4,16 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.16.0] - 2026-12-22
+
+- **Your voice now stirs water.** Instead of bars, the pill holds 280 tiny drops of water. Every syllable throws them up, and when you stop they settle.
+- **Or fire, silk or ripples.** Open Setup, go to **Appearance** and choose under **Voice**. **Fire** grows with your voice. **Silk** is three fine threads, the calm and clean one. **Ripple** sends a ring through a field of dots with every word. **Reach** and **Stream**, the bars you know, are still there. Point at a picture and it moves.
+- **Six shapes for the pill.** Next to **Leaf** and **Capsule** there are now **Drop**, **Sprout**, **Split** and **Slate**. The preview plays your choice with real speech, so you see it before you save it.
+- **Read along in the pill while you speak.** With `F7`, your words used to stand in a card above the pill. Now they are in the pill itself. The newest line stays in its place, and each word is written from left to right.
+- **You choose once.** If you have saved Setup before, Odicto keeps the look you had. To see the water, choose **Water** under **Voice** and press Save.
+- **Light on your computer.** Odicto measures what its animation costs. On a slower computer it draws fewer pictures a second, so that the pill takes about a fifth of one processor core at the very most. While the pill is hidden, it draws nothing.
+- **The preview shows what you get.** With **Texture** on **Plain**, the preview in Setup still looked textured. Now it looks like the pill on your screen.
+
 ## [1.14.0] - 2026-12-22
 
 - **Your text ends where you stop.** When a speech engine hears a few seconds of room noise, it can write a phrase that nobody said, such as "thank you for watching", even in another language. Odicto now ends a recording shortly after your last word, so that noise is gone before the engine hears it. When it is not sure that you have finished, for example when you whisper, it keeps everything. Whisper on your computer also writes much more of a long dictation that you whisper.

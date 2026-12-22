@@ -13,6 +13,9 @@ a reload; the address hash names the current view.
   choose, the empty Custom swatch takes focus and opens the picker on Space or Enter.
 - `shell-sticky-preview` the pill preview (Appearance) stays 16 px from the top of a window at least 700 px tall while the
   Colour and Dictation pill rows scroll under it.
+- `shell-pill-pickers` the six voices and the six shapes (Appearance, "Dictation pill") are radio groups with a drawn
+  picture of each. The picture under the pointer or the keyboard focus plays; the others stand still. The preview plays
+  speech, then Transcribing and Done, and shows the pill close up ("Dictate") or long, as F7 opens it ("Live").
 - `shell-reset-dialog` System, "Reset…" opens an in-page dialog (never the browser's `confirm()`); it lists what the reset does.
 
 ## How to get to it (user POV)
@@ -40,6 +43,9 @@ Preconditions:
 - **Swatches.** On `#appearance` focus the chosen swatch (`Tab`), press `ArrowRight`: the next colour is chosen, the
   page recolours, the save bar appears; `ArrowLeft` back to the first hides it again. Scroll the page: the preview
   stays at the top of the window.
+- **Pill choices.** On `#appearance` choose each voice and each shape: the preview changes at once and the save bar
+  appears. Choose `Plain`: the veins go and only a faint grain is left. Press `Live`: the leaf is long. Set Motion (the same
+  page) to `Off`: every picture and the preview stand still. Discard returns to the saved choices. Do not press Save.
 - **Reset dialog (look only).** On `#system` click `Reset…`: the dialog opens with "Keep my settings" focused; `Tab` stays
   inside it; `Esc` closes it and hands the focus back. **Never press "Reset everything"** (it rewrites `.env` and deletes
   `prompt.txt`; prove it with `tests/test_setup_lifecycle.py`).
