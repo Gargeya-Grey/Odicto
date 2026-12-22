@@ -1047,19 +1047,20 @@ class CloudTranscriber(_LocalWhisperFallback):
         headers = {"Authorization": f"Bearer {api_key}", "Content-Type": content_type}
         return _post_bytes(url, body, headers, timeout=timeout)
 
-    def _ask(self, endpoint: tuple, data: bytes, fmt: str, language: str, name_language: bool = False) -> dict:
+    def _ask(self, endpoint: tuple, data: bytes, fmt: str, language: str, ends_at: float,
+             name_language: bool = False) -> dict:
         """The provider's answer. One in a language that the user does not list is asked for again, once.
 
+        ``ends_at``: nobody waits for an answer after this moment (``time.monotonic``).
         ``name_language``: the caller needs the detected language too (``verbose_json``).
         """
-        deadline = stt_deadline_seconds()
         listed = Config.listed_languages()
         # Only Whisper models are known to name the language (and OpenRouter hosts other models).
         name_language = name_language or (not language and len(listed) > 1 and "whisper" in endpoint[2].lower())
-        started = time.monotonic()
-        first = self._request(endpoint, data, fmt, "verbose_json" if name_language else "json", language, deadline)
+        first = self._request(endpoint, data, fmt, "verbose_json" if name_language else "json", language,
+                              stt_deadline_seconds())
         better = better_fit(_language_name(first), listed) if name_language and _transcript_from_payload(first) else ""
-        left = deadline - (time.monotonic() - started) - PIECE_DEADLINE_MARGIN_SECONDS
+        left = ends_at - time.monotonic() - PIECE_DEADLINE_MARGIN_SECONDS
         if not better or left <= 0:
             return first
         print(f"Cloud STT asked again in {better} (it heard {_language_name(first)})", flush=True)
@@ -1078,13 +1079,17 @@ class CloudTranscriber(_LocalWhisperFallback):
         audio: Union[str, np.ndarray],
         mode: Optional[str] = None,
         allow_local_fallback: bool = True,
+        ends_at: Optional[float] = None,
     ) -> str:
         """Transcribe. ``mode`` is accepted so callers can share Gemini's signature.
 
         ``allow_local_fallback=False`` raises LocalFallbackDisabled instead of
         running local Whisper; the pipeline then owns the single fallback run.
+        ``ends_at`` is the end of the caller's speech stage. A provider that is asked late has
+        less than its own deadline left, and a good first answer must not be lost with the stage.
         """
         del mode
+        ends_at = ends_at or time.monotonic() + stt_deadline_seconds()
         self.rescued_error = None
         if isinstance(audio, np.ndarray) and audio.size == 0:
             return ""
@@ -1104,7 +1109,7 @@ class CloudTranscriber(_LocalWhisperFallback):
         language = Config.stt_language_hint()
         pieces = self._language_pieces(audio, language)
         if len(pieces) > 1:
-            text, error = self._transcribe_split(audio, pieces, audio_bytes, audio_format, endpoint)
+            text, error = self._transcribe_split(audio, pieces, audio_bytes, audio_format, endpoint, ends_at)
             if text is not None:
                 self.rescued_error = error
                 return text
@@ -1113,7 +1118,7 @@ class CloudTranscriber(_LocalWhisperFallback):
         if self.kind == "groq":
             _split_budget.note(1)
         try:
-            result = self._ask(endpoint, audio_bytes, audio_format, language)
+            result = self._ask(endpoint, audio_bytes, audio_format, language, ends_at)
         except Exception as e:
             return self._whisper_fallback(audio, str(e) or type(e).__name__, allow_local_fallback, error=e)
         text = _transcript_from_payload(result)
@@ -1142,6 +1147,7 @@ class CloudTranscriber(_LocalWhisperFallback):
         whole_bytes: bytes,
         whole_format: str,
         endpoint: tuple,
+        ends_at: float,
     ) -> Tuple[Optional[str], Optional[BaseException]]:
         """Send the whole clip and its pause pieces in parallel.
 
@@ -1152,16 +1158,14 @@ class CloudTranscriber(_LocalWhisperFallback):
         """
         flat = _mono(audio)
         rate = int(Config.SAMPLE_RATE or 16000)
-        deadline = stt_deadline_seconds()
 
         def post(data: bytes, fmt: str) -> dict:
-            return self._ask(endpoint, data, fmt, "", name_language=True)
+            return self._ask(endpoint, data, fmt, "", ends_at, name_language=True)
 
         def post_piece(start: int, end: int) -> dict:
             data, fmt = encode_upload_audio(flat[start:end], rate, prefer_flac=True)
             return post(data, fmt)
 
-        started = time.monotonic()
         whole_future = _start_daemon(post, whole_bytes, whole_format)
         piece_futures = [_start_daemon(post_piece, start, end) for start, end in pieces]
         # Every upload's rate limit counts, also one whose answer is no longer needed.
@@ -1179,7 +1183,7 @@ class CloudTranscriber(_LocalWhisperFallback):
             return "", None  # the whole clip heard no speech; pieces never add any
         # A fixed bound, so the pipeline's failover and fallback keep their turn. The
         # wait ends early once a piece cannot be used, because the split can no longer win.
-        left = deadline - (time.monotonic() - started) - PIECE_DEADLINE_MARGIN_SECONDS
+        left = ends_at - time.monotonic() - PIECE_DEADLINE_MARGIN_SECONDS
         _wait_for_usable_pieces(piece_futures, max(0.0, min(PIECE_GRACE_SECONDS, left)))
         piece_texts = [_piece_text(f) for f in piece_futures]
         usable = all(piece_texts)
@@ -1437,13 +1441,15 @@ def _slow_after(audio: Union[str, np.ndarray]) -> float:
     return max(SLOW_SECONDS, min(SLOW_SECONDS_CAP, SLOW_PER_AUDIO_SECOND * length))
 
 
-def _answer_from(name: str, engine, audio: Union[str, np.ndarray], mode: Optional[str]) -> str:
+def _answer_from(name: str, engine, audio: Union[str, np.ndarray], mode: Optional[str], ends_at: float) -> str:
     """One provider's text. It keeps the health record, so an answer that comes too late counts too."""
     health = provider_health()
     try:
         if engine is None:
             engine = build_cloud_transcriber(name)
-        text = engine.transcribe(audio, mode=mode, allow_local_fallback=False)
+        # Only this one can ask twice, and so needs to know when the stage ends.
+        limit = {"ends_at": ends_at} if isinstance(engine, CloudTranscriber) else {}
+        text = engine.transcribe(audio, mode=mode, allow_local_fallback=False, **limit)
     except Exception as exc:
         err = classify_provider_error(exc)
         health.record_failure("stt", name, err)
@@ -1472,10 +1478,10 @@ def transcribe_cloud_with_failover(
     primary did not serve: its failure's kind, ``slow``, or ``cooldown`` when it was skipped),
     ``failover`` and ``attempts``. A primary in cooldown is skipped when another provider is
     ready. A failover-eligible error moves on to the next provider. After ``_slow_after`` with no
-    answer one more provider is asked beside the slow one, and the first text wins. Both need
-    ``FAILOVER_MIN_REMAINING_S`` left of ``deadline_s``, and nobody is asked once ``cancel`` is
-    set. When every provider fails this raises ``CloudSttFailed`` (a ``LocalFallbackDisabled``);
-    local Whisper never runs here.
+    answer one more provider is asked beside the slow one. Both need ``FAILOVER_MIN_REMAINING_S``
+    left of ``deadline_s``, and nobody is asked once ``cancel`` is set. The first text wins; an
+    answer without words ends nothing while the other provider still works. When every provider
+    fails this raises ``CloudSttFailed`` (a ``LocalFallbackDisabled``); local Whisper never runs here.
     """
     primary = cloud_transcriber_name(primary_transcriber)
     route: dict = {"primary": primary, "used": None, "error_kind": None,
@@ -1485,7 +1491,7 @@ def transcribe_cloud_with_failover(
         route["used"] = primary or "whisper"
         return text, route
     health = provider_health()
-    started = time.monotonic()
+    ends_at = time.monotonic() + deadline_s
     fallbacks = configured_cloud_stt_fallbacks(primary) if allow_failover else []
     plan: List[Tuple[str, object]] = [(primary, primary_transcriber)]
     plan += [(name, None) for name in fallbacks]
@@ -1498,6 +1504,7 @@ def transcribe_cloud_with_failover(
     last_error: Optional[BaseException] = None
     last_kind: Optional[ProviderError] = None
     last_name = primary
+    heard_nothing = ""  # a provider that answered without words
     asked: dict = {}  # each running request (a Future) and its provider
 
     def ask_next() -> None:
@@ -1505,12 +1512,12 @@ def transcribe_cloud_with_failover(
         while plan:
             name, engine = plan.pop(0)
             if name == primary or health.is_available("stt", name):
-                asked[_start_daemon(_answer_from, name, engine, audio, mode)] = name
+                asked[_start_daemon(_answer_from, name, engine, audio, mode, ends_at)] = name
                 return
             route["attempts"].append({"provider": name, "error_kind": "cooldown"})
 
     def time_left() -> float:
-        return deadline_s - (time.monotonic() - started)
+        return ends_at - time.monotonic()
 
     slow_after, helped = _slow_after(audio), False
     ask_next()
@@ -1533,9 +1540,11 @@ def transcribe_cloud_with_failover(
         answer = next(future for future in asked if future in done)  # two at once: the one asked first
         name, exc = asked.pop(answer), answer.exception()
         if exc is None:
-            route["used"] = name
-            route["failover"] = name != primary
-            return answer.result(), route
+            if answer.result():
+                route["used"], route["failover"] = name, name != primary
+                return answer.result(), route
+            heard_nothing = name
+            continue
         err = classify_provider_error(exc)
         route["attempts"].append({"provider": name, "error_kind": err.kind})
         if name == primary:
@@ -1543,9 +1552,12 @@ def transcribe_cloud_with_failover(
         last_error, last_kind, last_name = exc, err, name
         if asked:
             continue
-        if not err.is_failover_eligible or time_left() < FAILOVER_MIN_REMAINING_S:
+        if heard_nothing or not err.is_failover_eligible or time_left() < FAILOVER_MIN_REMAINING_S:
             break
         ask_next()
+    if heard_nothing:
+        route["used"], route["failover"] = heard_nothing, heard_nothing != primary
+        return "", route
     error = last_kind or ProviderError(kind="other")
     failed = CloudSttFailed(
         f"{_display(last_name)} speech failed ({error.kind})",

@@ -287,20 +287,53 @@ class TestASlowEngineGetsCompany(_TwoCloudEngines):
         text, route = self._run(transcriber.GeminiTranscriber())
         self.assertEqual((text, route["used"], route["failover"]), ("Gemini words.", "gemini", False))
 
-    def test_a_helper_that_fails_ends_nothing(self):
-        for failure in (_http_error(429, "30"), RuntimeError("no transcript in the answer")):
-            with self.subTest(failure=str(failure)):
+    def _helper(self, answer):
+        """Groq answers ``answer`` (or raises it) at once, and the slow engine a moment later."""
+        def call(*_args, **_kwargs):
+            threading.Timer(0.1, self.release.set).start()
+            if isinstance(answer, Exception):
+                raise answer
+            return answer
+        self.groq_post.side_effect = call
+
+    def test_a_helper_without_words_ends_nothing(self):
+        for answer in (_http_error(429, "30"), RuntimeError("no transcript in the answer"), {"text": " "}):
+            with self.subTest(answer=str(answer)):
                 reset_provider_health()
                 self.release.clear()
                 self._slow_gemini("Gemini words.")
-
-                def fail(*_args, **_kwargs):
-                    threading.Timer(0.1, self.release.set).start()  # Gemini answers after the failure
-                    raise failure
-
-                self.groq_post.side_effect = fail
+                self._helper(answer)
                 text, route = self._run(transcriber.GeminiTranscriber())
                 self.assertEqual((text, route["used"], route["failover"]), ("Gemini words.", "gemini", False))
+
+    def test_an_empty_answer_of_the_slow_engine_waits_for_the_helper(self):
+        self._slow_gemini(" ")
+
+        def groq(*_args, **_kwargs):
+            self.release.set()  # Gemini says "no words" while Groq still works
+            time.sleep(0.2)
+            return {"text": "Groq words."}
+
+        self.groq_post.side_effect = groq
+        text, route = self._run(transcriber.GeminiTranscriber())
+        self.assertEqual((text, route["used"], route["failover"]), ("Groq words.", "groq", True))
+
+    def test_no_words_from_anybody_is_no_failure(self):
+        """The recording holds no speech: there is nothing to keep for a retry."""
+        for slow, deadline in ((SimpleNamespace(output_text=""), 20.0), (_http_error(503), 20.0), (None, 0.5)):
+            with self.subTest(slow=slow), patch.object(transcriber, "FAILOVER_MIN_REMAINING_S", 0.1), patch.object(
+                    Config, "OPENROUTER_API_KEY", "synthetic-or"):
+                reset_provider_health()
+                self.release.clear()
+                self._helper({"text": ""})
+                if slow is None:  # it never answers
+                    self.gemini_client.interactions.create.side_effect = lambda *_a, **_k: threading.Event().wait(3)
+                else:
+                    self.gemini_client.interactions.create.side_effect = self._slow(slow)
+                self.groq_post.reset_mock()
+                text, route = self._run(transcriber.GeminiTranscriber(), deadline_s=deadline)
+                self.assertEqual((text, self.groq_post.call_count), ("", 1), "no third service hears it")
+                self.assertIn(route["used"], ("groq", "gemini"))
 
     def test_a_late_failure_of_the_slow_engine_is_remembered(self):
         self.gemini_client.interactions.create.side_effect = self._slow(_http_error(429, "30"))
@@ -352,6 +385,22 @@ class TestASlowEngineGetsCompany(_TwoCloudEngines):
             self._run(transcriber.GeminiTranscriber(), deadline_s=0.1)
         self.assertEqual(caught.exception.provider_error.kind, "transient")
         self.assertLess(time.monotonic() - started, 1.5)
+
+    def test_a_good_first_answer_survives_a_second_question_near_the_end(self):
+        """Asked again in a listed language with little time left, the words were lost with the stage."""
+        asked = []
+
+        def post(*_args, timeout=None, **_kwargs):
+            asked.append(timeout)
+            if len(asked) == 1:
+                return {"text": "good first words", "language": "Urdu"}
+            time.sleep(min(timeout, 3.0))
+            raise TimeoutError("timed out")
+
+        self.groq_post.side_effect = post
+        with patch.object(Config, "GEMINI_TRANSCRIBE_LANGUAGE", "English, Hindi"):
+            text, _route = self._run(transcriber.CloudTranscriber("groq"), deadline_s=1.0, allow_failover=False)
+        self.assertEqual((text, len(asked)), ("good first words", 2))
 
     def test_a_long_recording_gets_more_time(self):
         with patch.object(transcriber, "SLOW_SECONDS", 3.0):
