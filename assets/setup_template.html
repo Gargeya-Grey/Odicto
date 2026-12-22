@@ -446,6 +446,8 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .field-label .hint { font-weight: 400; color: var(--faint); }
 .note { font-size: 12.5px; line-height: 18px; color: var(--muted); }
 .note + .note { margin-top: 6px; }
+#lang_unknown:not(:empty) { margin-top: 8px; }
+.note .dot { display: inline-block; vertical-align: 1px; }  /* beside running text it needs a box of its own */
 .inline-link { color: var(--accent); font-weight: 500; }
 .inline-link:hover { text-decoration: underline; text-underline-offset: 3px; }
 
@@ -1762,8 +1764,8 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             <ul class="group" role="radiogroup" aria-labelledby="h_engine">
               <li><button type="button" class="choice" role="radio" data-stt="whisper" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Whisper <span class="chip muted">On this computer</span></span><span class="choice-desc">Offline and free. Speed depends on your hardware.</span></span><span id="stt_state_whisper"></span></button></li>
               <li><button type="button" class="choice" role="radio" data-stt="cohere" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Cohere Transcribe 2 Nano <span class="chip muted">On this computer</span></span><span class="choice-desc">Fast and offline, with live captions on this computer. 14 languages, not Hindi or Tamil.</span></span><span id="stt_state_cohere"></span></button></li>
-              <li><button type="button" class="choice" role="radio" data-stt="groq" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Groq Whisper</span><span class="choice-desc">Whisper large in the cloud. Very fast.</span></span><span id="stt_state_groq"></span></button></li>
-              <li><button type="button" class="choice" role="radio" data-stt="gemini" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Gemini Transcribe</span><span class="choice-desc">Smart mode removes filler words and applies your corrections.</span></span><span id="stt_state_gemini"></span></button></li>
+              <li><button type="button" class="choice" role="radio" data-stt="groq" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Groq Whisper</span><span class="choice-desc">Whisper large in the cloud. Very fast. It hears a change of language only after a pause.</span></span><span id="stt_state_groq"></span></button></li>
+              <li><button type="button" class="choice" role="radio" data-stt="gemini" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Gemini Transcribe</span><span class="choice-desc">Google's engine in the cloud. It follows a change of language inside a sentence.</span></span><span id="stt_state_gemini"></span></button></li>
               <li><button type="button" class="choice" role="radio" data-stt="openrouter" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">OpenRouter</span><span class="choice-desc">Speech models hosted on OpenRouter, including Grok speech.</span></span><span id="stt_state_openrouter"></span></button></li>
               <li><button type="button" class="choice" role="radio" data-stt="auto" aria-checked="false"><span class="choice-mark"></span><span class="choice-text"><span class="choice-title">Automatic</span><span class="choice-desc">Gemini when a Gemini key is saved, otherwise Whisper.</span></span><span id="stt_state_auto"></span></button></li>
             </ul>
@@ -1775,7 +1777,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
               <option value="openrouter"__STT_OPENROUTER_SELECTED__>OpenRouter (cloud)</option>
               <option value="auto"__STT_AUTO_SELECTED__>Automatic</option>
             </select>
-            <p class="sect-foot">Cloud engines use the keys on the <button type="button" class="inline-link" onclick="showView('connections')">Connections</button> page. If a cloud engine fails, Odicto keeps the audio in memory so <kbd data-live-key="RECOVER_HOTKEY">F9</kbd> can bring it back.</p>
+            <p class="sect-foot">Cloud engines use the keys on the <button type="button" class="inline-link" onclick="showView('connections')">Connections</button> page. When yours is slow or fails, the recording also goes to another one whose key is saved. When every one fails, Odicto keeps the audio in memory so <kbd data-live-key="RECOVER_HOTKEY">F9</kbd> can bring it back.</p>
           </section>
 
           <section class="sect" aria-labelledby="h_live">
@@ -1785,7 +1787,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 <div>
                   <label class="field-label" for="LIVE_STT_PROVIDER">Live engine</label>
                   <div class="cselect">
-                    <select name="LIVE_STT_PROVIDER" id="LIVE_STT_PROVIDER">
+                    <select name="LIVE_STT_PROVIDER" id="LIVE_STT_PROVIDER" onchange="syncSttProvider()">
                       <option value="auto"__LIVE_STT_AUTO_SELECTED__>Same as the speech engine</option>
                       <option value="gemini"__LIVE_STT_GEMINI_SELECTED__>Gemini Live (captions as you speak)</option>
                       <option value="cohere"__LIVE_STT_COHERE_SELECTED__>Cohere Transcribe 2 Nano (captions as you speak, on this computer)</option>
@@ -1800,26 +1802,37 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             </ul>
           </section>
 
+          <section class="sect" aria-labelledby="h_languages">
+            <div class="sect-label"><h2 id="h_languages">Languages</h2></div>
+            <ul class="group">
+              <li class="row block">
+                <div>
+                  <label class="field-label" for="GEMINI_TRANSCRIBE_LANGUAGE">Languages you speak <span class="hint">· blank detects them</span></label>
+                  <input type="text" name="GEMINI_TRANSCRIBE_LANGUAGE" id="GEMINI_TRANSCRIBE_LANGUAGE" value="__TRANSCRIBE_LANG__" placeholder="English, Hindi" autocomplete="off" spellcheck="false" aria-describedby="lang_help lang_unknown">
+                  <p class="note" id="lang_unknown" role="status"></p>
+                </div>
+                <p class="note" id="lang_help">List every language you dictate in, and Odicto keeps to them. Without a list, Hindi sometimes comes back in Urdu letters.</p>
+              </li>
+            </ul>
+          </section>
+
           <section class="sect" id="stt-gemini-fields"__STT_GEMINI_FIELDS_HIDDEN__ aria-labelledby="h_gemini_stt">
             <div class="sect-label"><h2 id="h_gemini_stt">Gemini Transcribe</h2></div>
             <ul class="group">
               <li class="row">
-                <div class="row-text"><h3 id="t_smart">Smart transcription <span class="chip muted" id="mode_label_verbatim" hidden>Verbatim</span><span class="chip" id="mode_label_smart" hidden>Smart</span></h3><p>On: removes ums, applies self-corrections and punctuates. Off: word for word.</p></div>
+                <div class="row-text"><h3 id="t_smart">Smart transcription <span class="chip muted" id="mode_label_verbatim" hidden>Verbatim</span><span class="chip" id="mode_label_smart" hidden>Smart</span></h3><p><strong>Off:</strong> every word as you said it, with less punctuation.</p><p><strong>On:</strong> Gemini drops ums, adds punctuation and follows spoken edits such as “delete that”. It can leave words out.</p></div>
                 <div class="row-ctl">
                   <label class="switch"><input type="checkbox" id="stt_mode_toggle" aria-labelledby="t_smart" __TRANSCRIBE_SMART_CHECKED__ onchange="syncTranscribeMode()"><span class="switch-track"><span class="switch-thumb"></span></span></label>
                   <input type="hidden" name="GEMINI_TRANSCRIBE_MODE" id="GEMINI_TRANSCRIBE_MODE" value="__TRANSCRIBE_MODE__">
                 </div>
               </li>
-              <li class="row block">
-                <div class="row-grid">
-                  <div>
-                    <label class="field-label" for="GEMINI_TRANSCRIBE_LANGUAGE">Language <span class="hint">· blank detects it</span></label>
-                    <input type="text" name="GEMINI_TRANSCRIBE_LANGUAGE" id="GEMINI_TRANSCRIBE_LANGUAGE" value="__TRANSCRIBE_LANG__" placeholder="en-US" spellcheck="false">
-                  </div>
-
-                </div>
-              </li>
             </ul>
+          </section>
+
+          <section class="sect" id="stt-cohere-fields"__STT_COHERE_FIELDS_HIDDEN__ aria-labelledby="h_cohere_stt">
+            <div class="sect-label"><h2 id="h_cohere_stt">Cohere Transcribe 2 Nano</h2></div>
+            <ul class="group" id="stt_engine_model"><li class="row"><p class="note">Loading the local models…</p></li></ul>
+            <p class="sect-foot" id="stt_engine_model_note" hidden>Download the model, then save. Until then Odicto uses another engine.</p>
           </section>
 
           <section class="sect" id="stt-groq-fields"__STT_GROQ_FIELDS_HIDDEN__ aria-labelledby="h_groq_stt">
@@ -3451,17 +3464,48 @@ function syncTranscribeMode() {
 function initTranscribeMode() {
   var hid = el('GEMINI_TRANSCRIBE_MODE');
   var tog = el('stt_mode_toggle');
-  if (tog && hid) tog.checked = (hid.value || 'smart') !== 'verbatim';
+  if (tog && hid) tog.checked = hid.value === 'smart';
   syncTranscribeMode();
 }
+
+// --------------------------------------------------- languages you speak
+var LANGUAGE_WORDS = __LANGUAGE_WORDS_JSON__;
+// The typed words that are no language. The app leaves them out, so the page points at them.
+function unknownLanguages() {
+  return el('GEMINI_TRANSCRIBE_LANGUAGE').value.split(/[,;]/).map(function (word) { return word.trim(); }).filter(function (word) {
+    return word && LANGUAGE_WORDS.indexOf(word.toLowerCase()) < 0 && !/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(word);
+  });
+}
+function showUnknownLanguages() {
+  var words = unknownLanguages(), note = el('lang_unknown');
+  note.textContent = '';
+  if (!words.length) return;
+  note.appendChild(mk('span', 'dot warn'));
+  note.appendChild(document.createTextNode(' Odicto does not know ' + words.map(function (word) { return '“' + word + '”'; }).join(' or ')
+    + ', so it leaves ' + (words.length > 1 ? 'them' : 'it') + ' out.'));
+}
+function initLanguages() {
+  var field = el('GEMINI_TRANSCRIBE_LANGUAGE');
+  field.addEventListener('change', showUnknownLanguages);
+  // Half a word is not a mistake: while typing, the note only goes away.
+  field.addEventListener('input', function () { if (el('lang_unknown').textContent) showUnknownLanguages(); });
+  showUnknownLanguages();
+}
 var STT_KEYS = { groq: 'GROQ_API_KEY', gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY' };
+// What a speech engine still needs before it can run, in the words of its chip. Empty: nothing.
+function sttMissing(value) {
+  if (STT_KEYS[value]) return (el(STT_KEYS[value]) || {}).value ? '' : 'Needs a key';
+  var model = engineModel(value);
+  return model && !model.downloaded ? 'Not downloaded' : '';
+}
 function syncSttProvider() {
   var sel = el('STT_PROVIDER');
   var v = sel ? sel.value : 'whisper';
   var show = {
     'stt-gemini-fields': (v === 'gemini' || v === 'auto'),
     'stt-groq-fields': v === 'groq',
-    'stt-openrouter-fields': v === 'openrouter'
+    'stt-openrouter-fields': v === 'openrouter',
+    'stt-cohere-fields': v === 'cohere' || (el('LIVE_STT_PROVIDER') || {}).value === 'cohere'
   };
   Object.keys(show).forEach(function(id) {
     var node = el(id);
@@ -3479,9 +3523,9 @@ function syncSttProvider() {
     choices[i].tabIndex = on ? 0 : -1;
     var state = el('stt_state_' + value);
     if (state) {
-      var keyId = STT_KEYS[value];
-      if (keyId && !(el(keyId) || {}).value) { state.className = 'chip warn'; state.textContent = 'Needs a key'; }
-      else { state.className = ''; state.textContent = ''; }
+      var missing = sttMissing(value);
+      state.className = missing ? 'chip warn' : '';
+      state.textContent = missing;
     }
   }
   updateMeters();
@@ -3657,9 +3701,10 @@ function updateMeters() {
 
   var sttSel = el('STT_PROVIDER');
   var stt = sttSel ? sttSel.value : 'whisper';
-  var mode = (el('GEMINI_TRANSCRIBE_MODE') || {}).value || 'smart';
+  var mode = (el('GEMINI_TRANSCRIBE_MODE') || {}).value;
   var sttLabels = {
     whisper: 'Whisper on this computer',
+    cohere: 'Cohere Transcribe 2 Nano',
     gemini: 'Gemini Transcribe',
     groq: 'Groq Whisper',
     openrouter: 'OpenRouter',
@@ -3673,11 +3718,11 @@ function updateMeters() {
   }
   else if (stt === 'groq') sttModel = (el('GROQ_STT_MODEL') || {}).value || '';
   else if (stt === 'openrouter') sttModel = (el('OPENROUTER_STT_MODEL') || {}).value || '';
-  else sttModel = stt + ' - ' + mode;
-  var sttNeedsKey = (stt === 'gemini' && !providerKeySaved('gemini'))
-    || (stt === 'groq' && !providerKeySaved('groq'))
-    || (stt === 'openrouter' && !providerKeySaved('openrouter'));
-  setMeter('speech', sttLabels[stt] || stt, sttNeedsKey ? 'needs a key' : sttModel, sttNeedsKey ? 'warn' : 'ok');
+  else if (stt === 'cohere') sttModel = 'On this computer';
+  else if (stt === 'auto' && !providerKeySaved('gemini')) sttModel = 'Whisper until a Gemini key is saved';
+  else sttModel = mode === 'smart' ? 'Smart transcription' : 'Word for word';
+  var missing = sttMissing(stt).toLowerCase();
+  setMeter('speech', sttLabels[stt] || stt, missing || sttModel, missing ? 'warn' : 'ok');
 
   var toggle = (el('HOTKEY_TOGGLE') || {}).value || 'true';
   setMeter('controls', keyLabel((el('HOTKEY') || {}).value || ''), toggle.toLowerCase() === 'false' ? 'Short ride' : 'Long ride', 'ok');
@@ -3822,6 +3867,17 @@ function snapshotForm() { FORM_BASELINE = formState(); }
 // A loader that fills or normalises a field after the page opened (the OpenRouter catalog, the microphone list) is not an edit:
 // when nothing is unsaved, what the form holds now is the new "as loaded", so putting a value back still hides the bar.
 function rebaseIfClean() { if (!DIRTY) snapshotForm(); }
+// The tray can save another speech engine while this page is open. The page follows, unless the user chose one here too:
+// otherwise the next Save would put the old engine back.
+var SAVED_ENGINE = (el('STT_PROVIDER') || {}).value;
+function followSavedEngine(saved) {
+  var choice = el('STT_PROVIDER');
+  if (!saved || saved === SAVED_ENGINE) return;
+  var untouched = choice.value === SAVED_ENGINE;
+  SAVED_ENGINE = FORM_BASELINE.STT_PROVIDER = saved;
+  if (untouched) { choice.value = saved; syncSttProvider(); }
+  markDirty();
+}
 function markDirty() {
   var changed = FORM_BASELINE ? formDiffers(FORM_BASELINE, formState()) : true;
   if (changed === DIRTY) return;
@@ -4438,6 +4494,7 @@ function pollStatus() {
     STATUS_FAILS = 0;
     el('offline_banner').hidden = true;
     renderStatus(s);
+    followSavedEngine(s.speech_engine);
   }).catch(function () {
     STATUS_FAILS += 1;
     if (STATUS_FAILS >= 2) el('offline_banner').hidden = false;
@@ -6741,9 +6798,17 @@ function loadLocalModels() {
   clearTimeout(LM.timer);
   postJson('/local-models').then(function (reply) {
     if (!reply.ok) { el('lm_list').textContent = ''; el('lm_list').appendChild(mk('li', 'row', 'The local models could not be loaded.')); return; }
+    var before = (LM.data || {}).job || {};
     LM.data = reply;
-    renderLocalModels();
-    if (reply.job && reply.job.state === 'downloading') LM.timer = setTimeout(loadLocalModels, 1000);
+    drawModels();
+    if (reply.job && reply.job.state === 'downloading') { LM.timer = setTimeout(loadLocalModels, 1000); return; }
+    var own = engineModel(el('STT_PROVIDER').value) || engineModel(el('LIVE_STT_PROVIDER').value);
+    if (own && own.downloaded && before.state === 'downloading' && before.model === own.id) {
+      // Odicto took another engine while this one was missing. Only a start changes that, so the page offers Save.
+      toast('ok', own.label + ' is ready. Save to use it.');
+      FORM_BASELINE.STT_PROVIDER = '';
+      markDirty();
+    }
   }).catch(function () { LM.timer = setTimeout(loadLocalModels, 3000); });
 }
 function renderLocalModels() {
@@ -6755,9 +6820,12 @@ function renderLocalModels() {
   var count = el('lm_count');
   if (count) count.textContent = ' (' + d.downloaded + ' of ' + d.models.length + ')';
   // The list stays closed until a download is running: the user is waiting on it, so it opens once for that job.
+  // The section of an engine that waits for its model shows that download itself.
   var disclosure = el('lm_details');
   var busy = job.state === 'downloading';
-  if (busy && !LM.opened && disclosure) disclosure.open = true;
+  var section = el('stt-cohere-fields');
+  var shownAbove = busy && section && !section.hidden && (engineModel('cohere') || {}).id === job.model;
+  if (busy && !LM.opened && disclosure && !shownAbove) disclosure.open = true;
   LM.opened = busy;
   var meter = el('lm_meter'), fill = el('lm_meter_fill');
   if (meter && fill) {
@@ -6767,72 +6835,86 @@ function renderLocalModels() {
     meter.hidden = !d.bytes_on_disk;
     fill.style.transform = 'scaleX(' + frac + ')';
   }
-  for (var i = 0; i < d.models.length; i++) {
-    (function (m) {
-      var li = mk('li', 'row row-field lm-row');
-      var text = mk('div', 'row-text');
-      var h = mk('h3');
-      h.appendChild(document.createTextNode(m.label + ' '));
-      h.appendChild(mk('span', 'chip muted', m.family));
-      h.appendChild(mk('span', 'chip muted', m.id));
-      if (m.used_by_dictation) h.appendChild(mk('span', 'chip muted', 'Used by dictation'));
-      text.appendChild(h);
-      var size = m.downloaded ? fmtBytes(m.bytes_on_disk) + ' on disk. ' : 'About ' + fmtBytes(m.approx_bytes) + '. ';
-      text.appendChild(mk('p', '', m.available ? size + (m.note ? m.note + ' ' : '') + m.memory_note : (m.reason || 'Not available on this computer.')));
-      var downloading = job.state === 'downloading' && job.model === m.id;
-      if (downloading) {
-        // The hub writes a large file to disk only once it has it all, so bytes on disk lag the real
-        // download. The bar sweeps (no false percentage) and the figure says what is saved so far.
-        var bar = mk('div', 'sub-bar busy');
-        bar.setAttribute('role', 'progressbar');
-        bar.setAttribute('aria-label', 'Downloading ' + m.label);
-        bar.appendChild(mk('span', 'sub-bar-fill'));
-        text.appendChild(bar);
-        text.appendChild(mk('p', 'row-sub', 'Downloading. ' + fmtBytes(job.bytes) + ' saved so far, of about ' + fmtBytes(job.total) + '.'));
-      }
-      if (job.state === 'error' && job.model === m.id) text.appendChild(mk('p', 'row-sub', 'The download did not finish. Check the internet connection, then try again.'));
-      var confirming = LM.confirm === m.id;
-      if (confirming) text.appendChild(mk('p', 'row-sub', (m.delete_warning ? m.delete_warning + ' ' : '') + 'Deleting frees ' + fmtBytes(m.bytes_on_disk) + '.'));
-      li.appendChild(text);
-      var ctl = mk('div', 'row-ctl');
-      // The state sits beside the action, as a dot and a word, so the title row only holds what the model is.
-      if (m.available) {
-        var state = mk('span', 'lm-state');
-        state.appendChild(mk('span', 'dot' + (m.downloaded ? ' ok' : (downloading ? ' info' : ''))));
-        state.appendChild(document.createTextNode(m.downloaded ? 'Downloaded' : (downloading ? 'Downloading' : (m.bytes_on_disk ? 'Partly downloaded' : 'Not downloaded'))));
-        ctl.appendChild(state);
-      }
-      if (!m.available) { /* no actions */ }
-      else if (downloading) {
-        var cancel = mk('button', 'btn secondary small', 'Cancel');
-        cancel.type = 'button'; cancel.setAttribute('aria-label', 'Cancel the download of ' + m.label);
-        cancel.addEventListener('click', lmCancel); ctl.appendChild(cancel);
-      } else if (confirming) {
-        var keep = mk('button', 'btn secondary small', 'Keep');
-        keep.type = 'button'; keep.setAttribute('aria-label', 'Keep ' + m.label);
-        keep.addEventListener('click', function () { LM.confirm = ''; renderLocalModels(); });
-        var del = mk('button', 'btn danger small', 'Delete');
-        del.type = 'button'; del.setAttribute('aria-label', 'Delete ' + m.label + ', frees ' + fmtBytes(m.bytes_on_disk));
-        del.addEventListener('click', function () { lmDelete(m, true); });
-        ctl.appendChild(keep); ctl.appendChild(del);
-      } else if (m.downloaded) {
-        var d1 = mk('button', 'btn tertiary small', 'Delete');
-        d1.type = 'button'; d1.setAttribute('aria-label', 'Delete ' + m.label);
-        d1.addEventListener('click', function () { LM.confirm = m.id; renderLocalModels(); });
-        ctl.appendChild(d1);
-      } else {
-        var get = mk('button', 'btn secondary small', m.bytes_on_disk ? 'Resume' : 'Download');
-        get.type = 'button';
-        get.setAttribute('aria-label', (m.bytes_on_disk ? 'Resume downloading ' : 'Download ') + m.label + ', ' + (m.bytes_on_disk ? 'about ' : '') + fmtBytes(m.approx_bytes));
-        get.disabled = job.state === 'downloading';
-        get.addEventListener('click', function () { lmDownload(m); });
-        ctl.appendChild(get);
-      }
-      li.appendChild(ctl);
-      list.appendChild(li);
-    })(d.models[i]);
-  }
+  for (var i = 0; i < d.models.length; i++) list.appendChild(lmRow(d.models[i], job));
 }
+// One model with its state and its one action. The library draws it, and so does the engine that needs it.
+function lmRow(m, job) {
+  var li = mk('li', 'row row-field lm-row');
+  var text = mk('div', 'row-text');
+  var h = mk('h3');
+  h.appendChild(document.createTextNode(m.label + ' '));
+  h.appendChild(mk('span', 'chip muted', m.family));
+  h.appendChild(mk('span', 'chip muted', m.id));
+  if (m.used_by_dictation) h.appendChild(mk('span', 'chip muted', 'Used by dictation'));
+  text.appendChild(h);
+  var size = m.downloaded ? fmtBytes(m.bytes_on_disk) + ' on disk. ' : 'About ' + fmtBytes(m.approx_bytes) + '. ';
+  text.appendChild(mk('p', '', m.available ? size + (m.note ? m.note + ' ' : '') + m.memory_note : (m.reason || 'Not available on this computer.')));
+  var downloading = job.state === 'downloading' && job.model === m.id;
+  if (downloading) {
+    // The hub writes a large file to disk only once it has it all, so bytes on disk lag the real
+    // download. The bar sweeps (no false percentage) and the figure says what is saved so far.
+    var bar = mk('div', 'sub-bar busy');
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-label', 'Downloading ' + m.label);
+    bar.appendChild(mk('span', 'sub-bar-fill'));
+    text.appendChild(bar);
+    text.appendChild(mk('p', 'row-sub', 'Downloading. ' + fmtBytes(job.bytes) + ' saved so far, of about ' + fmtBytes(job.total) + '.'));
+  }
+  if (job.state === 'error' && job.model === m.id) text.appendChild(mk('p', 'row-sub', 'The download did not finish. Check the internet connection, then try again.'));
+  var confirming = LM.confirm === m.id;
+  if (confirming) text.appendChild(mk('p', 'row-sub', (m.delete_warning ? m.delete_warning + ' ' : '') + 'Deleting frees ' + fmtBytes(m.bytes_on_disk) + '.'));
+  li.appendChild(text);
+  var ctl = mk('div', 'row-ctl');
+  // The state sits beside the action, as a dot and a word, so the title row only holds what the model is.
+  if (m.available) {
+    var state = mk('span', 'lm-state');
+    state.appendChild(mk('span', 'dot' + (m.downloaded ? ' ok' : (downloading ? ' info' : ''))));
+    state.appendChild(document.createTextNode(m.downloaded ? 'Downloaded' : (downloading ? 'Downloading' : (m.bytes_on_disk ? 'Partly downloaded' : 'Not downloaded'))));
+    ctl.appendChild(state);
+  }
+  if (!m.available) { /* no actions */ }
+  else if (downloading) {
+    var cancel = mk('button', 'btn secondary small', 'Cancel');
+    cancel.type = 'button'; cancel.setAttribute('aria-label', 'Cancel the download of ' + m.label);
+    cancel.addEventListener('click', lmCancel); ctl.appendChild(cancel);
+  } else if (confirming) {
+    var keep = mk('button', 'btn secondary small', 'Keep');
+    keep.type = 'button'; keep.setAttribute('aria-label', 'Keep ' + m.label);
+    keep.addEventListener('click', function () { LM.confirm = ''; drawModels(); });
+    var del = mk('button', 'btn danger small', 'Delete');
+    del.type = 'button'; del.setAttribute('aria-label', 'Delete ' + m.label + ', frees ' + fmtBytes(m.bytes_on_disk));
+    del.addEventListener('click', function () { lmDelete(m, true); });
+    ctl.appendChild(keep); ctl.appendChild(del);
+  } else if (m.downloaded) {
+    var d1 = mk('button', 'btn tertiary small', 'Delete');
+    d1.type = 'button'; d1.setAttribute('aria-label', 'Delete ' + m.label);
+    d1.addEventListener('click', function () { LM.confirm = m.id; drawModels(); });
+    ctl.appendChild(d1);
+  } else {
+    var get = mk('button', 'btn secondary small', m.bytes_on_disk ? 'Resume' : 'Download');
+    get.type = 'button';
+    get.setAttribute('aria-label', (m.bytes_on_disk ? 'Resume downloading ' : 'Download ') + m.label + ', ' + (m.bytes_on_disk ? 'about ' : '') + fmtBytes(m.approx_bytes));
+    get.disabled = job.state === 'downloading';
+    get.addEventListener('click', function () { lmDownload(m); });
+    ctl.appendChild(get);
+  }
+  li.appendChild(ctl);
+  return li;
+}
+// The one model that a speech engine cannot run without. Null for every other engine.
+function engineModel(value) {
+  var models = LM.data ? LM.data.models : [];
+  for (var i = 0; i < models.length; i++) { if (models[i].engine && models[i].engine === value) return models[i]; }
+  return null;
+}
+function renderEngineModel() {
+  var own = engineModel('cohere'), list = el('stt_engine_model');
+  if (!own) return;
+  list.textContent = '';
+  list.appendChild(lmRow(own, LM.data.job || {}));
+  el('stt_engine_model_note').hidden = own.downloaded;
+}
+function drawModels() { renderLocalModels(); renderEngineModel(); syncSttProvider(); }
 function lmDownload(m) {
   postJson('/local-models/download', { model: m.id }).then(function (reply) {
     if (!reply.ok) toast('err', reply.message || 'The download could not start.');
@@ -6862,12 +6944,14 @@ initModelSelects();
 initEffortSelects();
 loadOpenrouterCatalog();
 initTranscribeMode();
+initLanguages();
 initGearbox();
 initThemePicker();
 initLeafPreview();
 initSwitches();
 initSttChoices();
 syncSttProvider();
+if ((el('STT_PROVIDER') || {}).value === 'cohere') loadLocalModels();  // Home says when its model is missing
 showProvider((el("LLM_PROVIDER") || {}).value || "none");
 initKeyReveal();
 initKeyInputs();

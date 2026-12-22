@@ -172,13 +172,14 @@ supplied it) with:
   chord, so it must never raise. `TYPE_IN_TERMINAL=false` disables the whole
   path; `EXTRA_TERMINAL_APPS` adds a terminal the tables miss. Newlines are
   typed as-is, so a multi-line dictation into a shell runs each line.
-- **STT is independent of `LLM_PROVIDER`:** `STT_PROVIDER=whisper|gemini|groq|openrouter|auto`
+- **STT is independent of `LLM_PROVIDER`:** `STT_PROVIDER=whisper|cohere|gemini|groq|openrouter|auto`
   (default `whisper`). The resolved provider **and model** are used for raw
   dictation and for AI mode. AI mode only adds the LLM on top of that transcript.
-  `LIVE_STT_PROVIDER=auto` follows the same provider. Gemini STT reuses
+  `LIVE_STT_PROVIDER=auto` follows the same provider, and so does a live choice that
+  cannot run. Gemini STT reuses
   `GEMINI_API_KEY` and does **not** require `LLM_PROVIDER=gemini`. Groq uses
   `GROQ_API_KEY` and `GROQ_STT_MODEL` (default `whisper-large-v3-turbo`).
-  Whisper decodes one language per window, so with no language hint a Groq clip
+  Whisper decodes one language per window, so unless one language is listed a Groq clip
   that has pauses is also cut at them (`app/speech_pieces.py`) and the pieces
   go in parallel with the whole clip. A piece that hears another language wins
   over the whole clip, which would translate or drop that part
@@ -186,9 +187,10 @@ supplied it) with:
   OpenRouter speech uses `OPENROUTER_API_KEY` and `OPENROUTER_STT_MODEL`
   (default `openai/whisper-large-v3`), separate from the chat model. Grok
   speech models are selected there by slug (for example `x-ai/grok-stt-1.0`).
-  `GEMINI_TRANSCRIBE_MODE=smart|verbatim` applies only when the
-  speech backend is Gemini. `auto` uses Gemini when a Gemini key is saved,
-  otherwise Whisper. A cloud choice with no key uses Whisper. When every cloud
+  `GEMINI_TRANSCRIBE_MODE=verbatim|smart` (default `verbatim`; `smart` can leave words
+  out) applies only when the speech backend is Gemini. `auto` uses Gemini when a Gemini
+  key is saved, otherwise Whisper. A choice that cannot run (a cloud service with no key,
+  Cohere with no model on the disk) uses Whisper. When every cloud
   speech service fails, `LOCAL_SPEECH_BACKUP=false` (default) keeps the audio in
   RAM (`app/speech_recovery.py`, at most 5 captures, 10 minutes each) and shows
   "Speech failed · F9 to retry" (or "see tray" when no recovery key bound). `true` runs local
@@ -198,6 +200,19 @@ supplied it) with:
   before paste). The tray also offers "Retry kept speech" without pasting. Audio and text never
   reach disk or the log. First Whisper load downloads model weights (~75MB for
   `tiny.en`) only when Whisper is the active or chosen backup backend.
+- **Speech rules** (reasons and numbers: `docs/engineering-notes.md`, "Speech repairs and the engine switch"):
+  - **Noise after the last voice is cut** before an engine hears it, and a Groq piece holds at least 2 s of voice
+    (`app/voice_detector.py`), because Whisper writes phrases for noise. Any doubt keeps the whole recording.
+  - **Stop waits for a word that still sounds**, half a second at most (`DictationApp._let_the_last_word_end`).
+  - **Listed languages** serve every engine: `GEMINI_TRANSCRIBE_LANGUAGE` (legacy name) takes names or codes with
+    commas. One is a hint for all engines. With several, an answer in a language that is not listed is asked for
+    once more in a listed one (`app/spoken_languages.py`).
+  - **A slow cloud engine gets one helper** after 3 to 10 s: the next provider with a saved key. The first text wins.
+  - **`cohere` runs on this computer**, always word for word, without Hindi or Tamil. Only Setup downloads its model.
+    Its F7 captions are captions only; the whole recording makes the text at stop.
+  - **The tray menu's Speech engine** switches between two dictations, without a restart
+    (`DictationApp.use_speech_engine`), and saves `STT_PROVIDER`. So the running app writes `.env` too: every writer
+    goes through `setup_web._replace_env`. A normal click on the icon opens the menu.
 - **HUD style:** five keys choose how the HUD leaf looks: `HUD_WAVEFORM=reach|stream`,
   `HUD_TEXTURE=veins|plain`, `HUD_EDGE=rim|soft`, `HUD_SHAPE=leaf|capsule` and
   `HUD_SIZE=1x|1.3x|1.5x` (the first value of each is the default). A blank or unknown value

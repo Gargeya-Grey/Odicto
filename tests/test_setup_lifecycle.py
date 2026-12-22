@@ -84,7 +84,8 @@ class StatusRouteTests(_ServerCase):
         self.assertEqual(payload["version"], "9.9.9")
         self.assertEqual(
             set(payload), {"service", "version", "running", "ready", "state", "microphone", "admin",
-                           "install_id", "waiting_for", "permission", "mac_permissions_ready", "retiring"}
+                           "install_id", "waiting_for", "permission", "mac_permissions_ready", "retiring",
+                           "speech_engine"}
         )
         self.assertEqual(payload["install_id"], setup_web._install_id())
 

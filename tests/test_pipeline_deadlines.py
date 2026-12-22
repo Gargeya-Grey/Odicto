@@ -16,6 +16,7 @@ from config import Config
 from indicator import GuiState, status_label
 from platforms.preflight import Problem
 from tests.test_reliability import app_fixture
+from tests.voice_sounds import RATE, room, typing, voice
 
 
 def _blocking(result, entered=None):
@@ -165,6 +166,33 @@ class TestStageDeadlines(_Base):
         release.set()
         time.sleep(0.15)
         self.assertEqual(self.paste.call_args_list, [call("raw question")])
+
+
+class TestOnlySpeechIsSent(_Base):
+    """The engine gets the recording without seconds of noise after the last voice."""
+
+    def _dictate(self, audio, **kwargs):
+        heard = []
+        app = app_fixture()
+        app.transcriber.transcribe.side_effect = lambda sent, **_: heard.append(sent) or "typed words"
+        with patch.object(Config, "effective_stt_provider", return_value="whisper"):
+            app.process_and_paste(audio, False, **kwargs)
+        self.assertEqual(self.paste.call_args.args[0], "typed words")
+        return heard[0]
+
+    def test_a_noisy_ending_is_not_sent(self):
+        spoken = np.concatenate([room(0.4), voice(3.0)])
+        sent = self._dictate(np.concatenate([spoken, typing(6.0)]))
+        self.assertAlmostEqual((sent.size - spoken.size) / RATE, 1.0, delta=0.2)
+
+    def test_a_recording_that_ends_with_the_voice_is_sent_whole(self):
+        audio = np.concatenate([room(0.4), voice(3.0), room(0.6)])
+        self.assertIs(self._dictate(audio), audio)
+
+    def test_the_live_key_sends_the_same_cut(self):
+        audio = np.concatenate([voice(3.0), typing(6.0)])
+        with patch.object(Config, "effective_live_stt_provider", return_value="whisper"):
+            self.assertLess(self._dictate(audio, live=True).size, 5 * RATE)
 
 
 class _SlowChat:

@@ -12,6 +12,8 @@ import numpy as np
 from config import Config
 import speech_pieces
 import transcriber
+import voice_detector
+from tests.voice_sounds import room, typing, voice
 
 RATE = 16000
 
@@ -97,6 +99,44 @@ class TestSplitAtPauses(unittest.TestCase):
     def test_rejects_unusable_input(self):
         self.assertEqual(speech_pieces.split_at_pauses(np.zeros((10, 2), dtype=np.float32), RATE), [(0, 20)])
         self.assertEqual(speech_pieces.split_at_pauses(np.zeros(10, dtype=np.float32), 0), [(0, 10)])
+
+
+class TestEveryPieceHoldsAVoice(unittest.TestCase):
+    """Whisper writes "Thank you for watching" for a piece of noise and guesses the language of one short word."""
+
+    def _split(self, audio):
+        return speech_pieces.split_at_pauses(audio, RATE, voice_detector.voice_meter(audio, RATE))
+
+    def test_noise_is_never_a_piece_of_its_own(self):
+        said, typed, hush = voice(4.0), typing(3.0), room(0.8)
+        scenes = {
+            "at the end": ([said, hush, typed], 1),
+            "at the start": ([typed, hush, said], 1),
+            "in the middle": ([said, hush, typed, hush, said], 2),
+        }
+        for name, (parts, expected) in scenes.items():
+            with self.subTest(name):
+                audio = np.concatenate(parts)
+                self.assertGreater(len(speech_pieces.split_at_pauses(audio, RATE)), expected, "the scene tempts a cut")
+                pieces = self._split(audio)
+                self.assertEqual(len(pieces), expected)
+                self.assertEqual((pieces[0][0], pieces[-1][1]), (0, audio.size))
+
+    def test_one_short_word_is_not_a_piece_of_its_own(self):
+        audio = np.concatenate([voice(4.0), room(3.6), voice(0.4, syllable=0.2), room(0.6)])
+        self.assertEqual(len(speech_pieces.split_at_pauses(audio, RATE)), 2, "the scene tempts a cut")
+        self.assertEqual(self._split(audio), [(0, audio.size)])
+
+    def test_two_sentences_are_still_two_pieces(self):
+        audio = np.concatenate([voice(3.0), room(1.0), voice(3.0, pitch=190)])
+        pieces = self._split(audio)
+        self.assertEqual(len(pieces), 2)
+        self.assertAlmostEqual(pieces[0][1] / RATE, 3.5, delta=0.1)
+
+    def test_a_speaker_the_detector_cannot_hear_is_split_as_before(self):
+        audio = _clip(("s", 3.0), ("p", 1.0), ("s", 3.0))  # tones, not a voice
+        self.assertEqual(self._split(audio), speech_pieces.split_at_pauses(audio, RATE))
+        self.assertEqual(len(self._split(audio)), 2)
 
 
 class TestJoinPieces(unittest.TestCase):
@@ -186,6 +226,12 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
             self.second: {"text": "लेकिन मुझे लगता है कि एक बार और टेस्ट करना चाहिए।", "language": "Hindi"},
         })
         self.assertEqual(text, "So the release is ready. लेकिन मुझे लगता है कि एक बार और टेस्ट करना चाहिए।")
+
+    def test_a_noisy_ending_is_never_sent_alone(self):
+        # Alone, it came back as "Thank you for watching" in Japanese and replaced the good text.
+        self.audio = np.concatenate([voice(4.0), room(0.8), typing(3.0)])
+        text, fake, _local = self._run({"whole": {"text": "I will send it today.", "language": "English"}})
+        self.assertEqual((text, len(fake.bodies)), ("I will send it today.", 1))
 
     def test_failed_whole_clip_uses_the_pieces(self):
         text, _fake, local = self._run({

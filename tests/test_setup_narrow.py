@@ -136,7 +136,7 @@ function lmCancel() {} function lmDelete() {} function lmDownload() {}
 """
 
     def render(self, models, job=None) -> dict:
-        names = ["mk", "fmtBytes", "renderLocalModels"]
+        names = ["mk", "fmtBytes", "lmRow", "renderLocalModels"]
         parts = []
         for name in names:
             match = re.search(r"function %s\(.*?\n}\n" % name, SCRIPT, re.S)

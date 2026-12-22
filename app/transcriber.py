@@ -15,6 +15,7 @@ import wave
 from collections import deque
 from concurrent.futures import FIRST_COMPLETED, Future
 from concurrent.futures import wait as futures_wait
+from pathlib import Path
 from typing import Callable, List, Optional, Tuple, Union
 
 import numpy as np
@@ -22,6 +23,8 @@ import numpy as np
 import gemini_models
 from config import Config
 from speech_pieces import join_pieces, split_at_pauses
+from spoken_languages import better_fit, same_speech
+from voice_detector import voice_meter
 from http_clients import error_summary
 from provider_health import ProviderError, classify_provider_error, provider_health
 from http_clients import (
@@ -394,6 +397,20 @@ def whisper_weights_cached(model_size: str) -> bool:
         return False
 
 
+def whisper_on_disk(model_size: str) -> bool:
+    """True when the model's weights are on this computer.
+
+    For the tray menu, which opens on the screen's own thread: ``whisper_weights_cached`` first loads
+    faster-whisper (23 MB). Only the sizes that Setup offers are found.
+    """
+    if os.path.isdir(model_size):
+        return True
+    from huggingface_hub import constants
+
+    repo = model_size.replace("/", "--") if "/" in model_size else f"*--faster-whisper-{model_size}"
+    return any(Path(constants.HF_HUB_CACHE).glob(f"models--{repo}/snapshots/*/model.bin"))
+
+
 # Whisper invents these on silence or noise. Compared after lower-casing and removing
 # punctuation, and only when the phrase is the whole output.
 PHANTOM_PHRASES = frozenset({
@@ -409,7 +426,6 @@ NO_SPEECH_DROP = 0.65  # with AVG_LOGPROB_DROP: Whisper itself doubts the segmen
 AVG_LOGPROB_DROP = -1.0
 PHANTOM_NO_SPEECH = 0.45  # a lone phantom phrase above this is dropped
 _PUNCTUATION_RE = re.compile(r"[^\w\s]+", re.UNICODE)
-_ISO_639_1_RE = re.compile(r"[a-z]{2}")
 
 
 def _segment_number(segment, name: str) -> float:
@@ -443,11 +459,17 @@ def drop_hallucinated_segments(segments: list) -> list:
 
 
 def _whisper_language(model_name: str) -> Optional[str]:
-    """``en`` for an English-only model; else a single saved ISO 639-1 code, or None (detect)."""
-    if str(model_name or "").endswith(".en"):
-        return "en"
-    code = str(getattr(Config, "GEMINI_TRANSCRIBE_LANGUAGE", "") or "").strip().lower()
-    return code if _ISO_639_1_RE.fullmatch(code) else None
+    """``en`` for an English-only model; else the one listed language, or None (detect)."""
+    return "en" if str(model_name or "").endswith(".en") else Config.stt_language_hint() or None
+
+
+def _listed_instead(info) -> str:
+    """The most likely listed language when local Whisper chose one that is not listed, else ""."""
+    listed = Config.listed_languages()
+    if len(listed) < 2 or "" in listed or getattr(info, "language", "") in listed:
+        return ""
+    chances = dict(getattr(info, "all_language_probs", None) or ())
+    return max(listed, key=lambda code: chances.get(code, 0.0)) if chances else ""
 
 
 class WhisperTranscriber:
@@ -651,7 +673,10 @@ class WhisperTranscriber:
             if self.model is None:
                 self._load_model(reloading=True)
             try:
-                segments, _info = self.model.transcribe(audio, **transcribe_kwargs)
+                segments, info = self.model.transcribe(audio, **transcribe_kwargs)
+                language = _listed_instead(info)
+                if language:  # nothing is decoded yet: the segments are lazy
+                    segments, _ = self.model.transcribe(audio, **{**transcribe_kwargs, "language": language})
                 kept = [segment for segment in segments if segment.text]
             finally:
                 self._last_model_use = time.monotonic()
@@ -835,6 +860,8 @@ def _transcript_from_payload(payload: dict) -> Optional[str]:
     return None
 
 
+# The second request, in a listed language, gets at most this long. The first answer waits for it.
+ASK_AGAIN_SECONDS = 5.0
 # After the whole clip answers or fails, pieces get at most this long to finish.
 PIECE_GRACE_SECONDS = 1.5
 # The grace period never runs into the last half second of the speech deadline.
@@ -920,18 +947,32 @@ def _groq_body(model: str, audio_bytes: bytes, audio_format: str, response_forma
     )
 
 
+def _openrouter_body(model: str, audio_bytes: bytes, audio_format: str, response_format: str, language: str) -> tuple:
+    """JSON body for OpenRouter ``/audio/transcriptions``: (body, content_type)."""
+    payload: dict = {
+        "model": model,
+        "input_audio": {"data": base64.b64encode(audio_bytes).decode("ascii"), "format": audio_format},
+    }
+    if response_format != "json":  # OpenRouter's default; not every model takes the field
+        payload["response_format"] = response_format
+    if language:
+        payload["language"] = language
+    vocabulary = Config.speech_vocabulary_prompt()
+    if vocabulary:
+        payload["prompt"] = vocabulary
+    return json.dumps(payload).encode("utf-8"), "application/json"
+
+
+def _language_name(payload: Optional[dict]) -> str:
+    """The language that a ``verbose_json`` answer names, or ""."""
+    value = payload.get("language") if isinstance(payload, dict) else None
+    return value.strip() if isinstance(value, str) else ""
+
+
 def _languages_differ(whole: dict, pieces: List[Optional[dict]]) -> bool:
-    """True when a piece detected a language other than the whole clip's (``verbose_json``)."""
-
-    def lang(payload: Optional[dict]) -> str:
-        value = payload.get("language") if isinstance(payload, dict) else None
-        return value.strip().lower() if isinstance(value, str) else ""
-
-    whole_lang = lang(whole)
-    piece_langs = [lang(p) for p in pieces]
-    if not whole_lang or not all(piece_langs):
-        return False
-    return any(p != whole_lang for p in piece_langs)
+    """True when a piece detected a language other than the whole clip's."""
+    names = [_language_name(payload) for payload in (whole, *pieces)]
+    return all(names) and any(not same_speech(names[0], name) for name in names[1:])
 
 
 class CloudTranscriber(_LocalWhisperFallback):
@@ -997,6 +1038,41 @@ class CloudTranscriber(_LocalWhisperFallback):
             Config.OPENROUTER_STT_MODEL or "openai/whisper-large-v3",
         )
 
+    def _request(
+        self, endpoint: tuple, data: bytes, fmt: str, response_format: str, language: str, timeout: float
+    ) -> dict:
+        url, api_key, model = endpoint
+        make_body = _openrouter_body if self.kind == "openrouter" else _groq_body
+        body, content_type = make_body(model, data, fmt, response_format, language)
+        headers = {"Authorization": f"Bearer {api_key}", "Content-Type": content_type}
+        return _post_bytes(url, body, headers, timeout=timeout)
+
+    def _ask(self, endpoint: tuple, data: bytes, fmt: str, language: str, name_language: bool = False) -> dict:
+        """The provider's answer. One in a language that the user does not list is asked for again, once.
+
+        ``name_language``: the caller needs the detected language too (``verbose_json``).
+        """
+        deadline = stt_deadline_seconds()
+        listed = Config.listed_languages()
+        # Only Whisper models are known to name the language (and OpenRouter hosts other models).
+        name_language = name_language or (not language and len(listed) > 1 and "whisper" in endpoint[2].lower())
+        started = time.monotonic()
+        first = self._request(endpoint, data, fmt, "verbose_json" if name_language else "json", language, deadline)
+        better = better_fit(_language_name(first), listed) if name_language and _transcript_from_payload(first) else ""
+        left = deadline - (time.monotonic() - started) - PIECE_DEADLINE_MARGIN_SECONDS
+        if not better or left <= 0:
+            return first
+        print(f"Cloud STT asked again in {better} (it heard {_language_name(first)})", flush=True)
+        if self.kind == "groq":
+            _split_budget.note(1)
+        try:
+            second = self._request(endpoint, data, fmt, "verbose_json", better, min(ASK_AGAIN_SECONDS, left))
+        except Exception as e:  # the first answer is still good
+            if self.kind == "groq":
+                _pause_split_on_rate_limit(e)
+            return first
+        return dict(second, language=better) if _transcript_from_payload(second) else first
+
     def transcribe(
         self,
         audio: Union[str, np.ndarray],
@@ -1012,8 +1088,8 @@ class CloudTranscriber(_LocalWhisperFallback):
         self.rescued_error = None
         if isinstance(audio, np.ndarray) and audio.size == 0:
             return ""
-        url, api_key, model = self._endpoint()
-        if not api_key:
+        endpoint = self._endpoint()
+        if not endpoint[1]:
             return self._whisper_fallback(audio, "no API key", allow_local_fallback)
         # Groq accepts FLAC (about half the bytes of WAV). OpenRouter's
         # transcription endpoint is not documented to accept it: keep WAV.
@@ -1028,36 +1104,16 @@ class CloudTranscriber(_LocalWhisperFallback):
         language = Config.stt_language_hint()
         pieces = self._language_pieces(audio, language)
         if len(pieces) > 1:
-            text, error = self._transcribe_split(
-                audio, pieces, audio_bytes, audio_format, url, api_key, model
-            )
+            text, error = self._transcribe_split(audio, pieces, audio_bytes, audio_format, endpoint)
             if text is not None:
                 self.rescued_error = error
                 return text
             reason = (str(error) or type(error).__name__) if error is not None else "missing or invalid transcript"
             return self._whisper_fallback(audio, reason, allow_local_fallback, error=error)
-        headers = {"Authorization": f"Bearer {api_key}"}
+        if self.kind == "groq":
+            _split_budget.note(1)
         try:
-            if self.kind == "openrouter":
-                payload: dict = {
-                    "model": model,
-                    "input_audio": {
-                        "data": base64.b64encode(audio_bytes).decode("ascii"),
-                        "format": audio_format,
-                    },
-                }
-                if language:
-                    payload["language"] = language
-                vocabulary = Config.speech_vocabulary_prompt()
-                if vocabulary:
-                    payload["prompt"] = vocabulary
-                body = json.dumps(payload).encode("utf-8")
-                headers["Content-Type"] = "application/json"
-            else:
-                body, content_type = _groq_body(model, audio_bytes, audio_format, "json", language)
-                headers["Content-Type"] = content_type
-                _split_budget.note(1)
-            result = _post_bytes(url, body, headers, timeout=stt_deadline_seconds())
+            result = self._ask(endpoint, audio_bytes, audio_format, language)
         except Exception as e:
             return self._whisper_fallback(audio, str(e) or type(e).__name__, allow_local_fallback, error=e)
         text = _transcript_from_payload(result)
@@ -1070,7 +1126,8 @@ class CloudTranscriber(_LocalWhisperFallback):
         if self.kind != "groq" or language or not isinstance(audio, np.ndarray):
             return [(0, 0)]
         try:
-            pieces = split_at_pauses(_mono(audio), int(Config.SAMPLE_RATE or 16000))
+            flat, rate = _mono(audio), int(Config.SAMPLE_RATE or 16000)
+            pieces = split_at_pauses(flat, rate, voice_meter(flat, rate))
         except Exception:
             return [(0, 0)]
         if len(pieces) > 1 and not _split_budget.try_take(len(pieces) + 1):
@@ -1084,9 +1141,7 @@ class CloudTranscriber(_LocalWhisperFallback):
         pieces: List[Tuple[int, int]],
         whole_bytes: bytes,
         whole_format: str,
-        url: str,
-        api_key: str,
-        model: str,
+        endpoint: tuple,
     ) -> Tuple[Optional[str], Optional[BaseException]]:
         """Send the whole clip and its pause pieces in parallel.
 
@@ -1098,11 +1153,9 @@ class CloudTranscriber(_LocalWhisperFallback):
         flat = _mono(audio)
         rate = int(Config.SAMPLE_RATE or 16000)
         deadline = stt_deadline_seconds()
-        headers = {"Authorization": f"Bearer {api_key}"}
 
         def post(data: bytes, fmt: str) -> dict:
-            body, content_type = _groq_body(model, data, fmt, "verbose_json", "")
-            return _post_bytes(url, body, dict(headers, **{"Content-Type": content_type}), timeout=deadline)
+            return self._ask(endpoint, data, fmt, "", name_language=True)
 
         def post_piece(start: int, end: int) -> dict:
             data, fmt = encode_upload_audio(flat[start:end], rate, prefer_flac=True)
@@ -1190,7 +1243,7 @@ def _pause_split_on_rate_limit(error: BaseException) -> None:
 
 def _transcription_config_payload(mode: str) -> dict:
     """Unary Interactions API transcription_config (official Gemini Transcribe 1 shape)."""
-    cfg: dict = {"mode": {"type": "verbatim" if mode == "verbatim" else "smart"}}
+    cfg: dict = {"mode": {"type": "smart" if mode == "smart" else "verbatim"}}
     langs = Config.gemini_transcribe_language_codes()
     cfg["language_codes"] = langs
     vocab = Config.gemini_transcribe_vocabulary()
@@ -1284,9 +1337,7 @@ class GeminiTranscriber(_LocalWhisperFallback):
         if not audio_bytes:
             return ""
 
-        resolved = (mode or Config.gemini_transcribe_mode() or "smart").strip().lower()
-        if resolved != "verbatim":
-            resolved = "smart"
+        resolved = (mode or Config.gemini_transcribe_mode()).strip().lower()
         model = Config.GEMINI_TRANSCRIBE_MODEL or gemini_models.TRANSCRIBE_MODEL
         try:
             interaction = self._client.interactions.create(
@@ -1322,6 +1373,11 @@ _CLOUD_STT_KEYS = {
 }
 # A failover attempt starts only when at least this much of the deadline is left.
 FAILOVER_MIN_REMAINING_S = 3.0
+# An engine with no answer after this long gets company: the next one with a saved key hears the
+# recording too, and the first text wins. A long recording takes longer to send and to write.
+SLOW_SECONDS = 3.0
+SLOW_PER_AUDIO_SECOND = 0.1
+SLOW_SECONDS_CAP = 10.0
 
 
 class CloudSttFailed(LocalFallbackDisabled):
@@ -1361,6 +1417,11 @@ def cloud_transcriber_name(engine) -> str:
     return str(getattr(engine, "provider_name", "") or "").strip().lower()
 
 
+def engine_name(engine) -> str:
+    """The ``STT_PROVIDER`` value of an engine that runs."""
+    return cloud_transcriber_name(engine) or ("cohere" if isinstance(engine, CohereTranscriber) else "whisper")
+
+
 def build_cloud_transcriber(name: str):
     """A fresh transcriber for one cloud provider. HTTP and SDK pools are shared."""
     if name == "gemini":
@@ -1370,6 +1431,32 @@ def build_cloud_transcriber(name: str):
     raise ValueError(f"unknown cloud speech provider: {name}")
 
 
+def _slow_after(audio: Union[str, np.ndarray]) -> float:
+    """Seconds without an answer after which a second provider is asked too."""
+    length = len(audio) / (Config.SAMPLE_RATE or 16000) if isinstance(audio, np.ndarray) else 0.0
+    return max(SLOW_SECONDS, min(SLOW_SECONDS_CAP, SLOW_PER_AUDIO_SECOND * length))
+
+
+def _answer_from(name: str, engine, audio: Union[str, np.ndarray], mode: Optional[str]) -> str:
+    """One provider's text. It keeps the health record, so an answer that comes too late counts too."""
+    health = provider_health()
+    try:
+        if engine is None:
+            engine = build_cloud_transcriber(name)
+        text = engine.transcribe(audio, mode=mode, allow_local_fallback=False)
+    except Exception as exc:
+        err = classify_provider_error(exc)
+        health.record_failure("stt", name, err)
+        print(f"{_display(name)} STT failed ({err.kind}: {error_summary(exc)})", flush=True)
+        raise
+    rescued = getattr(engine, "rescued_error", None)
+    if isinstance(rescued, BaseException):
+        health.record_failure("stt", name, classify_provider_error(rescued))
+    else:
+        health.record_success("stt", name)
+    return text or ""
+
+
 def transcribe_cloud_with_failover(
     primary_transcriber,
     audio: Union[str, np.ndarray],
@@ -1377,15 +1464,18 @@ def transcribe_cloud_with_failover(
     deadline_s: float = 20.0,
     allow_failover: bool = True,
     mode: Optional[str] = None,
+    cancel: Optional[threading.Event] = None,
 ) -> Tuple[str, dict]:
-    """Transcribe with the primary cloud provider, then with other keyed providers.
+    """Transcribe with the primary cloud provider, and with other keyed providers when it fails or is slow.
 
-    Returns ``(text, route)``. ``route`` holds ``primary``, ``used``, ``error_kind`` (the
-    first failure's kind, or ``cooldown`` when the primary was skipped), ``failover`` and
-    ``attempts``. A primary in cooldown is skipped when another provider is ready. Only a
-    failover-eligible error moves on, and only with ``FAILOVER_MIN_REMAINING_S`` left of
-    ``deadline_s``. When every provider fails this raises ``CloudSttFailed`` (a
-    ``LocalFallbackDisabled``); local Whisper never runs here.
+    Returns ``(text, route)``. ``route`` holds ``primary``, ``used``, ``error_kind`` (why the
+    primary did not serve: its failure's kind, ``slow``, or ``cooldown`` when it was skipped),
+    ``failover`` and ``attempts``. A primary in cooldown is skipped when another provider is
+    ready. A failover-eligible error moves on to the next provider. After ``_slow_after`` with no
+    answer one more provider is asked beside the slow one, and the first text wins. Both need
+    ``FAILOVER_MIN_REMAINING_S`` left of ``deadline_s``, and nobody is asked once ``cancel`` is
+    set. When every provider fails this raises ``CloudSttFailed`` (a ``LocalFallbackDisabled``);
+    local Whisper never runs here.
     """
     primary = cloud_transcriber_name(primary_transcriber)
     route: dict = {"primary": primary, "used": None, "error_kind": None,
@@ -1408,35 +1498,54 @@ def transcribe_cloud_with_failover(
     last_error: Optional[BaseException] = None
     last_kind: Optional[ProviderError] = None
     last_name = primary
-    for name, engine in plan:
-        if name != primary and not health.is_available("stt", name):
+    asked: dict = {}  # each running request (a Future) and its provider
+
+    def ask_next() -> None:
+        """Ask the next provider of the plan that is not cooling down."""
+        while plan:
+            name, engine = plan.pop(0)
+            if name == primary or health.is_available("stt", name):
+                asked[_start_daemon(_answer_from, name, engine, audio, mode)] = name
+                return
             route["attempts"].append({"provider": name, "error_kind": "cooldown"})
-            continue
-        if last_error is not None and deadline_s - (time.monotonic() - started) < FAILOVER_MIN_REMAINING_S:
+
+    def time_left() -> float:
+        return deadline_s - (time.monotonic() - started)
+
+    slow_after, helped = _slow_after(audio), False
+    ask_next()
+    while asked:
+        # One helper at most: more uploads at once would slow each other down.
+        may_help = bool(plan) and not helped and time_left() - slow_after >= FAILOVER_MIN_REMAINING_S
+        done = futures_wait(asked, slow_after if may_help else max(0.0, time_left()), FIRST_COMPLETED).done
+        if cancel is not None and cancel.is_set():
             break
-        try:
-            if engine is None:
-                engine = build_cloud_transcriber(name)
-            text = engine.transcribe(audio, mode=mode, allow_local_fallback=False)
-        except Exception as exc:
-            err = classify_provider_error(exc)
-            health.record_failure("stt", name, err)
-            route["attempts"].append({"provider": name, "error_kind": err.kind})
-            if route["error_kind"] is None:
-                route["error_kind"] = err.kind
-            last_error, last_kind, last_name = exc, err, name
-            print(f"{_display(name)} STT failed ({err.kind}: {error_summary(exc)})", flush=True)
-            if not err.is_failover_eligible:
+        if not done:
+            if not may_help:
+                last_error = TimeoutError(f"no answer in {deadline_s:g} s")
+                last_kind = classify_provider_error(last_error)
                 break
+            helped = True
+            route["error_kind"] = route["error_kind"] or "slow"
+            print(f"No speech answer from {_display(next(iter(asked.values())))} yet; asking the next provider too", flush=True)
+            ask_next()
             continue
-        rescued = getattr(engine, "rescued_error", None)
-        if isinstance(rescued, BaseException):
-            health.record_failure("stt", name, classify_provider_error(rescued))
-        else:
-            health.record_success("stt", name)
-        route["used"] = name
-        route["failover"] = name != primary
-        return text or "", route
+        answer = next(future for future in asked if future in done)  # two at once: the one asked first
+        name, exc = asked.pop(answer), answer.exception()
+        if exc is None:
+            route["used"] = name
+            route["failover"] = name != primary
+            return answer.result(), route
+        err = classify_provider_error(exc)
+        route["attempts"].append({"provider": name, "error_kind": err.kind})
+        if name == primary:
+            route["error_kind"] = err.kind
+        last_error, last_kind, last_name = exc, err, name
+        if asked:
+            continue
+        if not err.is_failover_eligible or time_left() < FAILOVER_MIN_REMAINING_S:
+            break
+        ask_next()
     error = last_kind or ProviderError(kind="other")
     failed = CloudSttFailed(
         f"{_display(last_name)} speech failed ({error.kind})",
@@ -1678,9 +1787,9 @@ class GeminiLiveSession:
             return
         mode = Config.gemini_transcribe_mode()
         mode_enum = (
-            google_genai_types.AudioTranscriptionConfigMode.VERBATIM
-            if mode == "verbatim"
-            else google_genai_types.AudioTranscriptionConfigMode.SMART
+            google_genai_types.AudioTranscriptionConfigMode.SMART
+            if mode == "smart"
+            else google_genai_types.AudioTranscriptionConfigMode.VERBATIM
         )
         vocab = Config.gemini_transcribe_vocabulary() or None
         langs = Config.gemini_transcribe_language_codes()
@@ -1828,6 +1937,7 @@ class CohereTranscriber:
         self._model = None
         self._lock = threading.Lock()
         self._idle_timer: Optional[threading.Timer] = None
+        self._prewarmer = Prewarmer()
 
     def _cancel_timer(self) -> None:
         timer = self._idle_timer
@@ -1846,11 +1956,24 @@ class CohereTranscriber:
 
     def _ensure_model(self):
         if self._model is None:
-            from cohere_onnx import CohereOnnxModel, download_cohere_weights
+            from cohere_onnx import CohereOnnxModel, cohere_folder
             kwargs = {"repo_id": self._repo_id} if self._repo_id else {}
-            model_dir = download_cohere_weights(**kwargs)
-            self._model = CohereOnnxModel(model_dir)
+            self._model = CohereOnnxModel(cohere_folder(**kwargs))
         return self._model
+
+    def prewarm(self) -> None:
+        """Load the model in the background while the user speaks."""
+        if self._model is None:
+            self._prewarmer.fire(self.load, name="odicto-cohere-prewarm")
+
+    def load(self) -> None:
+        """Load the model now. Raises when it is not on this computer."""
+        with self._lock:
+            self._cancel_timer()
+            try:
+                self._ensure_model()
+            finally:
+                self._arm_timer()
 
     def transcribe(
         self,
@@ -1858,7 +1981,7 @@ class CohereTranscriber:
         mode: Optional[str] = None,
         allow_local_fallback: bool = True,
     ) -> str:
-        """Transcribe 16 kHz mono float32 audio (or a WAV file path)."""
+        """Transcribe 16 kHz mono float32 audio (or a WAV file path), every word unless ``mode`` is "smart"."""
         if audio_data is None:
             return ""
         if isinstance(audio_data, (str, os.PathLike)):
@@ -1867,8 +1990,7 @@ class CohereTranscriber:
             audio = np.asarray(audio_data, dtype=np.float32).reshape(-1)
         if audio.size == 0:
             return ""
-        resolved_mode = (mode or Config.GEMINI_TRANSCRIBE_MODE or "smart").strip().lower()
-        clean = resolved_mode != "verbatim"
+        clean = (mode or "").strip().lower() == "smart"
         lang = Config.stt_language_hint()
         with self._lock:
             self._cancel_timer()

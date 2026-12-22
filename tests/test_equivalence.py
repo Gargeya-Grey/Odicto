@@ -153,24 +153,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # label reverted, every state reproduced its old golden.
 # 2026-12-10: merged with v1.12.2 (Gemini Transcribe 1 label); every state is the union of both changes.
 # 2026-12-10, setup review fixes: the consent question names a custom address, the Reset dialog keeps focus, one model name, the spoken Windows key, the Home key line. Every state changed by those lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'd242f6ca57e7eb827aa638aa6dab572dbdea678f7c09694a334c82dd7c4511de',
- 'admin_unavailable': '4ff5f63a5d25b0721d0eb0dc14e624dffb573f0f1ff980fe53c524ae6aab77d5',
- 'fresh_empty_env': '277ec05c044dbeecb60a1ee537c6e952d7fbbfbd9bead7a65dd4a55618acff98',
- 'history_and_custom': 'b63ce6cacfd9d806f8db4de6c0c0445532018a6afeef1a37515910016b37d61c',
- 'hotkey_short': '5b677403b9589e578a1c608209de224a064a8b8b9adbe8a8ca12595a335fc820',
- 'msg_err': '327de2a4ba668eb09a7583d09a5dc93a2958f337ac308c764cc31db2c5098d50',
- 'msg_neutral': 'b30abc69d0ae2ba547997b85b02df519a1d1d1af5e85c2b0c77c309297d204ba',
- 'msg_ok': 'a3ec7a57b2ebbc893c40b88a0c4094602a5b89030520f9bc1343c92a469ec72e',
- 'polish_enabled': 'b0f3a39f9d379df3005ef15f21a1e92236bafa5a737355dbf6261bf8cb534b0a',
- 'prompt_from_file': '9c9a5b4e863c8951de9942a36de6128b190b93afe567190501cf8b528a31cbfc',
- 'prompt_from_inline_env': '702ddd126ec1a6cb6e2f2f0c525e3a6c637f7efee5104aeee4d5c8245c21abd1',
- 'provider_gemini': '1a05b46908401945afcadc6793a5b214ccad80711a63caf1a820db74eb0fbc25',
- 'provider_groq': '5cdb3e3622493f976c5b36895ebd2934f919c9fee7b9b74a0a937bbd265cc725',
- 'provider_meta': 'f897a1eb641e0cc243dc56d3b2eae7b2725795dceaa9070ccb540e60f51588b6',
- 'provider_none': '277ec05c044dbeecb60a1ee537c6e952d7fbbfbd9bead7a65dd4a55618acff98',
- 'provider_ollama': '700105d13d2056786b8820baf7690f8c1d5e676dbbc35fd33845d83c5409a38c',
- 'provider_openrouter': '9ef82bee994652ddd8031727b229e9bf6162d5d7e02373a703bc2a2d0a4a0bb2',
- 'stt_gemini': '23101333ffb496ded71a34b328d854847106c7abc92b256a172b33135d3b8919'}
+# 2026-12-22, speech (v1.14.0): what each engine is good at, a Languages section for every engine that names an unknown
+# word, plain words for Smart mode, a Cohere section with its model row, and a page that follows the engine that the tray
+# saved. Every state changed by the same 257 lines. Every state but stt_gemini also changed by Smart mode's new default, off.
+_GOLDEN_PAGE_HASHES = {'admin_on': '8b8644c8597b4ee0ae951215b371d3b551f07d7ebdb31227182d84763540be69',
+ 'admin_unavailable': '7436ad6c3edf90d9a3eda9f1c56141a96bd47274305e722d03e8125033f2108e',
+ 'fresh_empty_env': '3f5a46958d4b52d2d7d2249aa6275b1a7e5a3269ca65cb38bf0760b841a800b6',
+ 'history_and_custom': '5693a49d0bc7db6425b86b856f775ec6cac7cb4f9715445208075f713b097eeb',
+ 'hotkey_short': 'f37c6ec5907f878def12a489a1f2279362cb28a79554753acc846d91934a8f49',
+ 'msg_err': '041ccd350c29fd6bee4e2e319df7626d37c962df9060292782dccced8c67ee7c',
+ 'msg_neutral': '43a9f5e1e85a68c7cc0b11cf73a7f1a33cf531374ae9d23254e6df4e9b7d522d',
+ 'msg_ok': '9d34244c5914d075ca65019fdd1495425be5018e656573c74d14b6050fd166c2',
+ 'polish_enabled': 'f15488cdf1722d56d0730a701b055e8f2fcd00163578eacbcdee1e54e91e2ca9',
+ 'prompt_from_file': '395473704de15fa559e2f3bc220df708ebebc497c5f9de3101be978b2dae538f',
+ 'prompt_from_inline_env': '2a31bdde2532fe108567796a4452a180f5690a37409406d06edd827bd903a1be',
+ 'provider_gemini': '06d4a21d0bbaf023e1805995a82157cc779a954ce7df6d265e668f1e7ed8c724',
+ 'provider_groq': 'd7ba7b97618aaf1d46122e29bd9d0e0b64d158a8e68e8338615928fa0bfbba55',
+ 'provider_meta': '2ee60739336954b9ae599cfe029aa79d95aba933e1bdb00383a7b889b6bb84c6',
+ 'provider_none': '3f5a46958d4b52d2d7d2249aa6275b1a7e5a3269ca65cb38bf0760b841a800b6',
+ 'provider_ollama': '607fdc8daa4b8f006686f32ddaed98419342c9fc2630cb0cd53eface38353d5d',
+ 'provider_openrouter': 'e2d0fba9bd090197c3343c9b2ba89312d5877fcd72949bb9b47fa62623d7f354',
+ 'stt_gemini': '15f79f2c5b379c09c94f13728360389a93e49ae0058a31c503793162d9ba822c'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

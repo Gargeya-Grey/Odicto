@@ -11,6 +11,7 @@ what you said.
 - F9 (`RECOVER_HOTKEY`): acts on the newest capture — retries kept audio now and pastes it
   (Esc cancels), or pastes the last spoken text of the last 10 minutes. Raw dictation, F7, and
   AI mode preserve spoken words in RAM before paste; AI mode lists them in the tray as "Spoken".
+- A retry uses the engine that runs now, so a new choice in the tray's **Speech engine** counts, a local one too.
 - Tray "Retry kept speech": transcribes the newest kept audio into Recent dictations as "Spoken"
   without pasting (for users without a bound recovery key).
 - `LOCAL_SPEECH_BACKUP=true`: the old local Whisper fallback.

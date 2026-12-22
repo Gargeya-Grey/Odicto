@@ -4,6 +4,16 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.14.0] - 2026-12-22
+
+- **Your text ends where you stop.** When a speech engine hears a few seconds of room noise, it can write a phrase that nobody said, such as "thank you for watching", even in another language. Odicto now ends the recording shortly after your last word, so the engine never hears that noise.
+- **Your last word stays whole.** If you press stop while you are still speaking, Odicto waits for the word to end, half a second at most.
+- **Change the speech engine from the tray.** Click the Odicto icon near the clock (on a Mac, in the menu bar) and open **Speech engine**. It lists the engines that can run now: Groq, Gemini or OpenRouter with a saved key, and Whisper or Cohere when the model is on your computer. Your next dictation uses the one you pick. No restart.
+- **Gemini writes every word you say.** Word for word is now the default. **Smart transcription** tidies your text, and can leave words out. If you have saved Setup before, Odicto keeps your saved choice: to change it, turn Smart transcription off on the **Speech** page and press Save.
+- **Tell Odicto which languages you speak.** On the **Speech** page, under **Languages**, write for example "English, Hindi". Your text then stays in those languages and in their own letters, with every speech engine.
+- **A slow service no longer holds you up.** When a cloud speech service has no answer after about 3 seconds, Odicto also asks the next one whose key you saved, and uses the first answer. The pill tells you when that happened.
+- **Cohere now works for dictation.** Until now, choosing Cohere in Setup still used Whisper. Download the model once on the **Speech** page (722 MB) and choose Cohere: your voice stays on your computer, and `F7` shows captions while you speak. It knows 14 languages, not Hindi or Tamil, and uses about 2 GB of memory while it runs.
+
 ## [1.13.0] - 2026-12-10
 
 - **Setup has a light mode.** Open Setup, go to **Appearance**, and choose **System**, **Light** or **Dark** under **This page**. It changes at once, needs no Save and does not restart Odicto, and Setup opens in your choice next time. **System** follows your computer's setting. The dictation pill stays dark in every mode, so it stays readable over any app.

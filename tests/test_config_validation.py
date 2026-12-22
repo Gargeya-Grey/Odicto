@@ -66,6 +66,13 @@ class TestConfigValidation(unittest.TestCase):
         cfg = _reload_with({"GEMINI_TRANSCRIBE_MODEL": "gemini-transcribe-2-preview"})
         self.assertEqual(cfg.Config.GEMINI_TRANSCRIBE_MODEL, "gemini-transcribe-2-preview")
 
+    def test_gemini_keeps_every_word_unless_smart_is_saved(self) -> None:
+        # Smart rewrites: it drops words, and it follows spoken commands such as "delete that sentence".
+        for saved, expected in (("", "verbatim"), ("verbatim", "verbatim"), ("off", "verbatim"),
+                                ("smrt", "verbatim"), ("Smart", "smart"), ("true", "smart")):
+            with self.subTest(saved=saved):
+                self.assertEqual(_reload_with({"GEMINI_TRANSCRIBE_MODE": saved}).Config.gemini_transcribe_mode(), expected)
+
     def test_defaults(self) -> None:
         d = config.ENV_DEFAULTS
         self.assertEqual(d["PASTE_DELAY_SECONDS"], "1.0")

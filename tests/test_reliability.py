@@ -41,6 +41,8 @@ def app_fixture():
     app.live_preview = ""
     app._live_committed = ""
     app._speech_backends = {}
+    app._engine_switch = threading.Lock()
+    app._wanted_engine = ""
     app._last_cycle_end = 0.0
     app._record_started_at = 0.0
     app.audio_filepath = "unused-test-audio.wav"

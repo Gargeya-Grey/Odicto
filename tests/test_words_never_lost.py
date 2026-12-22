@@ -87,6 +87,14 @@ class TestKeptSpeech(_Base):
         self.assertEqual(len(self.keeper), 1)
         self.assertEqual(self.label(), "Speech failed · F9 to retry")
 
+    def test_a_failed_cohere_dictation_is_kept_too(self):
+        # Its model can be gone, and another engine can still make the text.
+        self.app.transcriber = MagicMock(spec=["transcribe"])
+        with patch.object(Config, "effective_stt_provider", return_value="cohere"):
+            self.fail_capture()
+        self.assertEqual(self.app.last_status, "speech_kept")
+        self.assertEqual(len(self.keeper), 1)
+
     def test_cloud_failure_without_bound_key_points_to_the_tray(self):
         self.app.recover_hotkey = ""
         self.fail_capture()

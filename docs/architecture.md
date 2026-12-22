@@ -18,7 +18,7 @@ transcript is first sent to an LLM as a prompt, and the model's reply is pasted 
 | How it starts | Installed `odicto start` selects the active managed release; source debug helpers launch `main.py` |
 | Where config comes from | `.env` → `ENV_DEFAULTS` in `config.py` (single source of defaults) |
 | How text reaches your cursor | `typer.py` — clipboard paste, or **typing** when the target is a terminal |
-| Speech to text | `transcriber.py` — local Whisper, or cloud Gemini, Groq, or OpenRouter |
+| Speech to text | `transcriber.py` — local Whisper or Cohere, or cloud Gemini, Groq, or OpenRouter. Chosen in Setup or in the tray menu |
 | Optional LLM | `refiner.py` — `none` / `ollama` / `openrouter` / `meta` / `gemini` / `groq` |
 | Audio capture | `recorder.py` — a persistent `sounddevice` stream + 0.4 s pre-roll |
 | The bit that bites you | a **global keyboard hook with suppression**, hence the single-instance lock |
@@ -233,7 +233,9 @@ after Quit. Existing insertion finishes before shutdown takes that gate.
 
 Valid empty cloud speech responses remain empty instead of invoking another
 recognizer. Exact digital silence bypasses local Whisper decoding; no amplitude
-threshold suppresses quiet speech. Gemini unary speech requests use a 15-second
+threshold suppresses quiet speech. A recording with more than 2 s after its last voice is
+cut 1 s after that voice, because Whisper invents words for noise (`voice_detector.py`).
+Any doubt keeps the whole recording. Gemini unary speech requests use a 15-second
 HTTP timeout without SDK retries; Gemini AI requests default to 30 seconds. Selection
 polish waits 4 s plus 1 s per 100 characters, at least 10 s, capped at
 `LLM_DEADLINE_SECONDS`. These are HTTP phase/inactivity bounds,
@@ -263,13 +265,17 @@ graph TD
     Rec --> Mic["Microphone<br/>sounddevice"]
     App --> STT["Transcriber<br/>transcriber.py"]
     STT --> Whisper["faster-whisper<br/>local, no network"]
+    STT --> Cohere["Cohere Transcribe 2 Nano<br/>local, no network"]
     STT --> GeminiLive["Gemini Transcribe<br/>cloud, needs GEMINI_API_KEY"]
+    STT --> CloudWhisper["Groq / OpenRouter<br/>cloud, needs a key"]
     App --> Ref["TextRefiner<br/>refiner.py"]
     Ref --> LLMs["Ollama / OpenRouter / Meta / Gemini"]
     Ref --> Prompt["prompt.txt<br/>else prompt.txt.example"]
     App --> Typer["Paste or type<br/>typer.py"]
     Typer --> Cursor["Focused window<br/>at the caret"]
     App --> HUD["DictationIndicator<br/>indicator.py, PySide6"]
+    HUD -->|"tray: speech engine"| App
+    App -->|"STT_PROVIDER, from the tray"| EnvFile
     App --> Plat["platforms package<br/>OS abstraction"]
     Plat --> OS["Windows / macOS / Linux"]
 
@@ -295,13 +301,13 @@ The Home hero and the Appearance preview draw the leaf with one painter (the `le
 
 | Module | Responsibility | Public API other modules call |
 |---|---|---|
-| `app/main.py` | Process entry, orchestration, `DictationApp` state machine, hotkey handlers, pipeline | `DictationApp`, `acquire/release_single_instance_lock`, `ensure_can_bind_hotkeys` |
+| `app/main.py` | Process entry, orchestration, `DictationApp` state machine, hotkey handlers, pipeline, the speech engine switch | `DictationApp` (`speech_engines`, `use_speech_engine` for the tray), `acquire/release_single_instance_lock`, `ensure_can_bind_hotkeys` |
 | `app/config.py` | `.env` loading, `ENV_DEFAULTS`, cascade resolvers, validation, hotkey parsing, prompt resolution | `Config`, `ENV_DEFAULTS`, `parse_hold_hotkey`, `validate_hotkey_pair`, `config_warnings`, `prompt_live_path` |
-| `app/indicator.py` | PySide6 always-on-top, click-through HUD widget. Owns what the painter does not: state and stem, clock and 60 fps ticks, label width spring, voice envelope, F7 caption text, window | `DictationIndicator`, `GuiState`, `status_label` |
+| `app/indicator.py` | PySide6 always-on-top, click-through HUD widget. Owns what the painter does not: state and stem, clock and 60 fps ticks, label width spring, voice envelope, F7 caption text, window. Also the tray icon and its menu: recent dictations, speech engine, log, Setup, Quit | `DictationIndicator`, `GuiState`, `status_label` |
 | `app/hud_leaf.py` | The leaf HUD painter. Pure: no widget, no timer, no config. Entry and exit timelines, voice envelope, geometry, shadow, body, voice, label, AI mark, caption card | `LeafPainter`, `LeafFrame`, `HudStyle`, `VoiceEnvelope`, `Stem`, `STEM_FOR_ORB`, `label_font`, `label_width`, `enter_opening`, `leave_opening` |
 | `app/theme.py` | The `THEME_COLOR` maths. No Qt. Presets, OKLab/OKLCH with a gamut clamp that lowers chroma, `hud_palette` (the leaf colours of a theme) and `page_theme` (`--h`, `--k` for the setup page). Forest is today's constants, not a computed colour | `parse_theme`, `hud_palette`, `page_theme`, `theme_hue_k`, `PRESETS`, `FOREST`, `Palette` |
 | `app/refiner.py` | LLM clients and the refine call, conversation history, provider ping | `TextRefiner`, `test_provider`, `openrouter_effort_for_model`, `build_system_prompt_with_context` |
-| `app/setup_web.py` | Loopback setup page server; reads/writes `.env` and `prompt.txt` atomically | `run_server`, `_page`, `merge_env`, `validate_provider_requirements` |
+| `app/setup_web.py` | Loopback setup page server; reads/writes `.env` and `prompt.txt` atomically, with one temporary file per process, because the running app writes `.env` too | `run_server`, `_page`, `merge_env`, `set_env_key` (also the tray's writer), `validate_provider_requirements` |
 | `app/subtitles.py` | Subtitle cues from timed words (two lines of 42 characters, 6 s, split at pauses and sentence ends), the SRT, WebVTT and text files, and the shared result types: `TranscribeResult` (segments, plain text, timing `word`/`segment`/`none`), `EngineError` (a code, an optional wait, what finished) and `merge_results`. Pure, stdlib only | `build_cues`, `format_srt`, `format_vtt`, `format_txt`, `format_timed_txt`, `Cue`, `Segment`, `Word`, `TranscribeResult`, `EngineError`, `merge_results` |
 | `app/file_transcription.py` | The Subtitles worker process: bounded PyAV decode (demuxer and protocol allow-list, 2 h cap), then one `run_engine` call, then cues; reads its job as one JSON line on stdin, answers in JSON events on stdout, exits when its stdin closes | `run_job`, `decode_audio`, `main` |
 | `app/transcription_jobs.py` | Setup's one Subtitles slot: the private upload spool, the worker process, its state (engine, model, part, timing, a failure's wait and kept lines); cancel and shutdown stop it and delete the upload; a job holds its model's lease until its worker's exit was seen; the approved destination origin goes to the worker in its job line; `job_for_upload` finds a job for a page that lost the upload's answer; `maintain()` is Setup's once-a-second tick (exit seen, a wanted stop repeated, failed deletes retried every 5 s at most) | `TranscriptionJobs`, `start_worker` |
@@ -310,8 +316,12 @@ The Home hero and the Appearance preview draw the leaf with one painter (the `le
 | `app/supervised_child.py` | The one owner of every child process Setup starts: holds the `Popen`; its `on_exit_observed` runs exactly once, after the exit was seen and the output read, and is the only place a job or download releases its slot, folder and model lease; the exit is looked for by an observer thread and by `poll()` on every status poll, sweep and shutdown; stop and kill are retried on a timer, independent of the child's output | `SupervisedChild` |
 | `app/model_jobs.py` | Setup's one local-model download at a time: a child process Cancel can end, progress read from the disk; holds the model's lease until its process has exited; `maintain()` is the same tick | `ModelJobs` |
 | `app/speech_recovery.py` | Speech no service could transcribe yet: RAM only, bounded expiry, single-owner claims. Pure, no I/O | `SpeechKeeper`, `KeptSpeech` |
-| `app/speech_pieces.py` | Pause cuts for Groq speech, so a language switch keeps each language. Numpy only, no VAD model | `split_at_pauses`, `join_pieces` |
-| `app/transcriber.py` | Whisper, Gemini Live, and batch Groq / OpenRouter speech | `WhisperTranscriber`, `CloudTranscriber`, `GeminiTranscriber`, `GeminiLiveSession`, `float32_to_wav_bytes` |
+| `app/speech_pieces.py` | Pause cuts for Groq speech, so a language switch keeps each language. Each piece holds at least 2.5 s and 2 s of voice. Numpy only | `split_at_pauses`, `join_pieces` |
+| `app/voice_detector.py` | Finds the voice in a recording with the Silero file that ships inside faster-whisper, on onnxruntime alone. Cuts seconds of noise after the last word, counts the voice in a piece, and tells whether a voice still sounds at stop. With no detector or an error it changes nothing | `cut_after_voice`, `voice_meter`, `speaking_at_end`, `prewarm` |
+| `app/spoken_languages.py` | The languages a user can list: Whisper's code and name, and Gemini's documented locale. Which listed language to ask for when Whisper heard another one. Pure, stdlib only | `code_of`, `gemini_locale`, `better_fit`, `same_speech` |
+| `app/transcriber.py` | The speech engines: Whisper, Cohere, batch Gemini / Groq / OpenRouter, Gemini Live; and the hand-over to another cloud provider when one fails or is slow | `WhisperTranscriber`, `CohereTranscriber`, `CloudTranscriber`, `GeminiTranscriber`, `GeminiLiveSession`, `transcribe_cloud_with_failover`, `engine_name`, `float32_to_wav_bytes` |
+| `app/cohere_onnx.py` | Cohere Transcribe 2 Nano on onnxruntime. `cohere_folder` finds its files and never downloads; Setup's model download fetches them | `CohereOnnxModel`, `cohere_weights_cached`, `download_cohere_weights` |
+| `app/local_live.py` | F7 captions from an engine on this computer. Captions only: the whole recording makes the text at stop | `LocalLiveSession` |
 | `app/typer.py` | Clipboard snapshot/restore, paste chords, terminal typing, selection probe | `paste_text`, `get_selected_text`, `get_clipboard_image` |
 | `app/recorder.py` | Persistent capture stream, pre-roll, preferred microphone resolution (`AUDIO_INPUT_DEVICE`), deduplicated device listing (`list_input_devices`), level/waveform, beeps | `AudioRecorder`, `list_input_devices`, `resolve_input_device`, `play_beep` |
 | `app/openrouter_catalog.py` | Cached OpenRouter model catalog; reasoning-effort clamping | `ensure_openrouter_catalog`, `clamp_openrouter_effort`, `lightest_openrouter_effort` |
@@ -377,6 +387,7 @@ graph LR
     main --> platforms
     main --> recorder
     main --> refiner
+    main --> setup_web
     main --> transcriber
     main --> typer
     odicto --> config
@@ -456,6 +467,7 @@ sequenceDiagram
     Note over App,Rec: optional 880 Hz beep on a daemon thread
 
     Hook->>App: on_release()
+    App->>App: while a voice still sounds, record on (0.5 s at most)
     App->>App: discard if hold under MIN_HOLD_MS
     App->>App: state_lock to PROCESSING
     App->>Rec: stop(filepath=None)
@@ -506,10 +518,12 @@ sequenceDiagram
     Pipe->>App: clear recorder, IDLE
 ```
 
-Only Gemini uses the streaming session; other F7 providers batch-transcribe once on stop.
-Explicit `LIVE_STT_PROVIDER` choices are honored and lazily cached independently of the
-ordinary speech provider. A Gemini final or an available draft skips batch STT. Only an
-empty Live result falls back to the selected speech engine. Callbacks from an old capture
+Only Gemini uses the streaming session. Cohere shows captions from this computer
+(`local_live.py`), and the whole recording makes the text at stop. Other F7 providers
+transcribe once at stop. Explicit `LIVE_STT_PROVIDER` choices are honored and lazily cached
+independently of the ordinary speech provider; one that cannot run (no key, or no Cohere
+model) follows the speech provider. A Gemini final or an available draft skips batch STT.
+Only an empty Live result falls back to the selected speech engine. Callbacks from an old capture
 are ignored by epoch; no callback or background cleanup edits the target field.
 
 F7 stays PROCESSING through finalization and insertion, so both hotkeys reject a
@@ -631,6 +645,7 @@ launched from a test shell still locks against the session's real owner.
 | `dictation-pipeline` | `on_release` | one cycle | `process_and_paste` |
 | `odicto-sel` | `process_and_paste` | one cycle | `ThreadPoolExecutor(max_workers=1)`, shut down in `finally` |
 | `odicto-live-stop` / abort worker | live teardown | one task | join the session off the hook thread, then insert once |
+| `odicto-engine-switch` | `DictationApp.use_speech_engine` | one switch | loads the new engine, waits for IDLE, swaps, saves `STT_PROVIDER` |
 | `odicto-polish` | `TextRefiner.polish` | one request | one outstanding worker; caller waits at most 2s |
 | `beep-start` / `beep-stop` | `DictationApp._beep` | ~80 ms | never blocks the hot path |
 | Qt thread | `indicator.start` | process | all painting; worker threads marshal via signals |
@@ -639,6 +654,7 @@ launched from a test shell still locks against the session's real owner.
 |---|---|
 | `self.state_lock` | `state`, `_last_cycle_end`, `_record_started_at` |
 | `self.state_lock` (live callbacks) | `_live_epoch`, `live_active`, `live_preview`, `_live_committed` |
+| `self._engine_switch` | one speech engine switch at a time; `self.transcriber` itself changes under `state_lock`, only while IDLE |
 | `_CLIPBOARD_LOCK` (`typer.py`) | paste and selection probes must not interleave |
 | `_history_lock` (`refiner.py`) | `conversation_history` |
 | `_polish_lock` (`refiner.py`) | prevents overlapping polish requests after a caller timeout |
@@ -659,7 +675,9 @@ graph TD
     Reply --> Pasted
 
     CloudSTT["Cloud STT chosen"] --> CloudOK{"Transcribe ok?"}
-    CloudOK -->|no| Backup{"LOCAL_SPEECH_BACKUP?"}
+    CloudOK -->|"an error, or no answer after 3 s"| Helper{"Ask the next provider with a saved key.<br/>The first text wins"}
+    Helper -->|text| Done
+    Helper -->|"nobody answers"| Backup{"LOCAL_SPEECH_BACKUP?"}
     Backup -->|true| Whisper["Fall back to local Whisper"]
     Backup -->|false| Kept["Keep audio in RAM<br/>F9 or tray retries"]
     CloudOK -->|yes| Done["Transcript ready"]
@@ -706,13 +724,19 @@ value can still override F7.
 | `STT_PROVIDER` | Raw dictation and AI chord | F7 when live is `auto` |
 |---|---|---|
 | `whisper` | local Whisper | local Whisper, batch on release |
-| `gemini` | Gemini Transcribe (`smart` or `verbatim`) | Gemini Live |
-| `groq` | Groq `GROQ_STT_MODEL`; with no language hint, pause pieces keep a language switch | same model, batch on release |
+| `cohere` | Cohere Transcribe 2 Nano on this computer, always word for word (14 languages, no Hindi or Tamil) | captions while you speak, then the same model over the whole recording |
+| `gemini` | Gemini Transcribe (`verbatim`, or `smart` when saved) | Gemini Live |
+| `groq` | Groq `GROQ_STT_MODEL`; unless one language is listed, pause pieces keep a language switch | same model, batch on release |
 | `openrouter` | `OPENROUTER_STT_MODEL` (Grok speech models included, by slug) | same model, batch on release |
 | `auto` | Gemini when a key is saved, else Whisper | the same resolution |
 
-A cloud choice with no key uses local Whisper. When every cloud provider fails, the
-audio stays in RAM for a background cloud retry and the recovery key
+A choice that cannot run (a cloud service without a key, Cohere without its model) uses local
+Whisper. The model is downloaded in Setup only, never by a dictation. The tray menu's
+**Speech engine** changes `STT_PROVIDER` without a restart: `DictationApp.use_speech_engine`
+builds the engine with the same function as a start, swaps it in between two dictations and
+saves the key. `GEMINI_TRANSCRIBE_LANGUAGE` lists the languages the user speaks, for every
+engine (`spoken_languages.py`). A cloud engine with no answer after 3 to 10 s gets help from
+the next provider with a saved key. When every cloud provider fails, the audio stays in RAM for a background cloud retry and the recovery key
 (`app/speech_recovery.py`); local Whisper runs only with `LOCAL_SPEECH_BACKUP=true`.
 `WHISPER_DEVICE=cuda` loads that fallback (or the active local model) into GPU
 memory at startup and runs one silent warmup so the first hotkey is not cold.
@@ -744,7 +768,9 @@ serve` (only when `LLM_PROVIDER=ollama`), plus `powershell` from the start scrip
 | I want to… | Change |
 |---|---|
 | add an LLM provider | `app/config.py` (`ENV_DEFAULTS` + one row in `_MODEL_ATTR`), `app/refiner.py` (`TextRefiner.__init__` + `refine` + `test_provider`), `app/setup_web.py` (`EDITABLE_KEYS`, the page, `validate_provider_requirements`), `.env.example` |
-| add a speech provider | `app/config.py` (`ENV_DEFAULTS`, `normalize_stt_provider`, `effective_stt_provider`), `app/transcriber.py`, `main.initialize_app`, `app/setup_web.py`, `assets/setup_template.html`, `.env.example` |
+| add a speech provider | `app/config.py` (`ENV_DEFAULTS`, `STT_PROVIDER_NAMES`, `normalize_stt_provider`, `stt_has_credentials`), `app/transcriber.py` (the class, `engine_name`), `app/main.py` (`_build_speech_engine`, and its row in `_speech_engine_names` for the tray), `app/setup_web.py`, `assets/setup_template.html`, `.env.example` |
+| change the tray's speech engine switch | the rules in `DictationApp.speech_engines` / `use_speech_engine` (`app/main.py`), the menu in `DictationIndicator._refresh_engines` and the pill's words in `ENGINE_STATES` (`app/indicator.py`). Proof: `tests/test_engine_switch.py` |
+| add a language to the list, or change how a wrong one is corrected | the table and `better_fit` in `app/spoken_languages.py`; `CloudTranscriber._ask` asks again, `_listed_instead` serves local Whisper. Proof: `tests/test_spoken_languages.py` |
 | add a hotkey | `ENV_DEFAULTS`, `config.validate_hotkey_pair`, `main._match_active_chord` and `_bind_hotkeys` |
 | change the HUD look | `app/hud_leaf.py` (shape, colours, shadow, voice pixels, label, AI mark, caption card, entry and exit curves). The widget's `_Theme` colours must equal the setup page tokens (`TestBrandLook`), and the painter's must equal `_Theme` (`tests/test_hud_leaf.py`). No test covers pixels: render each state offscreen and check it by eye (engineering notes §3.5) |
 | change when the HUD moves: state, timing, window | `app/indicator.py` (`_transition_to`, `_on_tick`, `_is_static`, the label width spring, `_canvas_size`, the caption text) |
@@ -829,7 +855,7 @@ is the single-instance invariant in practice.
 Personal vocabulary uses the legacy `GEMINI_TRANSCRIBE_VOCABULARY` key. Commas, fullwidth commas
 and newlines separate NFC-normalized terms, deduplicated case-insensitively, capped at 100.
 Gemini receives the list; Groq and local Whisper receive whole terms within 224 UTF-8 bytes
-through `prompt` and `initial_prompt`. OpenRouter speech has no hint parameter.
+through `prompt` and `initial_prompt`, and OpenRouter the same text in `prompt`. Cohere takes no hint.
 Setup exposes vocabulary on Speech and a dedicated Polish page. These are recognition hints,
 not deterministic substitutions.
 

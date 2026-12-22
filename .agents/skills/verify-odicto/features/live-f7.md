@@ -8,6 +8,8 @@ to finalize and insert once.
 - Interim captions in the HUD while speaking.
 - Stop waits up to ~2.5 s for the authoritative final; a final or draft skips batch STT.
 - Outside terminals the final text stays on the clipboard.
+- With Cohere as the engine, captions come from this computer. They are captions only: at stop the
+  whole recording makes the text, so the inserted text can differ from the last caption.
 
 ## How to get to it (user POV)
 

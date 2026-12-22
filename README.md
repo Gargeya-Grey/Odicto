@@ -129,7 +129,8 @@ On **Home**, follow the permission prompts and select **Start Odicto**. Local Wh
 without an API key. For local dictation, Odicto downloads the selected model on first start
 if it is missing.
 Change the microphone, vocabulary, Polish settings or hotkeys as needed. Add a provider key
-for the cloud features you choose.
+for the cloud features you choose. If you speak more than one language, list them on **Speech**
+under **Languages** (for example "English, Hindi"), so your text stays in those languages.
 
 Closing Setup shuts down its web server. Dictation is a separate background app.
 
@@ -166,6 +167,10 @@ Raw and live dictation keep their original wording until you explicitly request 
 
 In **AI**, leave **Longest answer** blank or enter **0** to use
 the provider's limit. Reasoning effort controls how much the model thinks.
+
+To change the speech engine without opening Setup, click the Odicto icon near the clock (on a
+Mac, in the menu bar) and open **Speech engine**. It lists the engines that can run now: each cloud
+service with a saved key, and each speech model on this computer. The next dictation uses your choice.
 
 Add names, brands and technical terms to your personal vocabulary on **Speech**
 to supply spelling hints to transcription and Polish.
@@ -277,7 +282,8 @@ input is sent; normal browser/editor clipboard insertion preserves Unicode.
 ## Privacy
 
 Odicto has no telemetry. Local Whisper runs on your computer; its weights download
-from Hugging Face. Cloud speech and AI requests go to the providers you select.
+from Hugging Face. Cloud speech and AI requests go to the providers you select. When a cloud speech
+service fails or is slow, Odicto sends the recording to another cloud service whose key you saved.
 Keys stay in your local settings. Raw dictation does not require a cloud key.
 Subtitles on this computer keep the recording and its text on your computer. With a cloud engine, only
 the audio track is sent, to the provider you chose. Odicto deletes its temporary copy when the job ends.
