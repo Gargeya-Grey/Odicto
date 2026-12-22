@@ -36,6 +36,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QAction,
+    QActionGroup,
     QColor,
     QCursor,
     QFont,
@@ -339,11 +340,19 @@ ERROR_STATUS_LABELS = {
     "nothing_to_recover": "Nothing to bring back",
 }
 ERROR_STATUSES = ("error", "init_error", "preflight") + tuple(ERROR_STATUS_LABELS)
+# News of the tray's speech engine switch. It comes between two dictations, and
+# app.last_notice_detail holds its words ("Loading Cohere", "Speech · Gemini").
+ENGINE_STATES = {
+    "engine_loading": GuiState.BOOTING,
+    "engine_switched": GuiState.SUCCESS,
+    "engine_failed": GuiState.ERROR,
+}
 # Notices whose label app.last_notice_detail may replace with provider names.
 DETAIL_NOTICES = frozenset({
     "stt_rate_limited", "stt_key_rejected", "stt_failover",
     "ai_rate_limited", "ai_key_rejected", "ai_failover", "ai_kept_selection",
     "polish_rate_limited", "polish_key_rejected", "speech_kept", "speech_ready",
+    *ENGINE_STATES,
 })
 _NOTICE_DETAIL_MAX = 40
 
@@ -440,6 +449,8 @@ def status_label(state: GuiState, use_llm: bool = False, last_status: Optional[s
     ``detail`` is the init/preflight reason code; ``notice_detail`` is the
     provider text for a DETAIL_NOTICES status (app.last_notice_detail).
     """
+    if state == ENGINE_STATES.get(last_status):
+        return notice_detail_label(last_status, notice_detail) or "Speech engine"
     if state == GuiState.BOOTING:
         return "Starting"
     if state == GuiState.RECORDING:
@@ -699,7 +710,7 @@ class DictationIndicator(QWidget):
 
     # ------------------------------------------------------------------ window
     def _setup_tray(self) -> None:
-        """Tray/status menu: recent dictations, the log, Setup and Quit.
+        """Tray/status menu: recent dictations, the speech engine, the log, Setup and Quit.
 
         Optional: if the system has no tray (some Linux desktops), the HUD-only
         behaviour is unchanged. Recent texts come from app memory only.
@@ -714,8 +725,15 @@ class DictationIndicator(QWidget):
         self._tray = QSystemTrayIcon(icon, self)
         self._tray_menu = self._build_tray_menu()
         self._tray.setContextMenu(self._tray_menu)
+        self._tray.activated.connect(self._on_tray_click)
         self._refresh_tray()
         self._tray.show()
+
+    def _on_tray_click(self, reason) -> None:
+        """A normal click opens the menu too. macOS does that itself."""
+        if reason == QSystemTrayIcon.ActivationReason.Trigger and sys.platform != "darwin":
+            self._tray_menu.popup(QCursor.pos())
+            self._tray_menu.activateWindow()  # or a click elsewhere leaves it open
 
     def _build_tray_menu(self) -> QMenu:
         menu = QMenu()
@@ -727,6 +745,10 @@ class DictationIndicator(QWidget):
         menu.addMenu(self._recent_menu)
 
         menu.addSeparator()
+        self._engine_menu = QMenu("Speech engine", menu)
+        self._engine_group = QActionGroup(self._engine_menu)  # one of them has the mark
+        menu.addMenu(self._engine_menu)
+
         open_log = QAction("Open log", self)
         open_log.triggered.connect(self._open_log)
         menu.addAction(open_log)
@@ -760,12 +782,13 @@ class DictationIndicator(QWidget):
             return ""
 
     def _refresh_tray(self) -> None:
-        """Tooltip and recent list, read again each time the menu opens."""
+        """Tooltip, recent list and speech engines, read again each time the menu opens."""
         if self._tray is not None:
             self._tray.setToolTip(tray_tooltip(self._active_mic_name()))
         menu = getattr(self, "_recent_menu", None)
         if menu is None:
             return
+        self._refresh_engines()
         entries = self._recent_entries()
         kept = self._kept_speech_count() > 0  # audio kept for a retry is history too
         self._copy_last_action.setEnabled(bool(entries))
@@ -785,6 +808,29 @@ class DictationIndicator(QWidget):
             clear = QAction("Clear history", menu)
             clear.triggered.connect(self._clear_recent)
             menu.addAction(clear)
+
+    def _refresh_engines(self) -> None:
+        """The speech engines that can run now, with the mark on the one that does."""
+        menu = self._engine_menu
+        read = getattr(self.app, "speech_engines", None)
+        try:
+            engines = read() if callable(read) else []
+        except Exception as e:
+            print(f"Warning: could not list the speech engines: {type(e).__name__}", flush=True)
+            engines = []
+        menu.clear()
+        menu.setEnabled(bool(engines))
+        for engine in engines:
+            action = QAction(engine["label"], menu)
+            action.setCheckable(True)
+            action.setChecked(engine["running"])
+            action.triggered.connect(lambda _=False, name=engine["id"]: self.app.use_speech_engine(name))
+            self._engine_group.addAction(action)
+            menu.addAction(action)
+        menu.addSeparator()
+        more = QAction("Add an engine in Setup…", menu)
+        more.triggered.connect(self._open_setup_page)
+        menu.addAction(more)
 
     def _retry_kept_speech(self) -> None:
         retry = getattr(self.app, "retry_kept_speech_now", None)
@@ -1158,7 +1204,7 @@ class DictationIndicator(QWidget):
 
             last_status = getattr(self.app, "last_status", None)
             if getattr(self.app, "state", None) == AppState.IDLE and last_status in (
-                "success",) + ERROR_STATUSES and last_status != "init_error":
+                "success", *ENGINE_STATES) + ERROR_STATUSES and last_status != "init_error":
                 self.app.last_status = None
         except Exception:
             pass
@@ -1193,6 +1239,8 @@ class DictationIndicator(QWidget):
             came_from_processing = prev_app_state == AppState.PROCESSING
             if not ready and last_status is None:
                 target = GuiState.BOOTING
+            elif last_status in ENGINE_STATES:
+                target = ENGINE_STATES[last_status]
             elif last_status in SUCCESS_STATUSES and came_from_processing:
                 target = GuiState.SUCCESS
             elif last_status in ERROR_STATUSES:
@@ -1212,7 +1260,9 @@ class DictationIndicator(QWidget):
             print(f"[HUD] sync skipped; unrecognized state={app_state!r}", flush=True)
             return
 
-        if target != self.gui_state or app_state != prev_app_state:
+        if last_status == "engine_switched":
+            self._refresh_tray()  # the tooltip names the engine
+        if target != self.gui_state or app_state != prev_app_state or last_status in ENGINE_STATES:
             self._transition_to(target)
         else:
             self._sync_geometry()

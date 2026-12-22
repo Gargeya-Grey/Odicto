@@ -13,6 +13,8 @@ A user can download a model, cancel a download, and delete a model. Subtitles ca
 - `lm-cancel` Cancel ends that process. A part-way file stays and shows "Partly downloaded".
 - `lm-delete` Delete asks first ("Deleting frees <n> MB." plus the dictation warning when it applies), then deletes
   through the family. A model a Subtitles job or a download uses is refused.
+- Cohere as the speech engine shows its own section above ("Cohere Transcribe 2 Nano") with the same Download button;
+  its engine row says "Not downloaded" until the model is there. A dictation never downloads it.
 
 ## How to get to it (user POV)
 

@@ -238,12 +238,12 @@ class TestCloudSpeechFailover(_Base):
         # The opt-in local backup; tests/test_words_never_lost.py covers the default.
         self.stack.enter_context(patch.object(Config, "LOCAL_SPEECH_BACKUP", True))
 
-    def _run(self, primary, backups=None, keys=("GROQ_API_KEY",)):
+    def _run(self, primary, backups=None, keys=("GROQ_API_KEY",), app=None):
         for key in keys:
             self.stack.enter_context(patch.object(Config, key, "synthetic-key"))
         self.stack.enter_context(patch.object(
             transcriber, "build_cloud_transcriber", side_effect=lambda name: backups[name]))
-        app = app_fixture()
+        app = app or app_fixture()
         app.transcriber = primary
         app.process_and_paste(np.zeros(RATE, dtype=np.float32), False)
         return app
@@ -258,6 +258,42 @@ class TestCloudSpeechFailover(_Base):
         self.assertEqual(status_label(GuiState.SUCCESS, last_status=app.last_status,
                                       notice_detail=app.last_notice_detail), "Groq limit · used Gemini")
         app.transcriber.local_fallback.assert_not_called()
+
+    def _slow(self, name, words, release):
+        engine = _engine(name)
+        engine.transcribe = lambda audio, **_: (release.wait(10), words)[1]
+        return engine
+
+    def test_a_slow_engine_gets_help_and_the_pill_says_so(self):
+        release = threading.Event()
+        self.addCleanup(release.set)
+        self.stack.enter_context(patch.object(transcriber, "SLOW_SECONDS", 0.05))
+        app = self._run(self._slow("gemini", "late words", release), {"groq": _engine("groq", result="groq words")},
+                        keys=("GROQ_API_KEY", "GEMINI_API_KEY"))
+        self.paste.assert_called_once_with("groq words")
+        self.assertEqual((app.last_status, app.last_notice_detail), ("stt_failover", "Gemini slow · used Groq"))
+        release.set()
+        self.paste.assert_called_once_with("groq words")  # the late text goes nowhere
+
+    def test_an_engine_that_was_skipped_after_a_failure_is_not_called_a_limit(self):
+        provider_health.provider_health().record_failure("stt", "groq", provider_health.ProviderError("transient"))
+        app = self._run(_engine("groq", result="groq words"), {"gemini": _engine("gemini", result="gemini words")},
+                        keys=("GROQ_API_KEY", "GEMINI_API_KEY"))
+        self.assertEqual(app.transcriber.calls, [])
+        self.assertEqual(app.last_notice_detail, "Groq paused · used Gemini")
+
+    def test_a_cancelled_dictation_never_reaches_a_second_engine(self):
+        release, helper = threading.Event(), _engine("groq", result="groq words")
+        self.addCleanup(release.set)
+        self.stack.enter_context(patch.object(transcriber, "SLOW_SECONDS", 0.4))
+        app, slow = app_fixture(), self._slow("gemini", "late words", release)
+        answer = slow.transcribe
+        slow.transcribe = lambda audio, **kwargs: (app._cycle.cancel.set(), answer(audio))[1]
+        self._run(slow, {"groq": helper}, keys=("GROQ_API_KEY", "GEMINI_API_KEY"), app=app)
+        self.assertEqual(app.last_status, "cancelled")
+        threading.Event().wait(0.6)  # past the moment when the helper would be asked
+        self.assertEqual(helper.calls, [])
+        self.paste.assert_not_called()
 
     def test_every_cloud_limit_falls_back_to_whisper_with_a_notice(self):
         backup = _engine("gemini", error=_HTTPError(429))
@@ -504,7 +540,7 @@ class TestTray(_QtCase):
     def test_menu_has_the_new_actions_and_keeps_setup_and_quit(self):
         _, hud = self._hud([])
         texts = [a.text() for a in hud._tray_menu.actions() if not a.isSeparator()]
-        self.assertEqual(texts, ["Copy last dictation", "Recent dictations", "Open log",
+        self.assertEqual(texts, ["Copy last dictation", "Recent dictations", "Speech engine", "Open log",
                                  "Setup…", "Quit Odicto"])
         hud._refresh_tray()
         self.assertFalse(hud._copy_last_action.isEnabled())

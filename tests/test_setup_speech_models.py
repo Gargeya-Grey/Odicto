@@ -158,6 +158,17 @@ class TestEnginesRoute(SpeechModelRouteTests):
         conn.close()
 
 
+class TestStatusRoute(SpeechModelRouteTests):
+    def test_the_status_names_the_saved_speech_engine(self):
+        # The tray writes it while Setup is open.
+        for saved, name in (({}, "whisper"), ({"STT_PROVIDER": "Groq"}, "groq"), ({"STT_PROVIDER": "cohere"}, "cohere")):
+            self.saved_env = saved
+            conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
+            conn.request("GET", "/status")
+            self.assertEqual(json.loads(conn.getresponse().read())["speech_engine"], name)
+            conn.close()
+
+
 class TestLocalModelsRoute(SpeechModelRouteTests):
     def test_the_list_has_every_model_with_its_text_and_totals(self):
         self.family.complete.add("fake-1")
@@ -176,6 +187,10 @@ class TestLocalModelsRoute(SpeechModelRouteTests):
         self.assertEqual(reply["job"]["state"], "idle")
         self.assertGreaterEqual(reply["bytes_on_disk"], 5_000_000)
         self.assertGreaterEqual(reply["downloaded"], 1)
+
+    def test_the_list_names_the_engine_that_waits_for_a_model(self):
+        _, reply = self.post("/local-models")
+        self.assertEqual({m["id"] for m in reply["models"] if m["engine"]}, {"cohere-nano"})
 
     def test_a_download_starts_one_child_and_a_second_waits(self):
         status, reply = self.post("/local-models/download", {"model": "fake-1"})

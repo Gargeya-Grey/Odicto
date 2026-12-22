@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 from paths import ROOT, DATA_ROOT
 from theme import PRESETS as THEME_PRESETS, parse_theme
 import gemini_models
+import spoken_languages
 
 # Load environment variables from .env file (override system env vars so the
 # project's .env takes precedence over Windows user/system environment).
@@ -155,7 +156,7 @@ ENV_DEFAULTS: dict[str, str] = {
     "LIVE_STT_PROVIDER": "auto",
     "GEMINI_TRANSCRIBE_MODEL": gemini_models.TRANSCRIBE_MODEL,
     "GEMINI_TRANSCRIBE_LIVE_MODEL": gemini_models.TRANSCRIBE_LIVE_MODEL,
-    "GEMINI_TRANSCRIBE_MODE": "smart",
+    "GEMINI_TRANSCRIBE_MODE": "verbatim",
     "GEMINI_TRANSCRIBE_LANGUAGE": "",
     "GEMINI_TRANSCRIBE_VOCABULARY": "",
     # true = local Whisper runs when every cloud speech service fails. false keeps the
@@ -478,7 +479,7 @@ def parse_hold_hotkey(hotkey: str) -> Tuple[Tuple[str, ...], str]:
 # Speech backends. ``auto`` on STT_PROVIDER still means Gemini when a Gemini
 # key is saved, otherwise local Whisper. ``auto`` on LIVE_STT_PROVIDER means
 # "the same backend STT_PROVIDER resolved to".
-STT_PROVIDER_NAMES = ("whisper", "gemini", "groq", "openrouter", "auto")
+STT_PROVIDER_NAMES = ("whisper", "cohere", "gemini", "groq", "openrouter", "auto")
 
 
 def normalize_stt_provider(raw: str, default: str = "whisper") -> str:
@@ -496,9 +497,14 @@ def normalize_stt_provider(raw: str, default: str = "whisper") -> str:
         return "openrouter"
     if value in ("whisper", "local", "faster_whisper"):
         return "whisper"
-    if value == "auto":
-        return "auto"
+    if value in ("cohere", "auto"):
+        return value
     return default if default in STT_PROVIDER_NAMES else "whisper"
+
+
+def normalize_transcribe_mode(raw: str) -> Literal["smart", "verbatim"]:
+    """``smart`` rewrites what was said, so only a saved ``smart`` gives it. Anything else keeps every word."""
+    return "smart" if (raw or "").strip().lower() in ("smart", "on", "true", "1") else "verbatim"
 
 
 def validate_hotkey_pair(hotkey: str, ai_hotkey: str = "") -> None:
@@ -570,11 +576,12 @@ class Config:
     WHISPER_DEVICE: str = _default_env("WHISPER_DEVICE")
     # Silero VAD before decode. Off by default: hold-to-talk clips are already
     # bounded, and VAD adds latency plus a risk of clipping the first syllable.
-    # Forced on for recordings >= 8s in transcriber.py, or set WHISPER_VAD=true.
+    # Forced on for recordings >= 8s that are not whispered, in transcriber.py,
+    # or set WHISPER_VAD=true.
     WHISPER_VAD: bool = _env_bool("WHISPER_VAD", _def("WHISPER_VAD"))
 
     # Speech-to-text backend. Independent of LLM_PROVIDER.
-    # whisper | gemini | groq | openrouter | auto
+    # whisper | cohere | gemini | groq | openrouter | auto
     # auto = Gemini when GEMINI_API_KEY is set, otherwise local Whisper.
     # The resolved backend and its model are used for raw dictation and AI mode.
     STT_PROVIDER: str = normalize_stt_provider(
@@ -586,9 +593,8 @@ class Config:
     )
     GEMINI_TRANSCRIBE_MODEL: str = _gemini_speech_model("GEMINI_TRANSCRIBE_MODEL")
     GEMINI_TRANSCRIBE_LIVE_MODEL: str = _gemini_speech_model("GEMINI_TRANSCRIBE_LIVE_MODEL")
-    _raw_stt_mode = _default_env("GEMINI_TRANSCRIBE_MODE").strip().lower()
-    GEMINI_TRANSCRIBE_MODE: Literal["smart", "verbatim"] = (  # type: ignore
-        "verbatim" if _raw_stt_mode in ("verbatim", "off", "false", "0") else "smart"
+    GEMINI_TRANSCRIBE_MODE: Literal["smart", "verbatim"] = normalize_transcribe_mode(
+        _default_env("GEMINI_TRANSCRIBE_MODE")
     )
     GEMINI_TRANSCRIBE_LANGUAGE: str = _default_env("GEMINI_TRANSCRIBE_LANGUAGE").strip()
     GEMINI_TRANSCRIBE_VOCABULARY: str = _default_env("GEMINI_TRANSCRIBE_VOCABULARY").strip()
@@ -930,23 +936,21 @@ class Config:
             return bool(cls.GROQ_API_KEY.strip())
         if provider == "openrouter":
             return bool(cls.OPENROUTER_API_KEY.strip())
-        return provider in ("whisper", "cohere")
+        if provider == "cohere":
+            from cohere_onnx import cohere_weights_cached
+
+            return cohere_weights_cached()  # its model is 722 MB: Setup fetches it, a dictation never does
+        return provider == "whisper"
 
     @classmethod
     def effective_stt_provider(cls) -> str:
         """Speech backend for raw dictation and AI mode.
 
-        ``auto`` is Gemini when a Gemini key is saved, otherwise Whisper.
-        An explicit cloud choice with no key falls back to Whisper.
+        ``auto`` is Gemini when a Gemini key is saved, otherwise Whisper. A choice that cannot run
+        (a cloud service without a key, Cohere without its model on this computer) gives way to Whisper.
         """
-        chosen = cls.STT_PROVIDER
-        if chosen == "auto":
-            return "gemini" if cls.stt_has_credentials("gemini") else "whisper"
-        if chosen in ("whisper", "cohere"):
-            return chosen
-        if cls.stt_has_credentials(chosen):
-            return chosen
-        return "whisper"
+        chosen = "gemini" if cls.STT_PROVIDER == "auto" else cls.STT_PROVIDER
+        return chosen if cls.stt_has_credentials(chosen) else "whisper"
 
     @classmethod
     def live_key_rejected_stt_provider(cls) -> str:
@@ -967,16 +971,14 @@ class Config:
 
         ``auto`` follows ``effective_stt_provider`` so one setting covers
         raw dictation, AI mode, and the live tap. An explicit live value
-        still overrides, and a cloud choice with no key falls back to Whisper.
+        still overrides. A cloud service without a key follows the speech provider too. Cohere
+        without its model gives way to local Whisper: who chose an engine on this computer has
+        not agreed to send the recording anywhere.
         """
         chosen = cls.LIVE_STT_PROVIDER
-        if chosen == "auto":
-            return cls.effective_stt_provider()
-        if chosen in ("whisper", "cohere"):
-            return chosen
         if cls.stt_has_credentials(chosen):
             return chosen
-        return "whisper"
+        return "whisper" if chosen == "cohere" else cls.effective_stt_provider()
 
     @classmethod
     def stt_model_label(cls, provider: str = "") -> str:
@@ -993,40 +995,37 @@ class Config:
         return f"Whisper {cls.WHISPER_MODEL_SIZE}".strip()
 
     @classmethod
+    def _language_words(cls) -> list:
+        """The listed languages as typed. A word that is no language is left out; Setup points at it."""
+        raw = (cls.GEMINI_TRANSCRIBE_LANGUAGE or "").replace(";", ",")
+        words = [word.strip() for word in raw.split(",")]
+        return [word for word in words if spoken_languages.code_of(word) or spoken_languages.is_code(word)]
+
+    @classmethod
+    def listed_languages(cls) -> list:
+        """Whisper's codes of the listed languages. "" stands for one that only Gemini knows."""
+        return list(dict.fromkeys(spoken_languages.code_of(word) for word in cls._language_words()))
+
+    @classmethod
     def stt_language_hint(cls) -> str:
-        """ISO-639-1 hint shared by cloud speech backends. Empty = auto."""
-        codes = cls.gemini_transcribe_language_codes()
-        if not codes:
-            return ""
-        primary = codes[0].split("-", 1)[0].strip().lower()
-        if primary.isalpha() and 2 <= len(primary) <= 3:
-            return primary
-        return ""
+        """The one listed language, for every speech engine. Empty = detect: none or several are listed."""
+        codes = cls.listed_languages()
+        return codes[0] if len(codes) == 1 else ""
 
     @classmethod
     def gemini_transcribe_mode(cls) -> Literal["smart", "verbatim"]:
-        """Smart (cleaned dictation) or verbatim (literal).
+        """Verbatim (every word) or smart (rewritten: words can go, and spoken commands are followed).
 
         Applies wherever the resolved speech backend is Gemini (raw, AI, and
-        the live tap). Groq and OpenRouter transcribe the audio as-is.
+        the live tap). Every other engine writes what it hears.
         """
-        mode = (cls.GEMINI_TRANSCRIBE_MODE or "smart").strip().lower()
-        return "verbatim" if mode == "verbatim" else "smart"
+        return normalize_transcribe_mode(cls.GEMINI_TRANSCRIBE_MODE)
 
     @classmethod
     def gemini_transcribe_language_codes(cls) -> list:
-        """BCP-47 hints for Gemini STT. Empty list → automatic detection."""
-        raw = (cls.GEMINI_TRANSCRIBE_LANGUAGE or "").strip()
-        if not raw:
-            return []
-        codes = []
-        seen = set()
-        for tok in raw.replace(";", ",").split(","):
-            code = tok.strip()
-            if code and code not in seen:
-                seen.add(code)
-                codes.append(code)
-        return codes
+        """BCP-47 hints for Gemini STT. Empty list = automatic detection, also when Gemini lists no locale for one."""
+        locales = [spoken_languages.gemini_locale(word) for word in cls._language_words()]
+        return list(dict.fromkeys(locales)) if all(locales) else []
 
     @staticmethod
     def validate_polish_hotkey(value, *reserved):
@@ -1559,15 +1558,10 @@ class Config:
         if cls.GEMINI_MAX_OUTPUT_TOKENS < 0:
             raise ValueError(f"GEMINI_MAX_OUTPUT_TOKENS must be >= 0, got {cls.GEMINI_MAX_OUTPUT_TOKENS}")
         if cls.STT_PROVIDER not in STT_PROVIDER_NAMES:
-            raise ValueError(
-                "STT_PROVIDER must be whisper|gemini|groq|openrouter|auto, "
-                f"got {cls.STT_PROVIDER!r}"
-            )
+            raise ValueError(f"STT_PROVIDER must be {'|'.join(STT_PROVIDER_NAMES)}, got {cls.STT_PROVIDER!r}")
         if cls.LIVE_STT_PROVIDER not in STT_PROVIDER_NAMES:
             raise ValueError(
-                "LIVE_STT_PROVIDER must be whisper|gemini|groq|openrouter|auto, "
-                f"got {cls.LIVE_STT_PROVIDER!r}"
-            )
+                f"LIVE_STT_PROVIDER must be {'|'.join(STT_PROVIDER_NAMES)}, got {cls.LIVE_STT_PROVIDER!r}")
         if cls.GEMINI_TRANSCRIBE_MODE not in ("smart", "verbatim"):
             raise ValueError(
                 f"GEMINI_TRANSCRIBE_MODE must be smart|verbatim, got {cls.GEMINI_TRANSCRIBE_MODE!r}"
@@ -1584,6 +1578,9 @@ class Config:
                     "Speech-to-text will fall back to local Whisper until a key is set.",
                     flush=True,
                 )
+        if "cohere" in (cls.STT_PROVIDER, cls.LIVE_STT_PROVIDER) and not cls.stt_has_credentials("cohere"):
+            print("Warning: the Cohere speech model is not on this computer. Local Whisper is used until you "
+                  "download it in Setup, under Speech.", flush=True)
 
         if cls.SAMPLE_RATE != 16000:
             raise ValueError(f"SAMPLE_RATE must be 16000 for the in-memory speech pipeline, got {cls.SAMPLE_RATE}")

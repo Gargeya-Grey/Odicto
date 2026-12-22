@@ -25,15 +25,25 @@ COHERE_REQUIRED_FILES: Tuple[str, ...] = (
     "vocab.txt",
 )
 SAMPLE_RATE = 16000
-CHUNK_SECONDS = 28.0
+CHUNK_SECONDS = 28.0  # the most the model hears at once
+CUT_SECONDS = 3.0  # a longer recording is cut at the quietest moment this near to 25 s
+
+
+def cohere_folder(repo_id: str = COHERE_NANO_REPO) -> Path:
+    """The model's folder in the local Hugging Face cache. Raises when it is not there: this never downloads."""
+    from huggingface_hub import snapshot_download
+
+    return Path(snapshot_download(repo_id, local_files_only=True))
 
 
 def cohere_weights_cached(repo_id: str = COHERE_NANO_REPO) -> bool:
     """True when every required ONNX file is already in the local Hugging Face cache."""
     try:
-        from huggingface_hub import snapshot_download
+        from huggingface_hub import constants
 
-        folder = Path(snapshot_download(repo_id, local_files_only=True))
+        if not Path(constants.HF_HUB_CACHE, "models--" + repo_id.replace("/", "--")).is_dir():
+            return False  # the tray menu asks too: the look below loads 13 MB
+        folder = cohere_folder(repo_id)
         return all((folder / name).is_file() for name in COHERE_REQUIRED_FILES)
     except Exception:
         return False
@@ -117,12 +127,17 @@ class CohereOnnxModel:
                 return ""
             out_ids.append(nxt)
             cur = np.array([[nxt]], dtype=np.int64)
-        pieces = [
-            self._id_to_piece.get(i, "")
-            for i in out_ids
-            if not self._id_to_piece.get(i, "").startswith("<|")
-        ]
-        return "".join(pieces).replace("\u2581", " ").strip()
+        return self._text_of(out_ids)
+
+    def _text_of(self, ids: List[int]) -> str:
+        """Pieces to text, without the marks. A letter with no piece of its own comes as its UTF-8 bytes."""
+        out = bytearray()
+        for piece in (self._id_to_piece.get(i, "") for i in ids):
+            if piece.startswith("<0x"):
+                out.append(int(piece[3:5], 16))
+            elif not piece.startswith("<|") and piece not in ("<unk>", "<pad>"):
+                out += piece.encode("utf-8")
+        return out.decode("utf-8", "ignore").replace("\u2581", " ").strip()
 
     def transcribe(
         self,
@@ -132,18 +147,26 @@ class CohereOnnxModel:
         clean: bool = True,
         max_tokens: int = 384,
     ) -> str:
-        """Transcribe mono 16 kHz float32 audio. Splits clips longer than 28 s."""
+        """Transcribe mono 16 kHz float32 audio.
+
+        A clip longer than 28 s is cut in a pause, and no window is a short rest: the model
+        invents a word for 100 ms of sound and refuses 5 ms.
+        """
         arr = np.asarray(audio, dtype=np.float32)
         if arr.ndim > 1:
             arr = arr.mean(axis=1, dtype=np.float32)
         arr = arr.reshape(-1)
-        if arr.size == 0 or not np.any(arr):
+        if arr.size < SAMPLE_RATE // 10 or not np.any(arr):
             return ""
-        chunk_samples = int(CHUNK_SECONDS * SAMPLE_RATE)
+        windows = [(0, arr.size)]
+        if arr.size > CHUNK_SECONDS * SAMPLE_RATE:
+            from speech_engines import plan_parts
+
+            windows = plan_parts(arr, CHUNK_SECONDS - CUT_SECONDS, CUT_SECONDS)
         parts: List[str] = []
         with self._lock:
-            for start in range(0, arr.size, chunk_samples):
-                text = self._decode_chunk(arr[start : start + chunk_samples], language, clean, max_tokens)
+            for start, end in windows:
+                text = self._decode_chunk(arr[start:end], language, clean, max_tokens)
                 if text:
                     parts.append(text)
         return " ".join(parts).strip()

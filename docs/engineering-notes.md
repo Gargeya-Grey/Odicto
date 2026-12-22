@@ -857,25 +857,27 @@ block 1024. Every figure below is a measurement on that one machine.
   Spanish clip came back fully in Spanish once. Single-language clips (Hindi, Hinglish, Tamil,
   Spanish) kept their language and script.
 - **Fix.** With no language hint, `CloudTranscriber` cuts a Groq clip at pauses of 0.45 s or more
-  (`app/speech_pieces.py`: frame energy, no VAD model, at most 4 pieces of 2.5 s or more). The quiet
+  (`app/speech_pieces.py`: frame energy, at most 4 pieces of 2.5 s or more; since v1.14.0 each piece
+  also holds at least 2 s of voice, see "Words nobody said"). The quiet
   floor is the quietest 0.2 s window that holds no digital silence, so one short pause in a long,
   even clip still counts. Exact zeros inside the clip (a noise-gated microphone) are a pause; zeros
   at either edge (padding) never form a cut. It
   sends the whole clip and the pieces in parallel with `verbose_json`, which names the detected
   language. When every piece hears the whole clip's language, the whole clip's text is used, so
   a single-language dictation is unchanged. When a piece hears another language, the pieces are
-  joined in order.
+  joined in order. Hindi and Urdu count as one language here since v1.14.0.
 - **Rejected: pieces alone.** A cut at a comma pause adds a sentence break ("next week. Because").
   The whole clip keeps the best punctuation, so it stays the default answer.
 - **Rejected: a fixed language or a multilingual prompt.** `language=hi` wrote Spanish in
   Devanagari. A mixed-script prompt helped English and Hindi and mangled Spanish.
-- **Failures.** One rule for empty text: a piece counts only with non-empty text (it holds sound,
-  so empty is a miss); an empty whole clip means no speech and stays empty. Pieces get one fixed
+- **Failures.** One rule for an answer without words: it is a miss, for a piece and for the whole
+  clip, because every piece holds a voice (since v1.14.0; before, an empty whole clip meant no
+  speech, and the words of the pieces were dropped). Pieces get one fixed
   grace period after the whole clip answers or fails: 1.5 s, never past `STT_DEADLINE_SECONDS`
-  less 0.5 s (the stage deadline is never shorter). A piece that fails, is late, is empty or names
+  less 0.5 s (the stage deadline is never shorter). A piece that fails, is late, has no words or names
   no language leaves the whole clip's text, and the first piece that cannot be used ends the wait.
-  A failed whole clip uses the pieces only when every piece has text inside the grace period; its
-  failure still goes to provider health, so a rate limit keeps its cooldown. When both
+  The pieces stand in for a whole clip without text only when every piece has words inside the grace
+  period; its failure still goes to provider health, so a rate limit keeps its cooldown. When both
   fail, the existing failover and local fallback run with their time intact. Rejected: passing the
   stage deadline into the transcriber; it touches the pipeline, failover and about 8 test files to
   close a gap only a Groq answer slower than about 19 s opens. The whole clip waits only on the
@@ -888,8 +890,8 @@ block 1024. Every figure below is a measurement on that one machine.
   the clip is one request and the log says so. Any split upload that hits a rate limit, the whole
   clip or a piece, even one that answers too late to be used, pauses splitting for its Retry-After
   (45 s without one); the whole clip's own result still feeds provider health.
-  Clips under 5 s, clips with no clear pause, and clips with `GEMINI_TRANSCRIBE_LANGUAGE` set stay
-  one request.
+  Clips under 5 s, clips with no clear pause, and clips with exactly one listed language
+  (`GEMINI_TRANSCRIBE_LANGUAGE`) stay one request.
 - **Limit.** A switch with no pause of 0.45 s stays in one piece and keeps the old behaviour.
   Intra-sentence Hinglish already works in one piece (Whisper detects Hindi and keeps the English
   words in Latin script).
@@ -898,8 +900,9 @@ block 1024. Every figure below is a measurement on that one machine.
   - A lead-in quieter than the room but above digital silence (for example -80 dBFS) sets the quiet
     floor low and can hide a later pause; the clip then stays whole. No real capture has shown it
     yet. Measure lead-ins on real microphones before the floor rule changes.
-  - A piece that holds only a cough or a click comes back empty, and an empty piece stops the split
-    (an empty piece is a miss, because treating it as silence dropped real words in round 1).
+  - Closed in v1.14.0: a piece that holds only a cough or a click. This note expected an empty
+    answer for it. Measured, Whisper wrote a phrase in another language instead, and that phrase won
+    ("Words nobody said").
   - A stalled whole clip waits for its HTTP timeout even when every piece has answered, and the
     grace period counts from the request deadline, not from what is left of the stage deadline.
     The cost is a fallback only when Groq takes about 19 s or more.
@@ -1265,11 +1268,12 @@ Built on top of the verified backend without weakening any privacy, ownership, o
   delivery, and history/consumption commits before `paste_text()` so a cleared item never pastes
   or reappears and a paste failure never loses a transcript. `SpeechKeeper.remaining()` and
   `consume()` enforce the 10-minute lifetime even on claimed items, capping the STT deadline to
-  the remaining lifetime and discarding expired results. A user whose own engine is local
-  Whisper gets it as before; kept audio runs only when Whisper would load unasked. A kept F7
+  the remaining lifetime and discarding expired results. From 1.14.0 a recording is kept
+  whichever engine made no text, a local one too: a Whisper that was slow, broken or still
+  downloading lost the words before. A kept F7
   capture keeps F7's clipboard behaviour (also when recovered through the tray and pasted via
   F9) and tries cloud failover before keeping audio. An empty or punctuation-only answer keeps
-  the audio (`_has_words`). A Setup save keeps a blank `RECOVER_HOTKEY` or `CANCEL_HOTKEY`
+  the audio (`transcriber.has_words`). A Setup save keeps a blank `RECOVER_HOTKEY` or `CANCEL_HOTKEY`
   blank. `effective_recover_hotkey()` checks legacy `AI_MODIFIER` when `AI_HOTKEY` is blank,
   requires a function key when unmodified, and leaves dictation bound if the OS rejects the
   shortcut.
@@ -1399,3 +1403,154 @@ it never drops one they keep.
 Accepted with the review cap reached (round 4): an elevated Setup that refuses closes after
 `ELEVATED_CLOSE_S` even if another of its tabs holds unsaved edits. It only exists when the
 normal-rights launch failed, and its page says why it closes.
+
+## Speech repairs and the engine switch (December, v1.14.0)
+
+The owner reported four things: the end of a sentence is sometimes missing, words appear that nobody said
+("thank you for watching", also in another language), Gemini is sometimes slow, and changing the speech
+engine takes a trip to Setup. Each one was reproduced before anything changed. Whisper was measured on a Mac
+with the weights that Groq names (`whisper-large-v3-turbo`, run by faster-whisper). Slow services were
+stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's check after the release.
+
+### Words nobody said
+
+- **Cause.** Whisper invents a phrase when it must write seconds of room noise, typing or breath. The rule
+  that keeps a language switch made it worse. The noise after the last word became a piece of its own,
+  Whisper wrote a Japanese "thank you for watching" for it, and a piece in another language wins over the
+  whole clip. 23 of the first 25 invented endings came through that rule. `drop_hallucinated_segments` runs
+  only for local Whisper, and Whisper gave such a phrase a "no speech" chance of 0.0, so it would not help.
+- **Fix: one detector, two uses.** `app/voice_detector.py` runs Silero VAD, a 1.2 MB file inside the
+  faster-whisper package, on onnxruntime alone. `cut_after_voice` cuts a recording 1 s after its last voice
+  when more than 2 s follow it. `split_at_pauses` makes a piece only when it holds 2 s of voice.
+- **Every doubt keeps the whole recording:** no detector, an error, no voice found at all, or an ending that may
+  be a whisper.
+- **A whisper is no voice to the detector,** and even less so right after a loud voice, because its state carries
+  over. The first version cut a whispered ending away in 60 % of cases. So the part that would go is read once
+  more, alone. A whisper gives small chances there, with a mean of 0.02 or more over one second. With 73 real
+  whispers (FSD50K) in 36 versions each, 1.2 % still lost words. The price is some noise that stays: a quiet
+  ending was cut in 100 % of cases, typing in 71 %, breathing in 50 %, coughing in none.
+- **Local Whisper had the same fault before.** faster-whisper's own voice filter runs from 8 s on, and only 11 %
+  of the words in a whispered dictation arrived. `only_whispered` now switches it off when a recording holds
+  less than 1 s of voice and may be a whisper: 59 % arrive with `tiny.en`, 61 % with `base`. None of 138 normal
+  dictations of that length lost the filter. Subtitles still filters every file.
+- **Measured.** With at most 3 s after the last word, 0 of 424 recordings got an invented ending. With 3.5 to
+  6 s, 75 of 348 did, and none of those 75 after the fix. All 36 real "Thank you" endings stayed. In 140
+  dictations with real voices, 39 words in 30 dictations stood after the real end, now 8 words in 5.
+- **Why these numbers.** A chance of 0.3 in two windows in a row missed 1 of 512 short words that were cut out
+  of fluent speech (0.5 missed 11) and none of 136 words said alone. The detector can stop 0.6 s before a soft
+  last sound ends, so 1 s is kept. With 1 s of voice Whisper named a wrong language for 29 of 80 real Hindi
+  speakers, with 2 s for 8. It costs 7 to 10 MB of memory and about 1.8 ms per second of audio.
+- **Rejected.** A list of phrases to delete: people do end a mail with "Thank you". A filter on Whisper's own
+  certainty: it moved the language-switch figures by about 0.4 points. A guard against repeated phrases: 2 of
+  140 dictations looped, and in both the first answer was nonsense too. For the whisper: a rule on loudness
+  (58 % of the noisy endings stayed), a cut behind the last whisper-like second (words lost in 7 to 13 %), and
+  no filter in local Whisper at all (word errors in English from 18.6 % to 24.6 %).
+
+### The end of the last word
+
+- **Cause 1: the stop key.** People press stop while the last word still sounds. Capture ended at the press,
+  so a stop 0.1 to 0.4 s early lost the end of the word every time.
+- **Fix.** `DictationApp._let_the_last_word_end` keeps recording while a voice sounds, in steps of 40 ms and
+  half a second at most. It runs on the hotkey worker, before any lock. The same early stop now loses the end
+  in 1 to 2 % of cases and waits 0.41 to 0.47 s on average. A stop after the voice has ended does not wait.
+- **Cause 2: Gemini Smart.** Google documents that `smart` removes fillers, applies corrections and follows
+  spoken edits. In an earlier live check it wrote 260 of 300 spoken words.
+- **Decision.** `GEMINI_TRANSCRIBE_MODE` is `verbatim` by default, which is also Google's default. A saved
+  `smart` stays: Setup always wrote the value, so the file cannot tell a choice from the old default. The
+  switch in Setup now says that Smart can leave words out.
+
+### Only the languages you speak
+
+- **Cause.** Whisper names the language of a clip before it writes it. It named real Hindi "Urdu" in 26 of 80
+  clips with 2 s of voice, and then wrote the Hindi in Urdu letters.
+- **Fix.** Setup's Speech page has a **Languages** field. It keeps the key `GEMINI_TRANSCRIBE_LANGUAGE`, so old
+  settings work, and takes names, codes or locales. With one language, every engine is told that language. With
+  several, Gemini gets the list, local Whisper takes the most likely listed one, and a cloud Whisper answer in
+  a language that is not listed is asked for once more. The second request runs beside its own clock: 5 s, or 1.5
+  times as long as the first one took, and never past the end of the stage. The first answer stays when the second
+  fails, is late or has no words. (An HTTP timeout limits each step of a request, never the whole. A slow line at
+  70 KB/s lost a good first answer that way.)
+- **Only when it is clear in which language:** the twin of Hindi or Urdu, or the one listed language beside
+  English. With "English, Tamil, Hindi" an answer called Malayalam stays as it is. A language that is forced on
+  other speech gives nonsense, and the first version took the first one in the list.
+- **A wrong hint is worse than none.** Only the large-v3 models have Cantonese. Told "Cantonese", the `base` model
+  wrote "Hello Hello Hello" for every sentence, so those models are told Chinese (`transcriber._model_languages`).
+  Services get Javanese as `jv`, the code in Groq's list (Whisper itself says `jw`).
+- **Nothing that is sent beside the audio ever costs the text.** The language, the vocabulary and the longer answer
+  that names the language are extras. A service that refuses a request with extras (HTTP 400, 404 or 422; 404 is
+  OpenRouter's answer when no host of the model takes one) is asked once more with the audio alone. That holds
+  for Groq, OpenRouter and Gemini, and Gemini keeps the user's mode. Rejected: remembering a refusal, because
+  OpenRouter can use another host for the next request.
+- **`app/spoken_languages.py`** is one table: Whisper's code and name, and the locale Gemini documents. A word
+  that is no language is left out, and Setup points at it. Hindi and Urdu are one spoken language in two
+  alphabets, so neither is a switch from the other.
+- **Measured on the same 140 dictations** (v1.13.0, then this version, then with "English, Hindi" listed): word
+  errors 32.1 %, 32.1 %, 25.7 %; dictations with text in a wrong alphabet 46, 22, 0; requests 516, 464, 510.
+- **Hindi needs the list.** Without it, Hindi that Whisper takes for Urdu comes out in Urdu letters from start to
+  end (10 of 40 dictations), where v1.13.0 mixed both alphabets (22 of 40). Word errors in Hindi are 49.9 %
+  without the list (47.7 % in v1.13.0) and 33.9 % with it.
+
+### A slow speech engine
+
+- **Cause.** The next provider was asked only after an error, so a person waited as long as a slow Gemini took.
+- **Fix.** `transcribe_cloud_with_failover` asks the next provider with a saved key after 3 s without an answer
+  (0.1 s per second of audio for a long recording, 10 s at most). Both keep working and the first text wins.
+  One helper at most: more uploads at once would slow each other down. The pill says `Gemini slow · used Groq`.
+- **Measured with stand-ins.** An engine that needs 1, 4, 8, 14 or 30 s cost 1.0, 4.0, 8.0, 14.0 and 15.4 s.
+  Now it costs 1.0, 3.4, 3.4, 3.4 and 3.4 s.
+- **An answer without words proves nothing.** The other provider keeps working, and its text is used. The recording
+  is thrown away only when no asked provider failed, none heard a word, and `voice_detector.voice_heard` finds no
+  voice in it. Otherwise it is kept for `F9`, for a local engine too. Any voice counts, with no
+  threshold: the detector heard one in all 648 recordings of one short word alone, and in none of 202 recordings
+  of a quiet room, typing, a mouse, breathing or footsteps. It takes most coughs (79 %) and sneezes (83 %) for a
+  voice, so an empty answer after one of those shows "Speech failed". Nothing is lost by that.
+- **One moment ends the whole stage** (`ends_at`), for the helper, the pieces and a second question about the
+  language. A provider that is asked late has less than its own deadline left, and before this rule a good first
+  answer could be lost while Odicto waited for a second one.
+- **Being slow is no failure.** The slow provider is not put on a cooldown, and its late answer or error still
+  reaches `provider_health`.
+- **Privacy.** The rule is unchanged: a recording goes only to providers whose key the user saved. The README
+  now says that a slow or failing service can hand it to the next one.
+
+### Cohere for dictation
+
+- **Found.** `normalize_stt_provider` did not know the word `cohere`, so from v1.12.0 to v1.13.0 dictation read
+  that choice as Whisper. Once it ran, four more faults showed: F7 could lose the words, a recording just over
+  28 s failed or gained a word, a letter without a piece of its own came out as a code such as `<0xE2>`, and the
+  page promised 0.9 GB of memory.
+- **The model is fetched in Setup only.** A dictation never downloads 722 MB. Without the model the choice gives
+  way to Whisper, for `F7` too, and the start prints a warning. A choice of "on this computer" never becomes a
+  request to a service. The first `F7` with Whisper can find its model still missing; the recording is then kept,
+  and `F9` waits for the download that already runs (`DictationApp._live_build`).
+- **A long recording is cut at a quiet moment** near 25 s (`speech_engines.plan_parts`), never at exactly 28 s.
+- **Always word for word.** The Smart switch belongs to Gemini, so its saved value no longer changes Cohere.
+- **F7 captions of a local engine are captions only.** The whole recording makes the text at stop. A caption can
+  hold words for a cough, and a slow computer falls behind the speech.
+- **Memory is about 2 GB while it runs** (1.9 to 2.2 GB on a Mac with onnxruntime 1.23). No session option
+  lowered it. It is released after 10 idle minutes.
+- **Measured.** 3.5 % word errors in English, 2.9 % in long recordings, no invented word in 48 noisy endings,
+  about 50 times faster than the speech on this Mac. Hindi comes out as nonsense, as its row in Setup warns.
+
+### The speech engine switch in the tray
+
+- **Shape.** The tray menu has a **Speech engine** submenu with one row for each engine that can run now (a saved
+  key, or a model on this computer), a mark at the running one, and "Add an engine in Setup…". The rules live in
+  `DictationApp.speech_engines` and `use_speech_engine`; the menu only draws them.
+- **The result equals a restart, without one.** The switch always builds a new engine with the function that a
+  start uses (`_build_speech_engine`) and saves the one key with `setup_web.set_env_key`. Speech kept for `F9`
+  and the AI memory survive.
+- **Never in the middle of a dictation.** The old engine serves until the new one is loaded and Odicto is idle.
+  The last click wins. When the new one does not start, the old one stays and the pill says so.
+- **F7 follows when `LIVE_STT_PROVIDER=auto`.** An explicit live engine is not touched.
+- **Light checks.** The menu opens on the screen's own thread, so it looks for a model's files on the disk and
+  loads no speech library (`whisper_on_disk`, `cohere_weights_cached`).
+- **Two processes write `.env` now,** Setup and the running app. Two that saved at once lost or failed a save in
+  7 of 10 runs, and a switch in the tray could put back an old file without the key that Setup had just saved.
+  One lock (`setup_web._one_env_writer`, the file `.env.lock`) is held from the read to the replacement, so
+  every save starts from the result of the one before it. After that, 0 of 10 runs lost anything. A replace that
+  Windows refuses while the other process reads is tried again for 0.8 s.
+- **Save sends the engine only when it was chosen on the page.** The page asks for the saved engine every 4 s, and
+  a browser slows that down for a page in the background. A Save in between put back the engine from before.
+- **A normal click opens the menu** on Windows and Linux. Before, only a right click did (macOS opens it by itself).
+- **Rejected.** One more global shortcut (one more key to learn and to clash). A switch that restarts Odicto (it
+  loses the kept speech and takes seconds). Rows for engines without a key (a choice that would fail).

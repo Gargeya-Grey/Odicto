@@ -153,24 +153,31 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # label reverted, every state reproduced its old golden.
 # 2026-12-10: merged with v1.12.2 (Gemini Transcribe 1 label); every state is the union of both changes.
 # 2026-12-10, setup review fixes: the consent question names a custom address, the Reset dialog keeps focus, one model name, the spoken Windows key, the Home key line. Every state changed by those lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'd242f6ca57e7eb827aa638aa6dab572dbdea678f7c09694a334c82dd7c4511de',
- 'admin_unavailable': '4ff5f63a5d25b0721d0eb0dc14e624dffb573f0f1ff980fe53c524ae6aab77d5',
- 'fresh_empty_env': '277ec05c044dbeecb60a1ee537c6e952d7fbbfbd9bead7a65dd4a55618acff98',
- 'history_and_custom': 'b63ce6cacfd9d806f8db4de6c0c0445532018a6afeef1a37515910016b37d61c',
- 'hotkey_short': '5b677403b9589e578a1c608209de224a064a8b8b9adbe8a8ca12595a335fc820',
- 'msg_err': '327de2a4ba668eb09a7583d09a5dc93a2958f337ac308c764cc31db2c5098d50',
- 'msg_neutral': 'b30abc69d0ae2ba547997b85b02df519a1d1d1af5e85c2b0c77c309297d204ba',
- 'msg_ok': 'a3ec7a57b2ebbc893c40b88a0c4094602a5b89030520f9bc1343c92a469ec72e',
- 'polish_enabled': 'b0f3a39f9d379df3005ef15f21a1e92236bafa5a737355dbf6261bf8cb534b0a',
- 'prompt_from_file': '9c9a5b4e863c8951de9942a36de6128b190b93afe567190501cf8b528a31cbfc',
- 'prompt_from_inline_env': '702ddd126ec1a6cb6e2f2f0c525e3a6c637f7efee5104aeee4d5c8245c21abd1',
- 'provider_gemini': '1a05b46908401945afcadc6793a5b214ccad80711a63caf1a820db74eb0fbc25',
- 'provider_groq': '5cdb3e3622493f976c5b36895ebd2934f919c9fee7b9b74a0a937bbd265cc725',
- 'provider_meta': 'f897a1eb641e0cc243dc56d3b2eae7b2725795dceaa9070ccb540e60f51588b6',
- 'provider_none': '277ec05c044dbeecb60a1ee537c6e952d7fbbfbd9bead7a65dd4a55618acff98',
- 'provider_ollama': '700105d13d2056786b8820baf7690f8c1d5e676dbbc35fd33845d83c5409a38c',
- 'provider_openrouter': '9ef82bee994652ddd8031727b229e9bf6162d5d7e02373a703bc2a2d0a4a0bb2',
- 'stt_gemini': '23101333ffb496ded71a34b328d854847106c7abc92b256a172b33135d3b8919'}
+# 2026-12-22, speech (v1.14.0): what each engine is good at, a Languages section for every engine that names an unknown
+# word, plain words for Smart mode, a Cohere section with its model row, and a page that follows the engine that the tray
+# saved. Every state changed by the same 257 lines. Every state but stt_gemini also changed by Smart mode's new default, off.
+# 2026-12-22, speech review (v1.14.0): the Languages note and the Bring back speech note say only what is true for every
+# engine. Every state changed by those two lines only.
+# 2026-12-22, second speech review (v1.14.0): Save sends the speech engine only when it was chosen on the page. Every state
+# changed by the same five script lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'a36d68d8871d9db6c4422e80dad045e0c73b661c19a118eda559c9b0305d3e4e',
+ 'admin_unavailable': '9cd10569813baf6f9e9aa568ddb525e7641abe681be28483719d68ab1d854d6b',
+ 'fresh_empty_env': '20630e399a6f17f15e06b0d72d9e3adabebf6a5b12a74c211b6bcf8a5d3d7ffe',
+ 'history_and_custom': '68b7c6d2f1f4336446251013be5b8554cfa2f63ba2a76cdb4282c9838c8785ea',
+ 'hotkey_short': '791c6c1d27f9081c26f944b73927f574cf34a2dd512d1faab40cbc3df52bff25',
+ 'msg_err': '42894a4dec24ea3750f5e6c68e9afbb78da17e1d7ffad65d0e4a56406ac548f3',
+ 'msg_neutral': 'c14ca29cf2a6e8cd80fc1e06f099a3f2eff07353074fd2aa20e423c770ba7a5b',
+ 'msg_ok': '99f05cb0c18d5eee010f22d15f7cac683c223eabd672bec3614768054bd9c5ae',
+ 'polish_enabled': 'ea2917f95dd72d2a80c50ecb2e74a15bb7dff95809051d718ec22417b0a03890',
+ 'prompt_from_file': '17785d0fc80c61c9d19915b7bcee03ff4b81e3cca0aa6c27880945a8aed1c808',
+ 'prompt_from_inline_env': '7d23fee4e6322c31c84398aaa053df46f8c22bc3377efcc3250a96b645735188',
+ 'provider_gemini': 'b66295aaf7e507d52309177168489693be401ffc447e51dd64d6329f89158edc',
+ 'provider_groq': '6f736ef3442e24f2742ee02cafd7fc19b6db95a20006a47afc8de6e475d2a8ed',
+ 'provider_meta': 'c8711f636753ed019cad726a31a256bda713bafd1fb58dc496376071fa94f44f',
+ 'provider_none': '20630e399a6f17f15e06b0d72d9e3adabebf6a5b12a74c211b6bcf8a5d3d7ffe',
+ 'provider_ollama': '5a277761b36f2ef9d79d4b636725ae65a810aa19e5122fbc630023d01f80b350',
+ 'provider_openrouter': '0cf73222b3ca4bf6342b8d535203d5871b42668befc0030b211561d4bb7b9df8',
+ 'stt_gemini': 'a9cc51d0fac326a2cc3c5269e1275d82f4fd584de9d37fa57906e1ecfc5f0d92'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

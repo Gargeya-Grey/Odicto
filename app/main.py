@@ -1,4 +1,5 @@
 import contextlib
+import gc
 import os
 
 # numpy's bundled OpenBLAS sizes one worker and one large memory pool per CPU
@@ -203,11 +204,15 @@ from transcriber import (
     build_cloud_transcriber,
     cloud_transcriber_name,
     configured_cloud_stt_fallbacks,
+    engine_name,
+    has_words,
     transcribe_cloud_with_failover,
+    whisper_on_disk,
 )
 from provider_health import provider_display_name
 from refiner import TextRefiner
 from speech_recovery import KEEP_SECONDS as SPEECH_KEEP_SECONDS, SpeechKeeper
+import voice_detector
 from typer import (
     delivery_callback,
     flush_pending_restore,
@@ -241,6 +246,14 @@ STT_DEADLINE_PER_AUDIO_S = 0.25
 STT_DEADLINE_CAP_S = 180.0
 LONG_AUDIO_S = 20.0
 
+# People press stop while the last word still sounds. The recording then waits for its end,
+# in steps of 40 ms and half a second at most.
+VOICE_END_STEP_S = 0.04
+VOICE_END_STEPS = 12
+
+# The HUD pill leaves after 1.5 s at most (indicator._transition_to).
+PILL_SECONDS = 1.6
+
 _LIMIT_KINDS = ("rate_limit", "quota")
 
 
@@ -258,13 +271,31 @@ def audio_duration_seconds(audio) -> float:
 
 
 def _keeps_failed_speech() -> bool:
-    """Failed speech is kept for a retry unless a local engine is the user's own choice."""
-    return not Config.LOCAL_SPEECH_BACKUP and Config.effective_stt_provider() not in ("whisper", "cohere")
+    """Failed cloud speech is kept for a retry, unless local Whisper is the user's own choice and makes the text."""
+    return not Config.LOCAL_SPEECH_BACKUP and Config.effective_stt_provider() != "whisper"
 
 
-def _has_words(text: str) -> bool:
-    """A transcript worth pasting: at least one letter or digit, in any script."""
-    return any(c.isalnum() for c in text or "")
+def _build_speech_engine(provider: str):
+    """The engine for raw dictation and AI mode. Whisper loads its model here, Cohere on ``load``."""
+    if provider == "gemini":
+        return GeminiTranscriber()
+    if provider in ("groq", "openrouter"):
+        return CloudTranscriber(provider)
+    if provider == "cohere":
+        return CohereTranscriber(idle_release=True)
+    return WhisperTranscriber(idle_release=True)
+
+
+def _speech_engine_names() -> dict:
+    """Every speech engine as the tray shows it: Setup's name, and a hint for the choice."""
+    english = ", English only" if Config.WHISPER_MODEL_SIZE.endswith(".en") else ""
+    return {
+        "groq": ("Groq Whisper", "very fast"),
+        "gemini": ("Gemini Transcribe", "for mixed languages"),
+        "openrouter": ("OpenRouter", Config.OPENROUTER_STT_MODEL.rsplit("/", 1)[-1]),
+        "cohere": ("Cohere Transcribe 2 Nano", "on this computer, 14 languages"),
+        "whisper": ("Whisper", f"on this computer{english}"),
+    }
 
 
 def effective_stt_deadline(audio) -> float:
@@ -289,9 +320,13 @@ def _text_attr(obj, name: str) -> str:
     return value if isinstance(value, str) else ""
 
 
+# Why the chosen speech provider did not serve. "cooldown": it failed a moment ago and was skipped.
+_STT_FAILOVER_REASONS = {"rate_limit": "limit", "quota": "limit", "slow": "slow", "cooldown": "paused"}
+
+
 def stt_failover_detail(primary: str, used: str, error_kind: Optional[str]) -> str:
     """HUD text for a capture another cloud speech provider served."""
-    reason = "limit" if error_kind in _LIMIT_KINDS + ("cooldown",) else "down"
+    reason = _STT_FAILOVER_REASONS.get(error_kind, "down")
     return f"{provider_display_name(primary)} {reason} · used {provider_display_name(used)}"
 
 
@@ -578,6 +613,10 @@ class DictationApp:
         # shows Done then while the clipboard restore wait still runs.
         self.paste_delivered: bool = False
         self._speech_backends = {}
+        self._live_build = threading.Lock()
+        # The tray's speech engine switch: one at a time, and the last click wins.
+        self._engine_switch = threading.Lock()
+        self._wanted_engine: str = ""
         self._live_epoch: int = 0
 
         # Processing cycle (cancel / deadline token) and capture bookkeeping.
@@ -790,18 +829,22 @@ class DictationApp:
         self._notify_ui()
 
     def _live_backend(self, provider: Optional[str] = None):
-        """Return (and cache) the transcriber object for F7 batch fallback."""
+        """Return (and cache) the transcriber object for F7 batch fallback.
+
+        Whisper can download its model here. A retry waits for that one instead of starting another.
+        """
         provider = provider or Config.effective_live_stt_provider()
         if provider == Config.effective_stt_provider():
             return self.transcriber
-        backend = self._speech_backends.get(provider)
-        if backend is None:
-            backend = (GeminiTranscriber() if provider == "gemini" else
-                       CloudTranscriber(provider) if provider in ("groq", "openrouter") else
-                       CohereTranscriber(idle_release=True) if provider == "cohere" else
-                       WhisperTranscriber())
-            self._speech_backends[provider] = backend
-        return backend
+        with self._live_build:
+            backend = self._speech_backends.get(provider)
+            if backend is None:
+                backend = (GeminiTranscriber() if provider == "gemini" else
+                           CloudTranscriber(provider) if provider in ("groq", "openrouter") else
+                           CohereTranscriber(idle_release=True) if provider == "cohere" else
+                           WhisperTranscriber())
+                self._speech_backends[provider] = backend
+            return backend
 
     def _live_transcribe(self, audio, allow_local_fallback: bool = True) -> str:
         return self._live_backend().transcribe(
@@ -814,6 +857,75 @@ class DictationApp:
             if provider != Config.effective_stt_provider():
                 return self._speech_backends.get(provider)
         return self.transcriber
+
+    # ------------------------------------------------------ speech engine switch
+    def speech_engines(self) -> list:
+        """The engines that can make the next text, for the tray. Empty while Odicto starts."""
+        if not self.ready:
+            return []
+        running = engine_name(self.transcriber)
+        return [{"id": provider, "label": f"{name}  ·  {hint}", "running": provider == running}
+                for provider, (name, hint) in _speech_engine_names().items()
+                if provider == running or (whisper_on_disk(Config.WHISPER_MODEL_SIZE) if provider == "whisper"
+                                           else Config.stt_has_credentials(provider))]
+
+    def use_speech_engine(self, provider: str) -> None:
+        """Tray: ``provider`` makes the text from the next dictation on, and after a restart too."""
+        self._wanted_engine = provider
+        threading.Thread(target=self._switch_engine, args=(provider,), daemon=True,
+                         name="odicto-engine-switch").start()
+
+    def _switch_engine(self, provider: str) -> None:
+        """The old engine serves until the new one is loaded and no dictation runs. It stays when that fails."""
+        name = _speech_engine_names()[provider][0].split()[0]
+        with self._engine_switch:
+            if self._wanted_engine != provider:
+                return  # a later click
+            if engine_name(self.transcriber) == provider:
+                Config.STT_PROVIDER = provider  # Whisper can stand in for an engine that cannot run
+                self._save_speech_engine(provider, name)
+                return
+            if provider not in CLOUD_STT_PROVIDERS:
+                self._show_idle_status("engine_loading", f"Loading {name}")
+            try:
+                engine = _build_speech_engine(provider)
+                if provider == "cohere":
+                    engine.load()
+            except Exception as error:
+                from http_clients import error_summary
+                print(f"!!! {name} did not start: {error_summary(error)}", file=sys.stderr, flush=True)
+                self._show_idle_status("engine_failed", f"{name} did not start")
+                return
+            unused = [engine]
+            while self._wanted_engine == provider and not self._closing.is_set():
+                with self.state_lock:
+                    if self.state == AppState.IDLE:
+                        unused = [self.transcriber, self._speech_backends.pop(provider, None)]
+                        self.transcriber, Config.STT_PROVIDER = engine, provider
+                        break
+                self._closing.wait(0.1)
+            if self.transcriber is engine:
+                self._save_speech_engine(provider, name)
+            for old in unused:
+                release = getattr(old, "release", None)
+                if callable(release):
+                    release()  # a local model: about 2 GB for Cohere
+            gc.collect()
+
+    def _save_speech_engine(self, provider: str, name: str) -> None:
+        """Keep the tray's choice for the next start, and say which engine works now."""
+        from setup_web import set_env_key
+
+        said = f"Speech · {name}"
+        try:
+            set_env_key("STT_PROVIDER", provider)
+        except Exception as error:
+            print(f"!!! The speech engine is not saved: {type(error).__name__}", file=sys.stderr, flush=True)
+            said = f"{name} · not saved"
+        print(f"Speech engine: {provider} (chosen in the tray)", flush=True)
+        # A dictation that ended just now has its own words on the pill first.
+        self._closing.wait(max(0.0, self._last_cycle_end + PILL_SECONDS - time.monotonic()))
+        self._show_idle_status("engine_switched", said)
 
     def _transcribe_for_pipeline(self, audio, use_llm: bool,
                                  allow_local_fallback: bool = True) -> str:
@@ -1032,15 +1144,7 @@ class DictationApp:
         if self.transcriber is None:
             self._init_stage = "speech"
             try:
-                provider = Config.effective_stt_provider()
-                if provider == "gemini":
-                    self.transcriber = GeminiTranscriber()
-                elif provider in ("groq", "openrouter"):
-                    self.transcriber = CloudTranscriber(provider)
-                elif provider == "cohere":
-                    self.transcriber = CohereTranscriber(idle_release=True)
-                else:
-                    self.transcriber = WhisperTranscriber(idle_release=True)
+                self.transcriber = _build_speech_engine(Config.effective_stt_provider())
             except Exception as e:
                 print(f"!!! Speech engine init error: {e}", file=sys.stderr)
                 return "speech"
@@ -1083,6 +1187,8 @@ class DictationApp:
 
         ``speech=False`` (F8 polish) warms only the AI connection.
         """
+        if speech and getattr(self, "_runtime_enabled", False):
+            voice_detector.prewarm()
         targets = [self.transcriber] if speech else []
         if use_llm:
             targets.append(getattr(self, "refiner", None))
@@ -1626,8 +1732,21 @@ class DictationApp:
             )
             print(f"\n>>> Recording ({mode_str})... ({hint})")
 
+    def _let_the_last_word_end(self, live: bool) -> None:
+        """Keep recording while a voice still sounds. Runs on the hotkey worker, before any lock."""
+        if self.recorder is None or self.state != AppState.RECORDING or self.live_active != live:
+            return
+        if (time.monotonic() - self._record_started_at) * 1000.0 < Config.MIN_HOLD_MS:
+            return  # an accidental tap
+        for _ in range(VOICE_END_STEPS):
+            if not voice_detector.speaking_at_end(self.recorder.newest_audio(1.0), Config.SAMPLE_RATE):
+                return
+            if self._closing.wait(VOICE_END_STEP_S):
+                return
+
     def on_release(self, event: object = None) -> None:
         """Handler triggered when the hotkey is physically released."""
+        self._let_the_last_word_end(live=False)
         with self.state_lock:
             if self.state == AppState.PROCESSING:
                 print(
@@ -1714,6 +1833,7 @@ class DictationApp:
         """Preview in the HUD; insert once after the second tap finalizes capture."""
         if not self.ready or self.recorder is None:
             return
+        self._let_the_last_word_end(live=True)
         with self.state_lock:
             if self.state == AppState.PROCESSING:
                 return
@@ -1743,7 +1863,8 @@ class DictationApp:
                         session.start()
                     elif live_provider == "cohere":
                         session = LocalLiveSession(
-                            transcribe_fn=self._live_backend("cohere").transcribe,
+                            transcribe_fn=lambda *args, **kwargs: self._live_backend("cohere").transcribe(
+                                *args, **kwargs),
                             on_interim=lambda text: self._on_live_interim(text, epoch),
                             on_final=lambda text: self._on_live_final(text, epoch),
                             on_error=lambda rejected: self._on_live_error(rejected, epoch),
@@ -1811,9 +1932,12 @@ class DictationApp:
                     self.last_status = "empty"
                 self._finish_cycle()
                 return
-            # A final/draft from this one Live call avoids a second STT request.
+            # A final/draft from this one Live call avoids a second STT request. The captions of a
+            # local engine are only captions: the whole recording makes the text.
             incomplete = session is not None and getattr(session, "needs_batch_fallback", False) is True
-            transcript = "" if incomplete else (final or self.live_preview or "").strip()
+            captions_only = getattr(session, "captions_only", False) is True
+            heard = next((text for text in (final, self.live_preview) if has_words(text)), "")
+            transcript = "" if incomplete or captions_only else heard.strip()
             if incomplete:
                 print("Live audio delivery incomplete; transcribing the full recording.")
             rejected = session is not None and getattr(session, "auth_rejected", False) is True
@@ -2195,7 +2319,11 @@ class DictationApp:
                     return
             if cycle.cancel.is_set():
                 raise _Abort("cancelled")
-            if not _has_words(raw_text):
+            if not has_words(raw_text):
+                if voice_detector.voice_heard(audio_source, Config.SAMPLE_RATE):
+                    # A service can answer without a word though somebody spoke.
+                    print("!!! No words came back, but a voice is in the recording.", file=sys.stderr, flush=True)
+                    self._keep_failed_speech(audio_source, cycle, live)
                 print(">>> Empty transcription. Paste cancelled.")
                 self.last_status = "empty"
                 return
@@ -2455,8 +2583,8 @@ class DictationApp:
 
         The deadline is effective_stt_deadline(): STT_DEADLINE_SECONDS, longer for long
         audio (capped by ``max_deadline`` when retrying kept audio near expiry). A cloud
-        transcriber runs through transcribe_cloud_with_failover, so a refused or failing
-        provider hands the audio to another keyed cloud provider.
+        transcriber runs through transcribe_cloud_with_failover, so a refused, failing or
+        slow provider gets help from another keyed cloud provider.
 
         The pipeline owns the one local-Whisper fallback: cloud transcribers are
         called with allow_local_fallback=False, so a cloud request that fails or
@@ -2464,6 +2592,7 @@ class DictationApp:
         run. A cloud failure or timeout gets one local retry under a second
         deadline, and the HUD says why.
         """
+        audio_source = voice_detector.cut_after_voice(audio_source, Config.SAMPLE_RATE)
         seconds = effective_stt_deadline(audio_source)
         if max_deadline is not None:
             seconds = max(0.05, min(seconds, max_deadline))
@@ -2498,7 +2627,8 @@ class DictationApp:
         def _call_live():
             backend = self._live_backend(Config.effective_live_stt_provider())
             if cloud_transcriber_name(backend) in CLOUD_STT_PROVIDERS:
-                return transcribe_cloud_with_failover(backend, audio_source, deadline_s=seconds)
+                return transcribe_cloud_with_failover(
+                    backend, audio_source, deadline_s=seconds, cancel=cycle.cancel)
             return self._live_transcribe(audio_source, allow_local_fallback=False), None
 
         failover = not skip_cloud and (
@@ -2508,7 +2638,7 @@ class DictationApp:
             primary = _call_live
         elif failover:
             primary = lambda: transcribe_cloud_with_failover(  # noqa: E731
-                engine, audio_source, deadline_s=seconds)
+                engine, audio_source, deadline_s=seconds, cancel=cycle.cancel)
         else:
             primary = lambda: self._transcribe_for_pipeline(  # noqa: E731
                 audio_source, use_llm, allow_local_fallback=False)
@@ -2532,15 +2662,24 @@ class DictationApp:
                 return text, "", None
         provider = (Config.effective_live_stt_provider() if live else
                     Config.effective_stt_provider())
-        if provider != "whisper" and _keeps_failed_speech():
-            # A cloud user never gets a local model unasked: keep the audio for F9 / tray retry.
+        backend = self._speech_backend(live)
+        if engine_name(backend) == "cohere":
+            provider = "cohere"  # the config names Whisper as soon as Setup has deleted the model
+        fallback = getattr(backend, "local_fallback", None)
+        from http_clients import error_summary
+
+        def _keep(name: str) -> None:
+            if outcome == "skipped":
+                why = skip_reason
+            elif outcome == "done" and stage.error is None:
+                why = "no words"
+            else:
+                why = error_summary(stage.error or TimeoutError())
+            print(f"!!! No text from {name} ({why}).", file=sys.stderr, flush=True)
             self._keep_failed_speech(audio_source, cycle, captured_live)
-        fallback = getattr(self._speech_backend(live), "local_fallback", None)
-        if provider == "whisper" or not callable(fallback):
-            if outcome == "done":
-                raise stage.error
-            print(f"!!! Speech-to-text timed out after {seconds:g}s.", file=sys.stderr, flush=True)
-            raise _Abort("stt_timeout")
+
+        if provider == "whisper" or not callable(fallback) or _keeps_failed_speech():
+            _keep(provider)  # a cloud user never gets a local model unasked
         detail: Optional[str] = None
         if outcome == "skipped":
             print(f"{provider} STT skipped ({skip_reason}); using local Whisper", flush=True)
@@ -2550,7 +2689,6 @@ class DictationApp:
                 notice = ""
         elif outcome == "done":
             error = stage.error
-            from http_clients import error_summary
             print(f"{provider} STT fallback to Whisper ({error_summary(error)})", flush=True)
             if isinstance(error, CloudSttFailed):
                 notice, detail = cloud_stt_failure_notice(error)
@@ -2562,10 +2700,9 @@ class DictationApp:
             notice = "stt_fallback"
         outcome, stage = self._run_stage(lambda: fallback(audio_source), seconds, cycle,
                                          "odicto-stt-local")
-        if outcome == "done":
-            return stage.result(), notice, detail
-        print(f"!!! Local Whisper also timed out after {seconds:g}s.", file=sys.stderr, flush=True)
-        raise _Abort("stt_timeout")
+        if outcome == "done" and stage.error is None and has_words(stage.value):
+            return stage.value, notice, detail
+        _keep("local Whisper")
 
     # ------------------------------------------------------------ kept speech
     def _keeper(self) -> SpeechKeeper:
@@ -2590,7 +2727,7 @@ class DictationApp:
         return f"Text ready · {key} to paste" if key else "Text ready · see tray"
 
     def _keep_failed_speech(self, audio, cycle: _Cycle, live: bool) -> None:
-        """Every speech service failed and no local backup was chosen: keep the audio in RAM.
+        """No engine that may run made text: keep the audio in RAM.
 
         Always raises: _Abort("speech_kept"), _Abort("nothing_to_recover") if a retried item
         expired or was cleared, or _Abort("stt_timeout") with no audio to keep.
@@ -2622,17 +2759,19 @@ class DictationApp:
             audio = item.audio
             if remaining <= 0 or audio is None:
                 return
-            name = (Config.effective_live_stt_provider() if item.live
-                    else cloud_transcriber_name(self.transcriber))
-            if name not in CLOUD_STT_PROVIDERS:
-                return
+            engine = self._live_backend() if item.live else self.transcriber
+            name = Config.effective_live_stt_provider() if item.live else cloud_transcriber_name(engine)
             seconds = max(0.05, min(effective_stt_deadline(audio), remaining))
-            stage = _Stage(lambda: transcribe_cloud_with_failover(
-                build_cloud_transcriber(name), audio, deadline_s=seconds), "odicto-speech-retry")
+            if name in CLOUD_STT_PROVIDERS:
+                ask = lambda: transcribe_cloud_with_failover(  # noqa: E731
+                    build_cloud_transcriber(name), audio, deadline_s=seconds)[0]
+            else:
+                ask = lambda: engine.transcribe(audio)  # noqa: E731
+            stage = _Stage(ask, "odicto-speech-retry")
             try:
                 if not stage.done.wait(seconds):
                     raise TimeoutError(f"no answer in {seconds:g}s")
-                text = (stage.result()[0] or "").strip()
+                text = (stage.result() or "").strip()
             except Exception as error:
                 from http_clients import error_summary
                 print(f"Speech retry failed ({error_summary(error)})", flush=True)
@@ -2641,7 +2780,7 @@ class DictationApp:
                 if keeper.remaining(item, time.monotonic()) > 0:
                     self._show_idle_status("speech_kept", self._kept_label())
                 return
-            if not _has_words(text):
+            if not has_words(text):
                 print("Speech retry failed (empty answer)", flush=True)
                 keeper.release(item, time.monotonic())
                 released = True

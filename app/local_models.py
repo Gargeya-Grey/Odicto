@@ -103,6 +103,7 @@ class ModelState:
     memory_note: str
     delete_warning: str
     languages: Optional[Tuple[str, ...]]  # None: any language
+    engine: str = ""  # the dictation engine that cannot run without this model
 
 
 def _env_text(env: dict, key: str) -> str:
@@ -151,6 +152,8 @@ class FasterWhisperFamily:
     id = "faster-whisper"
     label = "Whisper"
     supports_prompt = True
+    #: Set when a dictation engine is this one model. Whisper picks among many, and fetches the picked one itself.
+    dictation_engine = ""
     #: A test swaps in a fake ``WhisperModel`` here. Production leaves it None and imports the real one.
     model_factory: Optional[Callable] = None
 
@@ -277,7 +280,14 @@ class FasterWhisperFamily:
         return _env_text(env, "WHISPER_MODEL_SIZE")
 
     def used_by_dictation(self, model: LocalModel, env: dict) -> bool:
-        return bool(model.spec) and model.spec == self._dictation_size(env)
+        if not model.spec or model.spec != self._dictation_size(env):
+            return False
+        from cohere_onnx import cohere_weights_cached
+        from config import normalize_stt_provider
+
+        only_cohere = (normalize_stt_provider(_env_text(env, "STT_PROVIDER")) == "cohere"
+                       and normalize_stt_provider(_env_text(env, "LIVE_STT_PROVIDER"), "auto") in ("cohere", "auto"))
+        return not (only_cohere and cohere_weights_cached())
 
     @staticmethod
     def _dictation_is_local(env: dict) -> bool:
@@ -372,6 +382,7 @@ class CohereOnnxFamily(FasterWhisperFamily):
     id = "cohere-onnx"
     label = "Cohere"
     supports_prompt = False
+    dictation_engine = "cohere"
 
     def available(self) -> Tuple[bool, str]:
         try:
@@ -415,12 +426,14 @@ class CohereOnnxFamily(FasterWhisperFamily):
 
     def memory_note(self, model: LocalModel, env: dict) -> str:
         if self.used_by_dictation(model, env):
-            return "About 0.9 GB of memory on the processor; released after 10 idle minutes."
+            return "About 2 GB of memory while it runs; released after 10 idle minutes."
         return "Loaded only while transcribing a file."
 
     def delete_warning(self, model: LocalModel, env: dict) -> str:
+        if _env_text(env, "STT_PROVIDER").lower() == "cohere":
+            return "Dictation uses this model. Choose another speech engine first, or your next dictation fails."
         if self.used_by_dictation(model, env):
-            return "Dictation is using Cohere Transcribe 2 Nano. Odicto will download it again on your next capture."
+            return "Live dictation uses this model. Without it, Whisper on this computer takes over."
         return ""
 
     def transcribe(self, model: LocalModel, samples, language: str,
@@ -461,7 +474,7 @@ LOCAL_MODELS: Tuple[LocalModel, ...] = (
                "Best local accuracy. Slow on the processor."),
     LocalModel("cohere-nano", "cohere-onnx", "Cohere Transcribe 2 Nano",
                "AugmentedHearing/cohere-transcribe-2.0-nano-onnx", 722 * MB,
-               "Fast local ONNX (14 languages; no Hindi/Tamil)."),
+               "Fast. 14 languages, not Hindi or Tamil."),
 )
 FAMILIES: Dict[str, object] = {
     "faster-whisper": FasterWhisperFamily(),
@@ -504,7 +517,8 @@ def inventory(env: dict) -> List[ModelState]:
         out.append(ModelState(
             model, getattr(family, "label", model.family), ok, reason, disk.downloaded, disk.bytes_on_disk,
             family.used_by_dictation(model, env), family.memory_note(model, env),
-            family.delete_warning(model, env), tuple(sorted(languages)) if languages is not None else None))
+            family.delete_warning(model, env), tuple(sorted(languages)) if languages is not None else None,
+            getattr(family, "dictation_engine", "")))
     return out
 
 

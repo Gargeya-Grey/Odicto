@@ -12,6 +12,8 @@ import numpy as np
 from config import Config
 import speech_pieces
 import transcriber
+import voice_detector
+from tests.voice_sounds import room, typing, voice
 
 RATE = 16000
 
@@ -99,6 +101,44 @@ class TestSplitAtPauses(unittest.TestCase):
         self.assertEqual(speech_pieces.split_at_pauses(np.zeros(10, dtype=np.float32), 0), [(0, 10)])
 
 
+class TestEveryPieceHoldsAVoice(unittest.TestCase):
+    """Whisper writes "Thank you for watching" for a piece of noise and guesses the language of one short word."""
+
+    def _split(self, audio):
+        return speech_pieces.split_at_pauses(audio, RATE, voice_detector.voice_meter(audio, RATE))
+
+    def test_noise_is_never_a_piece_of_its_own(self):
+        said, typed, hush = voice(4.0), typing(3.0), room(0.8)
+        scenes = {
+            "at the end": ([said, hush, typed], 1),
+            "at the start": ([typed, hush, said], 1),
+            "in the middle": ([said, hush, typed, hush, said], 2),
+        }
+        for name, (parts, expected) in scenes.items():
+            with self.subTest(name):
+                audio = np.concatenate(parts)
+                self.assertGreater(len(speech_pieces.split_at_pauses(audio, RATE)), expected, "the scene tempts a cut")
+                pieces = self._split(audio)
+                self.assertEqual(len(pieces), expected)
+                self.assertEqual((pieces[0][0], pieces[-1][1]), (0, audio.size))
+
+    def test_one_short_word_is_not_a_piece_of_its_own(self):
+        audio = np.concatenate([voice(4.0), room(3.6), voice(0.4, syllable=0.2), room(0.6)])
+        self.assertEqual(len(speech_pieces.split_at_pauses(audio, RATE)), 2, "the scene tempts a cut")
+        self.assertEqual(self._split(audio), [(0, audio.size)])
+
+    def test_two_sentences_are_still_two_pieces(self):
+        audio = np.concatenate([voice(3.0), room(1.0), voice(3.0, pitch=190)])
+        pieces = self._split(audio)
+        self.assertEqual(len(pieces), 2)
+        self.assertAlmostEqual(pieces[0][1] / RATE, 3.5, delta=0.1)
+
+    def test_a_speaker_the_detector_cannot_hear_is_split_as_before(self):
+        audio = _clip(("s", 3.0), ("p", 1.0), ("s", 3.0))  # tones, not a voice
+        self.assertEqual(self._split(audio), speech_pieces.split_at_pauses(audio, RATE))
+        self.assertEqual(len(self._split(audio)), 2)
+
+
 class TestJoinPieces(unittest.TestCase):
     def test_joins_with_one_space_and_skips_empty_pieces(self):
         self.assertEqual(speech_pieces.join_pieces([" Okay, ready. ", "", "लेकिन रुको।", None, "Y luego."]),
@@ -154,7 +194,7 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         transcriber._split_budget.reset()
         self.addCleanup(transcriber._split_budget.reset)
 
-    def _run(self, replies, kind="groq", language="", allow_local_fallback=True):
+    def _run(self, replies, kind="groq", language="", allow_local_fallback=True, stage_seconds=None):
         fake = _FakeGroq(self.audio.size, replies)
         backend = transcriber.CloudTranscriber(kind)
         backend._endpoint = lambda: ("https://example.invalid/transcribe", "synthetic-key", "whisper-large-v3-turbo")
@@ -163,7 +203,11 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         ), patch.object(Config, "GEMINI_TRANSCRIBE_LANGUAGE", language), patch.object(
             Config, "GEMINI_TRANSCRIBE_VOCABULARY", ""
         ), patch.object(backend, "local_fallback", return_value="local text") as local:
-            text = backend.transcribe(self.audio, allow_local_fallback=allow_local_fallback)
+            if stage_seconds:
+                text, _route = transcriber.transcribe_cloud_with_failover(
+                    backend, self.audio, deadline_s=stage_seconds, allow_failover=False)
+            else:
+                text = backend.transcribe(self.audio, allow_local_fallback=allow_local_fallback)
         return text, fake, local
 
     def test_one_language_keeps_the_whole_clip_text(self):
@@ -186,6 +230,12 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
             self.second: {"text": "लेकिन मुझे लगता है कि एक बार और टेस्ट करना चाहिए।", "language": "Hindi"},
         })
         self.assertEqual(text, "So the release is ready. लेकिन मुझे लगता है कि एक बार और टेस्ट करना चाहिए।")
+
+    def test_a_noisy_ending_is_never_sent_alone(self):
+        # Alone, it came back as "Thank you for watching" in Japanese and replaced the good text.
+        self.audio = np.concatenate([voice(4.0), room(0.8), typing(3.0)])
+        text, fake, _local = self._run({"whole": {"text": "I will send it today.", "language": "English"}})
+        self.assertEqual((text, len(fake.bodies)), ("I will send it today.", 1))
 
     def test_failed_whole_clip_uses_the_pieces(self):
         text, _fake, local = self._run({
@@ -294,13 +344,27 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         self.assertEqual(text, "local text")
         local.assert_called_once()
 
-    def test_empty_whole_clip_stays_empty(self):
-        text, _fake, _local = self._run({
-            "whole": {"text": "", "language": "English"},
-            self.first: {"text": "Thank you.", "language": "English"},
-            self.second: {"text": "धन्यवाद", "language": "Hindi"},
-        })
-        self.assertEqual(text, "")
+    def test_the_pieces_replace_a_whole_clip_without_words(self):
+        # Each piece holds 2 s of voice or more, so its words are no invention for noise.
+        for empty in ("", "."):
+            with self.subTest(empty):
+                text, _fake, _local = self._run({
+                    "whole": {"text": empty, "language": "English"},
+                    self.first: {"text": "The first half.", "language": "English"},
+                    self.second: {"text": "धन्यवाद", "language": "Hindi"},
+                })
+                self.assertEqual(text, "The first half. धन्यवाद")
+
+    def test_a_piece_without_words_makes_no_half_text(self):
+        for empty in ("", "..."):
+            with self.subTest(empty):
+                text, _fake, local = self._run({
+                    "whole": {"text": "", "language": "English"},
+                    self.first: {"text": "The first half.", "language": "English"},
+                    self.second: {"text": empty, "language": "English"},
+                })
+                self.assertEqual(text, "")
+                local.assert_not_called()
 
     def test_invalid_piece_ends_the_wait_for_a_hung_piece(self):
         release = threading.Event()
@@ -375,20 +439,23 @@ class TestGroqKeepsSpokenLanguage(unittest.TestCase):
         self.assertFalse(health.is_available("stt", "groq"))
 
     def test_grace_period_stays_inside_the_speech_deadline(self):
-        release = threading.Event()
-        with patch.object(Config, "STT_DEADLINE_SECONDS", 0.7):
-            try:
-                started = time.monotonic()
-                text, _fake, _local = self._run({
-                    "whole": {"text": "whole text", "language": "English"},
-                    self.first: {"text": "one", "language": "English"},
-                    self.second: lambda: release.wait(5) and {"text": "late", "language": "Hindi"},
-                })
-                elapsed = time.monotonic() - started
-            finally:
-                release.set()
-        self.assertEqual(text, "whole text")
-        self.assertLess(elapsed, 0.7)
+        # A helper that starts late has less than the full deadline: the end of the stage counts.
+        for deadline, stage in ((0.7, None), (20.0, 0.7)):
+            release = threading.Event()
+            with self.subTest(stage=stage), patch.object(Config, "STT_DEADLINE_SECONDS", deadline):
+                transcriber._split_budget.reset()
+                try:
+                    started = time.monotonic()
+                    text, _fake, _local = self._run({
+                        "whole": {"text": "whole text", "language": "English"},
+                        self.first: {"text": "one", "language": "English"},
+                        self.second: lambda: release.wait(5) and {"text": "late", "language": "Hindi"},
+                    }, stage_seconds=stage)
+                    elapsed = time.monotonic() - started
+                finally:
+                    release.set()
+                self.assertEqual(text, "whole text")
+                self.assertLess(elapsed, 0.7)
 
     def test_rate_limit_from_any_upload_pauses_splitting(self):
         limited = RuntimeError("HTTP 429 rate limit")

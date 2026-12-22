@@ -172,13 +172,15 @@ supplied it) with:
   chord, so it must never raise. `TYPE_IN_TERMINAL=false` disables the whole
   path; `EXTRA_TERMINAL_APPS` adds a terminal the tables miss. Newlines are
   typed as-is, so a multi-line dictation into a shell runs each line.
-- **STT is independent of `LLM_PROVIDER`:** `STT_PROVIDER=whisper|gemini|groq|openrouter|auto`
+- **STT is independent of `LLM_PROVIDER`:** `STT_PROVIDER=whisper|cohere|gemini|groq|openrouter|auto`
   (default `whisper`). The resolved provider **and model** are used for raw
   dictation and for AI mode. AI mode only adds the LLM on top of that transcript.
-  `LIVE_STT_PROVIDER=auto` follows the same provider. Gemini STT reuses
+  `LIVE_STT_PROVIDER=auto` follows the same provider, and so does a cloud live choice
+  without a key. Cohere without its model gives way to local Whisper, never to a cloud
+  service. Gemini STT reuses
   `GEMINI_API_KEY` and does **not** require `LLM_PROVIDER=gemini`. Groq uses
   `GROQ_API_KEY` and `GROQ_STT_MODEL` (default `whisper-large-v3-turbo`).
-  Whisper decodes one language per window, so with no language hint a Groq clip
+  Whisper decodes one language per window, so unless one language is listed a Groq clip
   that has pauses is also cut at them (`app/speech_pieces.py`) and the pieces
   go in parallel with the whole clip. A piece that hears another language wins
   over the whole clip, which would translate or drop that part
@@ -186,18 +188,43 @@ supplied it) with:
   OpenRouter speech uses `OPENROUTER_API_KEY` and `OPENROUTER_STT_MODEL`
   (default `openai/whisper-large-v3`), separate from the chat model. Grok
   speech models are selected there by slug (for example `x-ai/grok-stt-1.0`).
-  `GEMINI_TRANSCRIBE_MODE=smart|verbatim` applies only when the
-  speech backend is Gemini. `auto` uses Gemini when a Gemini key is saved,
-  otherwise Whisper. A cloud choice with no key uses Whisper. When every cloud
-  speech service fails, `LOCAL_SPEECH_BACKUP=false` (default) keeps the audio in
-  RAM (`app/speech_recovery.py`, at most 5 captures, 10 minutes each) and shows
-  "Speech failed · F9 to retry" (or "see tray" when no recovery key bound). `true` runs local
-  Whisper instead (the old behaviour). `RECOVER_HOTKEY=f9` brings back what you said: it
+  `GEMINI_TRANSCRIBE_MODE=verbatim|smart` (default `verbatim`; `smart` can leave words
+  out) applies only when the speech backend is Gemini. `auto` uses Gemini when a Gemini
+  key is saved, otherwise Whisper. A choice that cannot run (a cloud service with no key,
+  Cohere with no model on the disk) uses Whisper. When no engine
+  makes text, a local one included, or an engine answers without a word though the
+  detector heard a voice, the audio stays in
+  RAM (`app/speech_recovery.py`, at most 5 captures, 10 minutes each) and the HUD shows
+  "Speech failed · F9 to retry" (or "see tray" when no recovery key bound). With
+  `LOCAL_SPEECH_BACKUP=true` (default `false`) local Whisper is asked before that when every
+  cloud service fails. `RECOVER_HOTKEY=f9` brings back what you said: it
   acts on the newest capture — retrying kept audio now and pasting it (Esc cancels), or pasting
   the last spoken text of the last 10 minutes (raw, F7, and AI mode all preserve spoken words
   before paste). The tray also offers "Retry kept speech" without pasting. Audio and text never
   reach disk or the log. First Whisper load downloads model weights (~75MB for
   `tiny.en`) only when Whisper is the active or chosen backup backend.
+- **Speech rules** (reasons and numbers: `docs/engineering-notes.md`, "Speech repairs and the engine switch"):
+  - **Noise after the last voice is cut** before an engine hears it, and a Groq piece holds at least 2 s of voice
+    (`app/voice_detector.py`), because Whisper writes phrases for noise. Any doubt keeps the whole recording. The
+    detector hears no voice in a whisper, so a possible whisper is a doubt, and local Whisper runs without its own
+    voice filter for a whispered recording (`only_whispered`).
+  - **Stop waits for a word that still sounds**, half a second at most (`DictationApp._let_the_last_word_end`).
+  - **Listed languages** serve every engine: `GEMINI_TRANSCRIBE_LANGUAGE` (legacy name) takes names or codes with
+    commas (`app/spoken_languages.py`). One is a hint for all engines. With several, Gemini gets the list and local Whisper takes the most
+    likely listed one. A cloud Whisper answer in another language is asked for once more only when it is clear in
+    which one (`better_fit`), because a wrong forced language gives nonsense.
+  - **An extra never costs the text.** Language, vocabulary and the longer answer are extras. A service that refuses
+    a request with them (400, 404, 422) is asked once more with the audio alone (`_extras_refused`). A second
+    question has its own time limit, and the first answer stays when it fails.
+  - **An answer without words proves nothing.** Ask with `has_words`, never with `if text`. The other engines go on,
+    and the recording is thrown away only when every engine heard no word and `voice_heard` finds no voice.
+  - **A slow cloud engine gets one helper** after 3 to 10 s: the next provider with a saved key. The first text wins.
+  - **`cohere` runs on this computer**, always word for word, without Hindi or Tamil. Only Setup downloads its model.
+    Its F7 captions are captions only; the whole recording makes the text at stop.
+  - **The tray menu's Speech engine** switches between two dictations, without a restart
+    (`DictationApp.use_speech_engine`), and saves `STT_PROVIDER`. So the running app writes `.env` too: every writer
+    holds `setup_web._one_env_writer` from its read to its replacement. A normal click on the icon opens the menu.
+    Setup's Save sends the engine only when it was chosen on the page.
 - **HUD style:** five keys choose how the HUD leaf looks: `HUD_WAVEFORM=reach|stream`,
   `HUD_TEXTURE=veins|plain`, `HUD_EDGE=rim|soft`, `HUD_SHAPE=leaf|capsule` and
   `HUD_SIZE=1x|1.3x|1.5x` (the first value of each is the default). A blank or unknown value
@@ -467,8 +494,8 @@ CPU when its bounded CUDA probe fails, and always on macOS. `SAMPLE_RATE` must b
 - **Recorder:** an overflow or callback gap keeps the audio, processes it, and flags the HUD
   (`Mic gap · check text`). Only a dead stream with no audio errors. Reconnect refreshes
   PortAudio and falls back to the default device.
-- **Pipeline:** cloud STT that errors or times out keeps the audio for a cloud retry, or runs
-  local Whisper with `LOCAL_SPEECH_BACKUP=true`. An AI timeout
+- **Pipeline:** speech that errors or times out, in the cloud or on this computer, keeps the audio
+  for a retry (after local Whisper with `LOCAL_SPEECH_BACKUP=true`). An AI timeout
   keeps the raw text. Cancel and late results never paste. Init retries with backoff and leaves
   no zombie. Shutdown removes hooks before it takes the lifecycle lock (3 s timeout) and ends
   an in-progress paste's restore wait early. In toggle mode the AI selection probe starts at capture start. Whisper

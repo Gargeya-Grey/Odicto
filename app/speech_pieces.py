@@ -6,12 +6,13 @@ dropped (docs/engineering-notes.md, "Speech keeps the spoken language").
 Pieces cut at pauses are transcribed separately, so each one detects its own
 language.
 
-Numpy only: no VAD model, so a cloud-only install loads nothing extra. The
-cut is safe to miss: a recording with no clear pause stays one piece, which
-is the old behaviour.
+A piece must hold enough voice (``voice_detector.voice_meter``): Whisper writes
+"Thank you for watching" for a piece of noise, and guesses the language of one
+short word. The cut is safe to miss: a recording with no clear pause stays one
+piece, which is the old behaviour.
 """
 
-from typing import List, Sequence, Tuple
+from typing import Callable, List, Optional, Sequence, Tuple
 
 import numpy as np
 
@@ -20,6 +21,9 @@ FRAME_SECONDS = 0.02
 MIN_PAUSE_SECONDS = 0.45
 # Language detection on less audio is unreliable; Groq also bills 10 s minimum.
 MIN_PIECE_SECONDS = 2.5
+# Voice, not length: with 1 s of voice Whisper named a wrong language for 29 of 80 real Hindi
+# speakers, with 2 s for 8, and more voice helped little.
+MIN_PIECE_VOICE_SECONDS = 2.0
 # Each piece is one request; the Groq free tier allows 20 requests a minute.
 MAX_PIECES = 4
 # Loud and quiet frames must differ this much before any frame counts as a pause.
@@ -72,12 +76,26 @@ def _pauses(quiet: np.ndarray, min_frames: int) -> List[Tuple[int, int]]:
     return runs
 
 
-def split_at_pauses(audio: np.ndarray, sample_rate: int) -> List[Tuple[int, int]]:
+def _leaves_noise_alone(voice_seconds: Callable[[int, int, float], float], lower: int, cut: int, upper: int) -> bool:
+    """True when a cut would leave a side without enough voice.
+
+    No voice on either side means that the detector does not hear this speaker, so it has no say.
+    """
+    left = voice_seconds(lower, cut, MIN_PIECE_VOICE_SECONDS)
+    right = voice_seconds(cut, upper, MIN_PIECE_VOICE_SECONDS)
+    return max(left, right) > 0 and min(left, right) < MIN_PIECE_VOICE_SECONDS
+
+
+def split_at_pauses(
+    audio: np.ndarray, sample_rate: int,
+    voice_seconds: Optional[Callable[[int, int, float], float]] = None,
+) -> List[Tuple[int, int]]:
     """Return contiguous ``(start, end)`` sample ranges that cover ``audio``.
 
     Cuts fall in the middle of the longest pauses, keep every piece at least
     ``MIN_PIECE_SECONDS`` long, and make at most ``MAX_PIECES`` pieces. No
-    sample is dropped.
+    sample is dropped. With ``voice_seconds`` every piece also holds at least
+    ``MIN_PIECE_VOICE_SECONDS`` of voice.
     """
     total = int(audio.size) if isinstance(audio, np.ndarray) else 0
     whole = [(0, total)]
@@ -121,8 +139,11 @@ def split_at_pauses(audio: np.ndarray, sample_rate: int) -> List[Tuple[int, int]
         edges = sorted(cuts + [0, total])
         lower = max(e for e in edges if e < cut)
         upper = min(e for e in edges if e > cut)
-        if cut - lower >= min_piece and upper - cut >= min_piece:
-            cuts.append(cut)
+        if cut - lower < min_piece or upper - cut < min_piece:
+            continue
+        if voice_seconds is not None and _leaves_noise_alone(voice_seconds, lower, cut, upper):
+            continue
+        cuts.append(cut)
     if not cuts:
         return whole
     edges = [0] + sorted(cuts) + [total]

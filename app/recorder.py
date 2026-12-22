@@ -920,6 +920,19 @@ class AudioRecorder:
             self.last_audio_array = self.last_audio_array[:end]
         return True
 
+    def newest_audio(self, seconds: float) -> Optional[np.ndarray]:
+        """The last ``seconds`` of the running recording. None once it takes no more audio."""
+        missing, chunks = int(seconds * self.sample_rate), []
+        with self._lock:
+            if not self.recording or self._session_limited:
+                return None
+            for chunk in reversed(self.audio_data):
+                if missing <= 0:
+                    break
+                chunks.append(chunk)
+                missing -= len(chunk)
+        return np.concatenate(chunks[::-1]) if chunks else None
+
     def _only_start_cue(self, audio: np.ndarray, active: np.ndarray, frame: int) -> bool:
         """Test whether the known start tone explains all above-floor sound."""
         first = int(active[0]) * frame

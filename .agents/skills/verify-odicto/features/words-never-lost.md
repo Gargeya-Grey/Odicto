@@ -1,16 +1,19 @@
 # Your words are never lost (F9)
 
-When every cloud speech service fails, the audio stays in RAM for 10 minutes; F9 brings back
-what you said.
+When no speech engine makes text, in the cloud or on this computer, the audio stays in RAM for
+10 minutes; F9 brings back what you said.
 
 ## Sub-features
 
 - `LOCAL_SPEECH_BACKUP=false` (default): no local Whisper load on a cloud failure. The log says
-  `Speech failed; the audio is kept in memory for a retry.` and the HUD says
+  `No text from <engine> (<reason>).` and `Speech failed; the audio is kept in memory for a retry.`, and the HUD says
   "Speech failed · F9 to retry" (or "Speech failed · see tray" if no recovery key bound).
+- An engine that answers without a word though somebody spoke counts as a failure too. The log says
+  `No words came back, but a voice is in the recording.` Silence, typing and breathing still end with "No speech".
 - F9 (`RECOVER_HOTKEY`): acts on the newest capture — retries kept audio now and pastes it
   (Esc cancels), or pastes the last spoken text of the last 10 minutes. Raw dictation, F7, and
   AI mode preserve spoken words in RAM before paste; AI mode lists them in the tray as "Spoken".
+- A retry uses the engine that runs now, so a new choice in the tray's **Speech engine** counts, a local one too.
 - Tray "Retry kept speech": transcribes the newest kept audio into Recent dictations as "Spoken"
   without pasting (for users without a bound recovery key).
 - `LOCAL_SPEECH_BACKUP=true`: the old local Whisper fallback.

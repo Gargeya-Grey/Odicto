@@ -176,7 +176,7 @@ function lmCancel() {} function lmDelete() {} function lmDownload() {}
 """
 
     def run_steps(self, steps: str):
-        parts = [re.search(r"function %s\(.*?\n}\n" % n, SCRIPT, re.S).group(0) for n in ("mk", "fmtBytes", "renderLocalModels")]
+        parts = [re.search(r"function %s\(.*?\n}\n" % n, SCRIPT, re.S).group(0) for n in ("mk", "fmtBytes", "lmRow", "renderLocalModels")]
         model = {"id": "tiny", "label": "Draft", "family": "Whisper", "downloaded": False, "bytes_on_disk": 0, "approx_bytes": 75e6,
                  "available": True, "note": "", "memory_note": "", "used_by_dictation": False}
         data = lambda job, n=1: json.dumps({"bytes_on_disk": 0, "downloaded": n, "job": job, "models": [model, dict(model, id="base")]})

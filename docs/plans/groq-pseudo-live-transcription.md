@@ -6,6 +6,8 @@
 
 **Base update (parent session, same day).** The research ran on `2d3d451`. `origin/main` then moved to 1.9.1, which changes three points below. (1) `_post_bytes` already attaches `status_code` and the response, so `classify_provider_error` reads Retry-After; no new typed error is needed. (2) `provider_health` already keeps per-provider cooldowns (rate limit 45 s, or Retry-After) and `transcribe_cloud_with_failover` moves to another keyed provider. The preview limiter should read and feed that tracker, not start a second cooldown table. (3) The built-in Whisper default is still `tiny.en`, an English-only model; the multilingual fallback point stands.
 
+**Base update (22 December, v1.14.0).** `stt_language_hint()` now returns a language only when the user lists exactly one. `app/voice_detector.py` already runs the Silero file, and a piece needs 2 s of voice before its language counts. `transcribe_cloud_with_failover` also asks a second provider when the first is slow.
+
 **Limit.** [Measured] Caption timing is promising for isolated, eligible pieces. Whole-file Whisper can drop or translate parts of a mixed-language recording even on the transcription endpoint. Pause splitting helps when a pause gives the model a clean boundary. A free-tier design cannot send every pause in fast speech, and a language switch without a pause may stay inside one piece. “Any language” is the design intent. Provider coverage and the speech matrix define what we can claim.
 
 ## What runs during a recording

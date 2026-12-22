@@ -11,8 +11,8 @@ stops by itself, so nothing keeps listening while Odicto runs.
 
 from __future__ import annotations
 
+import contextlib
 import errno
-import functools
 import html
 import json
 import os
@@ -32,6 +32,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from urllib.parse import parse_qs, quote, unquote
 
+import spoken_languages
+from state_lock import StateLease
 from theme import DEFAULT_THEME, PRESETS as THEME_PRESETS, hud_palette, page_theme, parse_theme, theme_hue_k
 from version import app_version
 from config import (
@@ -42,6 +44,8 @@ from config import (
     SETUP_SCHEMES,
     Config,
     PROMPT_LIVE_NAME,
+    normalize_stt_provider,
+    normalize_transcribe_mode,
     parse_bool,
     prompt_live_path,
 )
@@ -284,16 +288,51 @@ def validate_provider_requirements(provider: str, updates: dict, merged: dict) -
 
 
 _ENV_WRITE_LOCK = threading.RLock()
+_ENV_LOCK_SECONDS = 5.0
 
 
-def _serialised_env_write(fn):
-    """The server is threaded and every .env writer goes through one ``.env.tmp``: a Mode click during a Save
-    must not tear the file or lose a write."""
-    @functools.wraps(fn)
-    def locked(*args, **kwargs):
-        with _ENV_WRITE_LOCK:
-            return fn(*args, **kwargs)
-    return locked
+@contextlib.contextmanager
+def _one_env_writer():
+    """Held from the read of ``.env`` to its replacement, by every function that changes the file.
+
+    Setup's server has many threads, and the running app writes the file too (its tray saves the speech
+    engine). Without this the later save puts back what the other one has just changed, a new key included.
+    """
+    with _ENV_WRITE_LOCK, contextlib.ExitStack() as held:
+        last_try = time.monotonic() + _ENV_LOCK_SECONDS
+        while True:
+            try:
+                held.enter_context(StateLease(ENV_PATH + ".lock"))
+                break
+            except (BlockingIOError, PermissionError) as busy:
+                if time.monotonic() > last_try:
+                    raise TimeoutError("the settings file is in use") from busy
+                time.sleep(0.02)
+        yield
+
+
+def _replace_env(text: str, newline: str | None = None) -> None:
+    """Put ``text`` in ``.env`` in one step, owner-only. Windows refuses while another process reads the file."""
+    tmp = ENV_PATH + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8", newline=newline) as f:
+            f.write(text)
+        if hasattr(os, "chmod") and sys.platform != "win32":
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
+        for pause in (0.02, 0.05, 0.1, 0.2, 0.4):
+            try:
+                os.replace(tmp, ENV_PATH)
+                return
+            except PermissionError:
+                time.sleep(pause)
+        os.replace(tmp, ENV_PATH)
+    except OSError:
+        with contextlib.suppress(OSError):
+            os.remove(tmp)  # it holds the keys
+        raise
 
 
 def read_env() -> dict:
@@ -357,7 +396,7 @@ def _template_lines() -> list:
     return [f"{k}=" for k in sorted(EDITABLE_KEYS)]
 
 
-@_serialised_env_write
+@_one_env_writer()
 def merge_env(updates: dict) -> None:
     """Rewrite .env anchored on .env.example so slots stay categorized.
 
@@ -442,20 +481,10 @@ def merge_env(updates: dict) -> None:
         if key not in seen and (cleaned[key] or key in _EMPTY_SETTINGS):
             out.append(_format_env_assignment(key, cleaned[key]))
 
-    text = "\n".join(out).rstrip() + "\n"
-    tmp = ENV_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(text)
-    if hasattr(os, "chmod") and sys.platform != "win32":
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-    os.replace(tmp, ENV_PATH)
+    _replace_env("\n".join(out).rstrip() + "\n")
 
 
-
-@_serialised_env_write
+@_one_env_writer()
 def set_env_key(key: str, value: str) -> None:
     """Change one assignment in ``.env`` and nothing else.
 
@@ -478,33 +507,17 @@ def set_env_key(key: str, value: str) -> None:
         if lines and not lines[-1].endswith(("\n", "\r")):
             lines[-1] += "\n"
         lines.append(f"{key}={value}\n")
-    tmp = ENV_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8", newline="") as f:
-        f.write("".join(lines))
-    if hasattr(os, "chmod") and sys.platform != "win32":
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-    os.replace(tmp, ENV_PATH)
+    _replace_env("".join(lines), newline="")
 
 
-@_serialised_env_write
+@_one_env_writer()
 def reset_env() -> None:
     """Reset ``.env`` to the shipped ``.env.example`` (blank placeholders)."""
     if not os.path.exists(ENV_EXAMPLE_PATH):
         raise FileNotFoundError("Missing .env.example; cannot reset settings")
     with open(ENV_EXAMPLE_PATH, "r", encoding="utf-8") as f:
         example = f.read()
-    tmp = ENV_PATH + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(example)
-    if hasattr(os, "chmod") and sys.platform != "win32":
-        try:
-            os.chmod(tmp, 0o600)
-        except OSError:
-            pass
-    os.replace(tmp, ENV_PATH)
+    _replace_env(example)
     delete_live_prompt()
 
 
@@ -919,9 +932,9 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     llm_num_ctx = env_or("LLM_NUM_CTX")
     whisper = env_or("WHISPER_MODEL_SIZE")
     whisper_device = env_or("WHISPER_DEVICE")
-    stt_provider = env_or("STT_PROVIDER")
-    live_stt_provider = env_or("LIVE_STT_PROVIDER")
-    transcribe_mode = env_or("GEMINI_TRANSCRIBE_MODE")
+    stt_provider = normalize_stt_provider(env_or("STT_PROVIDER"))
+    live_stt_provider = normalize_stt_provider(env_or("LIVE_STT_PROVIDER"), "auto")
+    transcribe_mode = normalize_transcribe_mode(env_or("GEMINI_TRANSCRIBE_MODE"))
     transcribe_lang = env_or("GEMINI_TRANSCRIBE_LANGUAGE")
     transcribe_vocab = env_or("GEMINI_TRANSCRIBE_VOCABULARY")
     live_hotkey = env_or("LIVE_HOTKEY")
@@ -996,9 +1009,11 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__STT_GEMINI_FIELDS_HIDDEN__": '' if stt_provider in ('gemini', 'auto') else ' hidden',
         "__STT_GROQ_FIELDS_HIDDEN__": '' if stt_provider == 'groq' else ' hidden',
         "__STT_OPENROUTER_FIELDS_HIDDEN__": '' if stt_provider == 'openrouter' else ' hidden',
-        "__TRANSCRIBE_SMART_CHECKED__": 'checked' if transcribe_mode != 'verbatim' else '',
+        "__STT_COHERE_FIELDS_HIDDEN__": '' if 'cohere' in (stt_provider, live_stt_provider) else ' hidden',
+        "__TRANSCRIBE_SMART_CHECKED__": 'checked' if transcribe_mode == 'smart' else '',
         "__TRANSCRIBE_MODE__": html.escape(transcribe_mode),
         "__TRANSCRIBE_LANG__": html.escape(transcribe_lang),
+        "__LANGUAGE_WORDS_JSON__": json.dumps(sorted(spoken_languages.CODES)),
         "__TRANSCRIBE_VOCAB__": html.escape(transcribe_vocab),
         "__WHISPER_MODEL_OPTIONS__": _whisper_model_options(whisper),
         "__WHISPER_DEVICE__": html.escape(whisper_device),
@@ -1631,6 +1646,8 @@ class _Handler(BaseHTTPRequestHandler):
             status = runtime_status()
             # A refusing elevated Setup is closing: a new Setup must wait for it, not reuse it.
             status["retiring"] = getattr(self.server, "odicto_elevated_refused_at", None) is not None
+            # The tray can save another speech engine while a page is open.
+            status["speech_engine"] = normalize_stt_provider(read_env_raw().get("STT_PROVIDER") or ENV_DEFAULTS["STT_PROVIDER"])
             self._send_json(status, no_store=True)
             return
         if path == "/openrouter-models":
@@ -1901,7 +1918,7 @@ class _Handler(BaseHTTPRequestHandler):
                     "approx_bytes": r.model.approx_bytes, "bytes_on_disk": r.bytes_on_disk,
                     "downloaded": r.downloaded, "available": r.family_available, "reason": r.family_reason,
                     "used_by_dictation": r.used_by_dictation, "memory_note": r.memory_note,
-                    "delete_warning": r.delete_warning} for r in rows]}, no_store=True)
+                    "delete_warning": r.delete_warning, "engine": r.engine} for r in rows]}, no_store=True)
             return
         if self.path == "/local-models/cancel":
             self._send_json({"ok": jobs.cancel(), "job": jobs.status()}, no_store=True)
@@ -2273,7 +2290,11 @@ class _Handler(BaseHTTPRequestHandler):
             updates["SYSTEM_PROMPT_FILE"] = PROMPT_LIVE_NAME if custom else ""
             updates["SYSTEM_PROMPT"] = ""
 
-        merge_env(updates)
+        try:
+            merge_env(updates)
+        except OSError as e:
+            self._send(self._inject_token(_page(f"Not saved ({e.strerror or e}). Try again.", "err")))
+            return
         merged = read_env_raw()
         provider = (
             updates.get("LLM_PROVIDER") or merged.get("LLM_PROVIDER") or "none"
@@ -2461,7 +2482,6 @@ def _lifetime_thread(server, stop: threading.Event, poll_s: float = 1.0) -> thre
 
 
 def run_server(port: int = 8765, open_browser: bool = True) -> None:
-    from state_lock import StateLease
     lease = StateLease(DATA_ROOT / "setup.lock")
     reuse = take_setup_lease(lease, int(os.getenv("SETUP_PORT", str(port))))
     if reuse is not None:

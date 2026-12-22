@@ -787,7 +787,8 @@ an 18 px **radio** ring. Hint 12.5 `--muted`. Footer meta 12 px with a status do
 Hover `--hover`. Checked `--accent-soft` background. At the far right a cloud engine whose key
 field is empty shows an amber **"Needs a key"** chip, so the problem is visible at the moment
 of choosing. The check reads the field as it is when the chip is refreshed: a saved key (shown
-as a mask) and a key typed but not yet saved both clear it. The chip is refreshed when the
+as a mask) and a key typed but not yet saved both clear it. Cohere shows an amber **"Not downloaded"** chip
+in the same place until its model is on this computer. The chip is refreshed when the
 engine is chosen or the Speech state is rebuilt; typing in the key field does not refresh it
 by itself. Like the provider cards, only the chosen row is
 in the tab order. Choosing an engine reveals only that engine's fields and hides the
@@ -880,8 +881,10 @@ description. Dictate / Ask AI / Live.
 
 One lede sentence, then in order: **Microphone** (the list and its Refresh button on one line, under 560 px the
 button drops under the list), **Speech engine** (radio rows; a "Needs a key" chip drops under the text when narrow),
-**Live captions** (right under the engine, because it is part of the same choice), the **settings of the chosen cloud
-engine** (revealed on demand), **Whisper on this computer** (the backup switch, "Model size", "Run it on"),
+**Live captions** (right under the engine, because it is part of the same choice), **Languages** (one text field for every
+engine, placeholder "English, Hindi"; a word that is no language is named in a note when the user leaves the
+field, and the note goes as soon as the word is right), the **settings of the chosen engine** (Gemini, Groq, OpenRouter or Cohere,
+revealed on demand), **Whisper on this computer** (the backup switch, "Model size", "Run it on"),
 **Local models** (a closed disclosure, 3.18) and **Personal vocabulary**. Jargon (CUDA, ONNX, byte limits) lives in the
 second line of a menu option or in a hint, never in a label. The Whisper "Model size" list uses the Local models
 names, "Draft (English) · 75 MB": the same model has one name on the whole page. The values stay the ids
@@ -1424,6 +1427,9 @@ y_dev   = mid + (i − 2)·pitch                          rows i = 0..4
 | Done with a caveat | e.g. "AI failed · raw text", "Mic gap · check text" | notice | amber | "!" stem; amber tint |
 | Error / nothing inserted | "No speech", "Cancelled", "Speech timed out", "Mic unavailable", "Failed" … | error | soft red | cross stem; droop 0.11; red tint |
 | Context cleared | "Context cleared" | notice | amber | |
+| Speech engine loads (chosen in the tray) | "Loading Cohere" | work | jade | the Work effects below; stays until the engine is ready |
+| Speech engine changed | "Speech · Gemini" | done | jade | after the Done of a dictation that just ended, never over it |
+| Speech engine did not start | "Cohere did not start" | error | soft red | the old engine stays |
 | Live captions off | "Captions off" | listen | | card explains |
 
 The label shimmer, the stem bead and the travelling voice wave belong to the **Work stem**, not
@@ -1570,7 +1576,11 @@ A glass card **above** the leaf while live captions run.
   cells, the AI glyph and the dots also have each edge on a whole device pixel. Body, shadow and card are cached images, rebuilt only when geometry changes;
   a settled frame is a few blits.
 - Label font hinting is `PreferVerticalHinting` so paint and measurement agree.
-- Tray: the Odicto mark as icon, tooltip "Odicto", menu `Setup…` and `Quit Odicto`. If the
+- Tray: the Odicto mark as icon; the tooltip names the engines and the microphone. The menu, in order:
+  `Copy last dictation`, `Recent dictations`, a line, **`Speech engine`**, `Open log`, `Setup…`, `Quit Odicto`.
+  A normal click opens it, as a right click does. `Speech engine` is a submenu: one row for each engine that can
+  run now, as "name · hint" ("Groq Whisper · very fast"), a mark at the running one, a line, then
+  `Add an engine in Setup…`. A choice that cannot run is not listed. If the
   logo file cannot load, a plain rounded action-green square (16 px in a 24 px icon, radius 5).
 - Window flags: frameless, always on top, tool window, transparent for input, does not accept
   focus; transparent background; shown without activating.
