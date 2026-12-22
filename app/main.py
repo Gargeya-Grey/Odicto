@@ -1936,7 +1936,8 @@ class DictationApp:
             # local engine are only captions: the whole recording makes the text.
             incomplete = session is not None and getattr(session, "needs_batch_fallback", False) is True
             captions_only = getattr(session, "captions_only", False) is True
-            transcript = "" if incomplete or captions_only else (final or self.live_preview or "").strip()
+            heard = next((text for text in (final, self.live_preview) if has_words(text)), "")
+            transcript = "" if incomplete or captions_only else heard.strip()
             if incomplete:
                 print("Live audio delivery incomplete; transcribing the full recording.")
             rejected = session is not None and getattr(session, "auth_rejected", False) is True

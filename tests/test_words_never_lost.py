@@ -266,6 +266,19 @@ class TestAnEmptyAnswerIsNoProof(_Base):
                 self.assertEqual(self.dictate(audio, "empty", None), "empty")
                 self.assertEqual(self.label(), "No speech")
 
+    def test_an_f7_answer_without_words_beats_neither_the_caption_nor_the_recording(self):
+        for final, caption, expected in ((".", "the caption", "the caption"), ("...", "", "the whole recording"),
+                                         ("", "…", "the whole recording"), ("the final", "the caption", "the final")):
+            with self.subTest(final=final, caption=caption):
+                self.paste.reset_mock()
+                self.app.transcriber = _Service("groq", "the whole recording")
+                self.app.live_preview = caption
+                session = MagicMock()
+                session.stop.return_value = final
+                with patch.object(Config, "effective_live_stt_provider", return_value="groq"):
+                    self.app._finish_live_session(session, self.VOICE, self.app._live_epoch)
+                self.assertEqual([call.args[0] for call in self.paste.call_args_list], [expected])
+
     def test_a_local_backup_that_hears_nothing_is_no_proof_either(self):
         self.app.transcriber.local_fallback.return_value = ""
         with patch.object(Config, "LOCAL_SPEECH_BACKUP", True):
