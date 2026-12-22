@@ -33,7 +33,7 @@ VERSION = "1"
 SUPPORT = "Library/Application Support/Odicto"
 REQUESTS = "mac-requests"
 COMMANDS = ("start", "setup", "restart")
-FLAGS = ("--no-auto-updates", "--install-waiting")
+FLAGS = ("--no-auto-updates", "--install-waiting", "--after-crash")
 CLAIM_SECONDS = 60.0
 REOPEN_SECONDS = 5.0
 FRESH_SECONDS = 2 * CLAIM_SECONDS
@@ -199,10 +199,23 @@ def _get(path) -> dict | None:
     return value if isinstance(value, dict) else None
 
 
+def _needed(home) -> Path | None:
+    """The app of this install, when only the app has the permissions that a command needs."""
+    app = location(home)
+    ours = app is not None and _info(app).get("CFBundleIdentifier") == IDENTIFIER
+    return app if ours and not inside() and not permitted() else None
+
+
+def click(home) -> bool:
+    """Do in a terminal what a click on the icon does. False when the command should run here."""
+    app = _needed(home)
+    return app is not None and _open(app)
+
+
 def forward(home, command, flags) -> int | None:
     """Run one manager command in the app. Its exit code, or None when the command should run here."""
-    app = location(home)
-    if app is None or _info(app).get("CFBundleIdentifier") != IDENTIFIER or inside() or permitted():
+    app = _needed(home)
+    if app is None:
         return None
     folder = Path(home) / REQUESTS
     folder.mkdir(mode=0o700, exist_ok=True)

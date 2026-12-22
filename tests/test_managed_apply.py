@@ -108,6 +108,23 @@ class TestApplyUpdate(unittest.TestCase):
         self.assertEqual(self.said()[2], "Odicto 1.3.0 was not installed. Odicto 1.2.0 is still here, "
                                          "but it did not start. Open Setup and press Start.")
 
+    def test_it_reports_the_version_that_a_check_brought_while_odicto_closed(self):
+        for code, said in ((0, ("1.4.0", True, "Odicto 1.4.0 is installed.")),
+                           (1, ("1.4.0", False, "Odicto 1.4.0 did not start. Odicto 1.2.0 still works."))):
+            with self.subTest(code=code):
+                self.starts = [code]
+
+                def stop(command, **kwargs):
+                    self.manager.stage(self.fixture.add_release("v1.4.0"))
+                    return SimpleNamespace(returncode=0)
+
+                self.stop = stop
+                self.assertEqual(self.apply(), code)
+                self.assertEqual(self.said(), said)
+                if code == 0:
+                    self.manager.rollback()
+                    self.assertEqual(self.manager.active()["directory"], self.old["directory"])
+
     def test_nothing_is_stopped_or_activated_while_setup_stays_open(self):
         with dist.file_lock(self.manager.data / "setup.lock"):
             self.assertEqual(self.apply("--reopen-setup", "8765"), 1)

@@ -89,8 +89,8 @@ before installing. Some Windows security policies block the unsigned Windows fil
 
 On macOS the install makes the app `~/Applications/Odicto.app` (`mac_app.py`), and on Linux three
 entries in the applications menu (`linux_menu.py`). Both exist only for the standard home. With another
-`--home` the installer prints the command to reopen Setup. A start makes the app and the entries too when
-they are missing, for an install from before 1.15.0.
+`--home` the installer prints the command to reopen Setup. For an install from before 1.15.0 a start makes
+them too: the app whenever it is missing, the entries only once. A deleted entry comes back with the installer.
 
 On macOS and Linux, run the command for your system.
 
@@ -121,6 +121,9 @@ entries before you rely on the lock. When another copy holds the lock, the owner
 `odicto start` or `odicto restart` prints "Another copy of Odicto is running. Quit it, then start
 Odicto again." The updater keeps the new release in that case. A lock error exits 2, which the
 updater handles like any other failed start (see On-disk contract).
+
+A manager command that meets the lock of another command, for example while an update downloads,
+changes nothing and exits 76. Only `odicto open`, the click on the icon, then exits 0.
 
 Download the release ZIP from [GitHub Releases](https://github.com/Gargeya-Grey/Odicto/releases/latest)
 and extract it. Run the bootstrap from its `Odicto` directory as your desktop user.
@@ -178,7 +181,7 @@ installer edits no profile, not even through `uv`.
 | Command | Behavior |
 | --- | --- |
 | `odicto setup` | Open Setup using the active release and stable settings |
-| `odicto install` | What the installers run: update, then prove the files of the active release and install it again when one is missing or changed |
+| `odicto install` | What the installers run: update, prove the files of the active release and install it again when one is missing or changed, then write the launchers. A launcher that Odicto did not write is kept as `<name>.older` |
 | `odicto open` | What the icon does: start, or open Setup when Odicto already runs or cannot start |
 | `odicto start` | Apply a ready update if possible, invoke the active lifecycle CLI, leave the watcher behind that starts Odicto again after a crash, and check for updates in the background when due |
 | `odicto stop` | Stop through the active lifecycle CLI; never update first |
@@ -219,7 +222,9 @@ when that version was rolled back before. It writes `update-result.json`, which 
 
 A release proves its files: staging writes `.odicto-files.json` with the size and SHA-256 of each file.
 `odicto install` on an installed version checks them and installs the same version again, in a new folder,
-when one is missing or changed, or when the release has no list. Settings and keys stay.
+when one is missing or changed, or when the release has no list. Settings and keys stay. A release that runs
+cannot be replaced: `install` finds that out before it downloads, keeps the newest version when nothing in it
+is known to be damaged, and otherwise says what to close.
 
 `odicto update` prints one line per step (check, download and verify, install, health
 check) and one result line. The output of `uv` and of the health check goes to
@@ -236,8 +241,8 @@ managed-home/
   bin/odicto[.cmd/.ps1]      shell entry points
   autostart.json            the startup entry that Odicto made: its path and hash
   mac-requests/             commands from a terminal that wait for the Mac app
-  odicto.png                the icon of the Linux menu entries
-  active.json               atomically replaced ready-release pointer
+  odicto.png                the icon of the Linux menu entries; while it is there, a start makes no entry
+  active.json               atomically replaced ready-release pointer; `trial` until a newer version has started once
   pending.json              complete staged release awaiting activation
   update-result.json        what the last `update --apply` did: version, ok, one sentence, time
   apply.lock                one `update --apply` at a time
@@ -305,12 +310,15 @@ pid, token, code root, heartbeat age and process checks as a ready owner). It pr
 The manager accepts a state only when the exit code and the marker line agree; a dead probe,
 a timeout or any other code is `none`.
 
-- A start that follows an activation (an update) is strict. A ready owner counts, and so does an
+- A newer version is on trial until it has started once (`trial` in `active.json`), and its start is
+  strict, however long after the activation it comes. A ready owner counts, and so does an
   owner that waits with `mic` or `speech-download`: a microphone that is not plugged in and a model
   that is still downloading say nothing about the new release. Every other state rolls the update
   back. That includes `hotkeys`: the old release held those keys a moment ago, so the new one is
   suspect. The admin launcher passes `"strict": true` in `admin-request.json`, and the admin task
   reads it. A request without the field is strict.
+- While Setup or Odicto runs, no release can be switched, so such a start (Setup's own Start button)
+  is not strict. Neither is `restart`. Both end the trial when Odicto then runs; otherwise it goes on.
 - Any other start accepts `mic`, `speech` and `hotkeys` at once, and `speech-download` after 45 seconds
   (`DOWNLOAD_ACCEPT_SECONDS`; the admin launcher gives up at 70 seconds and Setup Save at 90).
   The hand-off is the same as for a ready owner (the `R` byte under `launch-intent.lock`, the
@@ -337,11 +345,8 @@ Known limits:
 
 - On the start that updates from 1.5.0, the old manager supervises the new app. The rules above
   apply from the next start.
-- A start is strict only when the same command activated the release (`odicto start` with a due
-  update, and `update --apply`). After a separate `odicto update`, or an update that `odicto setup` applied,
-  the next start is not strict. Those starts never rolled back before this rule either; they now succeed
-  with a notice when Odicto waits for a microphone or its speech model. A marker for "this
-  release has not had a fully ready start yet" would close the gap; it does not exist.
+- A manager older than 1.15.0 writes no `trial`, so a release that it activated and that never
+  started is not rolled back by a later start.
 - The download state covers the model constructor (download, then load). A load that hangs
   inside it after the download still shows as `speech-download`.
 

@@ -29,6 +29,7 @@ import sys
 import tempfile
 import threading
 import time
+import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
@@ -42,6 +43,7 @@ from state_lock import StateLease
 from theme import DEFAULT_THEME, PRESETS as THEME_PRESETS, hud_palette, page_theme, parse_theme, theme_hue_k
 from version import app_version
 from config import (
+    AI_CHOICES,
     OPENROUTER_FALLBACK_MODEL,
     DEFAULT_SYSTEM_PROMPT,
     ENV_DEFAULTS,
@@ -52,10 +54,12 @@ from config import (
     ai_key_setting,
     ai_off_sentence,
     is_standard_prompt,
+    normalize_llm_provider,
     normalize_stt_provider,
     normalize_transcribe_mode,
     parse_bool,
     prompt_live_path,
+    setup_port,
 )
 
 try:
@@ -180,9 +184,13 @@ _SECRET_KEYS = frozenset({
 
 # A blank effort is the automatic option shown in the selector, and a blank shortcut is a
 # disabled one. Retain them across partial form saves, even when .env.example ships a value.
-_EMPTY_SETTINGS = {"POLISH_HOTKEY", "RECOVER_HOTKEY", "CANCEL_HOTKEY", "AUDIO_INPUT_DEVICE",
+_EMPTY_SETTINGS = {*(name for name in shortcuts.FIELDS if name != "HOTKEY"), "AUDIO_INPUT_DEVICE",
                    "META_REASONING_EFFORT", "GEMINI_THINKING_LEVEL",
                    "OPENROUTER_REASONING_EFFORT", "OPENROUTER_PROVIDER_SORT"}
+
+# A line for one AI service wins over the line that an older file can have for all of them.
+_FOR_EVERY_SERVICE = {**dict.fromkeys(Config._MODEL_ATTR.values(), "LLM_MODEL"),
+                      **dict.fromkeys(Config._REASONING_ATTR.values(), "LLM_REASONING_EFFORT")}
 
 # faster-whisper size ids, with the plain name the Local models list uses for the same model. The label is
 # "<name> · <download size>" (the size comes from the Local models registry, so the two lists agree); the
@@ -401,7 +409,8 @@ def merge_env(updates: dict) -> None:
     Every EDITABLE_KEYS entry has a positioned line in .env.example (now mostly
     empty ``KEY=`` slots). A save fills those slots in place instead of
     appending at the end — an old .env migrates into the canonical layout on
-    the next save, with unknown keys appended under a marker section.
+    the next save, with unknown keys appended under a marker section. A setting
+    that ``updates`` does not name stays as the app uses it.
     """
     # Stored values before this save (raw, unmasked — but never written).
     stored: dict[str, str] = {}
@@ -432,6 +441,10 @@ def merge_env(updates: dict) -> None:
             continue
         cleaned[key] = _clean_submitted_value(key, value)
 
+    # The page has no button for these, so a value that cannot work gives way to the key in its place.
+    in_use = _shortcuts_in_use({**read_env(), **cleaned})[1]
+    stored.update((name, in_use[name]) for name in shortcuts.FIXED if name in stored and in_use[name])
+
     template = _template_lines()
     # Keys the template already positions.
     template_keys: set = set()
@@ -457,6 +470,10 @@ def merge_env(updates: dict) -> None:
             elif key in stored and ((stored[key] or "").strip() or key in _EMPTY_SETTINGS):
                 # Unsubmitted this round (sentinel or hidden field): preserve.
                 out.append(f"{key}={stored[key].strip()}")
+                seen.add(key)
+            elif (stored.get(_FOR_EVERY_SERVICE.get(key, "")) or "").strip():
+                # The template's value would win over the saved one.
+                out.append(f"{key}=")
                 seen.add(key)
             else:
                 out.append(line)
@@ -508,15 +525,54 @@ def set_env_key(key: str, value: str) -> None:
     _replace_env("".join(lines), newline="")
 
 
+@contextlib.contextmanager
+def _old_prompt_comes_back_on_failure():
+    """Around a change of ``prompt.txt`` and the write of ``.env`` after it: both happen, or neither."""
+    target = prompt_live_path()
+    with _ENV_WRITE_LOCK:
+        try:
+            with open(target, "rb") as f:
+                before = f.read()
+        except FileNotFoundError:
+            before = None
+        try:
+            yield
+        except Exception:
+            if before is None:
+                delete_live_prompt()
+            else:
+                with open(target + ".tmp", "wb") as f:
+                    f.write(before)
+                os.replace(target + ".tmp", target)
+            raise
+
+
+def _save_settings(updates: dict) -> None:
+    """Write what the page sent. The AI prompt goes to ``prompt.txt``, the only live prompt, and never to ``.env``."""
+    if "SYSTEM_PROMPT" not in updates:
+        merge_env(updates)
+        return
+    prompt = updates["SYSTEM_PROMPT"].strip()
+    own = prompt and not is_standard_prompt(prompt)
+    with _old_prompt_comes_back_on_failure():
+        problem = apply_prompt_save(prompt)
+        if problem:
+            raise OSError(problem)
+        merge_env({**updates, "SYSTEM_PROMPT": "", "SYSTEM_PROMPT_FILE": PROMPT_LIVE_NAME if own else ""})
+
+
 @_one_env_writer()
 def reset_env() -> None:
-    """Reset ``.env`` to the shipped ``.env.example`` (blank placeholders)."""
+    """Reset ``.env`` to the shipped ``.env.example`` (blank placeholders) and the AI prompt to the standard one."""
     if not os.path.exists(ENV_EXAMPLE_PATH):
-        raise FileNotFoundError("Missing .env.example; cannot reset settings")
+        raise FileNotFoundError("the file .env.example is missing")
     with open(ENV_EXAMPLE_PATH, "r", encoding="utf-8") as f:
         example = f.read()
-    _replace_env(example)
-    delete_live_prompt()
+    with _old_prompt_comes_back_on_failure():
+        problem = delete_live_prompt()
+        if problem:
+            raise OSError(problem)
+        _replace_env(example)
 
 
 def write_prompt_file(file_ref: str, text: str) -> str:
@@ -545,7 +601,7 @@ def write_prompt_file(file_ref: str, text: str) -> str:
             f.write(body + "\n")
         os.replace(tmp, target)
     except OSError as e:
-        return f"Could not write prompt file '{ref}': {e}"
+        return f"could not write {ref}: {e.strerror or e}"
     return ""
 
 
@@ -556,7 +612,7 @@ def delete_live_prompt() -> str:
         if os.path.exists(target):
             os.remove(target)
     except OSError as e:
-        return f"Could not remove {PROMPT_LIVE_NAME}: {e}"
+        return f"could not remove {PROMPT_LIVE_NAME}: {e.strerror or e}"
     return ""
 
 
@@ -626,6 +682,9 @@ def restart_odicto() -> RestartMessage:
             raise RuntimeError("it did not answer in time, so restart your computer") from error
         if code == 75:
             raise RuntimeError("another copy of Odicto is running, so quit that copy and try again")
+        if code == 76:
+            raise RuntimeError("another Odicto command is still running, for example an update, "
+                               "so try again in a few minutes")
         if code:
             raise RuntimeError(why.rstrip(".") or "the new start failed, so restart your computer")
         # The restart succeeds while Odicto still waits for a microphone or its speech model.
@@ -857,8 +916,6 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     # Form initial values come from .env when set, otherwise from the single
     # built-in defaults table — never a second copy of a default literal.
     def env_or(key: str) -> str:
-        if key == "POLISH_HOTKEY" and key in current:
-            return (current[key] or "").strip()
         value = (current.get(key) or "").strip()
         return value if value else ENV_DEFAULTS[key]
 
@@ -895,11 +952,6 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         value = saved_shortcuts[key]
         return value if value and shortcuts.chosen(key, value) else bound_shortcuts[key]
 
-    def env_shown(key: str) -> str:
-        """A key the page only shows, as the app resolves it: the saved value (a blank means off),
-        else this process's environment, else the built-in default."""
-        return env_raw(key) if key in current else os.environ.get(key, ENV_DEFAULTS[key]).strip()
-
     audio_input_device = env_raw("AUDIO_INPUT_DEVICE")
     audio_device_extra = (
         f'<option value="{html.escape(audio_input_device)}" selected>'
@@ -908,7 +960,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         else ""
     )
 
-    provider = env_or("LLM_PROVIDER")
+    provider = normalize_llm_provider(env_or("LLM_PROVIDER"))
     meta_key = current.get("META_API_KEY", "")
     or_key = current.get("OPENROUTER_API_KEY", "")
     gemini_key = current.get("GEMINI_API_KEY", "")
@@ -918,12 +970,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     meta_model = env_raw("META_MODEL")
     or_model_raw = env_raw("OPENROUTER_MODEL")
     gemini_model_raw = env_raw("GEMINI_MODEL")
-    meta_reasoning = env_raw("META_REASONING_EFFORT")
-    gemini_thinking_raw = env_raw("GEMINI_THINKING_LEVEL")
-    or_reasoning = env_raw("OPENROUTER_REASONING_EFFORT")
-    or_sort = env_raw("OPENROUTER_PROVIDER_SORT")
-    # Legacy seed: a hand-set LLM_MODEL/LLM_REASONING_EFFORT is shown once so
-    # the next save migrates it visibly into the per-backend slot.
+    # One line for every AI service, from an older file or by hand. It counts where a service has no line of its own.
     legacy_model = env_raw("LLM_MODEL")
     legacy_reasoning = env_raw("LLM_REASONING_EFFORT")
     # Shorthands for the env-derived model slots + history helpers.
@@ -948,8 +995,6 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     or_hist = _history_tokens(env_raw("OPENROUTER_MODEL_HISTORY"))
     gemini_hist = _history_tokens(env_raw("GEMINI_MODEL_HISTORY"))
     ollama_hist = _history_tokens(env_raw("OLLAMA_MODEL_HISTORY"))
-    # A model that came from the legacy LLM_MODEL seed is also remembered once the
-    # user next saves — don't inject it here; the save path does the book-keeping.
     def _catalog(provider: str, builtin: list, hist: list) -> list:
         # Deduplicated, stable-ordered: builtins first, then verified extras.
         seen: set = set()
@@ -963,21 +1008,29 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     GEMINI_CATALOG = _catalog("gemini", GEMINI_KNOWN_ALL, gemini_hist)
     OPENROUTER_CATALOG = _catalog("openrouter", OPENROUTER_CATALOG_BUILTIN, or_hist)
     OLLAMA_CATALOG = _catalog("ollama", OLLAMA_CATALOG_BUILTIN, ollama_hist)
-    # Seed: explicit slot wins; fallback to legacy hand-edit; else blank (default placeholder in the card).
+    # What the app uses: the service's own line, else the one for every service, else blank (the card names the default).
     meta_model_seed = meta_model or legacy_model
     or_model_seed = or_model_raw or legacy_model
     gemini_model_seed = gemini_model_raw or legacy_model
     ollama_model_seed = ollama_model or legacy_model
-    meta_reasoning_seed = meta_reasoning or legacy_reasoning
-    gemini_thinking_seed = gemini_thinking_raw or legacy_reasoning
-    or_reasoning_seed = or_reasoning or legacy_reasoning
-    or_sort_seed = or_sort
+    groq_model_seed = env_raw("GROQ_MODEL") or legacy_model or ENV_DEFAULTS["GROQ_MODEL"]
+
+    def word_shown(key: str, for_every_service: str = "") -> str:
+        """The saved word when Odicto knows it, else blank: the first row of each list is the default."""
+        word = (env_raw(key) or for_every_service).lower()
+        return word if word in AI_CHOICES[key] else ""
+
+    meta_reasoning_seed = word_shown("META_REASONING_EFFORT", legacy_reasoning)
+    gemini_thinking_seed = word_shown("GEMINI_THINKING_LEVEL", legacy_reasoning)
+    or_reasoning_seed = word_shown("OPENROUTER_REASONING_EFFORT", legacy_reasoning)
+    or_sort_seed = word_shown("OPENROUTER_PROVIDER_SORT")
     model_defaults_json = json.dumps(
         {
             "meta": ENV_DEFAULTS["META_MODEL"],
             "openrouter": OPENROUTER_FALLBACK_MODEL,
             "gemini": ENV_DEFAULTS["GEMINI_MODEL"],
             "ollama": ENV_DEFAULTS["LLM_MODEL"],
+            "groq": ENV_DEFAULTS["GROQ_MODEL"],
             "none": "",
         }
     )
@@ -1001,8 +1054,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     live_hotkey = shortcut_shown("LIVE_HOTKEY")
     hotkey = shortcut_shown("HOTKEY")
     ai_hotkey = shortcut_shown("AI_HOTKEY")
-    hotkey_toggle_raw = env_or("HOTKEY_TOGGLE").strip().lower()
-    hotkey_toggle_on = hotkey_toggle_raw not in ("false", "0", "no", "off")
+    hotkey_toggle_on = env_true("HOTKEY_TOGGLE")
     system_prompt = Config.effective_system_prompt()
     prompt_source = Config.prompt_source_label()
 
@@ -1093,7 +1145,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__STT_WHISPER_HIDDEN_SECOND__": ' hidden' if stt_provider == 'whisper' else '',
         "__GROQ_KEY__": html.escape(current.get("GROQ_API_KEY", "")),
         "__GROQ_KEY_SAVED__": 'true' if current.get("GROQ_API_KEY") else 'false',
-        "__GROQ_MODEL__": html.escape(env_or("GROQ_MODEL")),
+        "__GROQ_MODEL__": html.escape(groq_model_seed),
         "__POLISH_HOTKEY__": html.escape(shortcut_shown("POLISH_HOTKEY")),
         "__POLISH_MODEL__": html.escape(env_raw("POLISH_MODEL")),
         "__POLISH_PROMPT__": html.escape(unquote(env_raw("POLISH_PROMPT_ENCODED"))),
@@ -1110,9 +1162,9 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__OPENROUTER_STT_MODEL__": html.escape(env_or("OPENROUTER_STT_MODEL")),
         "__AUDIO_INPUT_DEVICE_EXTRA__": audio_device_extra,
         "__RECOVER_HOTKEY__": html.escape(shortcut_shown("RECOVER_HOTKEY")),
-        "__CANCEL_HOTKEY__": html.escape(env_shown("CANCEL_HOTKEY")),
-        "__RESET_CONTEXT_HOTKEY__": html.escape(env_shown("RESET_CONTEXT_HOTKEY")),
-        "__KEEP_CONTEXT_KEYS__": html.escape(env_shown("CTRL_KEEP_CONTEXT_KEYS")),
+        "__CANCEL_HOTKEY__": html.escape(bound_shortcuts["CANCEL_HOTKEY"]),
+        "__RESET_CONTEXT_HOTKEY__": html.escape(bound_shortcuts["RESET_CONTEXT_HOTKEY"]),
+        "__KEEP_CONTEXT_KEYS__": html.escape(bound_shortcuts["CTRL_KEEP_CONTEXT_KEYS"]),
         "__HOTKEY__": html.escape(hotkey),
         "__AI_HOTKEY__": html.escape(ai_hotkey),
         "__LIVE_HOTKEY__": html.escape(live_hotkey),
@@ -1560,6 +1612,9 @@ def start_odicto(reopen_port: int | None = None) -> dict:
             return {"ok": False, "message": "Odicto did not confirm its start. Check its status and try again."}
         if code == 75:
             return {"ok": False, "message": "Another copy of Odicto is running. Quit that copy and try again."}
+        if code == 76:
+            return {"ok": False, "message": "Another Odicto command is still running, for example an update. "
+                                            "Try again in a few minutes."}
         if code:
             return {"ok": False, "message": why or "Odicto did not start. Try again."}
         return {"ok": True, "message": "Odicto is starting."}
@@ -2410,49 +2465,39 @@ class _Handler(BaseHTTPRequestHandler):
             guidance = form["POLISH_PROMPT"][0].replace("\r\n", "\n").strip()
             updates["POLISH_PROMPT_ENCODED"] = quote(guidance, safe="")
 
-        cap = updates.get("LLM_MAX_TOKENS", "").strip()
-        if cap and not re.fullmatch(r"[0-9]+", cap):
-            self._send_save(False, "Nothing was saved. Enter zero or a positive whole number for the longest answer.")
-            return
+        for name, lowest, needs in (("LLM_MAX_TOKENS", 0, "zero or a positive whole number for the longest answer"),
+                                    ("LLM_NUM_CTX", 256, "a whole number of 256 or more for the context window")):
+            number = updates.get(name, "").strip()
+            if number and not (re.fullmatch(r"[0-9]{1,9}", number) and int(number) >= lowest):
+                self._send_save(False, f"Nothing was saved. Enter {needs}.")
+                return
 
         refused = _refused_shortcuts(updates)
         if refused:
             self._send_save(False, "Nothing was saved. See the reason under the shortcut.", shortcuts_=refused)
             return
 
-        # prompt.txt is the only live prompt. Matching the shipped default
-        # deletes it; any other textarea content writes the private file.
-        if "SYSTEM_PROMPT" in updates:
-            prompt_body = updates["SYSTEM_PROMPT"].strip()
-            err = apply_prompt_save(prompt_body)
-            if err:
-                self._send_save(False, err)
-                return
-            custom = prompt_body and not is_standard_prompt(prompt_body)
-            updates["SYSTEM_PROMPT_FILE"] = PROMPT_LIVE_NAME if custom else ""
-            updates["SYSTEM_PROMPT"] = ""
-
         try:
-            merge_env(updates)
+            _save_settings(updates)
         except OSError as e:
             self._send_save(False, f"Not saved ({e.strerror or e}). Try again.")
             return
-        merged = read_env_raw()
-        provider = (
-            updates.get("LLM_PROVIDER") or merged.get("LLM_PROVIDER") or "none"
-        ).strip().lower()
-        if provider not in ("meta", "ollama", "openrouter", "gemini", "groq", "none"):
-            self._send_save(True, f"Saved, but LLM_PROVIDER '{provider}' is invalid.", "err")
-            return
-        ai_off = validate_provider_requirements(provider, updates, merged)
+        # The settings are in the file now. Whatever fails below, the answer has to say so.
+        ai_off, kind = "", "err"
         try:
-            restart_message = restart_odicto()
-            restart_kind = "neutral" if ai_off else "ok"
-            if not getattr(restart_message, "started", True):
-                restart_kind = "err"
-        except RuntimeError as e:
-            restart_message, restart_kind = f"Settings saved, but Odicto did not restart: {e}.", "err"
-        self._send_save(True, f"{restart_message} {ai_off}".strip(), restart_kind)
+            merged = read_env_raw()
+            provider = normalize_llm_provider(updates.get("LLM_PROVIDER") or merged.get("LLM_PROVIDER"))
+            ai_off = validate_provider_requirements(provider, updates, merged)
+            message = restart_odicto()
+            if getattr(message, "started", True):
+                kind = "neutral" if ai_off else "ok"
+        except Exception as error:
+            why = str(error)
+            if not isinstance(error, RuntimeError):
+                traceback.print_exc()
+                why = f"an unexpected error ({type(error).__name__}). Quit Odicto and start it again"
+            message = f"Settings saved, but Odicto did not restart: {why}."
+        self._send_save(True, f"{message} {ai_off}".strip(), kind)
 
     def _send_save(self, saved: bool, message: str, kind: str = "err", shortcuts_: dict | None = None) -> None:
         """What a Save did. ``saved`` says whether the settings were written."""
@@ -2475,8 +2520,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _handle_reset(self) -> None:
         try:
             reset_env()
-        except Exception as e:
-            self._send_json({"ok": False, "message": str(e)})
+        except OSError as e:
+            self._send_json({"ok": False, "message": f"Nothing was reset ({e.strerror or e}). Try again."})
             return
         self._send_json({"ok": True, "message": "Settings reset to defaults."})
 
@@ -2625,9 +2670,9 @@ def _lifetime_thread(server, stop: threading.Event, poll_s: float = 1.0) -> thre
     )
 
 
-def run_server(port: int = 8765, open_browser: bool = True) -> None:
+def run_server(port: int | None = None, open_browser: bool = True) -> None:
     lease = StateLease(DATA_ROOT / "setup.lock")
-    reuse = take_setup_lease(lease, int(os.getenv("SETUP_PORT", str(port))))
+    reuse = take_setup_lease(lease, setup_port(port))
     if reuse is not None:
         if not reuse[0]:
             raise RuntimeError("This installation's Setup is busy; close its existing page before trying again")
@@ -2643,9 +2688,9 @@ def run_server(port: int = 8765, open_browser: bool = True) -> None:
         lease.__exit__(None, None, None)
 
 
-def _run_server(port: int = 8765, open_browser: bool = True, *,
+def _run_server(port: int | None = None, open_browser: bool = True, *,
                 on_listening: Callable[[int, bool], None] | None = None, reopened: bool = False) -> None:
-    port = int(os.getenv("SETUP_PORT", str(port)))
+    port = setup_port(port)
     server = None
     for candidate in range(port, port + 10):
         try:

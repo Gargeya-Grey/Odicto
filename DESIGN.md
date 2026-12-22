@@ -992,7 +992,7 @@ All "floating" surfaces share one recipe:
   Leaving fades and lifts `-4px` over `--t-med` (180 ms); the element is removed 200 ms after the
   fade starts.
 - **Offline banner**: bottom centre, max-width 640, radius 12, amber 35 % hairline, hollow amber
-  dot. Shown after two failed status polls. Message: the setup page closed; run `setup.bat`.
+  dot. Shown after two failed status polls. It says that Setup lost its connection and how to open it again.
 - **Dialog** (expanded prompt editor): full-screen scrim `--scrim` (`#000` at 55 % in dark, ink at 42 % in light) with `blur(6px)`
   (fade 180 ms), panel `min(1100px, 100%) × min(860px, 100%)`, padding 18, radius 20, `--float`.
 - **Confirm dialog** (`.dialog-panel`, used by System's "Reset all settings"): the same scrim and the `--float` recipe,
@@ -1111,14 +1111,16 @@ These details are where the page feels finished. Each has a *reason*; keep the r
 
 **Unsaved changes**
 - Any real edit shows the **save bar**, and putting every value back hides it: the page keeps a snapshot of
-  every named field at load and compares on each edit. The theme and the pill style are fields, so they
+  every named field at load and compares on each edit. Save sends only the fields that differ. The theme and the pill style are fields, so they
   count while they differ. Edits that change no setting (menu search boxes, the Admin
   switch which applies at once) are marked `data-nodirty` and stay silent. A finished
   hotkey capture that changed the chord does raise the bar.
-- **Save** turns into a spinner + "Saving" and disables, so a double click cannot double-submit.
+- **Save** turns into a spinner + "Saving" and disables, so a double click cannot double-submit. Until the
+  answer comes the form is `inert`, and its page and Discard dim to 0.4 after 0.2 s (a quick refusal never dims).
   An accepted Save loads the **same page** again and shows its message in a toast. A refused one changes
-  nothing on the page: a red toast says nothing was saved, and for a shortcut the Shortcuts page opens with
-  the reason under its row. A lost connection says the settings were not saved and keeps what was typed.
+  nothing on the page and gives the focus back: a red toast says nothing was saved, and for a shortcut the
+  Shortcuts page opens with the reason under its row and the focus on its Change button. Without an answer
+  the toast says that the changes may not be saved, and what was typed stays.
 - **Discard** reloads. Leaving with unsaved edits triggers the browser's own "leave site?" guard.
 
 **Provider cards (a radio group, built from buttons)**

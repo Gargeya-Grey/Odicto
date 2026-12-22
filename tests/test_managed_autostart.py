@@ -301,6 +301,15 @@ class TestWindows(unittest.TestCase):
                 managed_autostart.configure(self.home, enabled)
                 self.assertEqual(self.files(), left)
 
+    def test_the_older_release_turned_on_after_a_rollback_leaves_no_foreign_shortcut(self):
+        managed_autostart.configure(self.home, True)
+        self.from_an_older_release()  # its receipt names only its own file, beside the shortcut
+        self.assertTrue(managed_autostart.is_on(self.home))
+        managed_autostart.refresh(self.home)
+        self.assertEqual(self.files(), ["Odicto managed.lnk"])
+        managed_autostart.configure(self.home, False)
+        self.assertEqual(self.files(), [])
+
     def test_a_start_replaces_the_file_of_an_older_release_once(self):
         self.from_an_older_release()
         managed_autostart.refresh(self.home)

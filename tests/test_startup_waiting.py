@@ -737,22 +737,6 @@ class TestEveryRefusedStartSaysWhy(unittest.TestCase):
         lines = [line for line in errors.getvalue().splitlines() if line.startswith("Cannot start Odicto [")]
         return stopped.exception.code, lines
 
-    def test_a_setting_that_cannot_be_read_is_said_without_its_name_in_the_file(self):
-        cases = (
-            ("LLM_PROVIDER must be one of {'none'}, got 'x'", "AI"),
-            ("OPENROUTER_PROVIDER_SORT must be latency|throughput|price, got 'x'", "AI"),
-            ("STT_PROVIDER must be whisper|cohere, got 'x'", "Speech"),
-            ("GEMINI_TRANSCRIBE_MODE must be smart|verbatim, got 'x'", "Speech"),
-        )
-        for detail, page in cases:
-            with self.subTest(detail=detail):
-                self.assertEqual(self.refused(lambda: main.refuse_settings(ValueError(detail))), (2, [
-                    f"Cannot start Odicto [config]: Odicto cannot read one of the {page} settings. "
-                    f"Open Odicto Setup and check the {page} page."]))
-        self.assertEqual(self.refused(lambda: main.refuse_settings(ValueError("CHANNELS must be 1 or 2, got 3"))),
-                         (2, ["Cannot start Odicto [config]: Odicto cannot read one of its settings. "
-                              "Open Odicto Setup, check your settings and press Save."]))
-
     def test_a_lock_that_fails_is_said_and_a_copy_that_runs_still_exits_75(self):
         with patch.object(main, "_LOCK_REFUSED", False):
             self.assertEqual(self.refused(main.leave_without_lock), (2, [
@@ -762,20 +746,28 @@ class TestEveryRefusedStartSaysWhy(unittest.TestCase):
             self.assertEqual(self.refused(main.leave_without_lock), (75, []))
 
 
-class TestShortcutsThatCannotBeBound(_Base):
-    """Bug 53: another app owns a key. Odicto stays up, says which one, and keeps trying."""
-
+class _StartsWithoutNotices(_Base):
     app = TestInitStage.app
+
+    def setUp(self):
+        super().setUp()
+        saved = list(config.NOTICES)
+        config.NOTICES.clear()
+        self.addCleanup(config.NOTICES.__setitem__, slice(None), saved)
+
+
+class TestShortcutsThatCannotBeBound(_StartsWithoutNotices):
+    """Bug 53: another app owns a key. Odicto stays up, says which one, and keeps trying."""
 
     def bound_app(self, fail_on=None, error=None):
         """The real binder over a fake keyboard that refuses the key ``fail_on``."""
         app = self.app()
         app.recorder, app.transcriber, app.refiner = MagicMock(), MagicMock(), MagicMock()
         self.hooked = []
-        self.refuse = fail_on
+        self.refuse = {fail_on}
 
         def hook_key(key, handler, suppress=False, **options):
-            if key == self.refuse:
+            if key in self.refuse:
                 raise error or ShortcutTakenError("Another application owns the shortcut.")
             self.hooked.append(key)
         self.stack.enter_context(patch("main.ensure_can_bind_hotkeys"))
@@ -802,12 +794,39 @@ class TestShortcutsThatCannotBeBound(_Base):
 
     def test_the_next_try_binds_and_takes_the_sentence_back(self):
         app = self.bound_app(fail_on="f7")
+        self.refuse |= {"f8", "f9"}
         app._init_reason = app._init_attempt()
-        self.refuse = None
+        self.assertEqual(len(config.NOTICES), 2)
+        self.refuse.clear()
         app._init_reason = app._init_attempt()
         self.assertTrue(app.ready)
         self.assertEqual(sorted(self.hooked), ["esc", "f5", "f7", "f8", "f9", "grave"])
         self.assertEqual(app._init_snapshot(), {"stage": None, "reason": None})
+        self.assertEqual(config.NOTICES, [])
+
+    def test_dictation_starts_without_polish_or_bring_back_speech_and_home_says_so(self):
+        for refused, name in (("f8", "Polish"), ("f9", "Bring back speech")):
+            with self.subTest(refused=refused):
+                config.NOTICES.clear()
+                app = self.bound_app(fail_on=refused)
+                app._init_reason = app._init_attempt()
+                self.assertTrue(app.ready)
+                self.assertNotIn(refused, self.hooked)
+                self.assertEqual([(item["message"], item["view"]) for item in config.NOTICES], [
+                    (f"Another app already uses {refused.upper()}. {name} is off for now.", "controls")])
+
+    def test_a_key_that_the_keyboard_does_not_have_turns_only_its_own_shortcut_off(self):
+        # Waiting would not help: nobody lets go of this key.
+        for refused, label, name in (("f7", "F7", "Live"), ("f5", "F5", "Clear AI memory"), ("esc", "Esc", "Cancel"),
+                                     ("f8", "F8", "Polish"), ("f9", "F9", "Bring back speech")):
+            with self.subTest(refused=refused):
+                config.NOTICES.clear()
+                app = self.bound_app(fail_on=refused, error=ValueError("unknown key"))
+                app._init_reason = app._init_attempt()
+                self.assertTrue(app.ready)
+                self.assertEqual(sorted({"esc", "f5", "f7", "f8", "f9", "grave"} - {refused}), sorted(self.hooked))
+                self.assertEqual([(item["message"], item["view"]) for item in config.NOTICES], [
+                    (f"Odicto could not set up the shortcut {label}. {name} is off for now.", "controls")])
 
     def test_another_failure_says_which_shortcut_could_not_be_set_up(self):
         app = self.bound_app(fail_on="grave", error=ValueError("unknown key"))
@@ -822,16 +841,8 @@ class TestShortcutsThatCannotBeBound(_Base):
         self.assertEqual(app._init_snapshot()["detail"], "Odicto could not set up its shortcuts.")
 
 
-class TestAnAiThatCannotStart(_Base):
+class TestAnAiThatCannotStart(_StartsWithoutNotices):
     """Bug 53: an AI service that cannot start never holds up dictation."""
-
-    app = TestInitStage.app
-
-    def setUp(self):
-        super().setUp()
-        saved = list(config.NOTICES)
-        config.NOTICES.clear()
-        self.addCleanup(config.NOTICES.__setitem__, slice(None), saved)
 
     def start(self, app):
         """Run the real start on a thread; a start that never ends is stopped and fails the test."""

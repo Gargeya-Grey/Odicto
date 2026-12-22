@@ -1418,8 +1418,29 @@ class DictationApp:
                 primary_modifiers.append((*dict_mods, Config.AI_MODIFIER))
         hook(primary, primary_handler, True, tuple(primary_modifiers), can_decline=True)
 
-        def bind_tap(chord: str, action: str) -> bool:
-            """A single-tap shortcut with exact modifiers; the key is suppressed when it acts."""
+        def hook_beside(name, key, handler, suppress, modifier_sets=((),), can_decline=False) -> bool:
+            """Hook the key of a shortcut that dictation works without. False when it is off for now: Home says why."""
+            failed = f"unbound_{name.lower()}"
+            clear_notice(failed)
+            try:
+                hook(key, handler, suppress, modifier_sets, can_decline)
+                return True
+            except (RuntimeError, ValueError) as error:
+                # Another app may let go of its key, so Odicto waits, but not for the two extras.
+                if isinstance(error, ShortcutTakenError) and name not in ("POLISH_HOTKEY", "RECOVER_HOTKEY"):
+                    raise
+                print(f"Warning: the shortcut of {name} is not bound: {error}", file=sys.stderr, flush=True)
+                home_notice(failed, f"{_shortcut_failure(error)} {shortcuts.NAMES[name]} is off for now.", "controls")
+                return False
+
+        def bind_tap(name: str, action: str) -> str:
+            """The single-tap shortcut of setting ``name``, with exact modifiers; its key is suppressed when it acts.
+
+            "" when it is off.
+            """
+            chord = getattr(Config, name)
+            if not chord:
+                return ""
             mods, key = parse_hold_hotkey(chord)
             mods = self._normalize_chord_mods(mods)
             held = [False]
@@ -1438,20 +1459,14 @@ class DictationApp:
                     return False
                 return True
 
-            try:
-                hook(key, handler, True, (mods,), can_decline=True)
-            except (RuntimeError, ValueError) as error:  # X11: owned or unknown key; dictation still binds
-                print(f"Warning: {action} shortcut '{chord}' not bound: {error}", file=sys.stderr, flush=True)
-                return False
-            return True
+            return chord if hook_beside(name, key, handler, True, (mods,), can_decline=True) else ""
 
-        polish_key = Config.POLISH_HOTKEY
-        if polish_key and bind_tap(polish_key, "polish"):
-            print(f"Selection polish hotkey bound: '{polish_key}'", flush=True)
-        recover_key = Config.RECOVER_HOTKEY
-        self.recover_hotkey = recover_key if recover_key and bind_tap(recover_key, "recover") else ""
+        polish_hotkey = bind_tap("POLISH_HOTKEY", "polish")
+        if polish_hotkey:
+            print(f"Selection polish hotkey bound: '{polish_hotkey}'", flush=True)
+        self.recover_hotkey = bind_tap("RECOVER_HOTKEY", "recover")
         if self.recover_hotkey:
-            print(f"Recovery hotkey bound: '{recover_key}' (brings back what you said)", flush=True)
+            print(f"Recovery hotkey bound: '{self.recover_hotkey}' (brings back what you said)", flush=True)
 
         # Persistent reset: a direct key hook (not add_hotkey) that clears the AI
         # multi-turn memory immediately, no recording needed. add_hotkey fails to
@@ -1465,12 +1480,12 @@ class DictationApp:
                     self._dispatch_hotkey("reset")
                 return True  # never suppress; F5 keeps its normal app behavior
 
-            hook(reset_key, reset_handler, False)
-            print(
-                f"Reset-context hotkey bound: '{reset_key}' "
-                f"(clears AI multi-turn memory)",
-                flush=True,
-            )
+            if hook_beside("RESET_CONTEXT_HOTKEY", reset_key, reset_handler, False):
+                print(
+                    f"Reset-context hotkey bound: '{reset_key}' "
+                    f"(clears AI multi-turn memory)",
+                    flush=True,
+                )
 
         cancel_key: str = (Config.CANCEL_HOTKEY or "").strip().lower()
         live_primary = (Config.LIVE_HOTKEY or "").split("+")[-1].strip().lower()
@@ -1484,11 +1499,11 @@ class DictationApp:
                     self._dispatch_hotkey("cancel")
                 return True  # never suppress; the key keeps its normal app behavior
 
-            hook(cancel_key, cancel_handler, False)
-            print(
-                f"Cancel hotkey bound: '{cancel_key}' (while processing: insert nothing)",
-                flush=True,
-            )
+            if hook_beside("CANCEL_HOTKEY", cancel_key, cancel_handler, False):
+                print(
+                    f"Cancel hotkey bound: '{cancel_key}' (while processing: insert nothing)",
+                    flush=True,
+                )
 
         live_raw = (Config.LIVE_HOTKEY or "").strip()
         if live_raw:
@@ -1512,12 +1527,12 @@ class DictationApp:
                     return False
                 return True
 
-            hook(live_primary, live_handler, True, (live_mods,), can_decline=True)
-            print(
-                f"Live tap-to-talk hotkey bound: '{live_raw}' "
-                f"(press to start, press again to stop and paste)",
-                flush=True,
-            )
+            if hook_beside("LIVE_HOTKEY", live_primary, live_handler, True, (live_mods,), can_decline=True):
+                print(
+                    f"Live tap-to-talk hotkey bound: '{live_raw}' "
+                    f"(press to start, press again to stop and paste)",
+                    flush=True,
+                )
 
         print(
             f"Hotkeys bound: primary='{primary}' "
@@ -2986,7 +3001,7 @@ class DictationApp:
 def use_usable_shortcuts() -> None:
     """Bind only shortcuts that work: a saved bad one never keeps Odicto from starting."""
     result, refused = shortcuts.usable(Config.shortcut_values())
-    for name in shortcuts.FIELDS:
+    for name in (*shortcuts.FIELDS, "AI_MODIFIER"):
         setattr(Config, name, result[name])
     Config.CTRL_KEEP_CONTEXT_KEYS = tuple(
         key for key in result["CTRL_KEEP_CONTEXT_KEYS"].split(",") if key)
@@ -2998,29 +3013,13 @@ def use_usable_shortcuts() -> None:
             home_notice(f"shortcut_{refusal.field.lower()}", message, "controls")
 
 
-def refuse_start(code: str, sentence: str) -> None:
-    """Exit 2 with the line that the launcher and Setup's Start read."""
-    print(f"Cannot start Odicto [{code}]: {sentence}", file=sys.stderr, flush=True)
-    sys.exit(2)
-
-
-def refuse_settings(error: Exception) -> None:
-    """A setting the start cannot use: the detail for the log, the page to open for the person."""
-    detail = str(error)
-    print(f"Config error: {detail}", file=sys.stderr, flush=True)
-    for page, names in (("Speech", ("STT", "TRANSCRIBE")), ("AI", ("LLM", "OPENROUTER", "META_", "GEMINI"))):
-        if any(name in detail for name in names):
-            refuse_start("config", f"Odicto cannot read one of the {page} settings. "
-                                   f"Open Odicto Setup and check the {page} page.")
-    refuse_start("config", "Odicto cannot read one of its settings. Open Odicto Setup, check your settings "
-                           "and press Save.")
-
-
 def leave_without_lock() -> None:
     """End a start that may not hook the keyboard. A running copy is no refusal: exit 75."""
     if _LOCK_REFUSED:
         sys.exit(EXIT_ANOTHER_OWNER)
-    refuse_start("lock", "Odicto could not check that only one copy runs. Restart the computer and try again.")
+    print("Cannot start Odicto [lock]: Odicto could not check that only one copy runs. "
+          "Restart the computer and try again.", file=sys.stderr, flush=True)
+    sys.exit(2)
 
 
 def stop_for_startup_blockers(blockers) -> None:
@@ -3072,10 +3071,7 @@ if __name__ == "__main__":
     windows_admin.start_quit_listener(_install_root(), lambda: globals().get("app"))
 
     use_usable_shortcuts()
-    try:
-        Config.validate()
-    except Exception as e:
-        refuse_settings(e)
+    Config.validate()
 
     try:
         app = DictationApp(runtime=True)

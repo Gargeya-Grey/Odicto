@@ -541,9 +541,10 @@ class TestWhenItRuns(Cleanup):
 class TestRollbackAfterAPrune(Cleanup):
     def test_rollback_still_works_after_a_start_pruned_the_older_releases(self):
         first = self.fixture.initial()["directory"]
-        second = self.activate("v1.3.0")
-        third = self.activate("v1.4.0")
         with patch.object(self.manager, "_launch", return_value=0):
+            second = self.activate("v1.3.0")
+            self.assertEqual(self.manager.run(["start"], automatic_updates=False), 0)
+            third = self.activate("v1.4.0")
             self.assertEqual(self.manager.run(["start"], automatic_updates=False), 0)
         self.assertEqual(self.names(), sorted([second, third]))
         self.assertNotIn(first, self.names())

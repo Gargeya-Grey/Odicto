@@ -62,7 +62,7 @@ _SPELLINGS = {
 _CLIPBOARD_AND_UNDO = {"a": "select everything", "c": "copy", "s": "save", "v": "paste",
                        "x": "cut", "z": "undo"}
 _LABELS = {"ctrl": "Ctrl", "shift": "Shift", "grave": "`", "plus": "+", "page_up": "Page Up",
-           "page_down": "Page Down", "altgraph": "AltGr", "audiovolumeup": "Volume Up",
+           "page_down": "Page Down", "altgraph": "AltGr", "dead": "Accent", "audiovolumeup": "Volume Up",
            "audiovolumedown": "Volume Down", "audiovolumemute": "Mute"}
 
 
@@ -104,6 +104,11 @@ def _kind(name: str, system: str) -> str:
     return _TYPES if system != "linux" or ord(name) < 256 else ""
 
 
+def _place(name: str, system: str) -> str:
+    """The key that a name stands for, whichever side. Windows and Linux find ``plus`` on the = key."""
+    return "=" if name == "plus" and system != "darwin" else _family(name) or name
+
+
 def _system(system: str) -> str:
     return system if system in ("win32", "darwin") else "linux"
 
@@ -120,7 +125,7 @@ def _key_label(token: str, system: str) -> str:
     elif name[len(side):] in _LABELS:
         word = _LABELS[name[len(side):]]
     elif len(name) == 1 or re.fullmatch(r"f\d+", name):
-        word = name.upper()
+        word = name.upper() if len(name.upper()) == len(name) else name  # ß has no capital
     else:
         word = (family or name).replace("_", " ").title()
     return side.title() + word
@@ -188,14 +193,13 @@ def _check_one(field: str, text: str, system: str, taken: dict) -> tuple[_Chord 
         if other == "AI_MODIFIER" and field in _PAIR:
             continue
         for theirs in chords:
-            same = (_family(theirs.key) or theirs.key) == (_family(key) or key)
             if other == partner:
-                if not same:
+                if theirs.key != key:
                     return None, (f"{name} cannot use {shown}, because it must end with the "
                                   f"same key as {NAMES[other]}.")
                 if set(theirs.modifiers) == set(modifiers):
                     return None, f"{name} cannot use {shown}, because {NAMES[other]} already uses it."
-            elif same:
+            elif _place(theirs.key, system) == _place(key, system):
                 # The old AI_MODIFIER setting is the held key of Ask AI.
                 return None, (f"{name} cannot use {shown}, because "
                               f"{NAMES.get(other, 'Ask AI')} already uses that key.")
@@ -216,12 +220,24 @@ def _check(field: str, value: str, system: str, taken: dict) -> tuple[list[_Chor
     return chords, ""
 
 
-def _reserved(values: dict) -> dict:
+def _held_for_ask_ai(values: dict, dictate: str, system: str) -> tuple[str, str]:
+    """(key, "") for the old AI_MODIFIER: with this key held, the Dictate chord is Ask AI. ("", reason) when that
+    cannot work, and ("", "") without one or when Ask AI has a shortcut of its own."""
+    value = (values.get("AI_MODIFIER") or "").strip()
+    if not value or values.get("AI_HOTKEY"):
+        return "", ""
+    key, shown = _key(value), label(value, system)
+    if not key or not (_family(key) or _kind(key, system)):
+        return "", f"Ask AI cannot use {shown}, because this computer cannot use that key as a shortcut."
+    if any(key in (held, _family(held)) for held in map(_key, _tokens(dictate))):
+        return "", f"Ask AI cannot use {shown}, because Dictate already uses that key."
+    return key, ""
+
+
+def _reserved(values: dict, system: str) -> dict:
     """Keys that are spoken for before any shortcut is checked."""
-    modifier = (values.get("AI_MODIFIER") or "").strip()
-    if values.get("AI_HOTKEY") or not _key(modifier):
-        return {}
-    return {"AI_MODIFIER": [_Chord((), _key(modifier))]}
+    key = _held_for_ask_ai(values, values.get("HOTKEY") or "", system)[0]
+    return {"AI_MODIFIER": [_Chord((), key)]} if key else {}
 
 
 def refusals(values: dict, system: str = sys.platform, changed="", keep=()) -> list[Refusal]:
@@ -234,7 +250,7 @@ def refusals(values: dict, system: str = sys.platform, changed="", keep=()) -> l
     changed = {changed} if isinstance(changed, str) else set(changed)
     order = sorted((field for field in FIELDS if field in values),
                    key=lambda field: (field in changed, field not in keep))
-    taken = _reserved(values)
+    taken = _reserved(values, system)
     found = []
     for field in order:
         chords, reason = _check(field, values[field], system, taken)
@@ -269,7 +285,7 @@ def usable(values: dict, system: str = sys.platform) -> tuple[dict, list[Refusal
     last.append("RECOVER_HOTKEY")
     order = [field for field in (*(f for f in FIELDS if f not in last), *last) if field in values]
     result = dict(values)
-    taken = _reserved(values)
+    taken = _reserved(values, system)
     found, waiting = [], []
 
     def take(field: str, value: str) -> str:
@@ -292,4 +308,8 @@ def usable(values: dict, system: str = sys.platform) -> tuple[dict, list[Refusal
     # After every good value has its key, so a fallback never takes one from the user.
     for field in waiting:
         take(field, ENV_DEFAULTS[field])
+    if "AI_MODIFIER" in values:
+        result["AI_MODIFIER"], reason = _held_for_ask_ai(values, result["HOTKEY"], system)
+        if reason:
+            found.append(Refusal("AI_MODIFIER", values["AI_MODIFIER"], reason))
     return result, found

@@ -1,4 +1,5 @@
 """Odicto starts again after a crash, and only after a crash. No real Odicto starts here."""
+import io
 import json
 import os
 from pathlib import Path
@@ -154,6 +155,29 @@ class TestTheWatcher(unittest.TestCase):
         self.assertNotIn("pid", self.computer.record())
         self.assertEqual(len(self.computer.record()["times"]), 3)
 
+    def test_while_another_command_is_at_work_it_waits_and_counts_nothing(self):
+        """An update that downloads for minutes holds the start up. Three tries in 30 s left Odicto off."""
+        self.computer.codes = [76] * 30
+        self.computer.after(1, self.computer.dies)
+        self.assertEqual(self.watch(), 31)
+        self.assertEqual(self.computer.record()["pid"], 200)
+        self.assertEqual(len(self.computer.record()["times"]), 1)
+
+    def test_it_waits_an_hour_at_most(self):
+        self.computer.codes = [76] * 10_000
+        self.computer.after(1, self.computer.dies)
+        self.watch()
+        self.assertGreater(self.computer.starts[-1], self.computer.began + 3500)
+        self.assertLess(self.computer.starts[-1], self.computer.began + 3700)
+        self.assertNotIn("pid", self.computer.record())
+
+    def test_a_stop_while_it_waits_ends_it(self):
+        self.computer.codes = [76] * 10_000
+        self.computer.after(1, self.computer.dies)
+        self.computer.after(100, lambda: self.computer.owner(None))
+        self.watch()
+        self.assertLess(self.computer.starts[-1], self.computer.began + 101)
+
     def test_another_copy_that_runs_ends_it(self):
         self.computer.codes = [75, 0]
         self.computer.after(1, self.computer.dies)
@@ -192,8 +216,41 @@ class TestTheRealProcess(unittest.TestCase):
             owner.kill()
             owner.wait()
             self.assertEqual(watcher.wait(30), 0)
-            self.assertEqual(json.loads((home / "ran.json").read_text()), ["run", "--no-auto-updates", "start"])
+            self.assertEqual(json.loads((home / "ran.json").read_text()),
+                             ["run", "--no-auto-updates", "--after-crash", "start"])
             self.assertEqual(json.loads((home / "data" / "restarted.json").read_text())["pid"], 1)
+
+
+class TestAStopWins(unittest.TestCase):
+    """The watcher looks, and its start needs seconds until it holds the lock. In that time a person can stop Odicto."""
+
+    def setUp(self):
+        fixture = fixtures.TestManagedDistribution(methodName="test_new_install_creates_settings_once_from_the_example")
+        fixture.setUp()
+        self.addCleanup(fixture.doCleanups)
+        self.manager = fixture.manager
+        fixture.initial()
+
+    def test_only_the_number_of_a_dead_program_starts_it_again(self):
+        ended = subprocess.Popen([sys.executable, "-c", ""])
+        ended.wait()
+        number = self.manager.data / "dictation.pid"
+        for text, code, starts in ((str(ended.pid), 0, 1), (None, 76, 0), (str(os.getpid()), 76, 0), ("?", 76, 0)):
+            number.unlink(missing_ok=True)
+            if text is not None:
+                number.write_text(text, encoding="ascii")
+            with self.subTest(text), patch.object(self.manager, "_launch", return_value=0) as launch, \
+                    patch.object(self.manager, "_watch"):
+                self.assertEqual(self.manager.run(["start"], automatic_updates=False, after_crash=True), code)
+                self.assertEqual(launch.call_count, starts)
+
+    def test_a_command_that_another_one_holds_up_ends_with_its_own_code(self):
+        with fixtures.dist.file_lock(self.manager.home / "manager.lock"), \
+                patch.object(fixtures.dist, "Manager", return_value=self.manager), \
+                patch.object(self.manager, "bind_dependencies"), \
+                patch.object(fixtures.dist.sys, "stderr", new_callable=io.StringIO) as said:
+            self.assertEqual(fixtures.dist.main(["--home", str(self.manager.home), "run", "start"]), 76)
+        self.assertIn("Retry when it finishes", said.getvalue())
 
 
 class TestTheManagerLeavesOneRunning(unittest.TestCase):

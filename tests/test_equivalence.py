@@ -161,28 +161,29 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-22, second speech review (v1.14.0): Save sends the speech engine only when it was chosen on the page. Every state
 # changed by the same five script lines only.
 # 2026-12-22, v1.15.0: a Home that says what is wrong (one state, notices, Restart, the sign-in switch, the update row),
-# one shortcut check while a shortcut is recorded and at Save, a Save that keeps the page, updates that install from
-# Setup, a graphics card that shows only when it is found, the page token at every address of Setup, and the VERSION
-# badge. Before rebasing, the released v1.14.0 tree reproduced every old golden. Every state changed by the same 561
-# lines and nothing else, and msg_err also by its role, alert.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'bdf40d55ce20e815460406a9e1aa289f70430b436c31993c2a7e69c91f616bf8',
- 'admin_unavailable': 'a9ec4e75728a1c0161f09da2ecbd97881daf06982852b5ca3ac41d325e94734b',
- 'fresh_empty_env': '5834704785c6ddd0cb14341d3bd4c930fd2fb7a3992f2ed488c9b9b0fde3a6b5',
- 'history_and_custom': 'dd7bce6a127e2b164223725beae881cc9ed79fbdec8c1ac54139331376305f8c',
- 'hotkey_short': 'ee13a9dfb3aad67dad624f8ea9446fb21a409bb90ba8db4c237d477845c41a4f',
- 'msg_err': '48dc8da7f2fae421d393c7b1293f18a5f1cd56851ddc5b3324e8fc099eb12b87',
- 'msg_neutral': 'e6e140efda20ece478a0e5d1bf89bfe5524edc1170aa2548a6f9b59a0f380c90',
- 'msg_ok': '532de08c92a4485d73aeb3e7ee94333ca45e695487402efc38d1fbbb104304fa',
- 'polish_enabled': '5d8b0ac2d2d4c43f1eb801ce91d84377819d5597831cd45206a66d2bca67103e',
- 'prompt_from_file': '11046710c197e863a3df65e5da91c7cef5f9aa029405a6c93cab15e696d22f35',
- 'prompt_from_inline_env': '4fc8a0e7a4a604d429edcda9127c8f2db8b49ad987b84b1b1d25047b0144fbf1',
- 'provider_gemini': '06d7d11af91acca7c13a44a3116b05d526aff937a6c931b172ab5f307f09644f',
- 'provider_groq': 'd680f6d703d957cbd3750de0a833c9b2d73a2f92c7db9e15f71f29f5d9ce873f',
- 'provider_meta': 'dab813ce1b1a3d8106d4f236858ba5a38c4ecb0dbd6a7c0eeff6f25d1e4b5da6',
- 'provider_none': '5834704785c6ddd0cb14341d3bd4c930fd2fb7a3992f2ed488c9b9b0fde3a6b5',
- 'provider_ollama': '3e24c4922ff82c4875f6bc9ae23882030577d28345a9ac100681448a7bb2cc8f',
- 'provider_openrouter': 'a8ebf8cf1ee704bbdc75aad71e53a2adb29f9cff9fb5804fb0b0bb6a0d6f53d3',
- 'stt_gemini': '652f3b3d511ee40e848150f4d25e5161656f67c8e909958c0e23ddd208c3f8ce'}
+# one shortcut check while a shortcut is recorded and at Save, a Save that keeps the page and sends only what was
+# changed, updates that install from Setup, a graphics card that shows only when it is found, the page token at every
+# address of Setup, and the VERSION badge. Before rebasing, the released v1.14.0 tree reproduced every old golden. Every
+# state changed by the same 643 lines and nothing else, msg_err also by its role, alert, and history_and_custom also by
+# an effort that no service knows, which the page no longer shows.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'e1bab0eaa38275fea7f78746680cea1591fd47a72971512c7a6b92340d532d18',
+ 'admin_unavailable': '433d18ad0277885659417da2ad841eda86b31e98ce8eed910e90c38f4ea98339',
+ 'fresh_empty_env': '98f7e004cdd776936e42b314c7276775ca1c6e43d7bdc853e0b2188ad025348d',
+ 'history_and_custom': 'b3148ba7f82ac582548954a87c8ffdbda9522606c9a789df3deb3000c653ac28',
+ 'hotkey_short': '8e77f9350103eb4a8623fea564be3b081eb2d37ecb16af166a8aa76ea5e08c9e',
+ 'msg_err': 'ff190aae026840e332a37175f11c248b57486ed9506eb4e43959deab8657408c',
+ 'msg_neutral': '3178c5f47ab2dc15459bda17500da8b43d9c0a5f30494e1fb3ae7816a30cd82f',
+ 'msg_ok': 'bc4e2229c4021c269180d2e2afdb989ce4b594bad400d8688b5db6fd6557ea77',
+ 'polish_enabled': '50c0682c1f7c2676932ca100b53781b5f7aac7a5df6b51ed29c4f91d9bba7a15',
+ 'prompt_from_file': 'f9df038973c22d7fc898843a1b3e794d2e64fad558d0ac8de3382197c64679b5',
+ 'prompt_from_inline_env': '41fe115ad46db39591db2023641213349780fd165ad1da56b9050e5d4cad65cc',
+ 'provider_gemini': '7c13a033fc23c7bc1707845c62c57d171bee73479481f4b86cf3b3a69048f4f8',
+ 'provider_groq': '8a8d114494f229a06a75ae36e4afac5beddc695649152f441369210e2394df06',
+ 'provider_meta': 'd6b76fe982df870a3ec83b384927a04f1b1b05ddf462271976061d46ba0f6764',
+ 'provider_none': '98f7e004cdd776936e42b314c7276775ca1c6e43d7bdc853e0b2188ad025348d',
+ 'provider_ollama': 'b634ed8f027986bec18ad1483cee14e3a2f4cb3bc5114b13760e97dbfa108cce',
+ 'provider_openrouter': 'f96276eb355f789b87e9746fd00beeb915e879778d2bc56cd3984f86f171596a',
+ 'stt_gemini': '4b5faa50b00282ca4f6d4071652007f78695924f6d2c07cad3ae0f5adaa83de6'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

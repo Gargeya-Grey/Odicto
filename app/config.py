@@ -20,8 +20,8 @@ def parse_bool(value: str) -> bool:
     return (value or "").strip().lower() in ("true", "1", "yes")
 
 
-def _env_bool(name: str, default: str = "true") -> bool:
-    return parse_bool(os.getenv(name, default))
+def _env_bool(name: str) -> bool:
+    return parse_bool(_default_env(name))
 
 
 # Human-readable notes about bad or out-of-range env values, filled while the
@@ -67,7 +67,7 @@ def clear_notice(code: str) -> None:
 def _parse_env_number(name: str, kind):
     """Parse env var ``name`` as ``kind`` (int or float); fall back to the default."""
     default = kind(ENV_DEFAULTS[name])
-    raw = os.getenv(name, ENV_DEFAULTS[name])
+    raw = _default_env(name)
     try:
         value = kind(str(raw).strip())
         if kind is float and value in (float("inf"), float("-inf")) or value != value:
@@ -98,6 +98,13 @@ def _env_float(name: str, lo=None, hi=None) -> float:
     return _clamp_env(name, _parse_env_number(name, float), lo, hi)
 
 
+def setup_port(without_a_line: int | None = None) -> int:
+    """The first of the ten ports that Setup tries. Read when Setup starts, because an update sets it."""
+    if without_a_line is not None and not _present("SETUP_PORT"):
+        return without_a_line
+    return _env_int("SETUP_PORT", 0, 65526)
+
+
 # Allowed values of the HUD appearance keys. The first value of each is the default
 # (ENV_DEFAULTS stays the only place a default is written; a test checks they agree).
 HUD_CHOICES: dict[str, tuple] = {
@@ -113,13 +120,23 @@ HUD_CHOICES: dict[str, tuple] = {
 SETUP_SCHEMES = ("system", "light", "dark")
 
 
+# The words that each AI service takes. Another word gives the built-in default.
+AI_CHOICES: dict[str, tuple] = {
+    "LLM_REASONING_EFFORT": ("none", "minimal", "low", "medium", "high"),
+    "META_REASONING_EFFORT": ("none", "low", "medium", "high"),
+    "GEMINI_THINKING_LEVEL": ("minimal", "low", "medium", "high"),
+    "OPENROUTER_REASONING_EFFORT": ("none", "minimal", "low", "medium", "high", "xhigh", "max"),
+    "OPENROUTER_PROVIDER_SORT": ("latency", "throughput", "price"),
+}
+
+
 def _env_choice(name: str, allowed: tuple = ()) -> str:
     """Choice env value: stripped and lowercased. Blank uses the default.
 
     An unknown value warns once (naming the key and the allowed values) and uses the default.
     """
     default = ENV_DEFAULTS[name]
-    allowed = allowed or HUD_CHOICES[name]
+    allowed = allowed or HUD_CHOICES.get(name) or AI_CHOICES[name]
     raw = os.getenv(name, default)
     value = str(raw).strip().lower()
     if not value:
@@ -130,6 +147,12 @@ def _env_choice(name: str, allowed: tuple = ()) -> str:
         )
         return default
     return value
+
+
+def _known_word(name: str, word: str) -> str:
+    """``word`` when this setting knows it, else the setting's default."""
+    word = (word or "").strip().lower()
+    return word if word in AI_CHOICES[name] else ENV_DEFAULTS[name]
 
 
 def _env_theme(name: str) -> str:
@@ -320,12 +343,18 @@ def _strip_secret_quotes(value: str) -> str:
 
 def _clean_secret(name: str) -> str:
     """Read a secret env var with surrounding-quote tolerance."""
-    return _strip_secret_quotes(os.getenv(name, _def(name)))
+    return _strip_secret_quotes(_default_env(name))
 
 
 def _default_env(name: str) -> str:
-    """os.getenv with the ENV_DEFAULTS table as the only fallback source."""
-    return os.getenv(name, _def(name))
+    """The saved value, else the one in ENV_DEFAULTS. A blank line counts as no line."""
+    raw = os.getenv(name) or ""
+    return raw if raw.strip() else _def(name)
+
+
+def _shortcut_env(name: str) -> str:
+    """A saved shortcut, in lower case. Here a blank line says that the shortcut is off."""
+    return os.getenv(name, _def(name)).strip().lower()
 
 
 # Default AI-mode instructions. Used when SYSTEM_PROMPT is blank in .env.
@@ -550,6 +579,24 @@ def normalize_stt_provider(raw: str, default: str = "whisper") -> str:
     return default if default in STT_PROVIDER_NAMES else "whisper"
 
 
+LLM_PROVIDER_NAMES = ("none", "ollama", "openrouter", "meta", "gemini", "groq")
+
+
+def normalize_llm_provider(raw: str) -> str:
+    """The AI service that a saved name stands for. A name that Odicto does not know is ``none``: AI answers are off."""
+    value = (raw or "").strip().lower().replace("-", "_")
+    value = {"meta_api": "meta", "gemini_api": "gemini", "google": "gemini", "google_api": "gemini"}.get(value, value)
+    return value if value in LLM_PROVIDER_NAMES else "none"
+
+
+def _env_llm_provider() -> str:
+    raw = _default_env("LLM_PROVIDER")
+    provider = normalize_llm_provider(raw)
+    if provider == "none" and raw.strip().lower() not in ("", "none"):
+        _warn_config(f"LLM_PROVIDER={raw!r} is not one of {', '.join(LLM_PROVIDER_NAMES)}; AI answers are off")
+    return provider
+
+
 def normalize_transcribe_mode(raw: str) -> Literal["smart", "verbatim"]:
     """``smart`` rewrites what was said, so only a saved ``smart`` gives it. Anything else keeps every word."""
     return "smart" if (raw or "").strip().lower() in ("smart", "on", "true", "1") else "verbatim"
@@ -594,28 +641,28 @@ class Config:
     #   HOTKEY=ctrl+grave          → raw dictation
     #   AI_HOTKEY=ctrl+shift+grave → AI reply
     # (keyboard lib name for ` is "grave")
-    HOTKEY: str = _default_env("HOTKEY")
-    AI_HOTKEY: str = _default_env("AI_HOTKEY").strip()
+    HOTKEY: str = _shortcut_env("HOTKEY")
+    AI_HOTKEY: str = _shortcut_env("AI_HOTKEY")
     # true = tap the chord to start, tap again to stop (like F7).
     # false = classic hold-to-talk: keep the chord down while speaking.
-    HOTKEY_TOGGLE: bool = _env_bool("HOTKEY_TOGGLE", _def("HOTKEY_TOGGLE"))
+    HOTKEY_TOGGLE: bool = _env_bool("HOTKEY_TOGGLE")
     # Legacy optional third key (unused when AI_HOTKEY is set). Prefer AI_HOTKEY.
-    AI_MODIFIER: str = _default_env("AI_MODIFIER").strip().lower()
+    AI_MODIFIER: str = _shortcut_env("AI_MODIFIER")
     # Plain hotkey (no modifiers required) that clears the AI multi-turn memory
     # immediately, without a recording. Empty = disabled. 'f5' is the default.
-    RESET_CONTEXT_HOTKEY: str = _default_env("RESET_CONTEXT_HOTKEY").strip().lower()
+    RESET_CONTEXT_HOTKEY: str = _shortcut_env("RESET_CONTEXT_HOTKEY")
     # Extra keys held during a capture keep AI multi-turn memory (opt-in).
     # Default AI chord is always a fresh one-shot. Hold F6 with Ctrl+` (or the
     # AI chord) to continue the previous F6 conversation. Empty = disabled.
     CTRL_KEEP_CONTEXT_KEYS: tuple = tuple(
-        k.strip().lower()
-        for k in _default_env("CTRL_KEEP_CONTEXT_KEYS").split(",")
+        k.strip()
+        for k in _shortcut_env("CTRL_KEEP_CONTEXT_KEYS").split(",")
         if k.strip()
     )
 
     # Audio config
-    SAMPLE_RATE: int = _env_int("SAMPLE_RATE")
-    CHANNELS: int = _env_int("CHANNELS")
+    SAMPLE_RATE: int = _env_int("SAMPLE_RATE", 16000, 16000)  # the speech models hear nothing else
+    CHANNELS: int = _env_int("CHANNELS", 1, 2)
     # Preferred microphone name; blank uses the system default input device.
     AUDIO_INPUT_DEVICE: str = _default_env("AUDIO_INPUT_DEVICE").strip()
 
@@ -626,19 +673,15 @@ class Config:
     # bounded, and VAD adds latency plus a risk of clipping the first syllable.
     # Forced on for recordings >= 8s that are not whispered, in transcriber.py,
     # or set WHISPER_VAD=true.
-    WHISPER_VAD: bool = _env_bool("WHISPER_VAD", _def("WHISPER_VAD"))
+    WHISPER_VAD: bool = _env_bool("WHISPER_VAD")
 
     # Speech-to-text backend. Independent of LLM_PROVIDER.
     # whisper | cohere | gemini | groq | openrouter | auto
     # auto = Gemini when GEMINI_API_KEY is set, otherwise local Whisper.
     # The resolved backend and its model are used for raw dictation and AI mode.
-    STT_PROVIDER: str = normalize_stt_provider(
-        os.getenv("STT_PROVIDER", _def("STT_PROVIDER")), default="whisper"
-    )
+    STT_PROVIDER: str = normalize_stt_provider(_default_env("STT_PROVIDER"), default="whisper")
     # auto = follow STT_PROVIDER. An explicit value overrides the live tap only.
-    LIVE_STT_PROVIDER: str = normalize_stt_provider(
-        os.getenv("LIVE_STT_PROVIDER", _def("LIVE_STT_PROVIDER")), default="auto"
-    )
+    LIVE_STT_PROVIDER: str = normalize_stt_provider(_default_env("LIVE_STT_PROVIDER"), default="auto")
     GEMINI_TRANSCRIBE_MODEL: str = _gemini_speech_model("GEMINI_TRANSCRIBE_MODEL")
     GEMINI_TRANSCRIBE_LIVE_MODEL: str = _gemini_speech_model("GEMINI_TRANSCRIBE_LIVE_MODEL")
     GEMINI_TRANSCRIBE_MODE: Literal["smart", "verbatim"] = normalize_transcribe_mode(
@@ -646,9 +689,9 @@ class Config:
     )
     GEMINI_TRANSCRIBE_LANGUAGE: str = _default_env("GEMINI_TRANSCRIBE_LANGUAGE").strip()
     GEMINI_TRANSCRIBE_VOCABULARY: str = _default_env("GEMINI_TRANSCRIBE_VOCABULARY").strip()
-    AI_CLIPBOARD_IMAGE: bool = _env_bool("AI_CLIPBOARD_IMAGE", _def("AI_CLIPBOARD_IMAGE"))
-    POLISH_DICTATION: bool = _env_bool("POLISH_DICTATION", _def("POLISH_DICTATION"))
-    POLISH_HOTKEY: str = _default_env("POLISH_HOTKEY").strip().lower()
+    AI_CLIPBOARD_IMAGE: bool = _env_bool("AI_CLIPBOARD_IMAGE")
+    POLISH_DICTATION: bool = _env_bool("POLISH_DICTATION")
+    POLISH_HOTKEY: str = _shortcut_env("POLISH_HOTKEY")
     POLISH_MODEL: str = _sanitize_model_id(_default_env("POLISH_MODEL"))
     POLISH_PROMPT: str = unquote(_default_env("POLISH_PROMPT_ENCODED"))
     GROQ_MODEL: str = _sanitize_model_id(_default_env("GROQ_MODEL"))
@@ -657,19 +700,11 @@ class Config:
     GROQ_STT_MODEL: str = _sanitize_model_id(_default_env("GROQ_STT_MODEL"))
     OPENROUTER_STT_MODEL: str = _sanitize_model_id(_default_env("OPENROUTER_STT_MODEL"))
     # Tap-to-talk (press once to start, press again to stop and paste). Empty disables.
-    LIVE_HOTKEY: str = _default_env("LIVE_HOTKEY").strip().lower()
+    LIVE_HOTKEY: str = _shortcut_env("LIVE_HOTKEY")
 
     # LLM config
     # Flip LLM_PROVIDER between ollama / openrouter / meta / gemini / none to switch backends.
-    # Aliases: meta-api, meta_api -> meta ; google, gemini-api -> gemini
-    _raw_provider = os.getenv("LLM_PROVIDER", _def("LLM_PROVIDER")).strip().lower().replace("-", "_")
-    LLM_PROVIDER: Literal["ollama", "openrouter", "meta", "gemini", "groq", "none"] = (  # type: ignore
-        "meta"
-        if _raw_provider in ("meta", "meta_api")
-        else "gemini"
-        if _raw_provider in ("gemini", "gemini_api", "google", "google_api")
-        else _raw_provider
-    )
+    LLM_PROVIDER: str = _env_llm_provider()
     # Generic model id — applies to whichever provider is active. Provider
     # specific *_MODEL vars are optional overrides that win when explicitly set.
     LLM_MODEL: str = _sanitize_model_id(_default_env("LLM_MODEL"))
@@ -683,28 +718,26 @@ class Config:
     # Generic output cap for EVERY provider; GEMINI_MAX_OUTPUT_TOKENS remains
     # as a per-provider ceiling override. Meta reasoning is uncapped (the
     # effort knob is the only control), so Meta has no output-cap override.
-    LLM_MAX_TOKENS: int = _env_int("LLM_MAX_TOKENS")
+    LLM_MAX_TOKENS: int = _env_int("LLM_MAX_TOKENS", 0)
     # Ollama context window (higher = smarter multi-turn, slightly slower)
-    LLM_NUM_CTX: int = _env_int("LLM_NUM_CTX")
+    LLM_NUM_CTX: int = _env_int("LLM_NUM_CTX", 256)
     OPENROUTER_API_KEY: str = _clean_secret("OPENROUTER_API_KEY")
-    OPENROUTER_PROVIDER_SORT: str = _default_env("OPENROUTER_PROVIDER_SORT").strip().lower()
-    OPENROUTER_REASONING_EFFORT: str = _default_env(
-        "OPENROUTER_REASONING_EFFORT"
-    ).strip().lower()
+    OPENROUTER_PROVIDER_SORT: str = _env_choice("OPENROUTER_PROVIDER_SORT")
+    OPENROUTER_REASONING_EFFORT: str = _env_choice("OPENROUTER_REASONING_EFFORT")
     META_API_KEY: str = _clean_secret("META_API_KEY")
     META_API_BASE: str = _default_env("META_API_BASE").strip().rstrip("/")
     META_MODEL: str = _sanitize_model_id(_default_env("META_MODEL"))
-    META_REASONING_EFFORT: str = _default_env("META_REASONING_EFFORT").strip().lower()
+    META_REASONING_EFFORT: str = _env_choice("META_REASONING_EFFORT")
     # Google Gemini API (https://ai.google.dev/gemini-api) — Interactions API via google-genai SDK.
     GEMINI_API_KEY: str = _clean_secret("GEMINI_API_KEY")
     GEMINI_MODEL: str = _sanitize_model_id(_default_env("GEMINI_MODEL"))
-    GEMINI_THINKING_LEVEL: str = _default_env("GEMINI_THINKING_LEVEL").strip().lower()
-    GEMINI_MAX_OUTPUT_TOKENS: int = _env_int("GEMINI_MAX_OUTPUT_TOKENS")
+    GEMINI_THINKING_LEVEL: str = _env_choice("GEMINI_THINKING_LEVEL")
+    GEMINI_MAX_OUTPUT_TOKENS: int = _env_int("GEMINI_MAX_OUTPUT_TOKENS", 0)
     # Unified reasoning knob. Mapped onto Meta's reasoning.effort, Gemini's
     # thinking_level, and OpenRouter's reasoning.effort. Ignored by ollama.
     # Provider-specific knobs (META_REASONING_EFFORT / GEMINI_THINKING_LEVEL /
     # OPENROUTER_REASONING_EFFORT) override when set.
-    LLM_REASONING_EFFORT: str = _default_env("LLM_REASONING_EFFORT").strip().lower()
+    LLM_REASONING_EFFORT: str = _env_choice("LLM_REASONING_EFFORT")
     # AI-mode system prompt. Runtime prefers prompt.txt, then prompt.txt.example.
     # These .env keys are kept for setup Save (pointer vs empty) and legacy installs.
     SYSTEM_PROMPT: str = _default_env("SYSTEM_PROMPT").strip() or DEFAULT_SYSTEM_PROMPT
@@ -721,20 +754,18 @@ class Config:
     # Wall-clock limit for one AI reply or polish stage; raw transcript kept on timeout.
     LLM_DEADLINE_SECONDS: float = _env_float("LLM_DEADLINE_SECONDS", 3.0, 600.0)
     # Key that cancels a running PROCESSING stage. Never suppressed. Blank disables.
-    CANCEL_HOTKEY: str = _default_env("CANCEL_HOTKEY").strip().lower()
+    CANCEL_HOTKEY: str = _shortcut_env("CANCEL_HOTKEY")
     # Key that brings back what you said: retries kept speech or pastes the last spoken text.
-    RECOVER_HOTKEY: str = _default_env("RECOVER_HOTKEY").strip().lower()
-    LOCAL_SPEECH_BACKUP: bool = _env_bool("LOCAL_SPEECH_BACKUP", _def("LOCAL_SPEECH_BACKUP"))
+    RECOVER_HOTKEY: str = _shortcut_env("RECOVER_HOTKEY")
+    LOCAL_SPEECH_BACKUP: bool = _env_bool("LOCAL_SPEECH_BACKUP")
     # false = dictation.log records only lengths and timings, never text.
-    LOG_TRANSCRIPTS: bool = _env_bool("LOG_TRANSCRIPTS", _def("LOG_TRANSCRIPTS"))
+    LOG_TRANSCRIPTS: bool = _env_bool("LOG_TRANSCRIPTS")
     # Polish is skipped for transcripts longer than this. 0 = no limit.
     POLISH_MAX_CHARS: int = _env_int("POLISH_MAX_CHARS", 0, 100000)
     # Notes about bad or out-of-range env values (same list object as the module's).
     CONFIG_WARNINGS: list = CONFIG_WARNINGS
-    PLAY_AUDIO_CUES: bool = _env_bool("PLAY_AUDIO_CUES", _def("PLAY_AUDIO_CUES"))
-    SHOW_VISUAL_INDICATOR: bool = _env_bool(
-        "SHOW_VISUAL_INDICATOR", _def("SHOW_VISUAL_INDICATOR")
-    )
+    PLAY_AUDIO_CUES: bool = _env_bool("PLAY_AUDIO_CUES")
+    SHOW_VISUAL_INDICATOR: bool = _env_bool("SHOW_VISUAL_INDICATOR")
     # HUD appearance. Blank or unknown values use the default (see HUD_CHOICES).
     HUD_WAVEFORM: str = _env_choice("HUD_WAVEFORM")
     HUD_TEXTURE: str = _env_choice("HUD_TEXTURE")
@@ -752,7 +783,7 @@ class Config:
 
     # Terminals have no shared paste chord and treat Ctrl+C as SIGINT, so when
     # the focused window is one Odicto types the text instead of pasting it.
-    TYPE_IN_TERMINAL: bool = _env_bool("TYPE_IN_TERMINAL", _def("TYPE_IN_TERMINAL"))
+    TYPE_IN_TERMINAL: bool = _env_bool("TYPE_IN_TERMINAL")
     # Comma-separated window classes / process names that also count as
     # terminals — the escape hatch for one this build does not know.
     EXTRA_TERMINAL_APPS: tuple = tuple(
@@ -811,14 +842,14 @@ class Config:
     def effective_llm_model(cls) -> str:
         """Model id for the active provider.
 
-        Cascade: provider-specific *_MODEL override → generic LLM_MODEL →
-        built-in provider default.
+        Cascade: provider-specific *_MODEL override → a saved generic LLM_MODEL →
+        built-in provider default. The generic key's own default is an Ollama model.
         """
         provider = cls.LLM_PROVIDER
         override = cls._provider_override(cls._MODEL_ATTR, require_nonblank=True)
         if override:
             return override
-        if cls.LLM_MODEL.strip() and (provider != "groq" or cls._explicit("LLM_MODEL", ("LLM_MODEL",))):
+        if cls.LLM_MODEL.strip() and cls._explicit("LLM_MODEL", ("LLM_MODEL",)):
             return cls.LLM_MODEL
         return {
             "groq": _def("GROQ_MODEL"),
@@ -905,50 +936,33 @@ class Config:
 
     @classmethod
     def meta_reasoning_effort(cls) -> str:
-        """Meta-API-safe reasoning effort (minimal→low clamp; invalid→low)."""
-        effort = (cls.effective_reasoning_effort() or "low").strip().lower()
-        if effort == "minimal":
-            return "low"
-        return effort if effort in ("low", "medium", "high", "none") else "low"
+        """The effort for Meta, which has no ``minimal``."""
+        return _known_word("META_REASONING_EFFORT", cls.effective_reasoning_effort())
 
     @classmethod
     def gemini_thinking_level(cls) -> str:
-        """Gemini-safe thinking level (none→minimal clamp; invalid→minimal)."""
-        level = (cls.effective_reasoning_effort() or "minimal").strip().lower()
-        if level in ("minimal", "low", "medium", "high"):
-            return level
-        return "minimal"
+        """The thinking level for Gemini, which has no ``none``."""
+        return _known_word("GEMINI_THINKING_LEVEL", cls.effective_reasoning_effort())
 
     @classmethod
     def openrouter_reasoning_effort(cls) -> str:
-        """OpenRouter-safe reasoning effort (invalid→none, the fastest default).
+        """The reasoning effort for OpenRouter.
 
         ``none`` disables thinking when the model allows it. Models that
         require reasoning reject ``none`` (GLM-5.3 accepts only
         ``low``/``high``/``max``). The OpenRouter client retries at ``low``.
         """
+        effort = ""
         if cls.LLM_PROVIDER == "openrouter":
-            effort = (cls.effective_reasoning_effort() or "none").strip().lower()
-        elif (
-            cls._explicit(
-                "OPENROUTER_REASONING_EFFORT", ("OPENROUTER_REASONING_EFFORT",)
-            )
-            and cls.OPENROUTER_REASONING_EFFORT
-        ):
-            effort = cls.OPENROUTER_REASONING_EFFORT.strip().lower()
-        else:
-            effort = (_def("OPENROUTER_REASONING_EFFORT") or "none").strip().lower()
-        if effort in ("none", "minimal", "low", "medium", "high", "xhigh", "max"):
-            return effort
-        return "none"
+            effort = cls.effective_reasoning_effort()
+        elif cls._explicit("OPENROUTER_REASONING_EFFORT", ("OPENROUTER_REASONING_EFFORT",)):
+            effort = cls.OPENROUTER_REASONING_EFFORT
+        return _known_word("OPENROUTER_REASONING_EFFORT", effort)
 
     @classmethod
     def openrouter_provider_sort(cls) -> str:
-        """OpenRouter provider.sort (latency|throughput|price; invalid→latency)."""
-        sort = (cls.OPENROUTER_PROVIDER_SORT or "latency").strip().lower()
-        if sort in ("latency", "throughput", "price"):
-            return sort
-        return "latency"
+        """How OpenRouter orders the hosts of a model."""
+        return _known_word("OPENROUTER_PROVIDER_SORT", cls.OPENROUTER_PROVIDER_SORT)
 
     @classmethod
     def openrouter_extra_body(cls, effort: str | None = None) -> dict:
@@ -959,16 +973,8 @@ class Config:
         model. ``reasoning.effort`` defaults to ``none``. Pass ``effort`` to
         override for a single call (mandatory-reasoning retry uses ``low``).
         """
-        chosen = (effort or cls.openrouter_reasoning_effort()).strip().lower()
-        if chosen not in (
-            "none",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max",
-        ):
+        chosen = (effort or "").strip().lower()
+        if chosen not in AI_CHOICES["OPENROUTER_REASONING_EFFORT"]:
             chosen = cls.openrouter_reasoning_effort()
         return {
             "provider": {"sort": cls.openrouter_provider_sort()},
@@ -1187,12 +1193,15 @@ class Config:
         """Resolved settings for display: one row dict per meaningful knob.
 
         Each row: {group, label, value, source}. ``source`` names the cascade
-        tier that won ('.env (KEY)' or 'default'); secrets are masked to a
-        set/unset marker. Presentation lives in the CLI, data lives here.
+        tier that won ('.env (KEY)' or 'default'), or says why a saved shortcut
+        is not used. Secrets are masked to a set/unset marker. Presentation
+        lives in the CLI, data lives here.
         """
         import shortcuts
 
-        bound = shortcuts.usable(cls.shortcut_values())[0]
+        saved = cls.shortcut_values()
+        bound, refused = shortcuts.usable(saved)
+        why_not = {refusal.field: refusal.reason for refusal in refused}
         rows: list = []
 
         def add(group: str, label: str, value, source: str, secret: bool = False) -> None:
@@ -1206,16 +1215,16 @@ class Config:
                 }
             )
 
+        def add_shortcut(group: str, label: str, name: str, value: str = "") -> None:
+            """What the start binds, with the reason when that is not what is saved."""
+            source = f".env ({name})" if shortcuts.chosen(name, saved[name]) else _source_of(name)
+            add(group, label, value or bound[name] or "(disabled)", why_not.get(name, source))
+
         provider = cls.LLM_PROVIDER
         add("Provider", "LLM_PROVIDER", provider, _source_of("LLM_PROVIDER"))
 
-        key_env_keys = {
-            "openrouter": ("OPENROUTER_API_KEY",),
-            "meta": ("META_API_KEY",),
-            "gemini": ("GEMINI_API_KEY",),
-        }.get(provider, ())
-        if key_env_keys and cls.effective_api_key():
-            key_src = _source_of(*key_env_keys)
+        if ai_key_setting(provider) and cls.effective_api_key():
+            key_src = _source_of(ai_key_setting(provider))
         elif provider in ("none", "ollama"):
             key_src = "n/a (no key needed)" if provider == "ollama" else "n/a (raw dictation)"
         else:
@@ -1242,13 +1251,7 @@ class Config:
         )
 
         model = cls.effective_llm_model()
-        override_attr = {
-            "groq": "GROQ_MODEL",
-            "ollama": "OLLAMA_MODEL",
-            "openrouter": "OPENROUTER_MODEL",
-            "meta": "META_MODEL",
-            "gemini": "GEMINI_MODEL",
-        }.get(provider)
+        override_attr = cls._MODEL_ATTR.get(provider)
         model_src = (
             f".env ({override_attr})"
             if override_attr
@@ -1271,11 +1274,7 @@ class Config:
             "openrouter": cls.openrouter_reasoning_effort,
         }.get(provider)
         if effort_display is not None:
-            eff_override = {
-                "meta": "META_REASONING_EFFORT",
-                "gemini": "GEMINI_THINKING_LEVEL",
-                "openrouter": "OPENROUTER_REASONING_EFFORT",
-            }.get(provider)
+            eff_override = cls._REASONING_ATTR[provider]
             eff_src = (
                 f".env ({eff_override})"
                 if cls._explicit(eff_override, (eff_override,))
@@ -1296,44 +1295,19 @@ class Config:
         if provider == "ollama":
             add("Model & generation", "Ollama context window", cls.LLM_NUM_CTX, _source_of("LLM_NUM_CTX"))
 
-        add("Hotkeys", "Dictation chord", cls.HOTKEY, _source_of("HOTKEY"))
-        if cls.AI_HOTKEY.strip():
-            ai_hotkey_display = cls.AI_HOTKEY
-        elif cls.AI_MODIFIER:
-            ai_hotkey_display = f"{cls.HOTKEY}+{cls.AI_MODIFIER}"
-        else:
-            ai_hotkey_display = "(none - AI mode off)"
-        add(
-            "Hotkeys",
-            "AI reply chord",
-            ai_hotkey_display,
-            _source_of("AI_HOTKEY"),
-        )
+        add_shortcut("Hotkeys", "Dictation chord", "HOTKEY")
+        ask_ai = "AI_HOTKEY" if saved["AI_HOTKEY"] or not saved["AI_MODIFIER"] else "AI_MODIFIER"
+        held = f"{bound['HOTKEY']}+{bound['AI_MODIFIER']}" if bound["AI_MODIFIER"] else ""
+        add_shortcut("Hotkeys", "AI reply chord", ask_ai, bound["AI_HOTKEY"] or held or "(none - AI mode off)")
         add(
             "Hotkeys",
             "Chord tap-to-toggle",
             cls.HOTKEY_TOGGLE,
             _source_of("HOTKEY_TOGGLE"),
         )
-        add(
-            "Hotkeys",
-            "Reset-context key",
-            cls.RESET_CONTEXT_HOTKEY or "(disabled)",
-            _source_of("RESET_CONTEXT_HOTKEY"),
-        )
-        keep = ", ".join(k for k in cls.CTRL_KEEP_CONTEXT_KEYS if k) or "(disabled)"
-        add(
-            "Hotkeys",
-            "Keep-memory keys",
-            keep,
-            _source_of("CTRL_KEEP_CONTEXT_KEYS"),
-        )
-        add(
-            "Hotkeys",
-            "Live tap-to-talk key",
-            cls.LIVE_HOTKEY or "(disabled)",
-            _source_of("LIVE_HOTKEY"),
-        )
+        add_shortcut("Hotkeys", "Reset-context key", "RESET_CONTEXT_HOTKEY")
+        add_shortcut("Hotkeys", "Keep-memory keys", "CTRL_KEEP_CONTEXT_KEYS")
+        add_shortcut("Hotkeys", "Live tap-to-talk key", "LIVE_HOTKEY")
 
         add(
             "Audio & Whisper",
@@ -1393,9 +1367,8 @@ class Config:
             f"{vocab_n} term(s)" if vocab_n else "(none)",
             _source_of("GEMINI_TRANSCRIBE_VOCABULARY"),
         )
-        add("AI", "Groq chat model", cls.GROQ_MODEL, _source_of("GROQ_MODEL"))
         add("AI", "Clipboard image", cls.AI_CLIPBOARD_IMAGE, _source_of("AI_CLIPBOARD_IMAGE"))
-        add("Polish", "Selection shortcut", bound["POLISH_HOTKEY"] or "(disabled)", _source_of("POLISH_HOTKEY"))
+        add_shortcut("Polish", "Selection shortcut", "POLISH_HOTKEY")
         add("Polish", "Polish model", cls.POLISH_MODEL, _source_of("POLISH_MODEL"))
         add("Speech to text", "Groq STT model", cls.GROQ_STT_MODEL, _source_of("GROQ_STT_MODEL"))
         add(
@@ -1416,8 +1389,8 @@ class Config:
         add("Timing", "Max recording (s)", cls.MAX_RECORDING_SECONDS, _source_of("MAX_RECORDING_SECONDS"))
         add("Timing", "STT deadline (s)", cls.STT_DEADLINE_SECONDS, _source_of("STT_DEADLINE_SECONDS"))
         add("Timing", "LLM deadline (s)", cls.LLM_DEADLINE_SECONDS, _source_of("LLM_DEADLINE_SECONDS"))
-        add("Timing", "Cancel hotkey", cls.CANCEL_HOTKEY or "(disabled)", _source_of("CANCEL_HOTKEY"))
-        add("Timing", "Recovery hotkey", bound["RECOVER_HOTKEY"] or "(disabled)", _source_of("RECOVER_HOTKEY"))
+        add_shortcut("Timing", "Cancel hotkey", "CANCEL_HOTKEY")
+        add_shortcut("Timing", "Recovery hotkey", "RECOVER_HOTKEY")
         add("Timing", "Log transcripts", cls.LOG_TRANSCRIPTS, _source_of("LOG_TRANSCRIPTS"))
         add("Timing", "Polish max chars", cls.POLISH_MAX_CHARS, _source_of("POLISH_MAX_CHARS"))
         add("Timing", "Audio cues", cls.PLAY_AUDIO_CUES, _source_of("PLAY_AUDIO_CUES"))
@@ -1449,16 +1422,17 @@ class Config:
 
     @classmethod
     def validate(cls) -> None:
-        """Validates configuration parameters, checking for invalid inputs or missing API keys.
+        """Say what is missing for this start: a key, a speech model.
 
-        Raises:
-            ValueError: If a configuration value is invalid.
+        No saved line can fail here, because the readers above turn each one into a value that Odicto can use.
+        A ValueError means that code has set an attribute to something else.
         """
-        valid_providers = {"ollama", "openrouter", "meta", "gemini", "groq", "none"}
-        if cls.LLM_PROVIDER not in valid_providers:
+        if cls.LLM_PROVIDER not in LLM_PROVIDER_NAMES:
             raise ValueError(
-                f"LLM_PROVIDER must be one of {valid_providers}, got '{cls.LLM_PROVIDER}'"
+                f"LLM_PROVIDER must be one of {LLM_PROVIDER_NAMES}, got '{cls.LLM_PROVIDER}'"
             )
+        if cls.SAMPLE_RATE != 16000:
+            raise ValueError(f"SAMPLE_RATE must be 16000 for the in-memory speech pipeline, got {cls.SAMPLE_RATE}")
 
         for warning in config_warnings():
             print(f"Warning: {warning}", flush=True)
@@ -1471,59 +1445,6 @@ class Config:
                 flush=True,
             )
             notice("ai_key", f"{ai_off_sentence(cls.LLM_PROVIDER)} Dictation works.", "connections")
-        if cls.LLM_REASONING_EFFORT and cls.LLM_REASONING_EFFORT not in (
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "none",
-        ):
-            raise ValueError(
-                "LLM_REASONING_EFFORT must be minimal|low|medium|high|none, got "
-                f"{cls.LLM_REASONING_EFFORT!r}"
-            )
-        if cls.META_REASONING_EFFORT not in ("low", "medium", "high", "none", ""):
-            raise ValueError(f"META_REASONING_EFFORT must be low|medium|high|none, got {cls.META_REASONING_EFFORT!r}")
-        if cls.GEMINI_THINKING_LEVEL not in ("minimal", "low", "medium", "high", ""):
-            raise ValueError(
-                f"GEMINI_THINKING_LEVEL must be minimal|low|medium|high, got {cls.GEMINI_THINKING_LEVEL!r}"
-            )
-        if cls.OPENROUTER_REASONING_EFFORT not in (
-            "none",
-            "minimal",
-            "low",
-            "medium",
-            "high",
-            "xhigh",
-            "max",
-            "",
-        ):
-            raise ValueError(
-                "OPENROUTER_REASONING_EFFORT must be "
-                "none|minimal|low|medium|high|xhigh|max, got "
-                f"{cls.OPENROUTER_REASONING_EFFORT!r}"
-            )
-        if cls.OPENROUTER_PROVIDER_SORT not in (
-            "latency",
-            "throughput",
-            "price",
-            "",
-        ):
-            raise ValueError(
-                "OPENROUTER_PROVIDER_SORT must be latency|throughput|price, got "
-                f"{cls.OPENROUTER_PROVIDER_SORT!r}"
-            )
-        if cls.GEMINI_MAX_OUTPUT_TOKENS < 0:
-            raise ValueError(f"GEMINI_MAX_OUTPUT_TOKENS must be >= 0, got {cls.GEMINI_MAX_OUTPUT_TOKENS}")
-        if cls.STT_PROVIDER not in STT_PROVIDER_NAMES:
-            raise ValueError(f"STT_PROVIDER must be {'|'.join(STT_PROVIDER_NAMES)}, got {cls.STT_PROVIDER!r}")
-        if cls.LIVE_STT_PROVIDER not in STT_PROVIDER_NAMES:
-            raise ValueError(
-                f"LIVE_STT_PROVIDER must be {'|'.join(STT_PROVIDER_NAMES)}, got {cls.LIVE_STT_PROVIDER!r}")
-        if cls.GEMINI_TRANSCRIBE_MODE not in ("smart", "verbatim"):
-            raise ValueError(
-                f"GEMINI_TRANSCRIBE_MODE must be smart|verbatim, got {cls.GEMINI_TRANSCRIBE_MODE!r}"
-            )
         _missing_stt_key = {
             "gemini": ("GEMINI_API_KEY", cls.GEMINI_API_KEY),
             "groq": ("GROQ_API_KEY", cls.GROQ_API_KEY),
@@ -1539,15 +1460,6 @@ class Config:
         if "cohere" in (cls.STT_PROVIDER, cls.LIVE_STT_PROVIDER) and not cls.stt_has_credentials("cohere"):
             print("Warning: the Cohere speech model is not on this computer. Local Whisper is used until you "
                   "download it in Setup, under Speech.", flush=True)
-
-        if cls.SAMPLE_RATE != 16000:
-            raise ValueError(f"SAMPLE_RATE must be 16000 for the in-memory speech pipeline, got {cls.SAMPLE_RATE}")
-        if cls.CHANNELS not in (1, 2):
-            raise ValueError(f"CHANNELS must be 1 or 2, got {cls.CHANNELS}")
-        if cls.LLM_MAX_TOKENS < 0:
-            raise ValueError(f"LLM_MAX_TOKENS must be >= 0, got {cls.LLM_MAX_TOKENS}")
-        if cls.LLM_NUM_CTX < 256:
-            raise ValueError(f"LLM_NUM_CTX must be >= 256, got {cls.LLM_NUM_CTX}")
 
 
 # Snapshot resolved attribute values once, right after the class body. Used by

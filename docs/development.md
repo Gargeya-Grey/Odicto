@@ -278,7 +278,7 @@ OPENROUTER_API_KEY=sk-or-...
 |----------|------|
 | `LLM_PROVIDER=openrouter` | Selects the cloud backend |
 | `OPENROUTER_MODEL` | OpenRouter model slug ([model list](https://openrouter.ai/models)) |
-| `OPENROUTER_API_KEY` | Required for openrouter (app refuses to start if missing) |
+| `OPENROUTER_API_KEY` | Required for AI answers from OpenRouter. Without it you can still dictate |
 | `OPENROUTER_API_BASE` | Defaults to `https://openrouter.ai/api/v1` |
 | `OPENROUTER_PROVIDER_SORT` | Always `latency` by default — pick the lowest time-to-first-token host for the chosen model (`throughput` / `price` also valid) |
 | `OPENROUTER_REASONING_EFFORT` | Always `none` by default — skip thinking when the model allows it. Odicto fetches OpenRouter's live model catalog and clamps illegal values (GLM-5.3 requires `low`/`high`/`max`) |
@@ -287,9 +287,8 @@ OPENROUTER_API_KEY=sk-or-...
 | `META_MODEL` | Meta model id (default `muse-spark-1.3-contributor`) |
 
 Notes:
-- If `OPENROUTER_MODEL` is blank, the app falls back to `LLM_MODEL` (must be a valid OpenRouter id).
+- If `OPENROUTER_MODEL` is blank, the app uses a saved `LLM_MODEL` (must be a valid OpenRouter id), else `openai/gpt-5.6-luna`.
 - Every OpenRouter chat call sends `provider.sort=latency` and `reasoning.effort=none` so answers come from the fastest host with thinking turned off. The setup page loads OpenRouter's model list and per-model reasoning levels; mandatory-reasoning models are clamped to the lightest allowed effort. OpenRouter's own default is cheapest, not fastest.
-- For `meta`, `META_MODEL` is used; `LLM_MODEL` stays as the Ollama fallback when meta keys are not set.
 - Localhost `LLM_API_BASE` is ignored for openrouter so you do **not** need to edit the API path by hand.
 
 ### 7b. Optional: Google Gemini instead of Meta/Ollama
@@ -307,7 +306,7 @@ GEMINI_MODEL=gemini-3.5-flash-lite
 | Variable | Role |
 |----------|------|
 | `LLM_PROVIDER=gemini` | Selects the Gemini backend (`google` / `google-api` also work) |
-| `GEMINI_API_KEY` | Required (app refuses to start if missing) |
+| `GEMINI_API_KEY` | Required for AI answers from Gemini. Without it you can still dictate |
 | `GEMINI_MODEL` | Gemini model id (default `gemini-3.5-flash-lite` — the fast, non-reasoning pick for dictation; `gemini-3.7-flash` is available for heavier questions) |
 | `GEMINI_THINKING_LEVEL` | Thinking budget: `minimal` / `low` / `medium` / `high` (default `minimal`) |
 | `GEMINI_MAX_OUTPUT_TOKENS` | Optional Gemini output cap. When unset, Gemini uses the generic cap. |
@@ -508,11 +507,14 @@ Copy from `.env.example`. The file follows one rule:
 
 > **Generic keys apply to whichever provider `LLM_PROVIDER` selects;
 > provider-specific keys are optional overrides that win when set.**
-> A commented-out or blank line means "use the built-in default".
+> A commented-out or blank line means "use the built-in default". A blank shortcut is off.
 
 So switching AI backends is a one-line change plus one key. After editing,
 `python odicto.py config` prints every resolved value and which `.env` key
 supplied it (and warns about typo'd or legacy-shadowed keys).
+
+A word or a number that Odicto cannot use never stops it. It takes the default or the nearest
+number that works.
 
 Core knobs:
 
@@ -638,8 +640,6 @@ invariants not to break.
 | AI mode pastes raw text (OpenRouter) | Check `OPENROUTER_API_KEY`, `OPENROUTER_MODEL`, and network; restart after `.env` edits |
 | AI mode pastes raw text (Meta) | Check `META_API_KEY`, `META_MODEL`, and network; restart after `.env` edits |
 | AI mode pastes raw text (Gemini) | Check `GEMINI_API_KEY`, `GEMINI_MODEL`, and network; restart after `.env` edits |
-| App refuses to start on openrouter | `OPENROUTER_API_KEY` is required when `LLM_PROVIDER=openrouter` |
-| App refuses to start on gemini | `GEMINI_API_KEY` is required when `LLM_PROVIDER=gemini` |
 | Ollama still using RAM on Meta/OpenRouter/Gemini | Odicto is not calling it; quit the Ollama app / service separately (see resource section above) |
 | Slow first run | Whisper/Ollama downloading; later runs are faster |
 | CUDA errors | A card that does not load or decode is left for the processor. To skip the card, choose **Processor** on the Speech page (`WHISPER_DEVICE=cpu`) |

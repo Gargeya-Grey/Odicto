@@ -59,7 +59,10 @@ def _linux_command(home: Path) -> str:
 
 
 def _is_ours(target: Path, home: Path, owned: dict) -> bool:
-    if target.is_symlink() or owned.get("path") != str(target):
+    ours = {str(target)}
+    if target.suffix == ".lnk":
+        ours.add(str(target.with_suffix(".cmd")))  # what 1.14 writes beside the shortcut, after a rollback
+    if target.is_symlink() or owned.get("path") not in ours:
         return False
     if target.suffix == ".lnk":  # Windows may write its own details into a shortcut, so its hash proves nothing
         return True

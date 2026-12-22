@@ -234,6 +234,13 @@ class StartOdictoTests(unittest.TestCase):
              mock.patch("platforms.preflight.environment_problems", return_value=[]):
             return setup_web.start_odicto()
 
+    def test_a_start_that_another_program_prevents_says_which(self) -> None:
+        for code, words in ((75, "Another copy of Odicto is running. Quit that copy and try again."),
+                            (76, "Another Odicto command is still running, for example an update. "
+                                 "Try again in a few minutes.")):
+            with self.subTest(code):
+                self.assertEqual(self.managed_start(code), {"ok": False, "message": words})
+
     def test_a_refused_start_shows_the_sentence_of_the_launcher(self) -> None:
         printed = ("Cannot start Odicto [config]: Odicto cannot read one of the AI settings. "
                    "Open Odicto Setup and check the AI page.\n"

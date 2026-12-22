@@ -171,7 +171,7 @@ def cmd_managed_setup(_args) -> int:
         os.environ["SETUP_PORT"] = reopen
     _managed_startup_guard()
     lease = StateLease(Path(_data_root()) / "setup.lock")
-    reuse = setup_web.take_setup_lease(lease, int(os.getenv("SETUP_PORT", "8765")))
+    reuse = setup_web.take_setup_lease(lease, setup_web.setup_port())
     if reuse is not None:
         url, port = reuse
         if url:

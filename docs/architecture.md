@@ -233,8 +233,9 @@ omitted because it did not describe ownership in the running app. A
 PID mismatch or heartbeat older than ten seconds is reported as stale. This
 proves monitor liveness, not Qt/hook/provider responsiveness. It contains no
 audio, transcript or credentials. Existing running versions need a restart to
-publish it. There is no automatic whole-process watchdog: an explicit stop or
-Quit must stay stopped, and a timed-out worker must never paste a late result.
+publish it. A managed install starts Odicto again after a crash (`tools/distribution/watch.py`).
+Nothing ends a process that hangs. An explicit stop or Quit must stay stopped, and a
+timed-out worker must never paste a late result.
 
 Audio status logging runs outside the real-time callback; assembling a finished
 capture also runs outside its buffer lock. `tools/verify.ps1` runs clean-config
@@ -722,10 +723,11 @@ Three tiers, highest first. This is a **cascade**, not a merge:
 | Tier | Example key | Wins when |
 |---|---|---|
 | 1. Provider-specific override | `META_MODEL` | the key was non-blank at import, or the class attribute was changed after import (this is how `patch.object(Config, ...)` counts as an override) |
-| 2. Generic | `LLM_MODEL`, `LLM_MAX_TOKENS`, `LLM_REASONING_EFFORT` | non-blank |
+| 2. Generic | `LLM_MODEL`, `LLM_MAX_TOKENS`, `LLM_REASONING_EFFORT` | saved with a value (the built-in `LLM_MODEL` is an Ollama model and counts for Ollama only) |
 | 3. Built-in default | `ENV_DEFAULTS` in `config.py` | always |
 
-A **blank value behaves like a commented-out line**: the next tier applies. The override step
+A **blank value behaves like a commented-out line**: the next tier applies (a blank shortcut is off).
+The override step
 is table-driven now (`Config._MODEL_ATTR`, `Config._REASONING_ATTR`, `Config._provider_override`)
 so adding a provider is a one-row change.
 
@@ -823,7 +825,8 @@ serve` (only when `LLM_PROVIDER=ollama`), plus `powershell` from the start scrip
 4. **`prompt.txt.example` == `DEFAULT_SYSTEM_PROMPT`** byte for byte.
 5. **`_IMPORT_SNAPSHOT` membership is part of the behaviour contract.** Adding or removing a name
    changes when a `patch.object(Config, ...)` counts as an override.
-6. **Blank means unset.** A blank value must fall through to the next cascade tier.
+6. **Blank means unset, and no saved line stops anything.** A blank value must fall through to the next
+   cascade tier; a blank shortcut is off. A reader in `config.py` turns a wrong value into one that works.
 7. **`.env` is the only secret store** and is written `0600` on POSIX. Never log key material;
    `Config.explain()` and the setup page mask it.
 8. **`test_units.py` is the equivalence oracle.** Read it to learn the behaviour contract; do not
@@ -888,9 +891,10 @@ not deterministic substitutions.
 Managed releases use a private startup pipe and token-bound health record before
 releasing `launch.lock`. Setup hands off to `data/setup.lock`; a failed or unknown
 owner keeps activation deferred until its exit is established (a waiting owner left by a
-killed launcher counts as handed off only when it still runs after that launcher is gone). A start that follows an
-activation (`strict`) hands off only a fully ready owner and otherwise rolls back; any
-other start also hands off an owner that waits for a microphone or its speech model, through
+killed launcher counts as handed off only when it still runs after that launcher is gone). A newer version is on
+trial until it has started once (`trial` in `active.json`): its start is `strict`, so it counts only when the owner
+is ready or waits for a microphone or a model download, and otherwise the old release comes back. Any
+other start also hands off an owner that waits for its speech model or for a shortcut, through
 the same hand-off. The admin request records `strict`; a request without it stays strict.
 `odicto install` prepares the launcher and dependencies. The first start that uses local
 Whisper downloads the speech model if it is missing. On the start that updates from

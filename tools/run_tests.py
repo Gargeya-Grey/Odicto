@@ -107,9 +107,9 @@ GATE = {
     # Plus 12 for setup clarity: all eight shortcuts, the vocabulary chips, Win for Cmd, the mic picker script: 2611.
     # Plus 147 portable checks for v1.14.0: the voice detector, the stop key, listed languages, slow engines,
     # Cohere for dictation, the Speech page, the tray's engine switch and the settings lock: 2758.
-    # Plus 273 portable checks for v1.15.0 (290 new, 17 of replaced behaviour gone): the icons, the start at sign-in, the
-    # way back after a crash, updates from Setup and the tray, the shortcut rules, Save and Home: 3031.
-    "floor": 3031,
+    # Plus 339 portable checks for v1.15.0 (357 new, 18 of replaced behaviour gone): the icons, the start at sign-in, the
+    # way back after a crash, updates from Setup and the tray, the shortcut rules, Save and Home: 3097.
+    "floor": 3097,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.
@@ -142,7 +142,7 @@ GATE = {
                   "tests.test_mac_app.*",
                   "tests.test_macos_permissions.*.test_macos_names_a_program_that_exists",
                   "tests.test_managed_open.TestMacCommands.test_another_home_than_the_standard_one_has_no_app",
-                  "tests.test_linux_menu.TestTheEntries.test_a_real_desktop_accepts_them_and_runs_the_command"],
+                  "tests.test_linux_menu.TestARealDesktop.*"],
         "other": [
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_helpers_parse_without_execution",
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_task_ownership_with_fake_objects",
@@ -181,7 +181,7 @@ GATE = {
             "tests.test_mac_app.TestBuilding.*",
             "tests.test_macos_permissions.*.test_macos_names_a_program_that_exists",
             "tests.test_managed_open.TestMacCommands.test_another_home_than_the_standard_one_has_no_app",
-            "tests.test_linux_menu.TestTheEntries.test_a_real_desktop_accepts_them_and_runs_the_command",
+            "tests.test_linux_menu.TestARealDesktop.*",
         ],
     },
 }

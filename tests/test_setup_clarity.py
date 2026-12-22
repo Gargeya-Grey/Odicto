@@ -87,17 +87,17 @@ class TestEveryShortcutIsListed(unittest.TestCase):
             self.assertNotIn(key, parser.named, key)
         for chords, default in (("cancel", "esc"), ("keep", "f6"), ("reset", "f5")):
             self.assertRegex(page, r'id="keycaps_row_%s" data-chords="%s"' % (chords, default))
-        page, _ = parse({"CANCEL_HOTKEY": "ctrl+q", "CTRL_KEEP_CONTEXT_KEYS": "f6,f7", "RESET_CONTEXT_HOTKEY": ""})
-        self.assertIn('id="keycaps_row_cancel" data-chords="ctrl+q"', page)
-        self.assertIn('id="keycaps_row_keep" data-chords="f6,f7"', page)
+        page, _ = parse({"CANCEL_HOTKEY": "f11", "CTRL_KEEP_CONTEXT_KEYS": "f6,f4", "RESET_CONTEXT_HOTKEY": ""})
+        self.assertIn('id="keycaps_row_cancel" data-chords="f11"', page)
+        self.assertIn('id="keycaps_row_keep" data-chords="f6,f4"', page)
         self.assertIn('id="keycaps_row_reset" data-chords=""', page)
 
     def test_shown_keys_follow_a_process_override_when_nothing_is_saved(self):
         from unittest import mock
 
-        with mock.patch.dict(os.environ, {"CANCEL_HOTKEY": "ctrl+q", "RESET_CONTEXT_HOTKEY": "f10"}):
+        with mock.patch.dict(os.environ, {"CANCEL_HOTKEY": "f11", "RESET_CONTEXT_HOTKEY": "f10"}):
             page, _ = parse()
-        self.assertIn('id="keycaps_row_cancel" data-chords="ctrl+q"', page)
+        self.assertIn('id="keycaps_row_cancel" data-chords="f11"', page)
         self.assertIn('id="keycaps_row_reset" data-chords="f10"', page)
 
     def test_no_placeholder_is_left_behind(self):

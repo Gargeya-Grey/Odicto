@@ -116,6 +116,23 @@ class TestAsking(_Home):
             self.assertIsNone(mac_app.forward(self.home, ["start"], []))
         self.assertEqual(self.left_behind(), [])
 
+    def test_a_click_from_a_terminal_opens_the_app_unless_the_terminal_can_do_it_itself(self):
+        opened = []
+        with patch.object(mac_app, "_open", side_effect=lambda app: opened.append(app) or True):
+            self.assertFalse(mac_app.click(self.home))
+            self.app_exists(identifier="com.example.odicto")
+            self.assertFalse(mac_app.click(self.home))
+            self.app_exists()
+            for name in ("inside", "permitted"):
+                with patch.object(mac_app, name, return_value=True):
+                    self.assertFalse(mac_app.click(self.home))
+            self.assertEqual(opened, [])
+            self.assertTrue(mac_app.click(self.home))
+        self.assertEqual(opened, [self.app])
+        self.assertEqual(self.left_behind(), [])
+        with patch.object(mac_app, "_open", return_value=False):
+            self.assertFalse(mac_app.click(self.home))
+
     def test_a_screen_that_cannot_open_the_app_withdraws_the_request(self):
         self.app_exists()
         with patch.object(mac_app, "_open", return_value=False):

@@ -133,13 +133,5 @@ ANSWER({ ok: true, enabled: true, message: 'on' }); await done;
 out.push(box.checked);""")
         self.assertEqual(out, [True, 1, True])
 
-    def test_without_setup_nothing_changed(self):
-        out = self.run_steps("""
-fetch = function () { return Promise.reject(new Error('closed')); };
-await setSignInStart(box);
-var out = [box.checked, TOASTS];""")
-        self.assertEqual(out, [False, [["err", "Could not reach Setup. Nothing changed."]]])
-
-
 if __name__ == "__main__":
     unittest.main()

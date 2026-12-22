@@ -5,6 +5,7 @@ from __future__ import annotations
 import http.client
 import io
 import json
+import re
 import sys
 import tempfile
 import threading
@@ -17,10 +18,12 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
+from dotenv import dotenv_values  # noqa: E402
+
 import setup_web  # noqa: E402
 import shortcuts  # noqa: E402
 from config import Config, parse_hold_hotkey  # noqa: E402
-from tests.test_setup_structure import SCRIPT, run_node, view, visible_text  # noqa: E402
+from tests.test_setup_structure import PAGE, SCRIPT, functions, run_node, view, visible_text  # noqa: E402
 
 # The shortcuts a new install has, written out here.
 STANDARD = {
@@ -200,6 +203,17 @@ class TestOneKeyOneShortcut(unittest.TestCase):
             "HOTKEY": "Dictate cannot use Ctrl+F2, because it must end with the same key as Ask AI."})
         self.assertEqual(reasons(AI_HOTKEY="ctrl+`"), {
             "AI_HOTKEY": "Ask AI cannot use Ctrl+`, because Dictate already uses it."})
+        # Two keys on the keyboard, and Odicto listens to one.
+        self.assertEqual(reasons(HOTKEY="ctrl+left win", AI_HOTKEY="ctrl+shift+right win"), {
+            "AI_HOTKEY": "Ask AI cannot use Ctrl+Shift+Right Win, because it must end with the same key as Dictate."})
+
+    def test_plus_is_on_the_equal_key(self):
+        chosen = {"HOTKEY": "ctrl+=", "AI_HOTKEY": "ctrl+shift+=", "LIVE_HOTKEY": "ctrl++"}
+        for system in ("win32", "linux"):
+            with self.subTest(system):
+                self.assertEqual(reasons(system, **chosen), {
+                    "LIVE_HOTKEY": "Live cannot use Ctrl++, because Dictate already uses that key."})
+        self.assertEqual(reasons("darwin", **chosen), {})  # a Mac finds the plus of the number pad
 
     def test_a_fixed_key_is_one_key(self):  # bug 44
         self.assertEqual(reasons(CANCEL_HOTKEY="ctrl+f5"),
@@ -210,6 +224,36 @@ class TestOneKeyOneShortcut(unittest.TestCase):
     def test_the_old_ai_modifier_keeps_its_key_when_ask_ai_has_no_shortcut(self):
         found = shortcuts.refusals({**STANDARD, "AI_HOTKEY": "", "AI_MODIFIER": "f9"}, "win32")
         self.assertEqual([refusal.field for refusal in found], ["RECOVER_HOTKEY"])
+
+    def test_an_old_ai_modifier_that_cannot_tell_ask_ai_from_dictate_is_off(self):
+        for dictate, modifier, reason in (
+                ("ctrl+grave", "ctrl", "Ctrl, because Dictate already uses that key."),
+                ("left ctrl+grave", "control", "Ctrl, because Dictate already uses that key."),
+                ("ctrl+win", "win", "Win, because Dictate already uses that key."),
+                ("ctrl+grave", "grave", "`, because Dictate already uses that key."),
+                # A refused Dictate uses Ctrl+` instead.
+                ("g", "ctrl", "Ctrl, because Dictate already uses that key."),
+                ("ctrl+grave", "nokey", "Nokey, because this computer cannot use that key as a shortcut.")):
+            with self.subTest(dictate=dictate, modifier=modifier):
+                result, refused = shortcuts.usable(
+                    {**STANDARD, "HOTKEY": dictate, "AI_HOTKEY": "", "AI_MODIFIER": modifier}, "win32")
+                self.assertEqual(result["AI_MODIFIER"], "")
+                self.assertEqual([refusal.reason for refusal in refused if refusal.field == "AI_MODIFIER"],
+                                 [f"Ask AI cannot use {reason}"])
+
+    def test_an_old_ai_modifier_that_works_stays(self):
+        for modifier in ("shift", "right ctrl", "f10"):
+            with self.subTest(modifier=modifier):
+                result, refused = shortcuts.usable({**STANDARD, "AI_HOTKEY": "", "AI_MODIFIER": modifier}, "win32")
+                self.assertEqual((result["AI_MODIFIER"], refused), (modifier, []))
+
+    def test_an_old_ai_modifier_does_nothing_beside_a_shortcut_of_ask_ai(self):
+        for ask_ai in ("ctrl+shift+grave", "ctrl+c"):  # the second one is refused, and Ctrl+Shift+` cannot replace it
+            with self.subTest(ask_ai=ask_ai):
+                result, refused = shortcuts.usable(
+                    {**STANDARD, "HOTKEY": "ctrl+k", "AI_HOTKEY": ask_ai, "AI_MODIFIER": "ctrl"}, "win32")
+                self.assertEqual(result["AI_MODIFIER"], "")
+                self.assertNotIn("AI_MODIFIER", [refusal.field for refusal in refused])
 
 
 class TestWhatTheStartUses(unittest.TestCase):
@@ -276,7 +320,7 @@ class SetupServer:
             setup_web, "restart_odicto", return_value="Settings saved. Odicto restarted."))
         server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)
         server.odicto_token = "tok"
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
         thread.start()
         for stop in (thread.join, server.server_close, server.shutdown):
             test.addCleanup(stop)
@@ -356,29 +400,58 @@ class TestSetupAsksTheSameCheck(unittest.TestCase):
         self.assertIn('id="POLISH_HOTKEY" value="g"', page)
         self.assertIn('id="RECOVER_HOTKEY" value=""', page)
 
+    def test_a_fixed_key_that_cannot_work_is_shown_as_used_and_the_next_save_keeps_that(self):
+        server = SetupServer(self, "RESET_CONTEXT_HOTKEY=ctrl+f5\nCANCEL_HOTKEY=insert+q\n"
+                                   "CTRL_KEEP_CONTEXT_KEYS=f6,ctrl+f4\n")
+        page = setup_web._page()
+        for row, key in (("reset", "f5"), ("cancel", "esc"), ("keep", "f6")):
+            self.assertIn(f'id="keycaps_row_{row}" data-chords="{key}"', page)
+        self.assertTrue(server.post("/save", {"HUD_SIZE": "1.5x"})[1]["saved"])
+        saved = dotenv_values(server.env)
+        self.assertEqual([saved[name] for name in shortcuts.FIXED], ["f5", "esc", "f6"])
+
+    def test_a_save_never_gives_up_a_fixed_key_that_can_still_work(self):
+        for env, asked, name, kept in (
+                # Live gives F4 back with this very Save.
+                ("LIVE_HOTKEY=f4\nCTRL_KEEP_CONTEXT_KEYS=f4\n", {"LIVE_HOTKEY": "f7"}, "CTRL_KEEP_CONTEXT_KEYS", "f4"),
+                # Its standard key is taken, so it is off only as long as Live is on F5.
+                ("LIVE_HOTKEY=f5\nRESET_CONTEXT_HOTKEY=ctrl+f5\n", {"HUD_SIZE": "1.5x"}, "RESET_CONTEXT_HOTKEY", "ctrl+f5"),
+                ("CANCEL_HOTKEY=\n", {"HUD_SIZE": "1.5x"}, "CANCEL_HOTKEY", "")):
+            with self.subTest(env=env):
+                server = SetupServer(self, env)
+                self.assertTrue(server.post("/save", asked)[1]["saved"])
+                self.assertEqual(dotenv_values(server.env)[name], kept)
+
 
 # The page's recorder and Save, run in Node with a stand-in document.
 _PAGE_STAND_IN = """
 const listeners = {}, nodes = {}, posted = [], toasts = [], seen = [], store = {};
-let timers = [], reloads = 0, dirtyMarks = 0, reply = () => Promise.resolve({ refusals: {} });
-var CURRENT_VIEW = 'controls', DIRTY = true;
-function node(value) { return { value: value || '', textContent: '', hidden: true, disabled: false, innerHTML: '' }; }
+let timers = [], reloads = 0, status = 200, reply = () => Promise.resolve({ refusals: {} });
+var CURRENT_VIEW = 'controls';
+const nowhere = { focus() {} };
+function node(value) {
+  return { value: value || '', textContent: '', hidden: true, disabled: false, innerHTML: '',
+    focus() { document.activeElement = this; } };
+}
 function el(id) { return nodes[id] || (nodes[id] = node()); }
-Object.entries({ HOTKEY: 'ctrl+grave', AI_HOTKEY: 'ctrl+shift+grave', LIVE_HOTKEY: 'f7',
-  POLISH_HOTKEY: 'f8', RECOVER_HOTKEY: 'f9' }).forEach(([id, value]) => { nodes[id] = node(value); });
+// A browser takes the focus out of a form that becomes inert.
+nodes.setupForm = { get inert() { return !!this.off; },
+  set inert(on) { this.off = on; if (on) document.activeElement = nowhere; }, elements: Object.entries({ HOTKEY: 'ctrl+grave', AI_HOTKEY: 'ctrl+shift+grave', LIVE_HOTKEY: 'f7',
+  POLISH_HOTKEY: 'f8', RECOVER_HOTKEY: 'f9' }).map(([id, value]) =>
+  nodes[id] = Object.assign(node(value), { name: id, type: 'hidden', getAttribute: () => null })) };
 const target = {
   addEventListener(type, fn) { (listeners[type] = listeners[type] || []).push(fn); },
   removeEventListener(type, fn) { listeners[type] = (listeners[type] || []).filter(other => other !== fn); },
 };
-const document = target, window = target;
+const window = target;
+const document = Object.assign(target, { body: nowhere, activeElement: nowhere, querySelector: selector => el(selector) });
 function setTimeout(fn) { timers.push(fn); return timers.length; }
 function clearTimeout(id) { timers[id - 1] = null; }
 function wait() { timers.forEach((fn, i) => { timers[i] = null; if (fn) fn(); }); }
-function FormData() { return ['HOTKEY', 'AI_HOTKEY', 'LIVE_HOTKEY', 'POLISH_HOTKEY', 'RECOVER_HOTKEY']
-  .map(id => [id, el(id).value]); }
 function fetch(url, options) {
   posted.push([url, Object.fromEntries(options.body)]);
-  return reply(url).then(answer => ({ ok: true, json: () => Promise.resolve(answer) }));
+  return reply(url).then(answer => ({ ok: status === 200, status,
+    json: () => status === 200 ? Promise.resolve(answer) : Promise.reject(new SyntaxError('<!DOCTYPE HTML>')) }));
 }
 const sessionStorage = { getItem: k => k in store ? store[k] : null, setItem: (k, v) => { store[k] = v; },
   removeItem: k => { delete store[k]; } };
@@ -388,7 +461,7 @@ function toast(kind, text) { toasts.push([kind, text]); }
 function showView(name) { seen.push('view ' + name); }
 function updateKeycaps() {}
 function updateMeters() {}
-function markDirty() { dirtyMarks += 1; }
+function choose(id, value) { el(id).value = value; markDirty(); }
 function button(id) {
   const made = { textContent: 'Change', classList: { add() {}, remove() {} },
     getAttribute: () => id, setAttribute() {}, removeAttribute() {} };
@@ -410,9 +483,9 @@ def page(scenario: str):
         return SCRIPT[SCRIPT.index(start):SCRIPT.index(end)]
 
     rule = "// ------------------------------------------------------------"
-    code = (part(rule + "------ save\n", "// ---------------------------------------------------------------- key reveal")
+    code = (part(rule + "- dirty flag", "// ---------------------------------------------------------------- key reveal")
             + part(rule + " hotkey capture", rule + " status + test"))
-    return run_node(_PAGE_STAND_IN + code + "\n(async () => {" + scenario
+    return run_node(_PAGE_STAND_IN + code + "\nsnapshotForm();\n(async () => {" + scenario
                     + "})().then(result => console.log(JSON.stringify(result)));")
 
 
@@ -489,19 +562,101 @@ class TestTheRecorderStops(unittest.TestCase):
                       SCRIPT[start:start + 200])
 
 
+class TestTheKeyThatIsStored(unittest.TestCase):
+    """Every system finds a key by the character it types alone on this keyboard, so that is what gets stored."""
+
+    GERMAN = {"BracketLeft": "ü", "BracketRight": "+", "Minus": "ß", "Slash": "-", "KeyY": "z", "KeyL": "l"}
+    FRENCH = {"KeyM": ",", "KeyQ": "a", "Digit1": "&"}
+
+    def stored(self, *presses):
+        return page(f"""
+            const stored = [];
+            for (const [key, code, held, layout] of {json.dumps(presses)}) {{
+              Object.defineProperty(navigator, 'keyboard', {{ configurable: true, value: layout && {{
+                getLayoutMap: () => Promise.resolve(new Map(Object.entries(layout))) }} }});
+              recordHotkey(button('LIVE_HOTKEY'));
+              await settle();
+              press(key, code, Object.fromEntries(held.map(name => [name + 'Key', true])));
+              stored.push(el('LIVE_HOTKEY').value);
+              await settle();
+            }}
+            return stored;
+        """)
+
+    def test_a_letter_is_stored_as_itself(self):
+        self.assertEqual(self.stored(
+            ("ü", "BracketLeft", ["ctrl"], None), ("Ö", "Semicolon", ["ctrl", "shift"], None),
+            ("ß", "Minus", ["ctrl"], None), ("K", "KeyK", ["ctrl", "shift"], None),
+            # On a German keyboard this is the Z key, where an American one has Y. The second one is Ctrl+Z on a Mac.
+            ("z", "KeyY", ["ctrl", "alt"], None), ("\x1a", "KeyY", ["ctrl", "alt"], None),
+        ), ["ctrl+ü", "ctrl+shift+ö", "ctrl+ß", "ctrl+shift+k", "ctrl+alt+z", "ctrl+alt+z"])
+
+    def test_a_key_that_shift_or_alt_changes_is_stored_as_what_it_types_alone(self):
+        self.assertEqual(self.stored(
+            ("?", "Minus", ["ctrl", "shift"], self.GERMAN), ("_", "Slash", ["ctrl", "shift"], self.GERMAN),
+            ("*", "BracketRight", ["ctrl", "shift"], self.GERMAN), ("\u2022", "BracketLeft", ["alt"], self.GERMAN),
+            ("@", "KeyL", ["alt"], self.GERMAN), ("?", "KeyM", ["ctrl", "shift"], self.FRENCH),
+            ("\u00e6", "KeyQ", ["alt"], self.FRENCH), ("1", "Digit1", ["ctrl", "shift"], self.FRENCH),
+        ), ["ctrl+shift+ß", "ctrl+shift+-", "ctrl+shift+plus", "alt+ü", "alt+l", "ctrl+shift+,", "alt+a",
+            "ctrl+shift+&"])
+
+    def test_a_browser_that_does_not_know_the_keyboard_uses_the_american_names(self):
+        self.assertEqual(self.stored(
+            ("!", "Digit1", ["ctrl", "shift"], None), ("\u0153", "KeyQ", ["alt"], None),
+            ("Dead", "KeyE", ["alt"], None), ("{", "BracketLeft", ["ctrl", "shift"], None),
+        ), ["ctrl+shift+1", "alt+q", "alt+e", "ctrl+shift+["])
+
+    def test_a_letter_of_another_script_is_stored_as_the_latin_one_on_its_key(self):
+        # Windows and Linux know that name whichever of the two layouts is on.
+        for layout in (None, {"KeyA": "\u0444"}):
+            self.assertEqual(self.stored(("\u0444", "KeyA", ["ctrl"], layout)), ["ctrl+a"])
+
+    def test_an_accent_key_is_refused_and_not_mistaken_for_another_key(self):
+        self.assertEqual(self.stored(("Dead", "Equal", ["ctrl"], None), ("Dead", "BracketLeft", ["ctrl"], self.FRENCH)),
+                         ["ctrl+dead", "ctrl+dead"])
+        for system in SYSTEMS:
+            self.assertEqual(reasons(system, LIVE_HOTKEY="ctrl+dead"), {
+                "LIVE_HOTKEY": "Live cannot use Ctrl+Accent, because this computer cannot use that key as a shortcut."})
+
+    def test_a_key_with_a_name_keeps_it(self):
+        self.assertEqual(self.stored(
+            ("+", "NumpadAdd", ["ctrl"], None), ("F8", "F8", ["alt"], None), ("PageUp", "PageUp", ["ctrl"], None),
+            ("ScrollLock", "ScrollLock", [], None), (" ", "Space", ["ctrl", "shift"], self.GERMAN),
+            ("`", "Backquote", ["ctrl"], None), ("~", "IntlBackslash", ["ctrl", "shift"], {"IntlBackslash": "`"}),
+            ("\r", "Enter", ["ctrl"], None),
+        ), ["ctrl+plus", "alt+f8", "ctrl+page_up", "scroll_lock", "ctrl+shift+space", "ctrl+grave",
+            "ctrl+shift+grave", "ctrl+enter"])
+
+    def test_a_letter_without_a_capital_keeps_its_own_label(self):
+        self.assertEqual([shortcuts.label(f"ctrl+{key}", "win32") for key in "üß"], ["Ctrl+Ü", "Ctrl+ß"])
+        self.assertEqual(run_node("var KEY_NAMES = {};" + functions("keyName")
+                                  + "console.log(JSON.stringify(['ü', 'ß'].map(keyName)));"), ["Ü", "ß"])
+
+
 class TestSaveLosesNothing(unittest.TestCase):
-    def test_save_while_it_listens_sends_the_old_shortcut(self):  # bug 34
+    def test_save_sends_only_what_was_changed_on_this_page(self):
+        # Another page or the tray can have saved something newer since this one opened.
         self.assertEqual(page("""
+            choose('LIVE_HOTKEY', 'f10');
+            reply = () => Promise.resolve({ saved: false, kind: 'err', message: 'No.', shortcuts: {} });
+            await saveSettings();
+            choose('LIVE_HOTKEY', 'f7');
+            await saveSettings();
+            return posted;
+        """), [["/save", {"LIVE_HOTKEY": "f10"}]])
+
+    def test_save_while_it_listens_leaves_the_old_shortcut(self):  # bug 34
+        self.assertEqual(page("""
+            choose('LIVE_HOTKEY', 'f10');
             recordHotkey(button('POLISH_HOTKEY'));
             reply = () => Promise.resolve({ saved: false, kind: 'err', message: 'No.', shortcuts: {} });
             await saveSettings();
-            return posted[0];
-        """), ["/save", {"HOTKEY": "ctrl+grave", "AI_HOTKEY": "ctrl+shift+grave", "LIVE_HOTKEY": "f7",
-                          "POLISH_HOTKEY": "f8", "RECOVER_HOTKEY": "f9"}])
+            return [posted[0], el('POLISH_HOTKEY').value];
+        """), [["/save", {"LIVE_HOTKEY": "f10"}], "f8"])
 
     def test_a_refused_save_keeps_the_page_and_shows_each_reason(self):  # bug 39
         self.assertEqual(page("""
-            el('POLISH_HOTKEY').value = 'g';
+            choose('POLISH_HOTKEY', 'g');
             reply = () => Promise.resolve({ saved: false, kind: 'err', message: 'Nothing was saved.',
                                             shortcuts: { POLISH_HOTKEY: 'No G.' } });
             await saveSettings();
@@ -511,19 +666,77 @@ class TestSaveLosesNothing(unittest.TestCase):
 
     def test_a_good_save_loads_the_main_address_and_says_so_once(self):  # bugs 54, 55
         self.assertEqual(page("""
+            choose('POLISH_HOTKEY', 'f10');
             reply = () => Promise.resolve({ saved: true, kind: 'ok', message: 'Settings saved.', shortcuts: {} });
             await saveSettings();
             showSavedMessage(); showSavedMessage();
             return [seen, reloads, DIRTY, toasts];
         """), [["/#controls"], 1, False, [["ok", "Settings saved."]]])
 
-    def test_a_lost_connection_says_nothing_was_saved(self):
+    def test_nothing_can_be_typed_while_a_save_works(self):
+        # A good Save reloads the page, and what was typed in the meantime would be gone.
         self.assertEqual(page("""
-            reply = () => Promise.reject(new Error('gone'));
+            const form = el('setupForm'), closed = [];
+            choose('POLISH_HOTKEY', 'f10');
+            for (const saved of [false, true]) {
+              reply = () => { closed.push(form.inert);
+                              return Promise.resolve({ saved, kind: 'ok', message: 'Read this.', shortcuts: {} }); };
+              await saveSettings();
+              closed.push(form.inert);
+            }
+            return [closed, posted.length, reloads];
+        """), [[True, False, True, True], 2, 1])
+
+    def test_a_refused_save_gives_the_focus_back(self):
+        self.assertEqual(page("""
+            const field = el('languages'), menu = node(), refuse = () =>
+              Promise.resolve({ saved: false, kind: 'err', message: 'No.', shortcuts: {} });
+            choose('LIVE_HOTKEY', 'f10');
+            reply = refuse;
+            field.focus();
             await saveSettings();
-            return [toasts, reloads, DIRTY, el('save_button').disabled, el('POLISH_HOTKEY').value];
-        """), [[["err", "The settings were not saved, because Setup did not answer. "
-                        "Press Save again, or open Setup again."]], 0, True, False, "f8"])
+            const back = document.activeElement === field;
+            reply = () => { menu.focus(); return refuse(); };  // the person went on to the menu
+            await saveSettings();
+            return [back, document.activeElement === menu];
+        """), [True, True])
+
+    def test_the_first_refused_shortcut_gets_the_focus(self):
+        self.assertEqual(page("""
+            choose('LIVE_HOTKEY', 'g');
+            reply = () => Promise.resolve({ saved: false, kind: 'err', message: 'No.',
+                                            shortcuts: { LIVE_HOTKEY: 'No G.', POLISH_HOTKEY: 'No H.' } });
+            await saveSettings();
+            return document.activeElement === document.querySelector('[data-record-for="LIVE_HOTKEY"]');
+        """), True)
+
+    def test_a_save_without_an_answer_claims_nothing(self):
+        for trouble, said in (
+                ("reply = () => Promise.reject(new Error('gone'))",
+                 "Setup did not answer, so your changes may not be saved. Press Save again, or open Setup again."),
+                ("status = 500",
+                 "Setup did not answer, so your changes may not be saved. Press Save again, or open Setup again."),
+                ("status = 403", "Nothing was saved, because Setup was started again after this page opened. "
+                                 "Copy what you typed, reload the page, then save again."),
+                ("status = 413", "Nothing was saved, because the text is too long. Shorten the AI prompt, your "
+                                 "editing notes or the vocabulary, then press Save again.")):
+            with self.subTest(trouble=trouble):
+                self.assertEqual(page(f"""
+                    choose('POLISH_HOTKEY', 'f10');
+                    {trouble};
+                    await saveSettings();
+                    return [toasts, reloads, DIRTY, el('save_button').disabled, el('POLISH_HOTKEY').value];
+                """), [[["err", said]], 0, True, False, "f10"])
+
+    def test_an_unusable_number_is_refused_with_words_on_every_page(self):
+        # The browser's own check blocks Save without a word when the number is on a page that is not open.
+        self.assertRegex(PAGE, r'<form id="setupForm"[^>]* novalidate')
+
+    def test_the_reason_is_read_with_the_button_that_changes_the_shortcut(self):
+        buttons = re.findall(r'<button [^>]*data-record-for="(\w+)"[^>]*aria-describedby="reason_(\w+)"', PAGE)
+        self.assertEqual([name for name, _ in buttons], [
+            "HOTKEY", "AI_HOTKEY", "LIVE_HOTKEY", "POLISH_HOTKEY", "RECOVER_HOTKEY"])
+        self.assertTrue(all(name == reason for name, reason in buttons))
 
 
 class TestTheStart(unittest.TestCase):
@@ -551,8 +764,16 @@ class TestTheStart(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             main.use_usable_shortcuts()
             Config.validate()
-            app_fixture()._bind_hotkeys()
+            self.app = app_fixture()
+            self.app._bind_hotkeys()
         return list(NOTICES), hooked
+
+    def test_an_old_ai_modifier_never_sends_a_dictation_to_the_ai(self):
+        notices, _ = self.start(AI_HOTKEY="", AI_MODIFIER="ctrl")
+        with patch("main.platforms.is_pressed_exclusive", side_effect=lambda key: key == "ctrl"):
+            self.assertIs(self.app._match_active_chord(("ctrl",)), False)
+        self.assertEqual([(entry["message"], entry["view"]) for entry in notices], [
+            ("Ask AI cannot use Ctrl, because Dictate already uses that key. It is off for now.", "controls")])
 
     def test_dictate_on_a_key_of_clear_ai_memory_still_starts(self):  # bug 36
         notices, hooked = self.start(HOTKEY="ctrl+f5", AI_HOTKEY="ctrl+shift+f5")

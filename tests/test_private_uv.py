@@ -830,6 +830,23 @@ class TestRefreshAfterStart(ManagerCase):
         self.assertEqual(self.refresh(UV=str(self.source)), b"#!/bin/sh\necho mine\n")
         self.assertFalse((self.home / "tools").exists())
 
+    def test_every_system_gets_the_launcher_script_of_this_release(self):
+        fresh = dist.Manager(self.root / "a fresh home")
+        with self.environment(UV=str(self.source)):
+            fresh.initialize()
+            fresh.install_launchers()
+        script, older = self.home / "launcher.py", b"# what an older release wrote"
+        self.refresh(UV=str(self.source))  # nothing else is older
+        for posix in (True, False):
+            for ours in (True, False):
+                with self.subTest(posix=posix, ours=ours), patch.object(dist, "_posix_host", return_value=posix):
+                    script.write_bytes(older)
+                    marker = json.loads(self.manager.marker.read_text(encoding="utf-8"))
+                    marker["launchers"]["launcher.py"] = hashlib.sha256(older if ours else b"").hexdigest()
+                    dist.atomic_json(self.manager.marker, marker)
+                    self.refresh(UV=str(self.source))
+                    self.assertEqual(script.read_bytes(), (fresh.home / "launcher.py").read_bytes() if ours else older)
+
     def test_windows_hosts_do_nothing(self):
         with patch.object(dist, "_posix_host", return_value=False):
             self.assertEqual(self.refresh(UV=str(self.source)), self.old)

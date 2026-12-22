@@ -16,7 +16,7 @@ POLL_SECONDS = 3.0
 SETTLE_SECONDS = 3.0  # a stop ends the process first and removes the file after it
 RETRY_SECONDS = 10.0
 MOST_STARTS, WITHIN_SECONDS = 3, 3600.0
-EXIT_ANOTHER_OWNER = 75
+EXIT_ANOTHER_OWNER, EXIT_BUSY = 75, 76  # as in manager.py
 
 
 def alive(pid: int) -> bool:
@@ -46,8 +46,8 @@ def start(home: Path) -> int:
     """The start of the menu and of the sign-in, without the search for updates."""
     options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {}
     try:
-        return subprocess.run([sys.executable, str(home / "launcher.py"), "run", "--no-auto-updates", "start"],
-                              cwd=home, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+        return subprocess.run([sys.executable, str(home / "launcher.py"), "run", "--no-auto-updates", "--after-crash",
+                               "start"], cwd=home, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL, **options).returncode
     except OSError:
         return 1
@@ -80,7 +80,9 @@ def watch(home: Path, pid: int) -> None:
         if code == 0:
             record.update(pid=_owner(home), crashed_at=crashed_at)
             notes.write_text(json.dumps(record), encoding="utf-8")
-        if code in (0, EXIT_ANOTHER_OWNER):
+        if code == EXIT_BUSY:  # an update that still downloads, for example: that was no start
+            notes.write_text(json.dumps({"times": times}), encoding="utf-8")
+        if code in (0, EXIT_ANOTHER_OWNER) or time.time() - crashed_at > WITHIN_SECONDS:
             return
         time.sleep(RETRY_SECONDS)
 

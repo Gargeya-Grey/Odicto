@@ -1,6 +1,7 @@
 """What people click on a Linux desktop: three entries in its applications menu.
 
-They are made together and only once. After that they are the person's: a changed or deleted one stays so.
+A start makes them only once. After that they are the person's: a changed or deleted one stays so. The installer
+brings back what is missing.
 """
 from __future__ import annotations
 
@@ -28,21 +29,25 @@ def command(program) -> str:
     return '"' + _text(re.sub(r'(["`$\\])', r"\\\1", str(program)).replace("%", "%%")) + '"'
 
 
-def ensure(home, icon, shortcuts) -> bool:
-    """Make the entries when the menu has no Odicto. True when they were made."""
-    folder = _folder()
-    if os.path.lexists(folder / FILES["open"]):
+def ensure(home, icon, shortcuts, again=False) -> bool:
+    """Make the entries that are missing, the first time or when asked again. True when one was made."""
+    picture = home / "odicto.png"  # written after the entries, so it is there only when all of them were made
+    if picture.exists() and not again:
         return False
+    folder, made = _folder(), False
     folder.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(icon, home / "odicto.png")
-    for name, what, text in reversed(shortcuts):  # Odicto itself comes last, so it is there only when all are
+    for name, what, text in shortcuts:
         entry = folder / FILES[what]
         if os.path.lexists(entry):
             continue
         new = entry.with_suffix(".new")
         new.write_text("\n".join([
             "[Desktop Entry]", "Type=Application", f"Name={name}", f"Comment={text}",
-            f"Exec={command(home / 'bin' / 'odicto')} {what}", f"Icon={_text(home / 'odicto.png')}", "Terminal=false",
+            f"Exec={command(home / 'bin' / 'odicto')} {what}", f"Icon={_text(picture)}", "Terminal=false",
             "StartupNotify=false", "Categories=Utility;", "Keywords=dictation;voice;speech;typing;", ""]), encoding="utf-8")
         os.replace(new, entry)
-    return True
+        made = True
+    new = picture.with_suffix(".new")
+    shutil.copyfile(icon, new)
+    os.replace(new, picture)
+    return made

@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import io
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stderr
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -61,6 +62,8 @@ class TestTheRestartSentence(unittest.TestCase):
                 (SimpleNamespace(returncode=3), "the new start failed, so restart your computer."),
                 (SimpleNamespace(returncode=75),
                  "another copy of Odicto is running, so quit that copy and try again."),
+                (SimpleNamespace(returncode=76),
+                 "another Odicto command is still running, for example an update, so try again in a few minutes."),
                 (subprocess.TimeoutExpired("synthetic", 90),
                  "it did not answer in time, so restart your computer.")):
             with self.subTest(outcome=outcome):
@@ -100,6 +103,17 @@ class TestTheRestartSentence(unittest.TestCase):
         self.kill.side_effect = OSError(1, "Operation not permitted")
         self.assertEqual(self.save(), ("err", NOT_STOPPED))
         self.spawn.assert_not_called()
+
+    def test_an_error_that_nobody_expected_does_not_hide_that_the_settings_are_saved(self):
+        for trouble, name in ((patch.object(setup_web, "_start_blockers", side_effect=KeyError("synthetic")), "KeyError"),
+                              (patch.object(setup_web, "read_env_raw", side_effect=PermissionError(13, "x")),
+                               "PermissionError")):
+            with self.subTest(name=name), trouble, patch.object(setup_web.sys, "platform", "linux"), \
+                    redirect_stderr(io.StringIO()) as log:
+                self.assertEqual(self.save(), ("err", NOT_RESTARTED + f"an unexpected error ({name}). "
+                                                                      "Quit Odicto and start it again."))
+                self.assertIn(name, log.getvalue())
+            self.assertIn("LLM_PROVIDER=none", self.server.env.read_text(encoding="utf-8"))
 
     def test_a_new_copy_that_will_not_start_is_not_shown_as_success(self):  # bug 65
         self.spawn.side_effect = OSError(13, "Permission denied")

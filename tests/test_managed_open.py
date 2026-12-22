@@ -29,9 +29,10 @@ class _Managed(unittest.TestCase):
         self.addCleanup(patcher.stop)
         return patcher.start()
 
-    def mac(self, inside=True, permitted=True, orphaned=False, served=False):
+    def mac(self, inside=True, permitted=True, orphaned=False, served=False, clicked=False):
         self.patched(self.manager, "_mac_app", return_value=mac_app)
-        for name, value in (("inside", inside), ("permitted", permitted), ("orphaned", orphaned), ("serve", served)):
+        for name, value in (("inside", inside), ("permitted", permitted), ("orphaned", orphaned), ("serve", served),
+                            ("click", clicked)):
             self.patched(mac_app, name, return_value=value)
 
 
@@ -70,6 +71,16 @@ class TestClick(_Managed):
 
     def test_a_mac_without_the_permissions_opens_setup_first(self):
         self.mac(permitted=False)
+        self.assertEqual(self.click(), [["setup"]])
+
+    def test_a_mac_terminal_opens_the_app_which_then_does_the_rest(self):
+        # The terminal has no permissions, the app may have them: only the app can tell whether Odicto can start.
+        self.mac(inside=False, permitted=False, clicked=True)
+        self.assertEqual(self.click(), [])
+        self.assertEqual(self.code, 0)
+
+    def test_a_mac_terminal_without_an_app_opens_setup(self):
+        self.mac(inside=False, permitted=False)
         self.assertEqual(self.click(), [["setup"]])
 
     def test_an_odicto_whose_app_was_closed_starts_again_in_the_new_app(self):
@@ -114,8 +125,8 @@ class TestMacCommands(_Managed):
             self.assertEqual(self.manager.run([command], automatic_updates=False), 5)
         self.assertEqual(asked, [(self.manager.home, [command], ["--no-auto-updates"])
                                  for command in ("start", "setup", "restart")])
-        self.manager.run(["start"], automatic_updates=False, install_waiting=True)
-        self.assertEqual(asked.pop()[2], ["--no-auto-updates", "--install-waiting"])
+        self.manager.run(["start"], automatic_updates=False, install_waiting=True, after_crash=True)
+        self.assertEqual(asked.pop()[2], list(mac_app.FLAGS))  # the app takes every flag that a start can have
         launch.assert_not_called()
         with patch.object(dist.subprocess, "run") as run:
             run.return_value.returncode = 0
@@ -166,6 +177,24 @@ class TestIcons(_Managed):
         self.assertEqual(self.start(), "")
         self.assertIn("was kept", self.manager.update_log.read_text(encoding="utf-8"))
 
+    def windows(self, refresh=lambda home: None):
+        self.patched(self.manager, "support", return_value=SimpleNamespace(
+            enabled=lambda home: False, elevated=lambda directory: False,
+            _autostart=lambda directory: SimpleNamespace(refresh=refresh)))
+        self.patched(dist.sys, "platform", new="win32")
+        (self.manager.home / "bin").mkdir()
+        (self.manager.home / "bin" / "odicto.cmd").write_text("synthetic launcher", encoding="ascii")
+        return self.patched(dist.subprocess, "run", return_value=SimpleNamespace(returncode=0, stdout="", stderr=""))
+
+    def test_a_start_on_windows_brings_the_start_menu_of_an_older_release_up_to_date_once(self):
+        # An update never touched it, so the icon still ran `start`: a click on a running Odicto opened nothing.
+        powershell = self.windows()
+        self.assertEqual((self.start(), self.start()), ("", ""))
+        powershell.assert_called_once()
+        said = powershell.call_args.kwargs["env"]
+        self.assertEqual(said["ODICTO_REFRESH"], "1")
+        self.assertIn(["Odicto", "open"], [entry[:2] for entry in json.loads(said["ODICTO_SHORTCUTS"])])
+
     def test_a_start_on_windows_looks_after_the_startup_entry_and_never_fails_because_of_it(self):
         asked = []
 
@@ -173,11 +202,8 @@ class TestIcons(_Managed):
             asked.append(home)
             raise RuntimeError("Windows could not make the startup shortcut. Try again.")
 
-        self.patched(self.manager, "support", return_value=SimpleNamespace(
-            enabled=lambda home: False, elevated=lambda directory: False,
-            _autostart=lambda directory: SimpleNamespace(refresh=refresh)))
-        with patch.object(dist.sys, "platform", "win32"):
-            self.assertEqual(self.start(), "")
+        self.windows(refresh)
+        self.assertEqual(self.start(), "")
         self.assertEqual(asked, [self.manager.home])
         self.assertIn("could not make the startup shortcut", self.manager.update_log.read_text(encoding="utf-8"))
 

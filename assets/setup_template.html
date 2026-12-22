@@ -397,7 +397,8 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 /* Main column */
 .main { position: relative; z-index: 1; min-width: 0; }
 .main-inner { max-width: var(--col); margin: 0 auto; padding: 56px 40px 160px; }
-.view { display: none; }
+.view { display: none; transition: opacity var(--t-med) var(--ease); }
+#setupForm[inert] :is(.view, .savebar .tertiary) { opacity: 0.4; transition-delay: 0.2s; }  /* while Save works; a quick refusal never dims */
 .view.active { display: block; animation: page-in 0.42s var(--ease) backwards; }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
 .page-head { margin-bottom: 8px; }
@@ -1350,7 +1351,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
 
   <main class="main" id="main_content">
     <div class="main-inner">
-      <form id="setupForm" method="post" action="/save">
+      <form id="setupForm" method="post" action="/save" novalidate>
 
         <!-- ============================================================== home -->
         <section class="view active" id="view-overview" aria-labelledby="h_overview">
@@ -2225,7 +2226,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_hotkey"></span>
                   <input type="text" name="HOTKEY" id="HOTKEY" value="__HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="HOTKEY" onclick="recordHotkey(this)" aria-label="Change Dictate shortcut">Change</button>
+                  <button type="button" class="btn secondary small" data-record-for="HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_HOTKEY" aria-label="Change Dictate shortcut">Change</button>
                 </div>
               </li>
               <li class="row row-keys">
@@ -2233,7 +2234,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_ai"></span>
                   <input type="text" name="AI_HOTKEY" id="AI_HOTKEY" value="__AI_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="AI_HOTKEY" onclick="recordHotkey(this)" aria-label="Change Ask AI shortcut">Change</button>
+                  <button type="button" class="btn secondary small" data-record-for="AI_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_AI_HOTKEY" aria-label="Change Ask AI shortcut">Change</button>
                 </div>
               </li>
               <li class="row row-keys">
@@ -2241,7 +2242,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_live"></span>
                   <input type="text" name="LIVE_HOTKEY" id="LIVE_HOTKEY" value="__LIVE_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="LIVE_HOTKEY" onclick="recordHotkey(this)" aria-label="Change Live shortcut">Change</button>
+                  <button type="button" class="btn secondary small" data-record-for="LIVE_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_LIVE_HOTKEY" aria-label="Change Live shortcut">Change</button>
                 </div>
               </li>
             </ul>
@@ -2257,7 +2258,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_polish"></span>
                   <input type="text" name="POLISH_HOTKEY" id="POLISH_HOTKEY" value="__POLISH_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="POLISH_HOTKEY" onclick="recordHotkey(this)" aria-label="Change Polish shortcut">Change</button>
+                  <button type="button" class="btn secondary small" data-record-for="POLISH_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_POLISH_HOTKEY" aria-label="Change Polish shortcut">Change</button>
                   <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('POLISH_HOTKEY').value = ''; setShortcutReason('POLISH_HOTKEY', ''); updateKeycaps(); markDirty();" aria-label="Disable Polish shortcut">Disable</button>
                 </div>
               </li>
@@ -2266,7 +2267,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_recover"></span>
                   <input type="text" name="RECOVER_HOTKEY" id="RECOVER_HOTKEY" value="__RECOVER_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="RECOVER_HOTKEY" onclick="recordHotkey(this)" aria-label="Change Bring back speech shortcut">Change</button>
+                  <button type="button" class="btn secondary small" data-record-for="RECOVER_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_RECOVER_HOTKEY" aria-label="Change Bring back speech shortcut">Change</button>
                   <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('RECOVER_HOTKEY').value = ''; setShortcutReason('RECOVER_HOTKEY', ''); updateKeycaps(); markDirty();" aria-label="Disable Bring back speech shortcut">Disable</button>
                 </div>
               </li>
@@ -2585,7 +2586,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
     </div>
   </div>
 </div>
-<div class="offline" id="offline_banner" hidden><div class="offline-inner"><span class="dot"></span><span>Setup lost its connection. On Windows, open <strong>Odicto Setup</strong> from Start. On Mac or Linux, run the Setup command printed during installation.</span></div></div>
+<div class="offline" id="offline_banner" hidden><div class="offline-inner"><span class="dot"></span><span>Setup lost its connection. Open <strong>Setup</strong> again from the Odicto icon, or on Windows from the Start menu.</span></div></div>
 
 <script>
 var DEFAULT_SYSTEM_PROMPT = __DEFAULT_SYSTEM_PROMPT_JSON__;
@@ -2611,6 +2612,8 @@ var PROVIDER_KEY_IDS = {
 var KEY_LABELS = { GROQ_API_KEY: 'Groq', GEMINI_API_KEY: 'Gemini', OPENROUTER_API_KEY: 'OpenRouter', META_API_KEY: 'Meta' };
 
 function el(id) { return document.getElementById(id); }
+// A request can do its work and still lose its answer. So a page without the answer says only this.
+var NO_ANSWER = 'Setup did not answer. Reload the page to see whether this changed.';
 function pageToken() {
   var meta = document.querySelector('meta[name="odicto-token"]');
   return meta ? meta.content : '';
@@ -2679,7 +2682,7 @@ function rememberScheme(choice) {
       .then(function (r) { return r.json(); })
       .then(function (reply) { if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'failed'); });
   }).catch(function () {
-    toast('err', 'This page changed, but the choice could not be remembered.');
+    toast('err', 'This page changed, but Setup may not remember the choice.');
   });
 }
 function initScheme() {
@@ -3222,7 +3225,7 @@ function polishModelSummary() {
   if (navDot) navDot.className = 'nav-dot' + (none ? ' warn' : '');
   var value = el('POLISH_MODEL').value.trim();
   var aiModel = el(provider.toUpperCase() + '_MODEL');
-  var fallback = (aiModel && aiModel.value.trim()) || MODEL_DEFAULTS[provider] || (provider === 'groq' ? 'openai/gpt-oss-20b' : '');
+  var fallback = (aiModel && aiModel.value.trim()) || MODEL_DEFAULTS[provider] || '';
   var summary = el('polish_model_summary');
   if (none) {
     summary.textContent = 'Polish needs an AI provider. ';
@@ -3774,7 +3777,7 @@ function keyName(part) {
   var k = (part || '').toLowerCase();
   if (KEY_NAMES[k]) return KEY_NAMES[k];
   if (/^f\d+$/.test(k)) return k.toUpperCase();
-  if (k.length === 1) return k.toUpperCase();
+  if (k.length === 1) return k.toUpperCase().length === 1 ? k.toUpperCase() : k;  // \u00df has no capital
   return k.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
 }
 // What a screen reader should say for a key. The caps show short marks (`, an arrow); the tooltip and the name use words.
@@ -3910,9 +3913,12 @@ function followSavedEngine(saved) {
   if (untouched) { choice.value = saved; syncSttProvider(); }
   markDirty();
 }
-// Between two looks at it the page can hold an older engine, so Save sends only one that was chosen here.
-function sendOnlyAChosenEngine(e) {
-  if (e.formData.get('STT_PROVIDER') === SAVED_ENGINE) e.formData.delete('STT_PROVIDER');
+// Save sends only these. Another page, the tray or the settings file can hold something newer than a field that was not
+// touched here, and sending it would put the older value back.
+function changedFields() {
+  var now = formState(), changed = {};
+  Object.keys(now).forEach(function (name) { if (now[name] !== FORM_BASELINE[name]) changed[name] = now[name]; });
+  return changed;
 }
 function markDirty() {
   var changed = FORM_BASELINE ? formDiffers(FORM_BASELINE, formState()) : true;
@@ -3935,7 +3941,6 @@ function initDirtyTracking() {
   form.addEventListener('input', handler);
   form.addEventListener('change', handler);
   snapshotForm();
-  form.addEventListener('formdata', sendOnlyAChosenEngine);
   form.addEventListener('submit', function (e) {
     e.preventDefault();
     saveSettings();
@@ -3951,39 +3956,46 @@ function initDirtyTracking() {
 // Save goes by fetch: a refusal leaves every field as it is, and the page never sits at /save,
 // so Discard, Reset and a reload keep working afterwards.
 var SAVING = false;
-function saveSettings() {
-  if (SAVING) return;
+var SAVE_REFUSED = {
+  403: 'Nothing was saved, because Setup was started again after this page opened. Copy what you typed, reload the page, then save again.',
+  413: 'Nothing was saved, because the text is too long. Shorten the AI prompt, your editing notes or the vocabulary, then press Save again.'
+};
+async function saveSettings() {
   if (hotkeyRecorder) stopHotkeyRecording(true);  // before the form is read
+  if (SAVING || !DIRTY) return;
   SHORTCUT_IDS.forEach(function (id) { setShortcutReason(id, ''); });
-  var save = el('save_button');
-  SAVING = true;
-  if (save) { save.disabled = true; save.innerHTML = '<span class="spinner"></span> Saving'; }
-  function refused(message, reasons) {
-    SAVING = false;
-    if (save) { save.disabled = false; save.textContent = 'Save'; }
-    var ids = Object.keys(reasons || {});
-    if (ids.length) {
-      showView('controls');
-      ids.forEach(function (id) { setShortcutReason(id, reasons[id]); });
-    }
-    toast('err', message);
-  }
-  return fetch('/save', {
-    method: 'POST',
-    body: new URLSearchParams(new FormData(el('setupForm'))),
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }
-  }).then(function (response) {
-    if (!response.ok) throw new Error('refused');
-    return response.json();
-  }).then(function (answer) {
-    if (!answer.saved) { refused(answer.message, answer.shortcuts); return; }
+  var form = el('setupForm'), save = el('save_button'), place = document.activeElement;
+  var body = new URLSearchParams(changedFields()), status, answer;
+  SAVING = form.inert = save.disabled = true;  // a good Save ends with a reload, which drops what is typed until then
+  save.innerHTML = '<span class="spinner"></span> Saving';
+  try {
+    var response = await fetch('/save', {
+      method: 'POST',
+      body: body,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }
+    });
+    status = response.status;
+    answer = await response.json();
+  } catch (e) {}
+  if (answer && answer.saved) {
     DIRTY = false;
     try { sessionStorage.setItem('odicto_saved', JSON.stringify({ kind: answer.kind, message: answer.message })); } catch (e) {}
     history.replaceState(null, '', '/#' + CURRENT_VIEW);
     location.reload();
-  }).catch(function () {
-    refused('The settings were not saved, because Setup did not answer. Press Save again, or open Setup again.');
-  });
+    return;
+  }
+  SAVING = form.inert = save.disabled = false;
+  save.textContent = 'Save';
+  var reasons = answer ? answer.shortcuts : {}, ids = Object.keys(reasons);
+  if (ids.length) {
+    showView('controls');
+    ids.forEach(function (id) { setShortcutReason(id, reasons[id]); });
+    document.querySelector('[data-record-for="' + ids[0] + '"]').focus();
+  } else if (document.activeElement === document.body) {
+    place.focus();
+  }
+  toast('err', answer ? answer.message : SAVE_REFUSED[status]
+    || 'Setup did not answer, so your changes may not be saved. Press Save again, or open Setup again.');
 }
 // What the last Save answered, said once on the reloaded page.
 function showSavedMessage() {
@@ -4132,8 +4144,16 @@ var CODE_TO_APP_KEY = {
   ArrowLeft: 'left',
   ArrowRight: 'right'
 };
+// What each key types alone on this computer's keyboard. Safari and Firefox do not tell.
+var KEYS_HERE = null;
+function learnTheKeyboard() {
+  try { navigator.keyboard.getLayoutMap().then(function (map) { KEYS_HERE = map; }, function () {}); } catch (e) {}
+}
+// The key at a place of the keyboard: what it types here when that is known and Latin, else its American name.
 function codeToPhysicalKey(code) {
   if (!code) return '';
+  var here = KEYS_HERE && KEYS_HERE.get(code);
+  if (/^(?:[!-\u00ff]|\p{Script=Latin})$/u.test(here || '')) return here;
   if (CODE_TO_APP_KEY[code]) return CODE_TO_APP_KEY[code];
   if (/^Key([A-Z])$/.test(code)) return code.slice(3).toLowerCase();
   if (/^Digit([0-9])$/.test(code)) return code.slice(5);
@@ -4160,21 +4180,20 @@ function browserKeyToAppKey(key, code, evt) {
   if (k === 'unidentified' || k === 'process' || k === 'fn') return '';
   // macOS Ctrl+A..Z can surface ASCII control characters 0x01..0x1A in e.key.
   if (raw.length === 1 && raw.charCodeAt(0) >= 1 && raw.charCodeAt(0) <= 26) {
-    return codeToPhysicalKey(code) || String.fromCharCode(raw.charCodeAt(0) + 96);
+    var control = String.fromCharCode(raw.charCodeAt(0) + 96);
+    return /^Key/.test(code) ? control : codeToPhysicalKey(code) || control;
   }
+  // Odicto finds a key by what it types alone. Shift and Option change that (Shift+1 is '!', Option+Q is 'œ'),
+  // but a letter stays the letter, wherever this keyboard has it.
+  var alt = !!(evt && evt.altKey);
+  var letter = /^[a-z]$/.test(k) || (!alt && /^\p{Script=Latin}$/u.test(k));
+  var changed = alt || !!(evt && evt.shiftKey) || k === 'dead' || raw.charCodeAt(0) > 126;
+  // Without Option, the key types an accent when it is alone too, and no system finds it by that.
+  if (k === 'dead' && !alt && !/^(Key|Digit)/.test(code)) return k;
   var physical = codeToPhysicalKey(code);
-  // macOS Option produces 'Dead' or non-ASCII accents (e.g. Option+Q -> 'œ');
-  // Shift turns digits/punctuation into shifted symbols (e.g. Shift+1 -> '!').
-  if (k === 'dead' || (raw.length === 1 && raw.charCodeAt(0) > 126)) {
-    return physical || k;
-  }
-  if (evt && (evt.altKey || evt.shiftKey) && physical) {
-    if (evt.altKey) return physical;
-    if (evt.shiftKey && !/^[a-z]$/.test(k)) return physical;
-  }
+  var found = changed && !letter ? physical || k : k || physical;
   // The names Odicto binds. A chord is split at "+", so the + key has a name of its own.
-  var names = { '+': 'plus', scrolllock: 'scroll_lock', numlock: 'num_lock', printscreen: 'print_screen', contextmenu: 'menu' };
-  var found = k || physical;
+  var names = { '+': 'plus', '`': 'grave', scrolllock: 'scroll_lock', numlock: 'num_lock', printscreen: 'print_screen', contextmenu: 'menu' };
   return Object.prototype.hasOwnProperty.call(names, found) ? names[found] : found;
 }
 function eventModifiers(e) {
@@ -4254,6 +4273,7 @@ function recordHotkey(btn) {
     away: null,
     timer: null
   };
+  learnTheKeyboard();
   setShortcutReason(hotkeyRecorder.targetId, '');
   if (hotkeyRecorder.targetId === 'HOTKEY') setShortcutReason('AI_HOTKEY', '');
   btn.classList.add('recording');
@@ -4534,7 +4554,7 @@ async function confirmReset() {
     }
     toast('err', data.message);
   } catch (e) {
-    toast('err', 'Could not reach the setup page server.');
+    toast('err', NO_ANSWER);
   }
   RESET.busy = false;
   go.disabled = false; el('reset_cancel').disabled = false;
@@ -4808,7 +4828,7 @@ async function setSignInStart(box) {
   try {
     answer = await (await fetch('/autostart', { method: 'POST', body: new URLSearchParams({ enabled: String(wanted) }) })).json();
   } catch (e) {
-    answer = { ok: false, enabled: !wanted, message: 'Could not reach Setup. Nothing changed.' };
+    answer = { ok: false, enabled: !wanted, message: NO_ANSWER };
   }
   SIGN_IN_BUSY = false;
   el('sign_in_switch').className = 'switch';
@@ -4838,7 +4858,7 @@ async function setAdminMode(box) {
     toast(data.ok ? 'ok' : 'err', data.message);
   } catch (e) {
     box.checked = !wanted;
-    if (noteText) noteText.textContent = 'Could not reach the setup page server. Nothing changed.';
+    if (noteText) noteText.textContent = NO_ANSWER;
   }
   box.disabled = false;
   if (sw) sw.classList.remove('busy');
@@ -7212,7 +7232,7 @@ function lmDownload(m) {
   postJson('/local-models/download', { model: m.id }).then(function (reply) {
     if (!reply.ok) toast('err', reply.message || 'The download could not start.');
     loadLocalModels();
-  }).catch(function () { toast('err', 'The download could not start.'); });
+  }).catch(function () { toast('err', NO_ANSWER); });
 }
 function lmCancel() {
   postJson('/local-models/cancel').then(function () { loadLocalModels(); }).catch(function () {});
@@ -7223,7 +7243,7 @@ function lmDelete(m, confirmed) {
     if (!reply.ok) toast('err', reply.message || 'The model could not be deleted.');
     else toast('ok', m.label + ' deleted.');
     loadLocalModels();
-  }).catch(function () { toast('err', 'The model could not be deleted.'); });
+  }).catch(function () { toast('err', NO_ANSWER); });
 }
 
 // -------------------------------------------------------------------- boot

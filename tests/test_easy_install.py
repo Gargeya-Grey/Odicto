@@ -409,6 +409,16 @@ class TestWindowsStartMenuShortcuts(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in self.folder.iterdir()),
                          ["Odicto Setup.lnk", "Odicto.lnk", "Stop Odicto.lnk"])
 
+    def test_an_update_changes_the_shortcuts_that_are_there_and_makes_none(self):
+        self.assertEqual(self.manager.install_shortcuts(self.programs, refresh=True), [])
+        self.assertFalse(self.programs.exists())
+        _make_links((self.folder / "Odicto.lnk", self.launcher, "start"),
+                    (self.folder / "Odicto Setup.lnk", self.launcher, "setup"))
+        lines = self.manager.install_shortcuts(self.programs, refresh=True)
+        self.assertEqual(lines, ["Start Menu: Odicto", "Start Menu: Odicto Setup"])
+        self.assertEqual(self.read()["Odicto"]["arguments"], "open")
+        self.assertFalse((self.folder / "Stop Odicto.lnk").exists())
+
     def test_a_shortcut_that_runs_another_program_is_kept(self):
         other = self.programs.parent / "source checkout" / "start_dictation.bat"
         other.parent.mkdir()

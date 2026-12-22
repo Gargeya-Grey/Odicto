@@ -49,10 +49,12 @@ def split_exec(text: str) -> list[str]:
 
 
 class _Menu(unittest.TestCase):
+    FOLDER = "a $HOME 100% `b`"
+
     def setUp(self):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name).resolve() / "a $HOME 100% `b`"
+        self.root = Path(folder.name).resolve() / self.FOLDER
         self.home = self.root / "share" / "odicto"
         self.home.mkdir(parents=True)
         self.menu = self.root / "share" / "applications"
@@ -60,8 +62,8 @@ class _Menu(unittest.TestCase):
         change.start()
         self.addCleanup(change.stop)
 
-    def make(self):
-        return linux_menu.ensure(self.home, ICON, dist.SHORTCUTS)
+    def make(self, **options):
+        return linux_menu.ensure(self.home, ICON, dist.SHORTCUTS, **options)
 
     def names(self):
         return sorted(path.name for path in self.menu.iterdir())
@@ -89,8 +91,49 @@ class TestTheEntries(_Menu):
         with self.assertRaises(RuntimeError):
             linux_menu.command("/home/a\nb/odicto")
 
-    @unittest.skipUnless(sys.platform.startswith("linux"), "the programs of a Linux desktop")
-    def test_a_real_desktop_accepts_them_and_runs_the_command(self):
+    def test_what_a_person_changed_or_took_away_stays_so(self):
+        self.make()
+        (self.menu / "odicto-setup.desktop").write_text("changed", encoding="utf-8")
+        for name in ("odicto-stop.desktop", "odicto.desktop"):
+            (self.menu / name).unlink()
+            self.assertFalse(self.make())
+        self.assertEqual(self.names(), ["odicto-setup.desktop"])
+
+    def test_asked_again_only_what_is_missing_comes_back(self):
+        self.make()
+        (self.menu / "odicto-setup.desktop").write_text("changed", encoding="utf-8")
+        (self.menu / "odicto.desktop").unlink()
+        self.assertTrue(self.make(again=True))
+        self.assertEqual(len(self.names()), 3)
+        self.assertEqual((self.menu / "odicto-setup.desktop").read_text(encoding="utf-8"), "changed")
+        self.assertFalse(self.make(again=True))
+
+    def test_what_was_cut_short_is_finished_the_next_time(self):
+        replace, done = os.replace, []
+
+        def full_disk(*paths):
+            if done:
+                raise OSError("No space left on device")
+            done.append(replace(*paths))
+
+        with patch.object(linux_menu.os, "replace", full_disk), self.assertRaises(OSError):
+            self.make()
+        self.assertTrue(self.make())
+        self.assertEqual(len([name for name in self.names() if name.endswith(".desktop")]), 3)
+        self.assertEqual((self.home / "odicto.png").read_bytes(), ICON.read_bytes())
+
+    def test_a_relative_data_folder_does_not_count(self):
+        """The rule of the XDG standard."""
+        with patch.dict(os.environ, XDG_DATA_HOME="share"), patch.object(Path, "home", return_value=self.root):
+            self.make()
+        self.assertEqual(len(list((self.root / ".local/share/applications").iterdir())), 3)
+
+
+@unittest.skipUnless(sys.platform.startswith("linux"), "the programs of a Linux desktop")
+class TestARealDesktop(_Menu):
+    FOLDER = "a $HOME `b`"  # the desktop library of GNOME finds no program under a folder with a percent sign
+
+    def test_it_accepts_them_and_runs_the_command(self):
         program = self.home / "bin" / "odicto"
         program.parent.mkdir()
         program.write_text('#!/bin/sh\nprintf %s "$*" > "$(dirname "$0")/ran"\n', encoding="utf-8")
@@ -104,23 +147,6 @@ class TestTheEntries(_Menu):
             time.sleep(0.1)
         self.assertEqual(ran.read_text(encoding="utf-8"), "setup")
 
-    def test_what_a_person_changed_or_took_away_stays_so(self):
-        self.make()
-        (self.menu / "odicto-stop.desktop").unlink()
-        (self.menu / "odicto-setup.desktop").write_text("changed", encoding="utf-8")
-        self.assertFalse(self.make())
-        self.assertEqual(self.names(), ["odicto-setup.desktop", "odicto.desktop"])
-        (self.menu / "odicto.desktop").unlink()
-        self.assertTrue(self.make())
-        self.assertEqual((self.menu / "odicto-setup.desktop").read_text(encoding="utf-8"), "changed")
-        self.assertEqual(len(self.names()), 3)
-
-    def test_a_relative_data_folder_does_not_count(self):
-        """The rule of the XDG standard."""
-        with patch.dict(os.environ, XDG_DATA_HOME="share"), patch.object(Path, "home", return_value=self.root):
-            self.make()
-        self.assertEqual(len(list((self.root / ".local/share/applications").iterdir())), 3)
-
 
 class TestTheManager(_Menu):
     def setUp(self):
@@ -133,9 +159,13 @@ class TestTheManager(_Menu):
         (self.directory / "assets").mkdir(exist_ok=True)
         (self.directory / "assets" / ICON.name).write_bytes(ICON.read_bytes())
 
+    @contextlib.contextmanager
+    def linux(self, standard_home):
+        with patch.object(dist.sys, "platform", "linux"), patch.object(dist, "default_home", return_value=standard_home):
+            yield
+
     def start(self, standard_home):
-        with patch.object(dist.sys, "platform", "linux"), patch.object(dist, "default_home", return_value=standard_home), \
-                patch.object(self.manager, "_ready", return_value=True), \
+        with self.linux(standard_home), patch.object(self.manager, "_ready", return_value=True), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(self.manager.run(["start"]), 0)
         return out.getvalue()
@@ -144,6 +174,15 @@ class TestTheManager(_Menu):
         self.assertEqual(self.start(self.manager.home), "Odicto is now in the applications menu of this computer.\n")
         self.assertEqual(len(self.names()), 3)
         self.assertEqual(self.start(self.manager.home), "")
+
+    def test_the_installer_brings_back_a_deleted_entry_and_a_start_does_not(self):
+        self.start(self.manager.home)
+        (self.menu / "odicto.desktop").unlink()
+        self.assertEqual(self.start(self.manager.home), "")
+        self.assertEqual(self.names(), ["odicto-setup.desktop", "odicto-stop.desktop"])
+        with self.linux(self.manager.home):
+            self.assertIn("Odicto is now in the applications menu", self.fixture.run_install())
+        self.assertEqual(len(self.names()), 3)
 
     def test_another_home_than_the_standard_one_gets_none(self):
         self.assertEqual(self.start(self.root / "elsewhere"), "")
