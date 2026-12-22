@@ -70,10 +70,10 @@ def _env_float(name: str, lo=None, hi=None) -> float:
 # Allowed values of the HUD appearance keys. The first value of each is the default
 # (ENV_DEFAULTS stays the only place a default is written; a test checks they agree).
 HUD_CHOICES: dict[str, tuple] = {
-    "HUD_WAVEFORM": ("reach", "stream"),
+    "HUD_WAVEFORM": ("water", "fire", "silk", "ripple", "reach", "stream"),
     "HUD_TEXTURE": ("veins", "plain"),
     "HUD_EDGE": ("rim", "soft"),
-    "HUD_SHAPE": ("leaf", "capsule"),
+    "HUD_SHAPE": ("leaf", "capsule", "drop", "sprout", "split", "slate"),
     "HUD_SIZE": ("1x", "1.3x", "1.5x"),
 }
 
@@ -219,7 +219,7 @@ ENV_DEFAULTS: dict[str, str] = {
     "PLAY_AUDIO_CUES": "true",
     "SHOW_VISUAL_INDICATOR": "true",
     # HUD appearance (allowed values: HUD_CHOICES)
-    "HUD_WAVEFORM": "reach",
+    "HUD_WAVEFORM": "water",
     "HUD_TEXTURE": "veins",
     "HUD_EDGE": "rim",
     "HUD_SHAPE": "leaf",

@@ -58,6 +58,7 @@ from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 import hud_leaf as hl
 from config import Config
 from hud_leaf import STEM_FOR_ORB, HudStyle, LeafFrame, LeafPainter, VoiceEnvelope
+from hud_voices import field_for
 from platforms import apply_window_exstyles
 from paths import ROOT
 
@@ -161,7 +162,7 @@ class _Theme:
 # Window. The leaf is drawn inside a fixed canvas, as high as the tallest leaf (F7, two lines).
 # Outside the leaf the painter draws its shadow up to 28 px away, and the entry starts the
 # leaf 12 px low.
-_BLEED = 32                 # canvas margin on every side (a multiple of 4)
+_BLEED = 32                 # canvas margin on every side; a shape that is higher than its bar adds to it
 _BOTTOM_GAP = 64            # work area bottom to the leaf's bottom edge, as the pill had it
 
 # The F7 words: one line, then two, newest at the bottom. The leaf is drawn by the painter;
@@ -643,7 +644,7 @@ class DictationIndicator(QWidget):
         # The size scales the whole HUD: the window and the canvas margin grow by it; every
         # layout number stays in design pixels and the painter scales the drawing.
         self._scale = self._style.scale
-        self._bleed = round(_BLEED * self._scale)
+        self._bleed = round((_BLEED + hl.overhang(self._style.shape)) * self._scale)
 
         # Live caption: the words arrive in chunks; they are revealed smoothly.
         self._cap_words: list[str] = []
@@ -659,6 +660,7 @@ class DictationIndicator(QWidget):
         self._cap_widths: dict[str, int] = {}
         self._fail_text: tuple[Optional[str], str] = (None, "")   # (status, message)
         self._voice = VoiceEnvelope()          # smoothed band levels; the painter reads it
+        self._field = field_for(self._style)   # water, fire, silk or ripple; None for the pixel rows
         self._appear_target: float = 1.0
         # Timeline: hidden -> entering -> open -> leaving -> hidden. The window never
         # scales; the painter draws the leaf's opening (enter_opening / leave_opening).
@@ -1013,7 +1015,7 @@ class DictationIndicator(QWidget):
         pixels (``_bleed``), so the leaf's bottom edge lands on a whole pixel too.
         """
         cw, ch = (-(-(int(math.ceil(v * self._scale)) + self._bleed * 2) // 4) * 4
-                  for v in (hl.leaf_width(label_w), hl.CAPTION_H))
+                  for v in (hl.leaf_width(label_w, self._style.shape), hl.CAPTION_H))
         return cw, ch
 
     def _sync_geometry(self) -> None:
@@ -1083,6 +1085,8 @@ class DictationIndicator(QWidget):
                 self._w_tw.snap(self._label_target)
                 self._h_tw.snap(self._pill_h)
                 self._cap_share = 1.0 if self._is_live_layout() else 0.0
+                if self._field is not None:
+                    self._field.clear()
                 # A fresh show picks the screen under the pointer again.
                 self._hud_screen_choice = None
                 self._fit_canvas(shrink=True)
@@ -1361,6 +1365,7 @@ class DictationIndicator(QWidget):
             and self._h_tw.done(now)
             and self._voice_peak() == 0.0
             and self._cap_share == 0.0
+            and (self._field is None or self._field.at_rest)
         )
 
     # ----------------------------------------------------------------- tick
@@ -1387,6 +1392,8 @@ class DictationIndicator(QWidget):
         self._stem_now()
         self._advance_stem(dt)
         self._advance_voice(dt)
+        if self._field is not None:
+            self._field.advance(dt, self._leaf_frame(now))
 
         if self._phase != "hidden" or self._appear_target > 0:
             self.update()
@@ -1604,6 +1611,7 @@ class DictationIndicator(QWidget):
             droop=self._droop_now(),
             height=self._h_tw.value(now),
             caption=self._cap_share,
+            field=self._field,
         )
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
@@ -1635,7 +1643,7 @@ class DictationIndicator(QWidget):
                       hl.CAPTION_W, _CAPTION_LINES * _CAPTION_LINE)
         p.save()
         p.scale(self._scale, self._scale)
-        p.setClipPath(hl.leaf_path(geo, self._style.shape))   # words never leave the leaf
+        p.setClipPath(hl.leaf_path(geo))   # words never leave the leaf
         # A leaf that still grows for its second line carries both lines up with its top edge.
         words = max(0.0, 2.0 * frame.caption - 1.0)   # the label has the other half of the share
         self._paint_caption(p, rect, o.fade * o.content * words,

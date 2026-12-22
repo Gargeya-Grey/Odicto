@@ -10,7 +10,7 @@ Rules kept from the HUD paint notes: every rate is per second, and every animate
 value reaches its end value exactly (enter_opening == OPEN from ENTER_S on,
 leave_opening fade == 0.0 from LEAVE_S on).
 
-Imports PySide6, numpy and the standard library only (indicator imports this module).
+Imports PySide6, numpy, theme and hud_shapes (the outlines) only; indicator imports this module.
 """
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ import math
 from dataclasses import dataclass, replace
 from enum import Enum
 from functools import lru_cache
-from typing import Callable, Optional, Sequence
+from typing import TYPE_CHECKING, Callable, Optional, Sequence
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
@@ -34,20 +34,33 @@ from PySide6.QtGui import (
     QPainterPath,
     QPen,
     QPixmap,
+    QPolygonF,
     QRadialGradient,
 )
 
+from hud_shapes import (  # noqa: F401  (the layout numbers are part of this module's face)
+    LEAF_H,
+    RIGHT_INSET,
+    SHAPES,
+    TEXT_GAP,
+    TIP_LEN,
+    TIP_ROUND,
+    VOICE_W,
+    LeafGeometry,
+    outline,
+    overhang,
+    text_side,
+    vessel,
+)
 from theme import DEFAULT_THEME, FOREST, Palette, hud_palette, parse_theme
 
+if TYPE_CHECKING:
+    from hud_voices import LivingVoice
+
 # --------------------------------------------------------------------------- layout
-LEAF_H = 36
 STEM_H = 32
 STEM_W = 2.0
-VOICE_W = 84
 STEM_GAP = 8
-TIP_LEN = 58
-TEXT_GAP = 12
-RIGHT_INSET = 18
 ROWS = 5
 PIX = 2
 PITCH = 3
@@ -75,7 +88,6 @@ WARN = FOREST.warn
 DANGER = FOREST.danger
 INK = FOREST.ink
 
-TIP_ROUND = 4.0            # radius of the soft tip
 _MAX_COLS = (VOICE_W - STEM_GAP - 6) // PITCH   # 23 pixel columns per row
 _FALL = tuple(1.0 - 0.62 * (j / _MAX_COLS) for j in range(_MAX_COLS))
 _BODY_MARGIN = 3.0          # image bleed around the body (the rim and AA fringe)
@@ -104,10 +116,10 @@ STEM_FOR_ORB: dict[str, Stem] = {
 }
 
 HUD_STYLE_CHOICES: dict[str, tuple[str, ...]] = {
-    "waveform": ("reach", "stream"),
+    "waveform": ("water", "fire", "silk", "ripple", "reach", "stream"),   # the first four: hud_voices
     "texture": ("veins", "plain"),
     "edge": ("rim", "soft"),
-    "shape": ("leaf", "capsule"),
+    "shape": tuple(SHAPES),
     "size": ("1x", "1.3x", "1.5x"),
 }
 HUD_SIZE_SCALE = {"1x": 1.0, "1.3x": 1.3, "1.5x": 1.5}
@@ -117,7 +129,7 @@ HUD_SIZE_SCALE = {"1x": 1.0, "1.3x": 1.3, "1.5x": 1.5}
 class HudStyle:
     """The owner choices. The first value of each is the default."""
 
-    waveform: str = "reach"
+    waveform: str = "water"
     texture: str = "veins"
     edge: str = "rim"
     shape: str = "leaf"
@@ -300,24 +312,6 @@ class VoiceEnvelope:
 
 
 # --------------------------------------------------------------------------- geometry
-@dataclass(frozen=True)
-class LeafGeometry:
-    left: float
-    top: float
-    w: float
-    h: float
-    stem_x: float
-    cy: float
-    tip: float
-    droop: float
-    open_h: float = LEAF_H       # the leaf's height once it is open (h grows to it)
-
-    @property
-    def scale(self) -> float:
-        """How much taller than the usual leaf this one is: rows and veins spread with it."""
-        return self.open_h / LEAF_H
-
-
 @dataclass
 class LeafFrame:
     cx: float                    # centre x of the open leaf's box (logical px)
@@ -334,63 +328,33 @@ class LeafFrame:
     droop: float = DROOP
     height: float = LEAF_H       # the open leaf's height; F7 grows it for a second line
     caption: float = 0.0         # who has the text side: 0 the label, 1 the F7 words (the widget's)
+    field: Optional["LivingVoice"] = None   # what a living voice is made of (hud_voices)
 
 
-def leaf_width(label_w: float) -> float:
-    return VOICE_W + TEXT_GAP + label_w + RIGHT_INSET
+def leaf_width(label_w: float, shape: str = "leaf") -> float:
+    return VOICE_W + text_side(label_w, shape)
 
 
-def leaf_geometry(frame: LeafFrame) -> LeafGeometry:
-    o = frame.opening
-    right_span = TEXT_GAP + frame.label_w + RIGHT_INSET
+def leaf_geometry(frame: LeafFrame, shape: str = "leaf") -> LeafGeometry:
+    """The outline of this frame. Its box holds the whole shape, also what is higher than the bar."""
+    if shape not in SHAPES:
+        raise ValueError(f"unknown shape {shape!r}")
+    o, spec = frame.opening, SHAPES[shape]
+    right_span = text_side(frame.label_w, shape)
     stem_x = frame.cx - (right_span - VOICE_W) / 2.0
     cy = frame.bottom + (1.0 - o.rise) * RISE_PX - frame.height / 2.0
-    h = 5.0 + (frame.height - 5.0) * o.open_h
+    h = 5.0 + (spec.whole(frame.height) - 5.0) * o.open_h
     left = stem_x - 2.5 - (VOICE_W - 2.5) * o.open_l
     right = stem_x + 2.5 + (right_span - 2.5) * o.open_r
-    return LeafGeometry(left, cy - h / 2.0, right - left, h, stem_x, cy, o.tip, frame.droop,
-                        frame.height)
+    return LeafGeometry(left, cy - h / 2.0, right - left, h, stem_x, cy, o.tip if spec.droops else 0.0,
+                        frame.droop, frame.height, shape)
 
 
-def leaf_path(geo: LeafGeometry, shape: str) -> QPainterPath:
-    """The outline: a round label end on the right, and on the left a bud that opens
-    into a drooping, soft-pointed leaf tip (geo.tip 0 = bud, 1 = full tip)."""
-    if shape not in HUD_STYLE_CHOICES["shape"]:
-        raise ValueError(f"unknown shape {shape!r}")
-    x, y, w, h = geo.left, geo.top, geo.w, geo.h
+def leaf_path(geo: LeafGeometry) -> QPainterPath:
     path = QPainterPath()
-    if w <= 0.0 or h <= 0.0:
-        return path
-    r = min(h / 2.0, w / 2.0)
-    if shape == "capsule":
-        path.addRoundedRect(QRectF(x, y, w, h), r, r)
-        return path
-    tf = geo.tip
-    ee = r + max(0.0, min(TIP_LEN, w * 0.4) - r) * tf
-    ty = y + h * (0.5 + geo.droop * tf)
-    k = 0.5523
-    rr = TIP_ROUND * tf
-
-    def lerp(a: tuple[float, float], b: tuple[float, float]) -> QPointF:
-        return QPointF(a[0] + (b[0] - a[0]) * tf, a[1] + (b[1] - a[1]) * tf)
-
-    b1 = lerp((x + ee - ee * k, y + h), (x + ee * 0.62, y + h))
-    b0 = lerp((x, ty + (y + h - ty) * k), (x + ee * 0.3, ty + (y + h - ty) * 0.5))
-    t0 = lerp((x, ty - (ty - y) * k), (x + ee * 0.3, ty - (ty - y) * 0.5))
-    t1 = lerp((x + ee - ee * k, y), (x + ee * 0.62, y))
-    path.moveTo(x + ee, y)
-    path.lineTo(x + w - r, y)
-    path.arcTo(QRectF(x + w - 2 * r, y, 2 * r, 2 * r), 90, -90)
-    path.lineTo(x + w, y + h - r)
-    path.arcTo(QRectF(x + w - 2 * r, y + h - 2 * r, 2 * r, 2 * r), 0, -90)
-    path.lineTo(x + ee, y + h)
-    path.cubicTo(b1, b0, QPointF(x + rr, ty + rr * 0.45))
-    if rr > 0.0:
-        # The control point sits rr left of the box, so the curve's extreme is exactly
-        # geo.left: the path's bounds equal the geometry.
-        path.quadTo(QPointF(x - rr, ty), QPointF(x + rr, ty - rr * 0.45))
-    path.cubicTo(t0, t1, QPointF(x + ee, y))
-    path.closeSubpath()
+    for points in outline(geo):
+        path.addPolygon(QPolygonF([QPointF(x, y) for x, y in points.tolist()]))
+        path.closeSubpath()
     return path
 
 
@@ -403,7 +367,7 @@ def _dev(v: float, dpr: float) -> int:
     return math.floor(v * dpr + 0.5)
 
 
-def device_rect(x0: float, y0: float, x1: float, y1: float, dpr: float) -> QRectF:
+def _dev_rect(x0: float, y0: float, x1: float, y1: float, dpr: float) -> QRectF:
     """A rect whose four edges sit on whole device pixels (never thinner than one)."""
     dx0, dy0 = _dev(x0, dpr), _dev(y0, dpr)
     dx1, dy1 = max(_dev(x1, dpr), dx0 + 1), max(_dev(y1, dpr), dy0 + 1)
@@ -415,31 +379,40 @@ def _cell_dev(dpr: float) -> int:
     return max(1, int(PIX * dpr + 1e-9))
 
 
-def _row_shift(d: float, geo: LeafGeometry) -> tuple[float, float]:
-    """(share s of the convergence at distance d from the stem, drop of the tip centre line)."""
-    s = _smooth(_clamp((d - 24.0) / (VOICE_W - 26.0)))
-    return s, geo.droop * geo.h * geo.tip * s
+def _rows_at(d: float, geo: LeafGeometry) -> tuple[float, float]:
+    """(distance between two rows, their middle line from the centre) at distance d from the stem."""
+    if geo.shape in ("leaf", "capsule"):
+        s = _smooth(_clamp((d - 24.0) / (VOICE_W - 26.0)))
+        return ROW_PITCH * geo.scale * (1.0 - 0.62 * s), geo.droop * geo.h * geo.tip * s
+    if SHAPES[geo.shape].level:
+        return ROW_PITCH * geo.scale, 0.0
+    top, bottom = vessel(geo.shape, geo.open_h, geo.droop).at(d)
+    return ROW_PITCH * (bottom - top) / LEAF_H, (top + bottom) / 2.0
 
 
 def voice_cells(geo: LeafGeometry, dpr: float) -> list[tuple[int, int, QRectF]]:
-    """All 5 x 23 pixel cells as (row, column, rect). Row 0 is the top row.
+    """The pixel cells as (row, column, rect), 5 x 23 in a leaf. Row 0 is the top row.
 
     The five rows are the leaf's parallel veins: level near the stem, bending together
     toward the tip. Every rect edge lies on a whole device pixel, every cell has the
     same device size, and neighbours keep at least one device pixel between them (rows
-    stop converging where they would touch).
+    stop converging where they would touch). A cell that a shape has no room for is left out.
     """
     cell = _cell_dev(dpr)
     cells: list[tuple[int, int, QRectF]] = []
+    walls = vessel(geo.shape, geo.open_h, geo.droop)
     for j in range(_MAX_COLS):
         x_dev = _dev(geo.stem_x - STEM_GAP - (j + 1) * PITCH + (PITCH - PIX), dpr)
         d = geo.stem_x - x_dev / dpr - PIX / 2.0
-        s, tip_y = _row_shift(d, geo)
-        pitch = max(cell + 1, _dev(ROW_PITCH * geo.scale * (1.0 - 0.62 * s), dpr))
-        mid = math.floor((geo.cy + tip_y) * dpr - cell / 2.0 + 0.5)
+        spread, middle = _rows_at(d, geo)
+        pitch = max(cell + 1, _dev(spread, dpr))
+        mid = math.floor((geo.cy + middle) * dpr - cell / 2.0 + 0.5)
+        (t0, b0), (t1, b1) = walls.at(d - PIX / 2.0), walls.at(d + PIX / 2.0)
         for i in range(ROWS):
             y_dev = mid + (i - (ROWS - 1) // 2) * pitch
-            cells.append((i, j, QRectF(x_dev / dpr, y_dev / dpr, cell / dpr, cell / dpr)))
+            y = y_dev / dpr - geo.cy
+            if max(t0, t1) <= y and y + cell / dpr <= min(b0, b1):
+                cells.append((i, j, QRectF(x_dev / dpr, y_dev / dpr, cell / dpr, cell / dpr)))
     return cells
 
 
@@ -569,9 +542,9 @@ def _local(geo: LeafGeometry, reg: _Region) -> LeafGeometry:
                    stem_x=geo.stem_x - reg.ox, cy=geo.cy - reg.oy)
 
 
-def _geo_key(geo: LeafGeometry) -> tuple[float, ...]:
+def _geo_key(geo: LeafGeometry) -> tuple:
     return tuple(round(v, 3) for v in (geo.left, geo.top, geo.w, geo.h, geo.stem_x, geo.cy,
-                                       geo.tip, geo.droop, geo.open_h))
+                                       geo.tip, geo.droop, geo.open_h)) + (geo.shape,)
 
 
 # --------------------------------------------------------------------------- shadow
@@ -665,23 +638,26 @@ def _grown(geo: LeafGeometry, grow: float, dy: float) -> LeafGeometry:
     return replace(geo, left=geo.left - g, top=geo.top - g + dy, w=geo.w + 2 * g, h=geo.h + 2 * g)
 
 
-def _build_shadow(geo: LeafGeometry, shape: str, reg: _Region, dpr: float) -> QImage:
+def _build_shadow(geo: LeafGeometry, reg: _Region, dpr: float) -> QImage:
     local = _local(geo, reg)
     # A canvas shadowBlur of 16 is a Gaussian with sigma 8, and 3 one with sigma 1.5.
-    img = _gaussian_shadow(leaf_path(_grown(local, 0.0, 5.0), shape), reg, dpr, 8.0, 0.5)
+    img = _gaussian_shadow(leaf_path(_grown(local, 0.0, 5.0)), reg, dpr, 8.0, 0.5)
     q = _begin(img)
-    _fill_stack(q, lambda g: leaf_path(_grown(local, g, 1.0), shape), 1.5, 0.32)
+    _fill_stack(q, lambda g: leaf_path(_grown(local, g, 1.0)), 1.5, 0.32)
     q.end()
     return img
 
 
 # --------------------------------------------------------------------------- surface layers
 def _vein_y(i: float, d: float, geo: LeafGeometry) -> float:
-    s, tip_y = _row_shift(d, geo)
-    return (i - (ROWS - 1) / 2.0) * ROW_PITCH * geo.scale * (1.0 - 0.62 * s) + tip_y
+    pitch, middle = _rows_at(d, geo)
+    return (i - (ROWS - 1) / 2.0) * pitch + middle
 
 
 def _outer_y(sign: int, d: float, geo: LeafGeometry) -> float:
+    if geo.shape not in ("leaf", "capsule"):
+        pitch, middle = _rows_at(d, geo)
+        return sign * 3.1 * pitch + middle
     s = _smooth(_clamp((d - 10.0) / (VOICE_W - 12.0)))
     return sign * 12.5 * geo.scale * (1.0 - 0.8 * s) + geo.droop * geo.h * geo.tip * s
 
@@ -711,7 +687,8 @@ def _draw_veins(q: QPainter, geo: LeafGeometry, pal: Palette = FOREST) -> None:
     """Five parallel veins that bend into the tip, two edge veins and a few cross veins."""
     dmax, n = VOICE_W - 2.0, 24
     sx, cy = geo.stem_x, geo.cy
-    ds = [3.0 + s * (dmax - 3.0) / n for s in range(n + 1)]
+    first = max(3.0, vessel(geo.shape, geo.open_h, geo.droop).line[0])      # none in the gap of the split shape
+    ds = [first + s * (dmax - first) / n for s in range(n + 1)]
     q.setBrush(Qt.BrushStyle.NoBrush)
     for i in range(ROWS):
         mid = i == (ROWS - 1) // 2
@@ -724,7 +701,7 @@ def _draw_veins(q: QPainter, geo: LeafGeometry, pal: Palette = FOREST) -> None:
     rnd = lcg(9)
     for _ in range(30):
         i = int(next(rnd) * (ROWS - 1))
-        d = 5.0 + next(rnd) * (dmax - 14.0)
+        d = first + 2.0 + next(rnd) * (dmax - first - 11.0)
         dd = d + 2.0 + next(rnd) * 4.0
         cross.moveTo(sx - d, cy + _vein_y(i, d, geo))
         cross.lineTo(sx - dd, cy + _vein_y(i + 1, dd, geo))
@@ -781,15 +758,13 @@ def _over_layer(q: QPainter, geo: LeafGeometry, texture: str, dpr: float,
                                                (1.0, QColor(0, 0, 0, 51))]))   # sheen above, shade below
 
 
-def _rim(q: QPainter, geo: LeafGeometry, shape: str, edge: str, pal: Palette = FOREST) -> None:
+def _rim(q: QPainter, geo: LeafGeometry, edge: str, pal: Palette = FOREST) -> None:
+    """The light on the edge. The mask of the body keeps the inner half of the line: one pixel."""
     ra = 0.18 if edge == "rim" else 0.07
     rim = _vertical(geo.top, geo.h, [(0.0, qcolor(pal.rim, ra)),
                                      (0.55, qcolor(pal.rim, ra * 0.3)),
                                      (1.0, qcolor(pal.rim, ra * 0.12))])
-    inner = replace(geo, left=geo.left + 0.5, top=geo.top + 0.5, w=geo.w - 1, h=geo.h - 1)
-    q.setPen(QPen(QBrush(rim), 1.0))
-    q.setBrush(Qt.BrushStyle.NoBrush)
-    q.drawPath(leaf_path(inner, shape))
+    q.strokePath(leaf_path(geo), QPen(QBrush(rim), 2.0))
 
 
 @dataclass
@@ -805,21 +780,19 @@ class _Body:
 def _build_body(geo: LeafGeometry, style: HudStyle, tint: Optional[str],
                 col: tuple[int, int, int], reg: _Region, dpr: float) -> list[QImage]:
     local = _local(geo, reg)
-    coverage = _coverage(leaf_path(local, style.shape), reg.w_dev, reg.h_dev, dpr)
+    coverage = _coverage(leaf_path(local), reg.w_dev, reg.h_dev, dpr)
     layers = []
     pal = style.palette
     for paint in (lambda q: _under_layer(q, local, tint, pal),
                   lambda q: _pool_layer(q, local, col),
-                  lambda q: _over_layer(q, local, style.texture, dpr, pal)):
+                  lambda q: (_over_layer(q, local, style.texture, dpr, pal),
+                             _rim(q, local, style.edge, pal))):      # the rim is the top layer
         img = _new_image(reg.w_dev, reg.h_dev, dpr)
         q = _begin(img)
         paint(q)
         _mask(q, coverage)
         q.end()
         layers.append(img)
-    q = _begin(layers[2])
-    _rim(q, local, style.shape, style.edge, pal)   # the rim is the top layer
-    q.end()
     return layers
 
 
@@ -857,7 +830,7 @@ class LeafPainter:
         p.setOpacity(base * o.fade)
         settled = o == OPEN
         if o.open_h > 0.02:
-            self._paint_shadow(p, geo, style, o.open_h, dpr, settled)
+            self._paint_shadow(p, geo, o.open_h, dpr, settled)
             self._paint_body(p, geo, style, frame, col, dpr, settled)
         if o.content > 0.001:
             p.setOpacity(base * o.fade * o.content)
@@ -869,10 +842,9 @@ class LeafPainter:
 
     # ------------------------------------------------------------------ geometry
     def geometry(self, frame: LeafFrame, style: HudStyle, dpr: float) -> LeafGeometry:
-        geo = leaf_geometry(frame)
+        geo = leaf_geometry(frame, style.shape)
         sx = _snap(geo.stem_x, dpr)
-        geo = replace(geo, left=geo.left + (sx - geo.stem_x), stem_x=sx)
-        return replace(geo, tip=0.0) if style.shape == "capsule" else geo
+        return replace(geo, left=geo.left + (sx - geo.stem_x), stem_x=sx)
 
     def _text_width(self, text: str) -> float:
         w = self._widths.get(text)
@@ -881,14 +853,14 @@ class LeafPainter:
         return w
 
     # ------------------------------------------------------------------ shadow and body
-    def _paint_shadow(self, p: QPainter, geo: LeafGeometry, style: HudStyle, strength: float,
-                      dpr: float, settled: bool) -> None:
+    def _paint_shadow(self, p: QPainter, geo: LeafGeometry, strength: float, dpr: float,
+                      settled: bool) -> None:
         reg = _Region.around(geo.left, geo.top, geo.w, geo.h, _SHADOW_MARGIN, dpr)
-        key = (dpr, style.size, style.shape, _geo_key(_local(geo, reg)), reg.w_dev, reg.h_dev)
+        key = (dpr, _geo_key(_local(geo, reg)), reg.w_dev, reg.h_dev)
         if self._shadow is not None and self._shadow[0] == key:
             img = self._shadow[2]
         else:
-            img = _build_shadow(geo, style.shape, reg, dpr)
+            img = _build_shadow(geo, reg, dpr)
             if settled:
                 self._shadow = (key, reg, img)
         base = p.opacity()
@@ -919,21 +891,23 @@ class LeafPainter:
     # ------------------------------------------------------------------ content
     def _paint_content(self, p: QPainter, frame: LeafFrame, geo: LeafGeometry, style: HudStyle,
                        col: tuple[int, int, int], dpr: float, settled: bool) -> None:
-        text_end = geo.stem_x + TEXT_GAP + label_width(self._metrics, frame.label, frame.ai,
-                                                       frame.stem)
+        text_end = geo.stem_x + TEXT_GAP + label_width(self._metrics, frame.label, frame.ai, frame.stem)
         # Nothing can leak out of a settled leaf; while it opens, closes or resizes it can.
         clip = not settled or text_end > geo.left + geo.w + 0.5
         p.save()
         if clip:
-            p.setClipPath(leaf_path(geo, style.shape))
-        self._paint_voice(p, frame, geo, style, col, dpr)
+            p.setClipPath(leaf_path(geo))
+        if frame.field is None:
+            self._paint_voice(p, frame, geo, style, col, dpr)
+        else:
+            frame.field.paint(p, frame, geo, style, col, dpr)
         if frame.caption < 0.5:   # one text at a time: the F7 words are gone before the label comes
             p.setOpacity(p.opacity() * (1.0 - 2.0 * frame.caption))
             self._paint_label(p, frame, geo, col, dpr, style.palette)
         p.restore()
 
     def _voice_cells(self, geo: LeafGeometry, dpr: float) -> list[tuple[int, int, QRectF]]:
-        key = (dpr, geo.stem_x, geo.cy, geo.h, geo.droop, geo.tip, geo.open_h)
+        key = (dpr, geo.stem_x, geo.cy, geo.h, geo.droop, geo.tip, geo.open_h, geo.shape)
         if self._cells is None or self._cells[0] != key:
             self._cells = (key, voice_cells(geo, dpr))
         return self._cells[1]
@@ -975,7 +949,7 @@ class LeafPainter:
                 for c, bit in enumerate(bits):
                     if bit == "1":
                         x0, y0 = x + c * PIX, top + r * PIX
-                        p.fillRect(device_rect(x0, y0, x0 + PIX, y0 + PIX, dpr), color)
+                        p.fillRect(_dev_rect(x0, y0, x0 + PIX, y0 + PIX, dpr), color)
             x += 8.0
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
@@ -1017,7 +991,7 @@ class LeafPainter:
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         for d in range(3):
             x0 = _snap(x + d * 4.0, dpr)
-            p.fillRect(device_rect(x0, base - 2.0, x0 + 2.0, base, dpr),
+            p.fillRect(_dev_rect(x0, base - 2.0, x0 + 2.0, base, dpr),
                        qcolor(col, 0.8 if d < lit else 0.22))
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)
 
@@ -1030,7 +1004,7 @@ class LeafPainter:
         morph = _EASE(_seg(since, 0.0, 0.28))
         glyph = stem is Stem.DONE or stem is Stem.ERROR
         wd = STEM_W + (1.0 - grow) * 2.5
-        full = geo.open_h - (LEAF_H - STEM_H)
+        full = geo.open_h * SHAPES[geo.shape].waist - (LEAF_H - STEM_H)
         hh = max(2.5, full * grow * (1.0 - morph * 0.62 if glyph else 1.0))
         top = cy - hh / 2.0
         halo = 0.5 + 0.5 * _clamp(frame.voice.level) if stem is Stem.LISTEN else 0.6

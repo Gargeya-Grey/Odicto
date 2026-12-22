@@ -34,6 +34,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication
 
 import hud_leaf as hl
+from hud_voices import VOICES, field_for
 from indicator import BRAND_FONT_FAMILY, load_brand_font
 
 CELL_W, CELL_H = 304, 96          # logical px; a multiple of 4 keeps 1.25x and 1.5x whole
@@ -70,6 +71,25 @@ class Scene:
         return hl.LeafFrame(cx=w / 2, bottom=h - 24, label_w=label_w, opening=opening, stem=stem,
                             ai=ai, label=label, since_state=since_state, since_enter=since_enter,
                             now=now, voice=voice or hl.VoiceEnvelope(), droop=droop)
+
+
+def syllables(t: float) -> list[float]:
+    """The bands of someone who speaks: four and a half syllables a second, each a little different."""
+    swell = max(0.0, math.sin(math.pi * ((t * 4.5) % 1.0))) ** 0.8
+    return [swell * (0.35 + 0.6 * abs(math.sin(t * 2.3 + 1.7 * i))) for i in range(hl.ROWS)]
+
+
+def with_past(frame: hl.LeafFrame, style: hl.HudStyle, seconds: float = 1.3) -> hl.LeafFrame:
+    """A living voice is what happened to it: let it hear ``seconds`` of speech up to this frame."""
+    frame.field = field_for(style)
+    if frame.field is not None:
+        stem, frame.stem, end = frame.stem, hl.Stem.LISTEN, frame.now
+        for k in range(round(seconds * 60.0)):
+            frame.voice.advance(1.0 / 60.0, syllables(k / 60.0))
+            frame.now = end - seconds + k / 60.0
+            frame.field.advance(1.0 / 60.0, frame)
+        frame.stem = stem
+    return frame
 
 
 def backdrop(p: QPainter, kind: str, w: float, h: float) -> None:
@@ -135,6 +155,9 @@ def sheet(path: Path, cells: list[tuple[str, QImage]], cols: int, family: str,
 
 def leaf_cell(scene: Scene, frame: hl.LeafFrame, style: hl.HudStyle, dpr: float,
               bg: str = "dark", w: float = CELL_W, h: float = CELL_H) -> QImage:
+    if frame.field is None and frame.stem is hl.Stem.LISTEN:
+        frame.voice = scene.voice()                      # its own: hearing speech changes it
+        with_past(frame, style)
     return cell(w, h, dpr, bg, lambda p: scene.painter.paint(p, frame, style))
 
 
@@ -162,12 +185,49 @@ def sheet_states(out: Path, scene: Scene, dpr: float) -> None:
 def sheet_styles(out: Path, scene: Scene, dpr: float = 2.0) -> None:
     v = scene.voice()
     cells = []
-    looks = [values for name, values in hl.HUD_STYLE_CHOICES.items() if name != "size"]
-    for wave, tex, edge, shape in itertools.product(*looks):
-        style = hl.HudStyle(wave, tex, edge, shape)
+    looks = [hl.HUD_STYLE_CHOICES[name] for name in ("waveform", "texture", "edge")]
+    for wave, tex, edge in itertools.product(*looks):
         f = scene.frame(hl.Stem.LISTEN, "Listening", voice=v)
-        cells.append((f"{wave} / {tex} / {edge} / {shape}", leaf_cell(scene, f, style, dpr)))
+        cells.append((f"{wave} / {tex} / {edge}", leaf_cell(scene, f, hl.HudStyle(wave, tex, edge), dpr)))
     sheet(out / "styles.png", cells, 4, scene.family)
+
+
+def sheet_shapes(out: Path, scene: Scene, dpr: float) -> None:
+    """Every voice in every shape, and how each shape says that it works, is done, or heard nothing."""
+    cells = []
+    for shape in hl.HUD_STYLE_CHOICES["shape"]:
+        for wave in hl.HUD_STYLE_CHOICES["waveform"]:
+            f = scene.frame(hl.Stem.LISTEN, "Listening", voice=scene.voice())
+            cells.append((f"{shape} / {wave}", leaf_cell(scene, f, hl.HudStyle(wave, shape=shape), dpr)))
+        for stem, label, bg in ((hl.Stem.DONE, "Done", "light"), (hl.Stem.NOTICE, "Context cleared", "light"),
+                                (hl.Stem.ERROR, "Nothing heard", "light")):
+            f = scene.frame(stem, label, since_state=0.9 if stem is hl.Stem.DONE else 5.0)
+            cells.append((f"{shape} / {stem.value}", leaf_cell(scene, f, hl.HudStyle(shape=shape), dpr, bg)))
+    sheet(out / f"shapes_{dpr:g}x.png", cells, 9, scene.family)
+
+
+def sheet_voices(out: Path, scene: Scene, dpr: float) -> None:
+    """Every living voice from the leaf that opens to the check mark, on one clock."""
+    moments = [("opens", 0.34), ("opens", 0.46), ("speech", 0.8), ("speech", 1.1), ("speech", 1.4), ("speech", 1.9),
+               ("silence", 2.6), ("silence", 4.0), ("works", 4.6), ("works", 5.0), ("works", 5.4), ("done", 5.62)]
+    spoken, worked = 2.2, 5.5
+    cells = []
+    for wave in VOICES:
+        style = hl.HudStyle(wave)
+        field, voice, shown = field_for(style), hl.VoiceEnvelope(), 0
+        for k in range(1, math.ceil(moments[-1][1] * 60.0) + 1):
+            t = k / 60.0
+            stem, label, since = ((hl.Stem.LISTEN, "Listening", 0.0) if t < 4.2 else
+                                  (hl.Stem.WORK, "Transcribing", 4.2) if t < worked else (hl.Stem.DONE, "Done", worked))
+            voice.advance(1.0 / 60.0, syllables(t) if t < spoken else [0.0] * hl.ROWS)
+            f = scene.frame(stem, label, voice=voice, opening=hl.enter_opening(t), since_enter=t,
+                            since_state=t - since, now=t)
+            f.field = field
+            field.advance(1.0 / 60.0, f)
+            if t >= moments[shown][1] - 1e-6:
+                cells.append((f"{wave}: {moments[shown][0]} {t:.2f} s", leaf_cell(scene, f, style, dpr)))
+                shown += 1
+    sheet(out / f"voices_{dpr:g}x.png", cells, 6, scene.family)
 
 
 def sheet_sizes(out: Path, scene: Scene) -> None:
@@ -221,47 +281,49 @@ def sheet_backdrops(out: Path, scene: Scene, dpr: float = 2.0) -> None:
 
 def sheet_f7(out: Path, scene: Scene, dpr: float = 2.0) -> None:
     """The long F7 leaf, one line and two. The widget writes the words; here they are only placed."""
-    v = scene.voice()
     w, h = 584.0, 120.0
     cells = []
-    for bg, style in (("dark", hl.HudStyle()), ("light", hl.HudStyle()), ("dark", hl.HudStyle(texture="plain")),
-                      ("dark", hl.HudStyle(shape="capsule", edge="soft"))):
+    looks = [("dark", hl.HudStyle(wave)) for wave in VOICES]
+    looks += [("light", hl.HudStyle()), ("dark", hl.HudStyle(texture="plain")),
+              ("dark", hl.HudStyle(edge="soft")), ("dark", hl.HudStyle("reach"))]
+    looks += [("dark", hl.HudStyle(shape=shape)) for shape in hl.HUD_STYLE_CHOICES["shape"][1:]]
+    for bg, style in looks:
         for lines in (SAMPLE[1:], SAMPLE):
-            f = scene.frame(hl.Stem.LISTEN, "", voice=v, w=w, h=h)
+            f = scene.frame(hl.Stem.LISTEN, "", voice=scene.voice(), w=w, h=h)
             f.label_w, f.caption = float(hl.CAPTION_W), 1.0
             f.height = float(hl.LEAF_H + (len(lines) - 1) * hl.CAPTION_LINE)
+            with_past(f, style)
 
             def draw(p: QPainter, f: hl.LeafFrame = f, style: hl.HudStyle = style,
                      lines: Sequence[str] = lines) -> None:
                 scene.painter.paint(p, f, style)
-                draw_words(p, f, lines, scene.family)
+                draw_words(p, f, style, lines, scene.family)
 
-            cells.append((f"F7 {bg} {style.texture} {style.shape}, {len(lines)} line(s)",
+            cells.append((f"F7 {bg} {style.waveform} {style.texture} {style.edge} {style.shape}, {len(lines)} line(s)",
                           cell(w, h, dpr, bg, draw)))
     sheet(out / "f7.png", cells, 2, scene.family)
 
 
-def draw_words(p: QPainter, frame: hl.LeafFrame, lines: Sequence[str], family: str) -> None:
+def draw_words(p: QPainter, frame: hl.LeafFrame, style: hl.HudStyle, lines: Sequence[str], family: str) -> None:
     f = QFont(family)
     f.setPixelSize(15)
     f.setWeight(QFont.Weight.Medium)
     p.setFont(f)
-    x = hl.leaf_geometry(frame).stem_x + hl.TEXT_GAP
+    x = hl.leaf_geometry(frame, style.shape).stem_x + hl.TEXT_GAP
     for row, line in enumerate(reversed(lines)):
         p.setPen(QColor(*hl.INK, 255 if row == 0 else 178))
         p.drawText(QPointF(x, frame.bottom - hl.LEAF_H / 2.0 + 5.0 - row * hl.CAPTION_LINE), line)
 
 
 # --------------------------------------------------------------------------- timing
-def median_paint_ms(scene: Scene, dpr: float = 1.5, n: int = 300) -> float:
-    """Median time of paint() for a settled LISTEN frame whose voice moves every frame."""
+def median_paint_ms(scene: Scene, style: hl.HudStyle, dpr: float = 1.5, n: int = 300) -> float:
+    """Median time to move the voice and paint a settled LISTEN frame."""
     img = QImage(round(CELL_W * dpr), round(CELL_H * dpr), QImage.Format.Format_ARGB32_Premultiplied)
     img.setDevicePixelRatio(dpr)
     img.fill(QColor(DARK))
     p = QPainter(img)
     voice = hl.VoiceEnvelope()
-    frame = scene.frame(hl.Stem.LISTEN, "Listening", voice=voice)
-    style = hl.HudStyle()
+    frame = with_past(scene.frame(hl.Stem.LISTEN, "Listening", voice=voice), style)
     scene.painter.paint(p, frame, style)             # warm the caches: the first paint builds them
     times = []
     for k in range(n):
@@ -269,6 +331,8 @@ def median_paint_ms(scene: Scene, dpr: float = 1.5, n: int = 300) -> float:
         voice.advance(0.016, [env * (0.4 + 0.12 * ((k + i) % 5)) for i in range(hl.ROWS)])
         frame.now += 0.016
         t0 = time.perf_counter()
+        if frame.field is not None:
+            frame.field.advance(0.016, frame)
         scene.painter.paint(p, frame, style)
         times.append(time.perf_counter() - t0)
     p.end()
@@ -284,14 +348,17 @@ def main() -> int:
     scene = Scene(family)
     for dpr in (1.0, 2.0):
         sheet_states(args.out, scene, dpr)
+        sheet_voices(args.out, scene, dpr)
+        sheet_shapes(args.out, scene, dpr)
     sheet_styles(args.out, scene)
     sheet_sizes(args.out, scene)
     sheet_scales(args.out, scene)
     sheet_motion(args.out, scene)
     sheet_backdrops(args.out, scene)
     sheet_f7(args.out, scene)
-    ms = median_paint_ms(scene)
-    print(f"median paint, settled LISTEN, dpr 1.5, 300 paints: {ms:.3f} ms (budget 3 ms)")
+    print("median time to move the voice and paint, settled LISTEN, dpr 1.5, 300 paints (budget 3 ms):")
+    for wave in hl.HUD_STYLE_CHOICES["waveform"]:
+        print(f"  {wave:7} {median_paint_ms(scene, hl.HudStyle(wave)):.3f} ms")
     del app
     return 0
 

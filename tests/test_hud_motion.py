@@ -13,6 +13,7 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import io
+import itertools
 import math
 import os
 import time
@@ -1035,11 +1036,12 @@ class TestHudSize(unittest.TestCase):
             finally:
                 _close(hud)
 
-    def test_the_f7_leaf_paints_inside_the_window_at_every_size(self):
+    def test_the_f7_leaf_paints_inside_the_window_at_every_size_and_shape(self):
         from PySide6.QtGui import QImage
-        for size in hl.HUD_SIZE_SCALE:
-            app, hud = self._sized(size, state=AppState.RECORDING, live_active=True,
-                                   live_preview="Hello, this is a live caption long enough to need two rows.")
+        for size, shape in itertools.product(hl.HUD_SIZE_SCALE, hl.SHAPES):
+            with patch.object(Config, "HUD_SHAPE", shape):
+                app, hud = self._sized(size, state=AppState.RECORDING, live_active=True,
+                                       live_preview="Hello, this is a live caption long enough to need two rows.")
             try:
                 hud._sync_from_app()
                 for _ in range(120):
@@ -1048,15 +1050,14 @@ class TestHudSize(unittest.TestCase):
                 _settle(hud)
                 self.assertEqual(hud._pill_h, hl.CAPTION_H)
                 hud._fit_canvas(shrink=True)
-                image = hud.grab().toImage()
+                image = hud.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
                 self.assertEqual((image.width(), image.height()), (hud.width(), hud.height()))
-                lit = [(x, y) for x in range(0, image.width(), 2) for y in range(0, image.height(), 2)
-                       if image.pixelColor(x, y).alpha() > 0]
-                self.assertTrue(lit, size)
+                alpha = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), -1, 4)[..., 3]
+                self.assertTrue(alpha.any(), (size, shape))
                 # the shadow fades out before the window edge (a cut shadow shows a hard line)
-                for x, y in lit:
-                    self.assertTrue(2 <= x < image.width() - 2 and 2 <= y < image.height() - 2,
-                                    (size, x, y))
+                inside = np.zeros_like(alpha, bool)
+                inside[2:-2, 2:-2] = True
+                self.assertEqual(np.argwhere((alpha > 0) & ~inside).tolist(), [], (size, shape))
             finally:
                 _close(hud)
 
@@ -1111,7 +1112,7 @@ class TestLeafStyle(unittest.TestCase):
     def test_hud_shape_capsule_reaches_the_painter(self):
         seen = []
         with patch("indicator.LeafPainter", self._spy(seen)), \
-                patch.object(Config, "HUD_WAVEFORM", "reach"), \
+                patch.object(Config, "HUD_WAVEFORM", "water"), \
                 patch.object(Config, "HUD_TEXTURE", "veins"), \
                 patch.object(Config, "HUD_EDGE", "rim"), \
                 patch.object(Config, "HUD_SHAPE", "capsule"):
@@ -1142,7 +1143,7 @@ class TestLeafStyle(unittest.TestCase):
         seen = []
         out = io.StringIO()
         with patch("indicator.LeafPainter", self._spy(seen)), \
-                patch.object(Config, "HUD_WAVEFORM", "reach"), \
+                patch.object(Config, "HUD_WAVEFORM", "water"), \
                 patch.object(Config, "HUD_TEXTURE", "veins"), \
                 patch.object(Config, "HUD_EDGE", "rim"), \
                 patch.object(Config, "HUD_SHAPE", "hexagon"), contextlib.redirect_stdout(out):
