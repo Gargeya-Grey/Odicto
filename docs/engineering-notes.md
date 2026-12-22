@@ -870,13 +870,14 @@ block 1024. Every figure below is a measurement on that one machine.
   The whole clip keeps the best punctuation, so it stays the default answer.
 - **Rejected: a fixed language or a multilingual prompt.** `language=hi` wrote Spanish in
   Devanagari. A mixed-script prompt helped English and Hindi and mangled Spanish.
-- **Failures.** One rule for empty text: a piece counts only with non-empty text (it holds sound,
-  so empty is a miss); an empty whole clip means no speech and stays empty. Pieces get one fixed
+- **Failures.** One rule for an answer without words: it is a miss, for a piece and for the whole
+  clip, because every piece holds a voice (since v1.14.0; before, an empty whole clip meant no
+  speech, and the words of the pieces were dropped). Pieces get one fixed
   grace period after the whole clip answers or fails: 1.5 s, never past `STT_DEADLINE_SECONDS`
-  less 0.5 s (the stage deadline is never shorter). A piece that fails, is late, is empty or names
+  less 0.5 s (the stage deadline is never shorter). A piece that fails, is late, has no words or names
   no language leaves the whole clip's text, and the first piece that cannot be used ends the wait.
-  A failed whole clip uses the pieces only when every piece has text inside the grace period; its
-  failure still goes to provider health, so a rate limit keeps its cooldown. When both
+  The pieces stand in for a whole clip without text only when every piece has words inside the grace
+  period; its failure still goes to provider health, so a rate limit keeps its cooldown. When both
   fail, the existing failover and local fallback run with their time intact. Rejected: passing the
   stage deadline into the transcriber; it touches the pipeline, failover and about 8 test files to
   close a gap only a Groq answer slower than about 19 s opens. The whole clip waits only on the
@@ -1272,7 +1273,7 @@ Built on top of the verified backend without weakening any privacy, ownership, o
   downloading lost the words before. A kept F7
   capture keeps F7's clipboard behaviour (also when recovered through the tray and pasted via
   F9) and tries cloud failover before keeping audio. An empty or punctuation-only answer keeps
-  the audio (`_has_words`). A Setup save keeps a blank `RECOVER_HOTKEY` or `CANCEL_HOTKEY`
+  the audio (`transcriber.has_words`). A Setup save keeps a blank `RECOVER_HOTKEY` or `CANCEL_HOTKEY`
   blank. `effective_recover_hotkey()` checks legacy `AI_MODIFIER` when `AI_HOTKEY` is blank,
   requires a function key when unmodified, and leaves dictation bound if the OS rejects the
   shortcut.
@@ -1465,15 +1466,21 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
 - **Fix.** Setup's Speech page has a **Languages** field. It keeps the key `GEMINI_TRANSCRIBE_LANGUAGE`, so old
   settings work, and takes names, codes or locales. With one language, every engine is told that language. With
   several, Gemini gets the list, local Whisper takes the most likely listed one, and a cloud Whisper answer in
-  a language that is not listed is asked for once more. The second request gets 5 s at most, and the first
-  answer stays when it fails.
+  a language that is not listed is asked for once more. The second request runs beside its own clock: 5 s, or 1.5
+  times as long as the first one took, and never past the end of the stage. The first answer stays when the second
+  fails, is late or has no words. (An HTTP timeout limits each step of a request, never the whole. A slow line at
+  70 KB/s lost a good first answer that way.)
 - **Only when it is clear in which language:** the twin of Hindi or Urdu, or the one listed language beside
   English. With "English, Tamil, Hindi" an answer called Malayalam stays as it is. A language that is forced on
   other speech gives nonsense, and the first version took the first one in the list.
-- **A hint never costs the text.** Only the large-v3 models have Cantonese. Told "Cantonese", the `base` model
+- **A wrong hint is worse than none.** Only the large-v3 models have Cantonese. Told "Cantonese", the `base` model
   wrote "Hello Hello Hello" for every sentence, so those models are told Chinese (`transcriber._model_languages`).
-  Services get Javanese as `jv`, the code in Groq's list (Whisper itself says `jw`), and a service that refuses a
-  language (HTTP 400) is asked once more without it.
+  Services get Javanese as `jv`, the code in Groq's list (Whisper itself says `jw`).
+- **Nothing that is sent beside the audio ever costs the text.** The language, the vocabulary and the longer answer
+  that names the language are extras. A service that refuses a request with extras (HTTP 400, 404 or 422; 404 is
+  OpenRouter's answer when no host of the model takes one) is asked once more with the audio alone. That holds
+  for Groq, OpenRouter and Gemini, and Gemini keeps the user's mode. Rejected: remembering a refusal, because
+  OpenRouter can use another host for the next request.
 - **`app/spoken_languages.py`** is one table: Whisper's code and name, and the locale Gemini documents. A word
   that is no language is left out, and Setup points at it. Hindi and Urdu are one spoken language in two
   alphabets, so neither is a switch from the other.
@@ -1491,7 +1498,12 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
   One helper at most: more uploads at once would slow each other down. The pill says `Gemini slow · used Groq`.
 - **Measured with stand-ins.** An engine that needs 1, 4, 8, 14 or 30 s cost 1.0, 4.0, 8.0, 14.0 and 15.4 s.
   Now it costs 1.0, 3.4, 3.4, 3.4 and 3.4 s.
-- **An answer without words does not win.** The other provider keeps working, and its text is used.
+- **An answer without words proves nothing.** The other provider keeps working, and its text is used. The recording
+  is thrown away only when no asked provider failed, none heard a word, and `voice_detector.voice_heard` finds no
+  voice in it. Otherwise it is kept for `F9`, for a local engine too. Any voice counts, with no
+  threshold: the detector heard one in all 648 recordings of one short word alone, and in none of 202 recordings
+  of a quiet room, typing, a mouse, breathing or footsteps. It takes most coughs (79 %) and sneezes (83 %) for a
+  voice, so an empty answer after one of those shows "Speech failed". Nothing is lost by that.
 - **One moment ends the whole stage** (`ends_at`), for the helper, the pieces and a second question about the
   language. A provider that is asked late has less than its own deadline left, and before this rule a good first
   answer could be lost while Odicto waited for a second one.
@@ -1537,6 +1549,8 @@ stand-ins. No test called Groq or Gemini, so their live behaviour is the owner's
   One lock (`setup_web._one_env_writer`, the file `.env.lock`) is held from the read to the replacement, so
   every save starts from the result of the one before it. After that, 0 of 10 runs lost anything. A replace that
   Windows refuses while the other process reads is tried again for 0.8 s.
+- **Save sends the engine only when it was chosen on the page.** The page asks for the saved engine every 4 s, and
+  a browser slows that down for a page in the background. A Save in between put back the engine from before.
 - **A normal click opens the menu** on Windows and Linux. Before, only a right click did (macOS opens it by itself).
 - **Rejected.** One more global shortcut (one more key to learn and to clash). A switch that restarts Odicto (it
   loses the kept speech and takes seconds). Rows for engines without a key (a choice that would fail).

@@ -192,7 +192,8 @@ supplied it) with:
   out) applies only when the speech backend is Gemini. `auto` uses Gemini when a Gemini
   key is saved, otherwise Whisper. A choice that cannot run (a cloud service with no key,
   Cohere with no model on the disk) uses Whisper. When no engine
-  makes text, a local one included, the audio stays in
+  makes text, a local one included, or an engine answers without a word though the
+  detector heard a voice, the audio stays in
   RAM (`app/speech_recovery.py`, at most 5 captures, 10 minutes each) and the HUD shows
   "Speech failed · F9 to retry" (or "see tray" when no recovery key bound). With
   `LOCAL_SPEECH_BACKUP=true` (default `false`) local Whisper is asked before that when every
@@ -209,16 +210,21 @@ supplied it) with:
     voice filter for a whispered recording (`only_whispered`).
   - **Stop waits for a word that still sounds**, half a second at most (`DictationApp._let_the_last_word_end`).
   - **Listed languages** serve every engine: `GEMINI_TRANSCRIBE_LANGUAGE` (legacy name) takes names or codes with
-    commas (`app/spoken_languages.py`). One is a hint for all engines, and a service that refuses it is asked
-    without it: a hint never costs the text. With several, Gemini gets the list and local Whisper takes the most
+    commas (`app/spoken_languages.py`). One is a hint for all engines. With several, Gemini gets the list and local Whisper takes the most
     likely listed one. A cloud Whisper answer in another language is asked for once more only when it is clear in
     which one (`better_fit`), because a wrong forced language gives nonsense.
+  - **An extra never costs the text.** Language, vocabulary and the longer answer are extras. A service that refuses
+    a request with them (400, 404, 422) is asked once more with the audio alone (`_extras_refused`). A second
+    question has its own time limit, and the first answer stays when it fails.
+  - **An answer without words proves nothing.** Ask with `has_words`, never with `if text`. The other engines go on,
+    and the recording is thrown away only when every engine heard no word and `voice_heard` finds no voice.
   - **A slow cloud engine gets one helper** after 3 to 10 s: the next provider with a saved key. The first text wins.
   - **`cohere` runs on this computer**, always word for word, without Hindi or Tamil. Only Setup downloads its model.
     Its F7 captions are captions only; the whole recording makes the text at stop.
   - **The tray menu's Speech engine** switches between two dictations, without a restart
     (`DictationApp.use_speech_engine`), and saves `STT_PROVIDER`. So the running app writes `.env` too: every writer
     holds `setup_web._one_env_writer` from its read to its replacement. A normal click on the icon opens the menu.
+    Setup's Save sends the engine only when it was chosen on the page.
 - **HUD style:** five keys choose how the HUD leaf looks: `HUD_WAVEFORM=reach|stream`,
   `HUD_TEXTURE=veins|plain`, `HUD_EDGE=rim|soft`, `HUD_SHAPE=leaf|capsule` and
   `HUD_SIZE=1x|1.3x|1.5x` (the first value of each is the default). A blank or unknown value

@@ -355,7 +355,7 @@ LIVE_STT_PROVIDER=auto       # auto = the same provider and model as STT_PROVIDE
 When a cloud speech service fails, or has no answer after 3 s (up to 10 s for a long recording),
 Odicto asks the next cloud service whose key you saved. When none answers, it keeps the audio in
 memory for `F9` or the tray, or runs local Whisper with `LOCAL_SPEECH_BACKUP=true`. Speech that
-fails on this computer is kept for `F9` too. An engine that cannot run (no key, or no Cohere
+fails on this computer is kept for `F9` too, and so is speech for which an engine sent no words. An engine that cannot run (no key, or no Cohere
 model) gives way to local Whisper. `F7` with a cloud engine and no key follows `STT_PROVIDER`.
 Default `STT_PROVIDER=whisper` so existing local-only installs do not change.
 

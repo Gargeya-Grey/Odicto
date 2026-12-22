@@ -8,6 +8,8 @@ When no speech engine makes text, in the cloud or on this computer, the audio st
 - `LOCAL_SPEECH_BACKUP=false` (default): no local Whisper load on a cloud failure. The log says
   `No text from <engine> (<reason>).` and `Speech failed; the audio is kept in memory for a retry.`, and the HUD says
   "Speech failed · F9 to retry" (or "Speech failed · see tray" if no recovery key bound).
+- An engine that answers without a word though somebody spoke counts as a failure too. The log says
+  `No words came back, but a voice is in the recording.` Silence, typing and breathing still end with "No speech".
 - F9 (`RECOVER_HOTKEY`): acts on the newest capture — retries kept audio now and pastes it
   (Esc cancels), or pastes the last spoken text of the last 10 minutes. Raw dictation, F7, and
   AI mode preserve spoken words in RAM before paste; AI mode lists them in the tray as "Spoken".
