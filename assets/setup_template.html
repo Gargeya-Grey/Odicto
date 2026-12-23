@@ -949,75 +949,87 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
 </style>
 </head>
 <body>
-<a class="skip-link" href="#main_content" id="skip_link">Skip to settings</a>
-<div class="app">
-  <aside class="rail">
+<a class="skip-link" href="#main_content" id="skip_link">Skip to the page</a>
+<svg hidden>
+  <symbol id="i-overview" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></symbol>
+  <symbol id="i-connections" viewBox="0 0 24 24"><path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r="1"/></symbol>
+  <symbol id="i-ai" viewBox="0 0 24 24"><path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/></symbol>
+  <symbol id="i-speech" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></symbol>
+  <symbol id="i-polish" viewBox="0 0 24 24"><path d="m4 20 4-1 12-12-3-3L5 16z"/></symbol>
+  <symbol id="i-subtitles" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8.5h8M8 12h5"/></symbol>
+  <symbol id="i-controls" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></symbol>
+  <symbol id="i-appearance" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/></symbol>
+  <symbol id="i-prompt" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></symbol>
+  <symbol id="i-updates" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+  <symbol id="i-system" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
+  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+</svg>
+<div class="app" data-place="home">
+  <header class="bar">
     <div class="brand">
       <svg class="brand-mark" viewBox="18 18 72 72" fill="none" stroke="var(--logo-stem)" stroke-width="7" stroke-linecap="round" aria-hidden="true"><line x1="26.00" y1="69.00" x2="26.00" y2="39.00"/><line x1="32.71" y1="65.88" x2="43.29" y2="42.12"/><line x1="41.83" y1="61.36" x2="58.17" y2="46.64"/><line x1="52.49" y1="57.09" x2="71.51" y2="50.91"/><line x1="65.00" y1="54.00" x2="83.00" y2="54.00"/></svg>
       <span class="brand-word">odicto<span class="brand-dot">.</span></span>
-      <span class="brand-ver" title="Odicto version">v__APP_VERSION__</span>
     </div>
-
+    <nav class="tabs" aria-label="Pages">
+      <button type="button" class="nav-item" data-view="overview" aria-current="true"><span class="nav-label">Home</span></button>
+      <button type="button" class="nav-item" data-view="subtitles"><span class="nav-label">Subtitles</span></button>
+      <button type="button" class="nav-item" data-view="settings"><span class="nav-label">Settings</span><span class="nav-dot" id="nav_dot_settings"></span></button>
+    </nav>
     <button type="button" class="run-card" id="run_card" data-tone="unknown" data-on-home onclick="showView('overview')">
-      <span class="run-pix" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-      <span class="run-text">
-        <span class="run-title" id="run_title">Checking Odicto</span>
-        <span class="run-sub" id="run_sub">One moment</span>
-      </span>
+      <span class="run-mark" aria-hidden="true"></span>
+      <span class="visually-hidden">Odicto: </span><span class="run-title" id="run_title">Checking</span><span class="visually-hidden" id="run_sub"></span>
     </button>
     <span class="visually-hidden" id="run_live" role="status" aria-live="polite"></span>
+  </header>
 
-    <nav class="nav" aria-label="Setup sections">
-      <span class="nav-pill" aria-hidden="true"></span>
-      <button type="button" class="nav-item" data-view="overview" title="Home" aria-current="true"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></svg><span class="nav-label">Home</span><span class="nav-dot" id="nav_dot_overview"></span></button>
-      <button type="button" class="nav-item" data-view="connections" title="Connections"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r="1"/></svg><span class="nav-label">Connections</span><span class="nav-dot" id="nav_dot_keys"></span></button>
-      <button type="button" class="nav-item" data-view="ai" title="AI"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/></svg><span class="nav-label">AI</span><span class="nav-dot" id="nav_dot_ai"></span></button>
-      <button type="button" class="nav-item" data-view="speech" title="Speech"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></svg><span class="nav-label">Speech</span><span class="nav-dot" id="nav_dot_speech"></span></button>
-      <button type="button" class="nav-item" data-view="polish" title="Polish"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-1 12-12-3-3L5 16z"/></svg><span class="nav-label">Polish</span><span class="nav-dot" id="nav_dot_polish"></span></button>
-      <button type="button" class="nav-item" data-view="subtitles" title="Subtitles"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8.5h8M8 12h5"/></svg><span class="nav-label">Subtitles</span></button>
-      <button type="button" class="nav-item" data-view="controls" title="Shortcuts"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></svg><span class="nav-label">Shortcuts</span><span class="nav-dot" id="nav_dot_controls"></span></button>
-      <button type="button" class="nav-item" data-view="appearance" title="Appearance"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/></svg><span class="nav-label">Appearance</span></button>
-      <button type="button" class="nav-item" data-view="prompt" title="AI prompt"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></svg><span class="nav-label">AI prompt</span><span class="nav-dot" id="nav_dot_prompt"></span></button>
-      <button type="button" class="nav-item" data-view="updates" title="Updates"__UPDATES_HIDDEN__><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg><span class="nav-label">Updates</span><span class="nav-dot" id="updates_dot" hidden aria-hidden="true"></span></button>
-      <button type="button" class="nav-item" data-view="system" title="System"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></svg><span class="nav-label">System</span><span class="nav-dot" id="nav_dot_system"></span></button>
-    </nav>
-
-    <div class="rail-foot">
-      <a class="rail-link" href="https://github.com/Gargeya-Grey/Odicto/releases" target="_blank" rel="noopener noreferrer">What's new in Odicto<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg></a>
-      <span class="rail-note">Settings stay in <code>.env</code> on this computer.</span>
+  <div class="frame">
+  <nav class="list" id="settings_nav" aria-label="Settings">
+    <button type="button" class="nav-item" data-view="connections"><svg class="i" aria-hidden="true"><use href="#i-connections"/></svg><span class="nav-label">Connections</span><span class="nav-dot" id="nav_dot_keys"></span></button>
+    <button type="button" class="nav-item" data-view="ai"><svg class="i" aria-hidden="true"><use href="#i-ai"/></svg><span class="nav-label">AI</span><span class="nav-dot" id="nav_dot_ai"></span></button>
+    <button type="button" class="nav-item" data-view="speech"><svg class="i" aria-hidden="true"><use href="#i-speech"/></svg><span class="nav-label">Speech</span><span class="nav-dot" id="nav_dot_speech"></span></button>
+    <button type="button" class="nav-item" data-view="polish"><svg class="i" aria-hidden="true"><use href="#i-polish"/></svg><span class="nav-label">Polish</span><span class="nav-dot" id="nav_dot_polish"></span></button>
+    <button type="button" class="nav-item" data-view="controls"><svg class="i" aria-hidden="true"><use href="#i-controls"/></svg><span class="nav-label">Shortcuts</span><span class="nav-dot" id="nav_dot_controls"></span></button>
+    <button type="button" class="nav-item" data-view="appearance"><svg class="i" aria-hidden="true"><use href="#i-appearance"/></svg><span class="nav-label">Appearance</span></button>
+    <button type="button" class="nav-item" data-view="prompt"><svg class="i" aria-hidden="true"><use href="#i-prompt"/></svg><span class="nav-label">AI prompt</span><span class="nav-dot" id="nav_dot_prompt"></span></button>
+    <button type="button" class="nav-item" data-view="updates"__UPDATES_HIDDEN__><svg class="i" aria-hidden="true"><use href="#i-updates"/></svg><span class="nav-label">Updates</span><span class="nav-dot" id="updates_dot" hidden aria-hidden="true"></span></button>
+    <button type="button" class="nav-item" data-view="system"><svg class="i" aria-hidden="true"><use href="#i-system"/></svg><span class="nav-label">System</span><span class="nav-dot" id="nav_dot_system"></span></button>
+    <div class="list-foot">
+      <a href="https://github.com/Gargeya-Grey/Odicto/releases" target="_blank" rel="noopener noreferrer">What's new in Odicto</a>
+      <span class="brand-ver" title="Odicto version">v__APP_VERSION__</span>
     </div>
-  </aside>
+  </nav>
 
   <main class="main" id="main_content">
     <div class="main-inner">
+      <button type="button" class="back" id="back_button" onclick="showView('settings')"><svg class="i" aria-hidden="true"><use href="#i-back"/></svg>Settings</button>
       <form id="setupForm" method="post" action="/save" novalidate>
 
         <!-- ============================================================== home -->
-        <section class="view active" id="view-overview" aria-labelledby="h_overview">
-          <header class="page-head">
-            <h1 id="h_overview">Welcome to Odicto</h1>
-            <p>Start Odicto and try saying a sentence. Local dictation works without an account or API key.</p>
-          </header>
-
+        <section class="view active" id="view-overview" aria-labelledby="hero_title">
           <div class="group home-update" id="home_update" hidden>
             <div class="row row-update">
-              <div class="row-text"><h3 id="home_update_title"></h3><p>Odicto closes and opens again.</p></div>
-              <div class="row-ctl"><button type="button" class="btn primary small" id="home_update_button" onclick="installUpdate()">Install and restart</button></div>
+              <div class="row-text"><h2 class="row-title" id="home_update_title"></h2><p>Odicto closes and opens again.</p></div>
+              <div class="row-ctl"><button type="button" class="btn small" id="home_update_button" onclick="installUpdate()">Install and restart</button></div>
             </div>
           </div>
 
           <div class="hero" id="hero" data-tone="unknown">
-            <div class="hero-stage"><canvas id="hero_leaf" width="239" height="71" role="img" aria-label="The Odicto leaf: checking"></canvas></div>
-            <div class="hero-text" role="status">
-              <div class="hero-title" id="hero_title">Checking Odicto</div>
-              <div class="hero-sub" id="hero_sub">Reading its status on this computer.</div>
-              <div class="hero-sub permission-confirmation" id="permission_confirmation"></div>
-              <div class="hero-sub" id="setup_result"></div>
+            <div role="status">
+              <h1 id="hero_title">Checking Odicto</h1>
+              <p class="hero-sub" id="hero_sub">One moment.</p>
+              <div class="permission-confirmation" id="permission_confirmation"></div>
+              <p class="hero-sub" id="setup_result"></p>
+            </div>
+            <div class="hero-side" id="first_minute" hidden>
+              <button type="button" class="btn primary big" id="first_go" onclick="beginFirstMinute()">Get started</button>
+              <button type="button" class="btn tertiary big" id="first_skip" onclick="skipFirstMinute()">Skip</button>
             </div>
             <div class="hero-side">
-              <span class="chip muted" id="hero_chip">Checking</span>
-              <button type="button" class="btn tertiary small" id="restart_button" onclick="restartOdicto()" hidden>Restart</button>
-              <button type="button" class="btn primary small" id="start_button" onclick="startOdicto()" hidden>Start Odicto</button>
+              <button type="button" class="btn primary big" id="start_button" onclick="startOdicto()" hidden>Start Odicto</button>
             </div>
             <div class="permission-guide" id="permission_guide" hidden>
               <ol>
@@ -1036,76 +1048,71 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 <pre class="permission-command"><code id="permission_command"></code></pre>
               </details>
             </div>
+            <p class="hero-note" id="no_such_key" hidden><span id="no_such_key_text"></span> <button type="button" class="inline-link" onclick="openSheet('keys')">Choose other keys</button></p>
+            <div class="stage" id="stage" aria-hidden="true"><div class="board" id="board"></div></div>
+            <div class="paper">
+              <div id="try_dictation" hidden>
+                <label class="visually-hidden" for="dictation_sample">Try it here</label>
+                <textarea id="dictation_sample" rows="2" data-nodirty="true" autocomplete="off" spellcheck="false" placeholder="Click here, press the keys and say “I can write with my voice.”"></textarea>
+              </div>
+              <div class="hero-stage"><canvas id="hero_leaf" width="239" height="71" role="img" aria-label="The Odicto leaf: checking"></canvas></div>
+            </div>
+            <div role="status"><p class="try-done" id="try_done" hidden><svg class="i" aria-hidden="true"><use href="#i-check"/></svg>That works in every app.</p></div>
+            <div class="hero-foot">
+              <span id="hero_foot"></span>
+              <button type="button" class="btn tertiary small" id="restart_button" onclick="restartOdicto()" hidden>Restart</button>
+            </div>
           </div>
 
           <ul class="group home-notices" id="home_notices" aria-label="Notices" hidden></ul>
 
-          <div class="group home-sign-in" id="sign_in_start"__SIGN_IN_HIDDEN__>
-            <div class="row">
-              <div class="row-text"><h3 id="t_sign_in">Start Odicto when I sign in</h3><p>Dictation is then ready after every restart of this computer.</p></div>
-              <div class="row-ctl">
-                <label class="switch" id="sign_in_switch"><input type="checkbox" id="sign_in_toggle" data-nodirty="true" aria-labelledby="t_sign_in" onchange="setSignInStart(this)"__SIGN_IN_CHECKED__><span class="switch-track"><span class="switch-thumb"></span></span></label>
-              </div>
-            </div>
-          </div>
-
-          <section class="sect" aria-labelledby="h_try_dictation" id="try_dictation" hidden>
-            <div class="sect-label"><h2 id="h_try_dictation">Try dictation</h2></div>
-            <div class="group"><div class="row block">
-              <ol class="flow" id="dictation_hint" data-chord="__HOTKEY__" data-toggle="__HOTKEY_TOGGLE_TRUE__"></ol>
-              <div>
-                <label class="field-label" for="dictation_sample">Practice field</label>
-                <textarea id="dictation_sample" rows="2" aria-describedby="dictation_hint" data-nodirty="true" autocomplete="off" spellcheck="false"></textarea>
-              </div>
-            </div></div>
-          </section>
-
-          <section class="sect" aria-labelledby="h_howto">
-            <div class="sect-label"><h2 id="h_howto">How to use</h2><span class="sect-note" id="howto_style">Long ride</span></div>
-            <div class="howto">
-              <div class="howto-card">
-                <div class="howto-top"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></svg></span><span class="howto-title">Dictate</span></div>
-                <span class="keycaps" id="keycaps_hotkey"></span>
-                <p class="howto-desc" id="howto_dictate"><strong>Tap, speak, then tap again.</strong> Odicto types your words where the cursor is.</p>
-              </div>
-              <div class="howto-card">
-                <div class="howto-top"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/></svg></span><span class="howto-title">Ask AI</span></div>
-                <span class="keycaps" id="keycaps_ai"></span>
-                <p class="howto-desc" id="howto_ai"><strong>Same gesture.</strong> Speak an instruction. Selected text goes along as context.</p>
-              </div>
-              <div class="howto-card">
-                <div class="howto-top"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h3l3-8 4 16 3-8h7"/></svg></span><span class="howto-title">Live</span></div>
-                <span class="keycaps" id="keycaps_live"></span>
-                <p class="howto-desc"><strong>Tap once</strong> to start live captions. <strong>Tap again</strong> to insert the text once.</p>
-              </div>
-              <div class="howto-card half" id="howto_polish_card">
-                <div class="howto-top"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></span><span class="howto-title">Polish</span></div>
-                <span class="keycaps" id="keycaps_polish"></span>
-                <p class="howto-desc"><strong>Select text, then press.</strong> Your AI edits it in place. Undo with your editor.</p>
-              </div>
-              <div class="howto-card half" id="howto_recover_card">
-                <div class="howto-top"><span class="tile"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg></span><span class="howto-title">Bring back speech</span></div>
-                <span class="keycaps" id="keycaps_recover"></span>
-                <p class="howto-desc"><strong>Speech failed?</strong> Retries it, or pastes your last spoken words.</p>
-              </div>
-            </div>
-            <div class="howto-also" id="howto_also">
-              <span id="also_cancel"><span class="keycaps" id="keycaps_cancel"></span>cancels</span>
-              <span id="also_keep"><span class="keycaps" id="keycaps_keep"></span>held with a speak key keeps AI memory</span>
-              <span id="also_reset"><span class="keycaps" id="keycaps_reset"></span>clears AI memory</span>
+          <section class="letter" aria-labelledby="h_letter">
+            <h2 id="h_letter">How Odicto works for you</h2>
+            <p>Press a word to change it.</p>
+            <div class="letter-text">
+              <p><span id="say_press"></span> <span class="keep"><button type="button" class="word" id="word_keys" onclick="openSheet('keys')"></button>,</span> write what I say.
+              I speak <span class="keep"><button type="button" class="word" id="word_languages" onclick="openSheet('languages')"></button>.</span>
+              Listen <span class="keep"><button type="button" class="word" id="word_listen" onclick="openSheet('listen')"></button>.</span>
+              <span id="say_ai"></span> <span class="keep"><button type="button" class="word" id="word_ai" onclick="openSheet('ai')"></button>.</span>
+              <span id="sign_in_start"__SIGN_IN_HIDDEN__>Start Odicto <span class="keep"><button type="button" class="word" id="word_autostart" onclick="toggleSignInStart()"></button>.</span></span>
+              Its colour is <span class="keep"><button type="button" class="word" id="word_colour" onclick="showView('appearance')"></button>.</span></p>
             </div>
           </section>
 
-          <section class="sect" aria-labelledby="h_setup">
-            <div class="sect-label"><h2 id="h_setup">Your setup</h2></div>
-            <ul class="group">
-              <li><button type="button" class="rowbtn meter" data-goto="connections"><span class="meter-label">Connections</span><span class="meter-main"><span class="meter-value" id="meter_keys_value">-</span><span class="meter-sub" id="meter_keys_sub">-</span></span><span class="dot" id="meter_keys_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
-              <li><button type="button" class="rowbtn meter" data-goto="ai"><span class="meter-label">AI</span><span class="meter-main"><span class="meter-value" id="meter_ai_value">-</span><span class="meter-sub" id="meter_ai_sub">-</span></span><span class="dot" id="meter_ai_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
-              <li><button type="button" class="rowbtn meter" data-goto="speech"><span class="meter-label">Speech</span><span class="meter-main"><span class="meter-value" id="meter_speech_value">-</span><span class="meter-sub" id="meter_speech_sub">-</span></span><span class="dot" id="meter_speech_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
-              <li><button type="button" class="rowbtn meter" data-goto="controls"><span class="meter-label">Shortcuts</span><span class="meter-main"><span class="meter-value" id="meter_controls_value">-</span><span class="meter-sub" id="meter_controls_sub">-</span></span><span class="dot" id="meter_controls_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
-              <li><button type="button" class="rowbtn meter" data-goto="prompt"><span class="meter-label">AI prompt</span><span class="meter-main"><span class="meter-value" id="meter_prompt_value">-</span><span class="meter-sub" id="meter_prompt_sub">-</span></span><span class="dot" id="meter_prompt_dot"></span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg></button></li>
+          <section class="more" aria-labelledby="h_more">
+            <h2 id="h_more">More you can do</h2>
+            <ul class="recipes">
+              <li class="recipe" id="howto_live_card"><span class="keycaps" id="keycaps_live"></span><p><strong>See your words while you speak.</strong> Press it again to put them in your text.</p></li>
+              <li class="recipe" id="howto_ai_card"><span class="keycaps" id="keycaps_ai"></span><p><strong>Ask the AI.</strong> Speak a question or a task. The answer appears where your cursor is.</p></li>
+              <li class="recipe" id="howto_polish_card"><span class="keycaps" id="keycaps_polish"></span><p><strong>Fix my text.</strong> Select some text, then press this key. The AI corrects it.</p></li>
+              <li class="recipe" id="howto_recover_card"><span class="keycaps" id="keycaps_recover"></span><p><strong>Bring my words back.</strong> Writes your last words once more.</p></li>
+              <li class="recipe" id="also_cancel"><span class="keycaps" id="keycaps_cancel"></span><p><strong>Stop.</strong> Nothing is written.</p></li>
+              <li class="recipe" id="also_keep"><span class="keycaps" id="keycaps_keep"></span><p><strong>Go on with the AI.</strong> Hold this key too, and the AI remembers what you said before.</p></li>
+              <li class="recipe" id="also_reset"><span class="keycaps" id="keycaps_reset"></span><p><strong>Start again with the AI.</strong> It forgets what you said before.</p></li>
+              <li class="recipe" id="howto_ai_off"><span><button type="button" class="btn small" onclick="openSheet('ai')">Turn on</button></span><p><strong>Let an AI help.</strong> It answers your questions and corrects your text.</p></li>
+              <li class="recipe"><span><button type="button" class="btn small" onclick="showView('subtitles')">Open</button></span><p><strong>Write down a recording.</strong> Get the words of an audio or video file, also as subtitles.</p></li>
             </ul>
           </section>
+        </section>
+
+        <!-- ========================================================== settings -->
+        <section class="view" id="view-settings" aria-labelledby="h_settings">
+          <header class="page-head">
+            <h1 id="h_settings">Settings</h1>
+            <p>Everything that Odicto can do. Most people need only the page Home.</p>
+          </header>
+          <ul class="group">
+            <li><button type="button" class="rowbtn meter" data-goto="connections"><svg class="i" aria-hidden="true"><use href="#i-connections"/></svg><span class="meter-main"><span class="meter-label">Connections</span><span class="meter-value" id="meter_keys_value"></span><span class="meter-sub" id="meter_keys_sub"></span></span><span class="dot" id="meter_keys_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="ai"><svg class="i" aria-hidden="true"><use href="#i-ai"/></svg><span class="meter-main"><span class="meter-label">AI</span><span class="meter-value" id="meter_ai_value"></span><span class="meter-sub" id="meter_ai_sub"></span></span><span class="dot" id="meter_ai_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="speech"><svg class="i" aria-hidden="true"><use href="#i-speech"/></svg><span class="meter-main"><span class="meter-label">Speech</span><span class="meter-value" id="meter_speech_value"></span><span class="meter-sub" id="meter_speech_sub"></span></span><span class="dot" id="meter_speech_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="polish"><svg class="i" aria-hidden="true"><use href="#i-polish"/></svg><span class="meter-main"><span class="meter-label">Polish</span><span class="meter-value" id="meter_polish_value"></span><span class="meter-sub" id="meter_polish_sub"></span></span><span class="dot" id="meter_polish_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="controls"><svg class="i" aria-hidden="true"><use href="#i-controls"/></svg><span class="meter-main"><span class="meter-label">Shortcuts</span><span class="meter-value" id="meter_controls_value"></span><span class="meter-sub" id="meter_controls_sub"></span></span><span class="dot" id="meter_controls_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="appearance"><svg class="i" aria-hidden="true"><use href="#i-appearance"/></svg><span class="meter-main"><span class="meter-label">Appearance</span><span class="meter-value" id="meter_appearance_value"></span><span class="meter-sub" id="meter_appearance_sub"></span></span><span class="dot" id="meter_appearance_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="prompt"><svg class="i" aria-hidden="true"><use href="#i-prompt"/></svg><span class="meter-main"><span class="meter-label">AI prompt</span><span class="meter-value" id="meter_prompt_value"></span><span class="meter-sub" id="meter_prompt_sub"></span></span><span class="dot" id="meter_prompt_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li__UPDATES_HIDDEN__><button type="button" class="rowbtn meter" data-goto="updates"><svg class="i" aria-hidden="true"><use href="#i-updates"/></svg><span class="meter-main"><span class="meter-label">Updates</span><span class="meter-value" id="meter_updates_value"></span><span class="meter-sub" id="meter_updates_sub"></span></span><span class="dot" id="meter_updates_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="system"><svg class="i" aria-hidden="true"><use href="#i-system"/></svg><span class="meter-main"><span class="meter-label">System</span><span class="meter-value" id="meter_system_value"></span><span class="meter-sub" id="meter_system_sub"></span></span><span class="dot" id="meter_system_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+          </ul>
+          <p class="sect-foot">Odicto v__APP_VERSION__. <a href="https://github.com/Gargeya-Grey/Odicto/releases" target="_blank" rel="noopener noreferrer">What's new in Odicto</a>. Your settings stay in the file <code>.env</code> on this computer.</p>
         </section>
 
         <!-- ======================================================= connections -->
@@ -2204,6 +2211,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
       </form>
     </div>
   </main>
+  </div>
 </div>
 
 <div class="toast-region" id="toast_region" role="status" aria-live="polite">__SERVER_STATUS__</div>
