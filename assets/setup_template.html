@@ -3466,15 +3466,13 @@ function loadOpenrouterCatalog() {
       if (MODEL_CATALOGS.openrouter.indexOf(id) < 0) MODEL_CATALOGS.openrouter.push(id);
     });
     openrouterFreeCount();
-    initModelSelects();
-    refreshPolishModels();
-    initEffortSelects();
-    filterOpenrouterEffort();
-    rebaseIfClean();
-  }).catch(function() {
-    filterOpenrouterEffort();
-    rebaseIfClean();
-  });
+    withoutEdit(function () {
+      initModelSelects();
+      refreshPolishModels();
+      initEffortSelects();
+      filterOpenrouterEffort();
+    });
+  }).catch(function() { withoutEdit(filterOpenrouterEffort); });
 }
 function syncEffort(p) {
   var pair = EFFORT_FIELDS[p]; if (!pair) return;
@@ -3899,9 +3897,17 @@ function formDiffers(base, now) {
   return false;
 }
 function snapshotForm() { FORM_BASELINE = formState(); }
-// A loader that fills or normalises a field after the page opened (the OpenRouter catalog, the microphone list) is not an edit:
-// when nothing is unsaved, what the form holds now is the new "as loaded", so putting a value back still hides the bar.
-function rebaseIfClean() { if (!DIRTY) snapshotForm(); }
+// A list that arrives after the page has opened can put another value in a field, such as an effort that the model allows.
+// That is no edit: the new value counts as loaded, except in a field that the person had already changed.
+function withoutEdit(change) {
+  var before = formState();
+  change();
+  var now = formState();
+  Object.keys(now).forEach(function (name) {
+    if (now[name] !== before[name] && before[name] === FORM_BASELINE[name]) FORM_BASELINE[name] = now[name];
+  });
+  markDirty();
+}
 // The tray can save another speech engine while this page is open. The page follows, unless the user chose one here too:
 // otherwise the next Save would put the old engine back.
 var SAVED_ENGINE = (el('STT_PROVIDER') || {}).value;
@@ -4149,11 +4155,13 @@ var KEYS_HERE = null;
 function learnTheKeyboard() {
   try { navigator.keyboard.getLayoutMap().then(function (map) { KEYS_HERE = map; }, function () {}); } catch (e) {}
 }
+// A sign or a letter that every system finds by itself, whichever keyboard is in use.
+var FOUND_AS_IT_IS = /^(?:[!-~\u00a1-\u00ff]|\p{Script=Latin})$/u;
 // The key at a place of the keyboard: what it types here when that is known and Latin, else its American name.
 function codeToPhysicalKey(code) {
   if (!code) return '';
   var here = KEYS_HERE && KEYS_HERE.get(code);
-  if (/^(?:[!-\u00ff]|\p{Script=Latin})$/u.test(here || '')) return here;
+  if (FOUND_AS_IT_IS.test(here || '')) return here;
   if (CODE_TO_APP_KEY[code]) return CODE_TO_APP_KEY[code];
   if (/^Key([A-Z])$/.test(code)) return code.slice(3).toLowerCase();
   if (/^Digit([0-9])$/.test(code)) return code.slice(5);
@@ -4168,7 +4176,6 @@ function browserKeyToAppKey(key, code, evt) {
   if (k === 'alt') return 'alt';
   if (k === 'meta' || k === 'os') return 'cmd';
   if (k === ' ' || k === '\u00a0' || code === 'Space') return 'space';
-  if (k === '`' || code === 'Backquote') return 'grave';
   if (k === 'escape') return 'esc';
   if (k === 'arrowup') return 'up';
   if (k === 'arrowdown') return 'down';
@@ -4184,13 +4191,13 @@ function browserKeyToAppKey(key, code, evt) {
     return /^Key/.test(code) ? control : codeToPhysicalKey(code) || control;
   }
   // Odicto finds a key by what it types alone. Shift and Option change that (Shift+1 is '!', Option+Q is 'œ'),
-  // but a letter stays the letter, wherever this keyboard has it.
+  // but a letter (all but º and ª have a capital) stays the letter, wherever this keyboard has it.
   var alt = !!(evt && evt.altKey);
-  var letter = /^[a-z]$/.test(k) || (!alt && /^\p{Script=Latin}$/u.test(k));
-  var changed = alt || !!(evt && evt.shiftKey) || k === 'dead' || raw.charCodeAt(0) > 126;
-  // Without Option, the key types an accent when it is alone too, and no system finds it by that.
-  if (k === 'dead' && !alt && !/^(Key|Digit)/.test(code)) return k;
+  var letter = /^[a-z]$/.test(k) || (!alt && /^\p{Script=Latin}$/u.test(k) && k !== k.toUpperCase());
+  var changed = alt || !!(evt && evt.shiftKey) || k === 'dead' || (raw.length === 1 && !FOUND_AS_IT_IS.test(raw));
   var physical = codeToPhysicalKey(code);
+  // Without Option, the key types an accent when it is alone too. Of these, the browser names only ` as every system does.
+  if (k === 'dead' && !alt && !/^(Key|Digit)/.test(code) && physical !== '`') return k;
   var found = changed && !letter ? physical || k : k || physical;
   // The names Odicto binds. A chord is split at "+", so the + key has a name of its own.
   var names = { '+': 'plus', '`': 'grave', scrolllock: 'scroll_lock', numlock: 'num_lock', printscreen: 'print_screen', contextmenu: 'menu' };
@@ -7082,7 +7089,6 @@ function loadAudioDevices() {
     }
     sel.value = current;
     refreshCustomSelect(sel);
-    rebaseIfClean();
     if (!status) return;
     while (status.firstChild) status.removeChild(status.firstChild);
     var active = reply.active_device || '';

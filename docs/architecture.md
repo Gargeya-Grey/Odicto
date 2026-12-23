@@ -318,7 +318,8 @@ The Home hero and the Appearance preview draw the leaf with one painter (the `le
 | Module | Responsibility | Public API other modules call |
 |---|---|---|
 | `app/main.py` | Process entry, orchestration, `DictationApp` state machine, hotkey handlers, pipeline, the speech engine switch | `DictationApp` (`speech_engines`, `use_speech_engine` for the tray), `acquire/release_single_instance_lock`, `ensure_can_bind_hotkeys` |
-| `app/config.py` | `.env` loading, `ENV_DEFAULTS`, cascade resolvers, validation, hotkey parsing, prompt resolution | `Config`, `ENV_DEFAULTS`, `parse_hold_hotkey`, `validate_hotkey_pair`, `config_warnings`, `prompt_live_path` |
+| `app/config.py` | `ENV_DEFAULTS`, cascade resolvers, the readers that make every saved line usable, hotkey parsing, which AI prompt counts | `Config`, `ENV_DEFAULTS`, `read_number`, `ai_prompt`, `parse_hold_hotkey`, `validate_hotkey_pair`, `config_warnings`, `prompt_live_path` |
+| `app/settings_file.py` | The text of `.env`: how it is read (python-dotenv's grammar, any encoding) and how a line of it is written. Odicto, Setup, the tray and Subtitles all use it, so a line means the same to each, and a change of one setting leaves the others as they are | `load`, `read_text`, `values`, `settings`, `with_value`, `with_marks`, `marked`, `unreadable_lines` |
 | `app/shortcuts.py` | Every rule about which keys Odicto takes as a shortcut: the key table per system, the refusal sentences, and what the app binds in place of a refused one. No Qt, no platform import; Setup and the start both read it | `refusals`, `usable`, `chosen`, `label`, `KEYS`, `FIELDS`, `NAMES` |
 | `app/indicator.py` | PySide6 always-on-top, click-through HUD widget. Owns what the painter does not: state and stem, clock and 60 fps ticks, label width spring, voice envelope, F7 caption text, window. Also the tray icon and its menu: recent dictations, speech engine, log, Install update (managed install with a release waiting), Setup, Quit | `DictationIndicator`, `GuiState`, `status_label` |
 | `app/hud_leaf.py` | The leaf HUD painter. Pure: no widget, no timer, no config. Entry and exit timelines, voice envelope, geometry, shadow, body, voice, label, AI mark, caption card | `LeafPainter`, `LeafFrame`, `HudStyle`, `VoiceEnvelope`, `Stem`, `STEM_FOR_ORB`, `label_font`, `label_width`, `enter_opening`, `leave_opening` |
@@ -406,13 +407,17 @@ graph LR
     main --> recorder
     main --> refiner
     main --> setup_web
+    main --> shortcuts
     main --> transcriber
     main --> typer
     odicto --> config
     odicto --> platforms
     odicto --> setup_web
     config --> paths
+    config --> settings_file
+    config --> shortcuts
     config --> theme
+    shortcuts --> config
     transcriber --> config
     refiner --> config
     refiner --> openrouter_catalog
@@ -435,6 +440,8 @@ graph LR
     setup_web --> platforms
     setup_web --> recorder
     setup_web --> refiner
+    setup_web --> settings_file
+    setup_web --> shortcuts
     setup_web --> speech_engines
     setup_web --> theme
     setup_web --> transcriber
@@ -451,6 +458,7 @@ graph LR
     speech_engines --> config
     speech_engines --> local_models
     speech_engines --> paths
+    speech_engines --> settings_file
     speech_engines --> subtitles
     speech_engines --> transcriber
     model_jobs --> local_models

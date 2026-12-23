@@ -109,7 +109,9 @@ GATE = {
     # Cohere for dictation, the Speech page, the tray's engine switch and the settings lock: 2758.
     # Plus 339 portable checks for v1.15.0 (357 new, 18 of replaced behaviour gone): the icons, the start at sign-in, the
     # way back after a crash, updates from Setup and the tray, the shortcut rules, Save and Home: 3097.
-    "floor": 3097,
+    # Plus 31 for its second review: the settings file (18), a damaged or failing release and the random walk of
+    # updates, starts and repairs (10), the key left of 1, late lists and a stop with Admin mode on: 3128.
+    "floor": 3128,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

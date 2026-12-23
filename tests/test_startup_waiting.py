@@ -1101,8 +1101,8 @@ class TestModelDownloadPending(unittest.TestCase):
 
 class TestNothingImportedForTheCheck(unittest.TestCase):
     def test_the_pending_helpers_do_not_import_faster_whisper_or_the_hub(self):
-        program = ("import sys, dotenv; dotenv.load_dotenv = lambda *a, **k: False\n"
-                   f"sys.path.insert(0, {str(APP_DIR)!r})\n"
+        program = (f"import sys; sys.path.insert(0, {str(APP_DIR)!r})\n"
+                   "import settings_file; settings_file.load = lambda path: None\n"
                    "import transcriber\n"
                    "assert transcriber.model_download_pending() is False\n"
                    "assert transcriber._model_files_missing('tiny.en') is False\n"

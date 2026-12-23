@@ -166,24 +166,26 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # address of Setup, and the VERSION badge. Before rebasing, the released v1.14.0 tree reproduced every old golden. Every
 # state changed by the same 643 lines and nothing else, msg_err also by its role, alert, and history_and_custom also by
 # an effort that no service knows, which the page no longer shows.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'e1bab0eaa38275fea7f78746680cea1591fd47a72971512c7a6b92340d532d18',
- 'admin_unavailable': '433d18ad0277885659417da2ad841eda86b31e98ce8eed910e90c38f4ea98339',
- 'fresh_empty_env': '98f7e004cdd776936e42b314c7276775ca1c6e43d7bdc853e0b2188ad025348d',
- 'history_and_custom': 'b3148ba7f82ac582548954a87c8ffdbda9522606c9a789df3deb3000c653ac28',
- 'hotkey_short': '8e77f9350103eb4a8623fea564be3b081eb2d37ecb16af166a8aa76ea5e08c9e',
- 'msg_err': 'ff190aae026840e332a37175f11c248b57486ed9506eb4e43959deab8657408c',
- 'msg_neutral': '3178c5f47ab2dc15459bda17500da8b43d9c0a5f30494e1fb3ae7816a30cd82f',
- 'msg_ok': 'bc4e2229c4021c269180d2e2afdb989ce4b594bad400d8688b5db6fd6557ea77',
- 'polish_enabled': '50c0682c1f7c2676932ca100b53781b5f7aac7a5df6b51ed29c4f91d9bba7a15',
- 'prompt_from_file': 'f9df038973c22d7fc898843a1b3e794d2e64fad558d0ac8de3382197c64679b5',
- 'prompt_from_inline_env': '41fe115ad46db39591db2023641213349780fd165ad1da56b9050e5d4cad65cc',
- 'provider_gemini': '7c13a033fc23c7bc1707845c62c57d171bee73479481f4b86cf3b3a69048f4f8',
- 'provider_groq': '8a8d114494f229a06a75ae36e4afac5beddc695649152f441369210e2394df06',
- 'provider_meta': 'd6b76fe982df870a3ec83b384927a04f1b1b05ddf462271976061d46ba0f6764',
- 'provider_none': '98f7e004cdd776936e42b314c7276775ca1c6e43d7bdc853e0b2188ad025348d',
- 'provider_ollama': 'b634ed8f027986bec18ad1483cee14e3a2f4cb3bc5114b13760e97dbfa108cce',
- 'provider_openrouter': 'f96276eb355f789b87e9746fd00beeb915e879778d2bc56cd3984f86f171596a',
- 'stt_gemini': '4b5faa50b00282ca4f6d4071652007f78695924f6d2c07cad3ae0f5adaa83de6'}
+# 2026-12-22, second review (v1.15.0): the recorder stores the key left of 1 of this keyboard, and what a late list puts in
+# a field is no edit. Every state changed by the same 46 script lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '9f440259366993f74bff2a89841314f984c87f193c4e0fe80944cf4fd784ea7b',
+ 'admin_unavailable': '574b787ab73354fa687b0665ee794ce99a2616abf35a84a4451dc1d3572d26a1',
+ 'fresh_empty_env': '78d43bb4e5c32f9315ca489ebb2e9d07271c62f719b760390b8d651df4d0a5c4',
+ 'history_and_custom': 'e24b34ca8f1c8a7f216c5b6064e803378897030e1f304b4f193a7f65522dcc34',
+ 'hotkey_short': '7f0a216aac7a9136e82f9fb763ab08661e9a514a81ca177c1c659b02dcf8a7ef',
+ 'msg_err': 'bc049c016442e96105b44a644b379e73c41365413d261860ca8e1fc06e3f2ab0',
+ 'msg_neutral': '75771569cdbec089750d71d67261e70b26352a28fbe8166c484ae4faff8589bd',
+ 'msg_ok': '890401cbb5c5d0379db2caf62d9af2ef29409b39e56c339768e0fa651d509b97',
+ 'polish_enabled': 'ac6ca157c0867971d9582748b82a7aac9e98cfee5fc13b994e76a51e85dadb2b',
+ 'prompt_from_file': 'eaafcd374d68fc55ad6e0297a66a126e11988b8bb944ebda1d1de9b1aeb8b469',
+ 'prompt_from_inline_env': '4a1812262c0cc7be4ec9ac2931784ad9f0e17c0ff907757a3f9a0ab8348e605b',
+ 'provider_gemini': 'd538b1030622175c8938271805085835a81d281eef663cff1006886b8f88f467',
+ 'provider_groq': 'c91641ffd0fe43fa75e0702a5dc3c66da7b27144fbe3bc785b80a0cb88bcad0b',
+ 'provider_meta': '71098e22385c90755175fa51ea50c2c6ba660521f7e3bc020ba1961ff598b652',
+ 'provider_none': '78d43bb4e5c32f9315ca489ebb2e9d07271c62f719b760390b8d651df4d0a5c4',
+ 'provider_ollama': '72d1997a29f67bb82cbe48bba85b3ed47b80d65ffff6acef8dd0f5e867d1afc3',
+ 'provider_openrouter': '167b2c0fd3b0295537d5055efdbc2afd6755078eb7bd992518c959c8f2a36043',
+ 'stt_gemini': '3ea28d1ede1642e4e58fd66c5b4222b9255b35e5e31c10c08137a4efacf3c534'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
@@ -238,11 +240,7 @@ _PAGE_STATES = {
         "env": {"STT_PROVIDER": "gemini", "GEMINI_TRANSCRIBE_MODE": "verbatim", "LLM_PROVIDER": "none"}
     },
     "prompt_from_file": {"env": {"LLM_PROVIDER": "none"}, "prompt_txt": "PROMPT-FROM-FILE-MARKER"},
-    "prompt_from_inline_env": {
-        "env": {"LLM_PROVIDER": "none"},
-        "system_prompt": "INLINE-PROMPT-MARKER",
-        "present": ("SYSTEM_PROMPT",),
-    },
+    "prompt_from_inline_env": {"env": {"LLM_PROVIDER": "none", "SYSTEM_PROMPT": "INLINE-PROMPT-MARKER"}},
     "msg_ok": {"env": {"LLM_PROVIDER": "none"}, "message": "Saved.", "message_kind": "ok"},
     "msg_err": {"env": {"LLM_PROVIDER": "none"}, "message": "Could not write.", "message_kind": "err"},
     "msg_neutral": {"env": {"LLM_PROVIDER": "none"}, "message": "Hello there", "message_kind": "neutral"},
@@ -299,11 +297,6 @@ def _render_page_in(state: dict, tmp: str) -> str:
         stack.enter_context(mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": ""}))
         stack.enter_context(mock.patch.object(config, "_prompt_dir", lambda: prompt_dir))
         stack.enter_context(mock.patch.object(setup_web, "ENV_PATH", env_path))
-        stack.enter_context(
-            mock.patch.object(config, "_PRESENT_AT_IMPORT", frozenset(state.get("present", ())))
-        )
-        stack.enter_context(mock.patch.object(config.Config, "SYSTEM_PROMPT", state.get("system_prompt", "")))
-        stack.enter_context(mock.patch.object(config.Config, "SYSTEM_PROMPT_FILE", ""))
         # The VERSION file and the Windows admin marker differ per checkout and machine.
         stack.enter_context(mock.patch.object(setup_web, "app_version", lambda: "9.9.9"))
         admin = state.get("admin", (True, False))
@@ -539,13 +532,7 @@ class TestTokenSubstitutionIsSinglePass(unittest.TestCase):
 
     def test_prompt_containing_a_token_name_survives(self) -> None:
         literal = "__MODEL_DEFAULTS_JSON__"
-        page = _render_page(
-            {
-                "env": {"LLM_PROVIDER": "none"},
-                "system_prompt": "keep %s literal" % literal,
-                "present": ("SYSTEM_PROMPT",),
-            }
-        )
+        page = _render_page({"env": {"LLM_PROVIDER": "none", "SYSTEM_PROMPT": "keep %s literal" % literal}})
         self.assertIn("keep %s literal" % literal, page)
 
     def test_status_message_containing_a_token_name_survives(self) -> None:

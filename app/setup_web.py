@@ -38,6 +38,7 @@ from urllib.parse import parse_qs, quote, unquote
 import shortcuts
 import managed_autostart
 import managed_updates
+import settings_file
 import spoken_languages
 from state_lock import StateLease
 from theme import DEFAULT_THEME, PRESETS as THEME_PRESETS, hud_palette, page_theme, parse_theme, theme_hue_k
@@ -48,24 +49,22 @@ from config import (
     DEFAULT_SYSTEM_PROMPT,
     ENV_DEFAULTS,
     HUD_CHOICES,
+    LOWEST_NUMBER,
     SETUP_SCHEMES,
     Config,
     PROMPT_LIVE_NAME,
     ai_key_setting,
     ai_off_sentence,
+    ai_prompt,
     is_standard_prompt,
     normalize_llm_provider,
     normalize_stt_provider,
     normalize_transcribe_mode,
     parse_bool,
     prompt_live_path,
+    read_number,
     setup_port,
 )
-
-try:
-    from dotenv import dotenv_values
-except Exception:  # pragma: no cover
-    dotenv_values = None
 
 ENV_PATH = os.path.join(str(DATA_ROOT), ".env")
 ENV_EXAMPLE_PATH = os.path.join(str(ROOT), ".env.example")
@@ -341,50 +340,17 @@ def _replace_env(text: str, newline: str | None = None) -> None:
         raise
 
 
-def read_env() -> dict:
-    """Read current .env values; masks secret values for display."""
-    if dotenv_values is None:
-        return {}
-    values = dotenv_values(ENV_PATH) or {}
-    out = {}
-    for k, v in values.items():
-        if _mask_key(k) and v:
-            out[k] = _MASKED
-        else:
-            out[k] = v
-    return out
-
-
 def read_env_raw() -> dict:
-    """Read current .env values unmasked (used only for provider testing)."""
-    if dotenv_values is None:
-        return {}
-    return dotenv_values(ENV_PATH) or {}
+    """The saved settings as Odicto uses them, with the keys in them."""
+    return settings_file.values(settings_file.read_text(ENV_PATH))
 
 
-def _format_env_assignment(key: str, value: str) -> str:
-    """Write a .env assignment. Multiline SYSTEM_PROMPT is double-quoted with \\n."""
-    if key in ("SYSTEM_PROMPT", "GEMINI_TRANSCRIBE_VOCABULARY"):
-        escaped = (
-            value.replace("\\", "\\\\")
-            .replace('"', '\\"')
-            .replace("\r\n", "\n")
-            .replace("\n", "\\n")
-        )
-        return f'{key}="{escaped}"'
-    return f"{key}={value}"
+def read_env() -> dict:
+    """The saved settings for the page: a mask stands for each key."""
+    return {name: _MASKED if value and _mask_key(name) else value for name, value in read_env_raw().items()}
 
 
-def _parse_env_text(text: str) -> dict:
-    """Parse raw .env text into a key→value dict (preserves unedited keys)."""
-    result = {}
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        result[key.strip()] = value.strip()
-    return result
+_parse_env_text = settings_file.values  # the name that tests/test_units.py knows
 
 
 def _valid_scheme(value):
@@ -402,22 +368,18 @@ def _template_lines() -> list:
     return [f"{k}=" for k in sorted(EDITABLE_KEYS)]
 
 
+def _slot(line: str) -> str:
+    """The setting that this line of .env.example holds, "" for a comment and a blank line."""
+    return "" if line.lstrip().startswith("#") else line.partition("=")[0].strip()
+
+
 @_one_env_writer()
 def merge_env(updates: dict) -> None:
-    """Rewrite .env anchored on .env.example so slots stay categorized.
+    """Change the settings in ``updates`` and lay the file out as ``.env.example`` is.
 
-    Every EDITABLE_KEYS entry has a positioned line in .env.example (now mostly
-    empty ``KEY=`` slots). A save fills those slots in place instead of
-    appending at the end — an old .env migrates into the canonical layout on
-    the next save, with unknown keys appended under a marker section. A setting
-    that ``updates`` does not name stays as the app uses it.
+    Every other setting keeps its own text and its meaning for Odicto. One that ``.env.example`` does not have goes
+    under a marker at the end, and after them the lines that Odicto cannot read.
     """
-    # Stored values before this save (raw, unmasked — but never written).
-    stored: dict[str, str] = {}
-    if os.path.exists(ENV_PATH):
-        with open(ENV_PATH, "r", encoding="utf-8") as f:
-            stored = _parse_env_text(f.read())
-
     cleaned: dict[str, str] = {}
     for key, value in updates.items():
         if key not in EDITABLE_KEYS:
@@ -441,88 +403,66 @@ def merge_env(updates: dict) -> None:
             continue
         cleaned[key] = _clean_submitted_value(key, value)
 
+    text = settings_file.with_marks(settings_file.read_text(ENV_PATH))
+    saved = settings_file.values(text)
     # The page has no button for these, so a value that cannot work gives way to the key in its place.
-    in_use = _shortcuts_in_use({**read_env(), **cleaned})[1]
-    stored.update((name, in_use[name]) for name in shortcuts.FIXED if name in stored and in_use[name])
+    in_use = _shortcuts_in_use({**saved, **cleaned})[1]
+    repaired = {name: in_use[name] for name in shortcuts.FIXED
+                if name in saved and in_use[name] not in ("", saved[name].strip().lower())}
+    for name, value in {**repaired, **cleaned}.items():
+        text = settings_file.with_value(text, name, value)
 
-    template = _template_lines()
-    # Keys the template already positions.
-    template_keys: set = set()
-    for line in template:
-        stripped = line.strip()
-        if stripped and not stripped.startswith("#") and "=" in stripped:
-            template_keys.add(stripped.split("=", 1)[0].strip())
+    template = [(line, _slot(line)) for line in _template_lines()]
+    slots = {slot for _, slot in template}
+    lines = settings_file.settings(text)
+    unreadable = settings_file.marked(text)
 
-    out: list[str] = []
-    seen: set = set()
-    for line in template:
-        stripped = line.strip()
-        if stripped and not stripped.startswith("#") and "=" in stripped:
-            key = stripped.split("=", 1)[0].strip()
-            if key in cleaned:
-                val = cleaned[key]
-                if val or key in _EMPTY_SETTINGS:
-                    out.append(_format_env_assignment(key, val))
-                else:
-                    # Intentional clear (user blanked the field): restore the pristine slot.
-                    out.append(line)
-                seen.add(key)
-            elif key in stored and ((stored[key] or "").strip() or key in _EMPTY_SETTINGS):
-                # Unsubmitted this round (sentinel or hidden field): preserve.
-                out.append(f"{key}={stored[key].strip()}")
-                seen.add(key)
-            elif (stored.get(_FOR_EVERY_SERVICE.get(key, "")) or "").strip():
-                # The template's value would win over the saved one.
-                out.append(f"{key}=")
-                seen.add(key)
-            else:
-                out.append(line)
-                seen.add(key)
-        else:
-            out.append(line)
+    def says(name: str) -> bool:
+        """A blank line is no line for Odicto, except where blank is a choice."""
+        return name in lines and bool(lines[name].value.strip() or name in _EMPTY_SETTINGS)
 
-    # Unknown/legacy keys from the old file, after the template.
-    unknown = [(k, v) for k, v in stored.items() if k not in template_keys]
-    if unknown:
-        # Avoid duplicating the marker if it already exists in the template.
-        if not any("kept from your previous" in l for l in out):
-            out.append("")
-            out.append("# --- kept from your previous .env ---")
-        for k, v in sorted(unknown):
-            out.append(_format_env_assignment(k, v))
+    def laid_out() -> str:
+        new = []
+        for line, slot in template:
+            if says(slot):
+                line = lines[slot].text
+            elif slot not in cleaned and says(_FOR_EVERY_SERVICE.get(slot, "")):
+                line = f"{slot}="  # the template's value would win over the saved one
+            new.append(line)
+        rest = [setting.text for name, setting in lines.items() if name not in slots]
+        if rest or unreadable:
+            new += ["", "# --- kept from your previous .env ---", *rest]
+        if unreadable:
+            new += ["# Odicto cannot read the lines after a #? here. Is a quote missing?", *unreadable]
+        return "\n".join(new).rstrip() + "\n"
 
-    # Keys submitted this round whose line never existed in the template (defensive).
-    for key in sorted(cleaned):
-        if key not in seen and (cleaned[key] or key in _EMPTY_SETTINGS):
-            out.append(_format_env_assignment(key, cleaned[key]))
-
-    _replace_env("\n".join(out).rstrip() + "\n")
+    # A line can take a value from a line above it, and here the order changes. Setup has loaded the file into its own
+    # environment, which a start does not have, so those names count as missing.
+    outside = {name: value for name, value in os.environ.items() if name not in lines}
+    meant = settings_file.values(text, outside)
+    as_value: set[str] = set()
+    while True:
+        new = laid_out()
+        read = settings_file.values(new, outside)
+        changed = {name for name in lines if (says(name) or name not in slots) and read[name] != meant[name]} - as_value
+        if not changed:
+            break
+        as_value |= changed
+        for name in changed:
+            lines[name] = settings_file.Setting(meant[name], settings_file.assignment(name, meant[name]))
+    _replace_env(new)
 
 
 @_one_env_writer()
 def set_env_key(key: str, value: str) -> None:
-    """Change one assignment in ``.env`` and nothing else.
+    """Change one setting in ``.env`` and nothing else.
 
     Every other line (values, comments, order, unknown keys) is kept byte for byte, and a missing file becomes a
     file of this one line. Unlike ``merge_env`` it does not re-lay the file out, so remembering a page choice can
     never rewrite a saved key or a prompt setting. Written atomically, owner-only.
     """
-    pattern = re.compile(r"^\s*(?:export\s+)?%s\s*=" % re.escape(key))
-    lines = []
-    if os.path.exists(ENV_PATH):
-        with open(ENV_PATH, "r", encoding="utf-8", newline="") as f:
-            lines = f.read().splitlines(keepends=True)
-    replaced = False
-    for i, line in enumerate(lines):
-        if pattern.match(line):
-            ending = line[len(line.rstrip("\r\n")):] or "\n"
-            lines[i] = f"{key}={value}{ending}"
-            replaced = True
-    if not replaced:
-        if lines and not lines[-1].endswith(("\n", "\r")):
-            lines[-1] += "\n"
-        lines.append(f"{key}={value}\n")
-    _replace_env("".join(lines), newline="")
+    text = settings_file.read_text(ENV_PATH, keep_line_ends=True)
+    _replace_env(settings_file.with_value(text, key, value), newline="")
 
 
 @contextlib.contextmanager
@@ -548,10 +488,13 @@ def _old_prompt_comes_back_on_failure():
 
 
 def _save_settings(updates: dict) -> None:
-    """Write what the page sent. The AI prompt goes to ``prompt.txt``, the only live prompt, and never to ``.env``."""
+    """Write what the page sent. The AI prompt goes to ``prompt.txt``, also one that an old ``.env`` still holds."""
     if "SYSTEM_PROMPT" not in updates:
-        merge_env(updates)
-        return
+        prompt, source = ai_prompt(read_env_raw())
+        if not source.startswith(".env"):
+            merge_env(updates)
+            return
+        updates = {**updates, "SYSTEM_PROMPT": prompt}
     prompt = updates["SYSTEM_PROMPT"].strip()
     own = prompt and not is_standard_prompt(prompt)
     with _old_prompt_comes_back_on_failure():
@@ -920,8 +863,16 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         return value if value else ENV_DEFAULTS[key]
 
     def env_true(key: str) -> bool:
-        """A boolean key read the way the app reads it (true, 1 or yes)."""
+        """A boolean key read the way the app reads it."""
         return parse_bool(env_or(key))
+
+    def number_shown(key: str) -> str:
+        return str(read_number(key, env_or(key), int, LOWEST_NUMBER[key])[0])
+
+    def word_shown(key: str, for_every_service: str = "") -> str:
+        """The saved word when Odicto knows it, else blank: the first row of each list is the default."""
+        word = (env_raw(key) or for_every_service).lower()
+        return word if word in AI_CHOICES[key] else ""
 
     def env_raw(key: str) -> str:
         """Explicitly configured value only — no default substitution.
@@ -972,7 +923,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     gemini_model_raw = env_raw("GEMINI_MODEL")
     # One line for every AI service, from an older file or by hand. It counts where a service has no line of its own.
     legacy_model = env_raw("LLM_MODEL")
-    legacy_reasoning = env_raw("LLM_REASONING_EFFORT")
+    legacy_reasoning = word_shown("LLM_REASONING_EFFORT")
     # Shorthands for the env-derived model slots + history helpers.
     def _history_tokens(raw: str) -> list:
         seen: set = set()
@@ -1014,12 +965,6 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     gemini_model_seed = gemini_model_raw or legacy_model
     ollama_model_seed = ollama_model or legacy_model
     groq_model_seed = env_raw("GROQ_MODEL") or legacy_model or ENV_DEFAULTS["GROQ_MODEL"]
-
-    def word_shown(key: str, for_every_service: str = "") -> str:
-        """The saved word when Odicto knows it, else blank: the first row of each list is the default."""
-        word = (env_raw(key) or for_every_service).lower()
-        return word if word in AI_CHOICES[key] else ""
-
     meta_reasoning_seed = word_shown("META_REASONING_EFFORT", legacy_reasoning)
     gemini_thinking_seed = word_shown("GEMINI_THINKING_LEVEL", legacy_reasoning)
     or_reasoning_seed = word_shown("OPENROUTER_REASONING_EFFORT", legacy_reasoning)
@@ -1042,8 +987,6 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
             "ollama": OLLAMA_CATALOG,
         }
     )
-    llm_max_tokens = env_or("LLM_MAX_TOKENS")
-    llm_num_ctx = env_or("LLM_NUM_CTX")
     whisper = env_or("WHISPER_MODEL_SIZE")
     whisper_device = env_or("WHISPER_DEVICE")
     stt_provider = normalize_stt_provider(env_or("STT_PROVIDER"))
@@ -1055,8 +998,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     hotkey = shortcut_shown("HOTKEY")
     ai_hotkey = shortcut_shown("AI_HOTKEY")
     hotkey_toggle_on = env_true("HOTKEY_TOGGLE")
-    system_prompt = Config.effective_system_prompt()
-    prompt_source = Config.prompt_source_label()
+    system_prompt, prompt_source = ai_prompt(current)
 
     # Server-rendered status (after Save / Reset). The Test button uses inline
     # JS instead, so its status is not rendered here.
@@ -1106,8 +1048,8 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__OLLAMA_MODEL_SEED__": html.escape(ollama_model_seed),
         "__OLLAMA_HISTORY_CSV__": html.escape(','.join(ollama_hist)),
         "__OLLAMA_BASE__": html.escape(ollama_base),
-        "__LLM_NUM_CTX__": html.escape(llm_num_ctx),
-        "__LLM_MAX_TOKENS__": html.escape(llm_max_tokens),
+        "__LLM_NUM_CTX__": number_shown("LLM_NUM_CTX"),
+        "__LLM_MAX_TOKENS__": number_shown("LLM_MAX_TOKENS"),
         "__PROMPT_SOURCE__": html.escape(prompt_source),
         # Your own prompt: the private prompt.txt, or one the settings file points at. Anything else is the built-in one.
         "__PROMPT_OWN__": "true" if prompt_source == "prompt.txt" or prompt_source.startswith(".env") else "false",
@@ -2465,22 +2407,22 @@ class _Handler(BaseHTTPRequestHandler):
             guidance = form["POLISH_PROMPT"][0].replace("\r\n", "\n").strip()
             updates["POLISH_PROMPT_ENCODED"] = quote(guidance, safe="")
 
-        for name, lowest, needs in (("LLM_MAX_TOKENS", 0, "zero or a positive whole number for the longest answer"),
-                                    ("LLM_NUM_CTX", 256, "a whole number of 256 or more for the context window")):
+        for name, needs in (("LLM_MAX_TOKENS", "zero or a positive whole number for the longest answer"),
+                            ("LLM_NUM_CTX", f"a whole number of {LOWEST_NUMBER['LLM_NUM_CTX']} or more for the context window")):
             number = updates.get(name, "").strip()
-            if number and not (re.fullmatch(r"[0-9]{1,9}", number) and int(number) >= lowest):
+            if number and not (re.fullmatch(r"[0-9]{1,9}", number) and int(number) >= LOWEST_NUMBER[name]):
                 self._send_save(False, f"Nothing was saved. Enter {needs}.")
                 return
 
-        refused = _refused_shortcuts(updates)
-        if refused:
-            self._send_save(False, "Nothing was saved. See the reason under the shortcut.", shortcuts_=refused)
-            return
-
         try:
-            _save_settings(updates)
+            refused = _refused_shortcuts(updates)
+            if not refused:
+                _save_settings(updates)
         except OSError as e:
             self._send_save(False, f"Not saved ({e.strerror or e}). Try again.")
+            return
+        if refused:
+            self._send_save(False, "Nothing was saved. See the reason under the shortcut.", shortcuts_=refused)
             return
         # The settings are in the file now. Whatever fails below, the answer has to say so.
         ai_off, kind = "", "err"

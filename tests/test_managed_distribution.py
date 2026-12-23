@@ -3,8 +3,10 @@ from __future__ import annotations
 
 import hashlib
 import builtins
+import contextlib
 import importlib.util
 import io
+import itertools
 import json
 import os
 from pathlib import Path
@@ -663,6 +665,25 @@ print('NATIVE DEPENDENCY PASS')
         self.manager.installer = broken
         self.assertEqual(self.manager.update()["version"], "v1.3.0")
 
+    def test_a_waiting_release_that_was_damaged_is_prepared_again(self):
+        # The installer, `odicto update` and the check after a start ended with an error until a newer version was out.
+        def start():
+            with patch.object(self.manager, "_launch", return_value=0), patch.object(self.manager, "_watch"), \
+                    patch.object(self.manager, "_start_automatic_update", self.manager._auto_stage), \
+                    patch.object(dist, "CHECK_INTERVAL", 0):
+                self.assertEqual(self.manager.run(["start"]), 0)
+
+        self.initial()
+        harms = (shutil.rmtree, lambda folder: (folder / ".odicto-ready.json").write_bytes(b""),
+                 lambda folder: (self.manager.home / "pending.json").write_bytes(b""))
+        for number, (harm, way) in enumerate(
+                itertools.product(harms, (self.manager.update, self.manager.install, start)), start=3):
+            with self.subTest(number):
+                waiting = self.manager.stage(self.add_release(f"v1.{number}.0"))
+                harm(self.manager.release_path(waiting))
+                way()
+                self.assertEqual(self.manager.update(force_check=False)["version"], waiting["version"])
+
     def test_the_background_check_replaces_an_older_waiting_release(self):
         self.initial()
         self.manager.stage(self.add_release("v1.3.0"))
@@ -768,14 +789,17 @@ print('NATIVE DEPENDENCY PASS')
         self.run_install()
         names = ("launcher.py", "bin/odicto", "bin/odicto.ps1", "bin/odicto.cmd")
         sound = {name: (self.manager.home / name).read_bytes() for name in names}
-        for name in names:
-            (self.manager.home / name).write_bytes(b"damaged")
-        said = self.run_install()
-        for name in names:
-            with self.subTest(name):
-                self.assertEqual((self.manager.home / name).read_bytes(), sound[name])
-                self.assertEqual((self.manager.home / (name + ".older")).read_bytes(), b"damaged")
-                self.assertIn(f"{name}.older", said)
+        copies = {".older": b"written by the person", ".older2": b"damaged", ".older3": b"damaged again"}
+        for suffix, found in copies.items():
+            for name in names:
+                (self.manager.home / name).write_bytes(found)
+            said = self.run_install()
+            for name in names:
+                with self.subTest(name + suffix):
+                    self.assertEqual((self.manager.home / name).read_bytes(), sound[name])
+                    self.assertIn(f"It is now {name}{suffix}.\n", said)
+        for name, (suffix, found) in itertools.product(names, copies.items()):  # no copy replaced an earlier one
+            self.assertEqual((self.manager.home / (name + suffix)).read_bytes(), found)
 
     def test_a_repair_keeps_the_other_version_as_the_way_back(self):
         first = self.installed_with_a_part()
@@ -784,6 +808,37 @@ print('NATIVE DEPENDENCY PASS')
         (self.manager.release_path(second) / ".venv/lib/part.py").unlink()
         self.run_install()
         self.assertEqual(self.manager.rollback()["directory"], first["directory"])
+
+    def test_a_damaged_version_is_never_the_way_back(self):
+        # The installer put a newer version over the damaged one first, found the damage then, and the last version
+        # that worked was deleted.
+        first = self.installed_with_a_part()
+        self.add_release("v1.3.0")
+        self.manager.update()
+        self.assertEqual(self.ended(0), (0, True))
+        (self.manager.release_path(self.manager.active()) / ".venv/lib/part.py").unlink()
+        self.add_release("v1.4.0")
+        self.run_install()
+        self.assertEqual(self.manager.active()["version"], "v1.4.0")
+        self.assertEqual(self.ended(1), (1, True))
+        self.assertEqual(self.manager.active()["directory"], first["directory"])
+
+    def test_a_version_from_before_the_file_list_stays_the_way_back(self):
+        # Nobody can tell whether it is damaged, and it ran until now.
+        first = self.installed_with_a_part()
+        (self.manager.release_path(first) / ".odicto-files.json").unlink()
+        self.add_release("v1.3.0")
+        self.run_install()
+        self.assertEqual(self.ended(1), (1, True))
+        self.assertEqual(self.manager.active()["directory"], first["directory"])
+
+    def test_the_installer_looks_at_a_release_that_waited_before_it_uses_it(self):
+        self.installed_with_a_part()
+        waiting = self.manager.stage(self.add_release("v1.3.0"))
+        (self.manager.release_path(waiting) / ".venv/lib/part.py").unlink()
+        self.run_install()
+        self.assertEqual(self.manager.active()["version"], "v1.3.0")
+        self.assertTrue(self.manager.proven(self.manager.active()))
 
     def test_interruption_before_pointer_replace_leaves_previous_version_active(self):
         old = self.initial()
@@ -948,17 +1003,22 @@ print('NATIVE DEPENDENCY PASS')
         self.assertIn("Another copy of Odicto is running", error.getvalue())
 
     def ended(self, code, notice="", command="start"):
-        """`odicto start` or `restart` whose Odicto ends with code, or runs with notice: (code, strict)."""
+        """`odicto start` or `restart` whose Odicto ends with code, or runs with notice: (code, strict).
+        `self.said` keeps what the person read."""
         seen = []
 
         def launch(directory, python, command, *, strict):
             seen.append(strict)
             self.manager.launch_notice = notice
+            if isinstance(code, Exception):
+                raise code
             return code
 
         with patch.object(self.manager, "_launch", side_effect=launch), patch.object(self.manager, "_watch"), \
-                patch.object(dist.sys, "stderr", new_callable=io.StringIO):
-            return self.manager.run([command], automatic_updates=False), seen[0]
+                patch.object(dist.sys, "stderr", new_callable=io.StringIO) as err:
+            result = self.manager.run([command], automatic_updates=False)
+        self.said = err.getvalue()
+        return result, seen[0]
 
     def on_trial(self):
         """v1.3.0 is active over v1.2.0 and has not started yet, as after `odicto update`."""
@@ -978,6 +1038,45 @@ print('NATIVE DEPENDENCY PASS')
         self.assertEqual(self.manager._read_json(self.manager.marker)["blocked_version"], "v1.3.0")
         self.assertEqual(self.ended(1), (1, False))  # the old release has nothing to go back to
         self.assertEqual(self.manager.active()["directory"], old["directory"])
+
+    def test_a_first_start_that_breaks_goes_back_and_one_that_was_held_up_does_not(self):
+        # Only an exit code counted. An error on the way there left a version that could not start for good.
+        old = self.on_trial()
+        for error in (dist.BusyError("Another Odicto operation is running"), dist.RefusedError("Admin mode is off")):
+            with self.subTest(error), self.assertRaises(type(error)):
+                self.ended(error)
+            self.assertEqual(self.manager.active()["version"], "v1.3.0")
+        for error in (dist.DistributionError("Windows did not start Odicto in time"), OSError("no such file"),
+                      AttributeError("windows_admin")):
+            with self.subTest(error):
+                self.assertEqual(self.ended(error), (1, True))
+                self.assertIn(str(error), self.said)
+                self.assertEqual(self.manager.active()["directory"], old["directory"])
+                with self.assertRaises(type(error)):  # the old version has nothing to go back to
+                    self.ended(error)
+            self.manager.update()
+
+    def test_a_first_start_that_cannot_go_back_says_so_and_the_next_one_tries_again(self):
+        old = self.on_trial()
+        with patch.object(self.manager, "rollback", side_effect=OSError("disk full")):
+            self.assertEqual(self.ended(1), (1, True))
+        self.assertIn("could not go back to the previous version: disk full", self.said)
+        with contextlib.ExitStack() as hung:
+            launch = lambda *_, **__: hung.enter_context(dist.file_lock(self.manager.data / "dictation.lock")) or 1
+            with patch.object(self.manager, "_launch", side_effect=launch), \
+                    patch.object(dist.sys, "stderr", new_callable=io.StringIO) as err:
+                self.assertEqual(self.manager.run(["start"], automatic_updates=False), 1)
+            self.assertIn("rollback was deferred", err.getvalue())
+        self.assertEqual(self.ended(1), (1, True))
+        self.assertEqual(self.manager.active()["directory"], old["directory"])
+
+    def test_a_failed_first_start_undoes_only_its_own_release(self):
+        self.on_trial()
+        started = self.manager.active()
+        self.add_release("v1.4.0")
+        self.manager.update()  # another command, right after the start
+        self.assertFalse(self.manager._give_up_trial(started))
+        self.assertEqual(self.manager.active()["version"], "v1.4.0")
 
     def test_a_release_that_started_once_is_never_undone_by_a_start(self):
         for command in ("start", "restart"):
@@ -1014,17 +1113,19 @@ print('NATIVE DEPENDENCY PASS')
     def test_a_repair_leaves_the_question_open_whether_the_version_starts(self):
         first = self.installed_with_a_part()
         self.add_release("v1.3.0")
-        for started, kept in ((False, "v1.2.0"), (True, "v1.3.0")):
-            with self.subTest(started=started):
+        for lost, (started, kept) in itertools.product(
+                (".venv/lib/part.py", ".odicto-ready.json"), ((False, "v1.2.0"), (True, "v1.3.0"))):
+            with self.subTest(lost, started=started):
                 self.manager.update()
                 if started:
                     self.assertEqual(self.ended(0), (0, True))
-                (self.manager.release_path(self.manager.active()) / ".venv/lib/part.py").unlink()
+                (self.manager.release_path(self.manager.active()) / lost).unlink()
                 self.run_install()
                 self.assertEqual(self.manager.active()["version"], "v1.3.0")
                 self.assertEqual(self.ended(1), (1, not started))
                 self.assertEqual(self.manager.active()["version"], kept)
-        self.assertEqual(self.manager.rollback()["directory"], first["directory"])
+            if started:
+                self.assertEqual(self.manager.rollback()["directory"], first["directory"])
 
     def test_failed_new_start_rolls_back_and_does_not_retry_bad_release_automatically(self):
         old = self.initial()

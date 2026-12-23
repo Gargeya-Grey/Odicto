@@ -18,7 +18,7 @@ import indicator  # noqa: E402
 import main  # noqa: E402
 from tests import test_managed_distribution as fixtures  # noqa: E402
 from tests.test_reliability import app_fixture  # noqa: E402
-from tools.distribution import watch  # noqa: E402
+from tools.distribution import managed_admin, watch  # noqa: E402
 
 
 class TestAnEndThatWasAskedFor(unittest.TestCase):
@@ -229,13 +229,44 @@ class TestAStopWins(unittest.TestCase):
         fixture.setUp()
         self.addCleanup(fixture.doCleanups)
         self.manager = fixture.manager
-        fixture.initial()
-
-    def test_only_the_number_of_a_dead_program_starts_it_again(self):
+        self.release = self.manager.release_path(fixture.initial())
         ended = subprocess.Popen([sys.executable, "-c", ""])
         ended.wait()
+        self.crashed = str(ended.pid)
+
+    def normal_stop(self):
+        """`odicto stop`, as the release runs it on this system. It looks at no real process."""
+        if sys.platform == "win32":
+            import platforms.windows as backend
+            enumerator = "_enumerate_odicto_pids"
+        else:
+            import platforms._posix as backend
+            enumerator = "enumerate_odicto_pids"
+        with patch.object(backend, enumerator, return_value=set()), \
+                patch.object(backend.base, "caller_may_stop_parent", return_value=False), \
+                patch.object(backend.base, "lock_file_path", return_value=str(self.manager.data / "dictation.lock")):
+            self.assertEqual(backend.kill_other_odicto_processes(str(self.manager.data / "dictation.pid")), [])
+
+    def admin_stop(self):
+        import windows_admin
+        with patch.object(managed_admin, "_windows_admin", return_value=windows_admin), \
+                patch.object(windows_admin, "_pid_alive", return_value=False), \
+                patch.object(managed_admin, "assert_inactive"):
+            self.assertEqual(managed_admin.stop(self.manager, self.release), 0)
+
+    def test_a_stop_after_a_crash_is_the_last_word(self):
+        # With Admin mode on, a person who stopped Odicto while it waited to come back got it back a minute later.
+        for stop in (self.normal_stop, self.admin_stop):
+            (self.manager.data / "dictation.pid").write_text(self.crashed, encoding="ascii")
+            stop()
+            with self.subTest(stop.__name__), patch.object(self.manager, "_launch", return_value=0) as launch, \
+                    patch.object(self.manager, "_watch"):
+                self.assertEqual(self.manager.run(["start"], automatic_updates=False, after_crash=True), 76)
+                launch.assert_not_called()
+
+    def test_only_the_number_of_a_dead_program_starts_it_again(self):
         number = self.manager.data / "dictation.pid"
-        for text, code, starts in ((str(ended.pid), 0, 1), (None, 76, 0), (str(os.getpid()), 76, 0), ("?", 76, 0)):
+        for text, code, starts in ((self.crashed, 0, 1), (None, 76, 0), (str(os.getpid()), 76, 0), ("?", 76, 0)):
             number.unlink(missing_ok=True)
             if text is not None:
                 number.write_text(text, encoding="ascii")

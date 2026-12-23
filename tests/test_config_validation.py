@@ -23,7 +23,7 @@ def _reload_with(env: dict):
     spec = importlib.util.spec_from_file_location("_config_private_copy", _CONFIG_PATH)
     module = importlib.util.module_from_spec(spec)
     # Skip .env so the developer's real file cannot override the patched values.
-    with mock.patch.dict(os.environ, env), mock.patch("dotenv.load_dotenv", lambda *a, **k: False),             redirect_stdout(io.StringIO()):
+    with mock.patch.dict(os.environ, env), mock.patch("settings_file.load"), redirect_stdout(io.StringIO()):
         spec.loader.exec_module(module)
     return module
 
@@ -150,6 +150,20 @@ class TestEverySavedLineCanBeRead(unittest.TestCase):
                 self.assertEqual(getattr(loaded, name), default)
                 self.assertEqual(len(loaded.CONFIG_WARNINGS), 1)
                 self.assertIn(f"{name}='fastest'", loaded.CONFIG_WARNINGS[0])
+
+    def test_a_yes_or_no_in_any_common_word(self) -> None:
+        for name, standard in self.values({}).items():
+            if not isinstance(standard, bool):
+                continue
+            for words, used in ((("true", "1", "yes", "on", "Y", "T"), True), (("false", "0", "no", "OFF", "n", "f"), False)):
+                for word in words:
+                    with self.subTest(f"{name}={word}"):
+                        loaded = self.loaded({name: word})
+                        self.assertEqual((getattr(loaded, name), loaded.CONFIG_WARNINGS), (used, []))
+            with self.subTest(f"{name}=maybe"):
+                loaded = self.loaded({name: "maybe"})
+                self.assertFalse(getattr(loaded, name))
+                self.assertEqual(loaded.CONFIG_WARNINGS, [f"{name}='maybe' is not true or false; using false"])
 
     def test_a_number_that_odicto_cannot_use_is_named_and_gives_the_nearest_one(self) -> None:
         for name, saved, used in (("SAMPLE_RATE", "44100", 16000), ("SAMPLE_RATE", "8000", 16000),

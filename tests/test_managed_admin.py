@@ -294,8 +294,10 @@ class TestManagedAdmin(unittest.TestCase):
             dist.atomic_json(path, value)
         self.support.start_task.side_effect = task
         with patch.object(self.manager, "_ready", return_value=False), patch.object(dist, "STARTUP_TIMEOUT", 0), patch.object(dist, "CANCEL_TIMEOUT", 0):
-            with self.assertRaises(dist.BusyError):
+            with self.assertRaisesRegex(dist.DistributionError, "did not start Odicto in time") as caught:
                 self.manager.run(["start"], automatic_updates=False)
+        # "Busy" means that another command is on its way: a click then opens nothing (Manager.open).
+        self.assertNotIsInstance(caught.exception, dist.BusyError)
         self.assertTrue((self.manager.home / "launch-intent.json").exists())
         self.assertEqual(self.manager._read_json(self.manager.home / "admin-request.json")["state"], "cancelled")
 
@@ -463,7 +465,7 @@ class TestManagedAdmin(unittest.TestCase):
         self.support.elevated.return_value = True
         with patch.object(self.manager, "admin_enabled", return_value=False):
             with patch.object(dist, "sys", SimpleNamespace(platform="win32", stderr=sys.stderr)):
-                with self.assertRaisesRegex(dist.DistributionError, "normal terminal"):
+                with self.assertRaisesRegex(dist.RefusedError, "normal terminal"):
                     self.manager.run(["start"], automatic_updates=False)
         self.support.start_task.assert_not_called()
 

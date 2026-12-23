@@ -17,7 +17,7 @@ from tests.test_equivalence import _render_page
 def private_config(values):
     spec = importlib.util.spec_from_file_location("_polish_upgrade_config", config.__file__)
     module = importlib.util.module_from_spec(spec)
-    with patch.dict(os.environ, values, clear=True), patch("dotenv.load_dotenv", return_value=False):
+    with patch.dict(os.environ, values, clear=True), patch("settings_file.load"):
         spec.loader.exec_module(module)
     module.load_env_file_keys = lambda: {}
     return module

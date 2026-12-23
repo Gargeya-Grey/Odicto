@@ -18,9 +18,9 @@ class TestPersonalVocabulary(unittest.TestCase):
     def test_setup_exposes_vocabulary_for_all_engines_and_polish_page(self):
         from html.parser import HTMLParser
         from tests.test_equivalence import _render_page
-        from setup_web import _format_env_assignment
+        from settings_file import assignment
         page = _render_page({"env": {"STT_PROVIDER": "groq",
-            "GEMINI_TRANSCRIBE_VOCABULARY": _format_env_assignment(
+            "GEMINI_TRANSCRIBE_VOCABULARY": assignment(
                 "GEMINI_TRANSCRIBE_VOCABULARY", "Odicto\nGargeya").partition("=")[2]}})
         class Controls(HTMLParser):
             def __init__(self):
@@ -43,10 +43,9 @@ class TestPersonalVocabulary(unittest.TestCase):
     def test_setup_saves_multiline_vocabulary_as_one_safe_assignment(self):
         import io
         from dotenv import dotenv_values
-        from setup_web import _format_env_assignment
+        from settings_file import assignment
         text = 'Odicto\nGargeya\nPOLISH_DICTATION=true'
-        assignment = _format_env_assignment("GEMINI_TRANSCRIBE_VOCABULARY", text)
-        values = dotenv_values(stream=io.StringIO(assignment))
+        values = dotenv_values(stream=io.StringIO(assignment("GEMINI_TRANSCRIBE_VOCABULARY", text)))
         self.assertEqual(values, {"GEMINI_TRANSCRIBE_VOCABULARY": text})
 
     def test_gemini_terms_keep_first_hundred(self):

@@ -85,7 +85,8 @@ the installer prints a PowerShell command to open the installed Setup. A Start M
 that runs another copy or a source `Startup\Odicto.lnk` blocks the handoff to Setup. A Start
 Menu link to the checkout named by a complete migration receipt can forward to the managed
 copy. The installer detects those two source shortcuts. Stop any other source copy yourself
-before installing. Some Windows security policies block the unsigned Windows file.
+before installing. Some Windows security policies block the unsigned Windows file. After an update a start
+changes one thing in the Start Menu: an **Odicto** item from before 1.15.0 gets the command `open` in place of `start`.
 
 On macOS the install makes the app `~/Applications/Odicto.app` (`mac_app.py`), and on Linux three
 entries in the applications menu (`linux_menu.py`). Both exist only for the standard home. With another
@@ -181,7 +182,7 @@ installer edits no profile, not even through `uv`.
 | Command | Behavior |
 | --- | --- |
 | `odicto setup` | Open Setup using the active release and stable settings |
-| `odicto install` | What the installers run: update, prove the files of the active release and install it again when one is missing or changed, then write the launchers. A launcher that Odicto did not write is kept as `<name>.older` |
+| `odicto install` | What the installers run: update, prove the files of the active release and install it again when one is missing or changed, then write the launchers. A launcher that Odicto did not write is kept as `<name>.older`, a second one as `<name>.older2` |
 | `odicto open` | What the icon does: start, or open Setup when Odicto already runs or cannot start |
 | `odicto start` | Apply a ready update if possible, invoke the active lifecycle CLI, leave the watcher behind that starts Odicto again after a crash, and check for updates in the background when due |
 | `odicto stop` | Stop through the active lifecycle CLI; never update first |
@@ -205,7 +206,7 @@ installer edits no profile, not even through `uv`.
 Automatic checks run in the background after `start`, at most once every eight hours. A running Odicto
 looks once an hour of wall-clock time whether a check is due, and offers a downloaded release in its tray
 menu as **Install update**. A newer release replaces an older one that still waits; without a connection the
-waiting one is used.
+waiting one is used. A waiting release whose folder is damaged or gone does not count, so the latest one is staged again.
 The update lease serializes staging with manual updates and release retirement.
 An automatic download does not hold the manager lease while it fetches or prepares the release.
 Opening Setup uses the active release and keeps it available offline.
@@ -221,8 +222,10 @@ when that version was rolled back before. It writes `update-result.json`, which 
 `--reopen-setup` opens Setup again on that port without a second browser tab.
 
 A release proves its files: staging writes `.odicto-files.json` with the size and SHA-256 of each file.
-`odicto install` on an installed version checks them and installs the same version again, in a new folder,
-when one is missing or changed, or when the release has no list. Settings and keys stay. A release that runs
+`odicto install` checks them before it updates, so a damaged release never becomes the way back. It installs the
+same version again, in a new folder, when a file is missing or changed, or when the release has no list. A release
+from the manager of 1.14 has none. It stays the way back of a newer one, because nobody can tell whether it is
+damaged. Settings and keys stay. A release that runs
 cannot be replaced: `install` finds that out before it downloads, keeps the newest version when nothing in it
 is known to be damaged, and otherwise says what to close.
 
@@ -313,12 +316,17 @@ a timeout or any other code is `none`.
 - A newer version is on trial until it has started once (`trial` in `active.json`), and its start is
   strict, however long after the activation it comes. A ready owner counts, and so does an
   owner that waits with `mic` or `speech-download`: a microphone that is not plugged in and a model
-  that is still downloading say nothing about the new release. Every other state rolls the update
-  back. That includes `hotkeys`: the old release held those keys a moment ago, so the new one is
-  suspect. The admin launcher passes `"strict": true` in `admin-request.json`, and the admin task
+  that is still downloading say nothing about the new release. Every other end rolls the update
+  back: another state, an exit code, or an error on the way, such as a file that a power cut emptied.
+  That includes `hotkeys`: the old release held those keys a moment ago, so the new one is
+  suspect. A held lock, "Admin mode is off" and another running copy say nothing about the release, so
+  its trial goes on. The admin launcher passes `"strict": true` in `admin-request.json`, and the admin task
   reads it. A request without the field is strict.
 - While Setup or Odicto runs, no release can be switched, so such a start (Setup's own Start button)
-  is not strict. Neither is `restart`. Both end the trial when Odicto then runs; otherwise it goes on.
+  is not strict. Neither is `restart`, nor a start without an older ready release to go back to. These end
+  the trial only when Odicto then is ready or waits with `mic` or `speech-download`.
+- `open`, `start`, `setup` and `restart` give up a release on trial whose Python environment cannot be loaded,
+  and go on with the release before. `stop` never switches.
 - Any other start accepts `mic`, `speech` and `hotkeys` at once, and `speech-download` after 45 seconds
   (`DOWNLOAD_ACCEPT_SECONDS`; the admin launcher gives up at 70 seconds and Setup Save at 90).
   The hand-off is the same as for a ready owner (the `R` byte under `launch-intent.lock`, the

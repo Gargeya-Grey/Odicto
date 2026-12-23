@@ -4,24 +4,31 @@ import re
 import unicodedata
 from urllib.parse import unquote
 from typing import Literal, Tuple
-from dotenv import load_dotenv
 from paths import ROOT, DATA_ROOT
 from theme import PRESETS as THEME_PRESETS, parse_theme
 import gemini_models
+import settings_file
 import spoken_languages
 
 # Load environment variables from .env file (override system env vars so the
 # project's .env takes precedence over Windows user/system environment).
-load_dotenv(DATA_ROOT / ".env", override=True)
+settings_file.load(DATA_ROOT / ".env")
+
+
+_YES = ("true", "1", "yes", "on", "y", "t")
+_NO = ("false", "0", "no", "off", "n", "f")
 
 
 def parse_bool(value: str) -> bool:
-    """How every boolean .env value reads: true, 1 or yes, in any case."""
-    return (value or "").strip().lower() in ("true", "1", "yes")
+    """How every boolean .env value reads, in any case. Another word counts as no."""
+    return (value or "").strip().lower() in _YES
 
 
 def _env_bool(name: str) -> bool:
-    return parse_bool(_default_env(name))
+    raw = _default_env(name)
+    if raw.strip().lower() not in _YES + _NO:
+        _warn_config(f"{name}={raw!r} is not true or false; using false")
+    return parse_bool(raw)
 
 
 # Human-readable notes about bad or out-of-range env values, filled while the
@@ -64,38 +71,37 @@ def clear_notice(code: str) -> None:
     NOTICES[:] = [entry for entry in NOTICES if entry["code"] != code]
 
 
-def _parse_env_number(name: str, kind):
-    """Parse env var ``name`` as ``kind`` (int or float); fall back to the default."""
+def read_number(name: str, raw, kind=int, lo=None, hi=None) -> tuple:
+    """(the number that Odicto uses for this saved text, what is wrong with the text or "")."""
     default = kind(ENV_DEFAULTS[name])
-    raw = _default_env(name)
     try:
         value = kind(str(raw).strip())
-        if kind is float and value in (float("inf"), float("-inf")) or value != value:
+        if value != value or value in (float("inf"), float("-inf")):
             raise ValueError("not finite")
-        return value
     except (ValueError, TypeError):
-        _warn_config(f"{name}={raw!r} is not a valid {kind.__name__}; using default {default!r}")
-        return default
-
-
-def _clamp_env(name: str, value, lo, hi):
+        return default, f"{name}={raw!r} is not a valid {kind.__name__}; using default {default!r}"
     if lo is not None and value < lo:
-        _warn_config(f"{name}={value!r} is below the minimum {lo!r}; using {lo!r}")
-        return lo
+        return lo, f"{name}={value!r} is below the minimum {lo!r}; using {lo!r}"
     if hi is not None and value > hi:
-        _warn_config(f"{name}={value!r} is above the maximum {hi!r}; using {hi!r}")
-        return hi
+        return hi, f"{name}={value!r} is above the maximum {hi!r}; using {hi!r}"
+    return value, ""
+
+
+def _env_number(name: str, kind, lo, hi):
+    value, problem = read_number(name, _default_env(name), kind, lo, hi)
+    if problem:
+        _warn_config(problem)
     return value
 
 
 def _env_int(name: str, lo=None, hi=None) -> int:
     """Int env value; bad values warn and use the default, out-of-range values clamp."""
-    return _clamp_env(name, _parse_env_number(name, int), lo, hi)
+    return _env_number(name, int, lo, hi)
 
 
 def _env_float(name: str, lo=None, hi=None) -> float:
     """Float env value; bad values warn and use the default, out-of-range values clamp."""
-    return _clamp_env(name, _parse_env_number(name, float), lo, hi)
+    return _env_number(name, float, lo, hi)
 
 
 def setup_port(without_a_line: int | None = None) -> int:
@@ -114,6 +120,10 @@ HUD_CHOICES: dict[str, tuple] = {
     "HUD_SHAPE": ("leaf", "capsule"),
     "HUD_SIZE": ("1x", "1.3x", "1.5x"),
 }
+
+
+# The lowest number of each setting that Setup has a number field for.
+LOWEST_NUMBER = {"LLM_MAX_TOKENS": 0, "LLM_NUM_CTX": 256}
 
 
 # The Setup page's own colour scheme (Appearance, "This page"). System follows the operating system.
@@ -317,8 +327,7 @@ def _present(key: str) -> bool:
 
 
 # Which keys were explicitly provided when the module was imported. Computed
-# once here because load_dotenv(ROOT / ".env", override=True) above has already merged .env
-# into os.environ.
+# once here because settings_file.load above has already merged .env into os.environ.
 _PRESENT_AT_IMPORT: frozenset = frozenset(k for k in ENV_DEFAULTS if _present(k))
 
 # Import-time snapshot of resolved class attributes, filled right after the
@@ -440,10 +449,9 @@ def is_standard_prompt(text: str) -> bool:
             or hashlib.sha256(body.encode("utf-8")).hexdigest() in _OLDER_PROMPT_HASHES)
 
 
-def _read_utf8_prompt(path: str) -> str:
+def _read_prompt(path: str) -> str:
     try:
-        with open(path, "r", encoding="utf-8") as fh:
-            return fh.read().strip()
+        return settings_file.read_text(path).strip()
     except OSError:
         return ""
 
@@ -457,6 +465,24 @@ def prompt_example_path() -> str:
     if os.path.isfile(candidate) or DATA_ROOT == ROOT:
         return candidate
     return os.path.join(str(ROOT), PROMPT_EXAMPLE_NAME)
+
+
+def ai_prompt(saved: dict) -> Tuple[str, str]:
+    """The AI prompt that these saved settings give, and where it comes from.
+
+    ``prompt.txt`` is the only one that Setup writes. An older settings file can name another file or hold the text
+    itself. A standard prompt in one place gives way to the next place.
+    """
+    own = [(_read_prompt(prompt_live_path()), PROMPT_LIVE_NAME)]
+    file_ref = (saved.get("SYSTEM_PROMPT_FILE") or "").strip()
+    if file_ref:
+        own.append((_read_prompt(os.path.join(_prompt_dir(), file_ref)), f".env (SYSTEM_PROMPT_FILE={file_ref})"))
+    own.append(((saved.get("SYSTEM_PROMPT") or "").strip(), ".env (SYSTEM_PROMPT)"))
+    for text, source in own:
+        if text and not is_standard_prompt(text):
+            return text, source
+    example = _read_prompt(prompt_example_path())
+    return (example, PROMPT_EXAMPLE_NAME) if example else (DEFAULT_SYSTEM_PROMPT.strip(), "built-in default")
 
 
 def _sanitize_model_id(raw: str) -> str:
@@ -718,9 +744,9 @@ class Config:
     # Generic output cap for EVERY provider; GEMINI_MAX_OUTPUT_TOKENS remains
     # as a per-provider ceiling override. Meta reasoning is uncapped (the
     # effort knob is the only control), so Meta has no output-cap override.
-    LLM_MAX_TOKENS: int = _env_int("LLM_MAX_TOKENS", 0)
+    LLM_MAX_TOKENS: int = _env_int("LLM_MAX_TOKENS", LOWEST_NUMBER["LLM_MAX_TOKENS"])
     # Ollama context window (higher = smarter multi-turn, slightly slower)
-    LLM_NUM_CTX: int = _env_int("LLM_NUM_CTX", 256)
+    LLM_NUM_CTX: int = _env_int("LLM_NUM_CTX", LOWEST_NUMBER["LLM_NUM_CTX"])
     OPENROUTER_API_KEY: str = _clean_secret("OPENROUTER_API_KEY")
     OPENROUTER_PROVIDER_SORT: str = _env_choice("OPENROUTER_PROVIDER_SORT")
     OPENROUTER_REASONING_EFFORT: str = _env_choice("OPENROUTER_REASONING_EFFORT")
@@ -1118,75 +1144,19 @@ class Config:
         return terms
 
     @classmethod
+    def _ai_prompt(cls) -> Tuple[str, str]:
+        inline = cls.SYSTEM_PROMPT if cls._explicit("SYSTEM_PROMPT", ("SYSTEM_PROMPT",)) else ""
+        return ai_prompt({"SYSTEM_PROMPT_FILE": cls.SYSTEM_PROMPT_FILE, "SYSTEM_PROMPT": inline})
+
+    @classmethod
     def prompt_source_label(cls) -> str:
         """Where the live AI prompt is coming from (for setup + `odicto config`)."""
-        live = _read_utf8_prompt(prompt_live_path())
-        if live and not is_standard_prompt(live):
-            return "prompt.txt"
-        file_ref = (cls.SYSTEM_PROMPT_FILE or "").strip()
-        if file_ref and file_ref.replace("\\", "/") not in (
-            PROMPT_LIVE_NAME,
-            f"./{PROMPT_LIVE_NAME}",
-        ):
-            referenced = _read_utf8_prompt(
-                file_ref
-                if os.path.isabs(file_ref)
-                else os.path.join(_prompt_dir(), file_ref)
-            )
-            if referenced and not is_standard_prompt(referenced):
-                return f".env (SYSTEM_PROMPT_FILE={file_ref})"
-        if cls._explicit("SYSTEM_PROMPT", ("SYSTEM_PROMPT",)):
-            raw = (cls.SYSTEM_PROMPT or "").strip()
-            if raw and not is_standard_prompt(raw):
-                return ".env (SYSTEM_PROMPT)"
-        if _read_utf8_prompt(prompt_example_path()):
-            return "prompt.txt.example"
-        return "built-in default"
+        return cls._ai_prompt()[1]
 
     @classmethod
     def effective_system_prompt(cls) -> str:
-        """AI instructions: prompt.txt → example → built-in default.
-
-        ``prompt.txt`` is the private live copy (gitignored). If it is missing,
-        ``prompt.txt.example`` (shipped, matches DEFAULT_SYSTEM_PROMPT) is used.
-        Legacy ``SYSTEM_PROMPT_FILE`` / inline ``SYSTEM_PROMPT`` are read only
-        when ``prompt.txt`` is absent, until the next setup Save migrates them.
-        """
-        live = _read_utf8_prompt(prompt_live_path())
-        if live and not is_standard_prompt(live):
-            return live
-
-        file_ref = (cls.SYSTEM_PROMPT_FILE or "").strip()
-        normalized = file_ref.replace("\\", "/").lstrip("./")
-        if file_ref and normalized != PROMPT_LIVE_NAME:
-            path = (
-                file_ref
-                if os.path.isabs(file_ref)
-                else os.path.join(_prompt_dir(), file_ref)
-            )
-            legacy = _read_utf8_prompt(path)
-            if legacy and not is_standard_prompt(legacy):
-                print(
-                    f"Notice: using SYSTEM_PROMPT_FILE '{file_ref}'. "
-                    f"Save setup to move this into {PROMPT_LIVE_NAME}.",
-                    flush=True,
-                )
-                return legacy
-
-        if cls._explicit("SYSTEM_PROMPT", ("SYSTEM_PROMPT",)):
-            raw = (cls.SYSTEM_PROMPT or "").strip()
-            if raw and not is_standard_prompt(raw):
-                print(
-                    f"Notice: using inline SYSTEM_PROMPT from .env. "
-                    f"Save setup to move this into {PROMPT_LIVE_NAME}.",
-                    flush=True,
-                )
-                return raw
-
-        example = _read_utf8_prompt(prompt_example_path())
-        if example:
-            return example
-        return DEFAULT_SYSTEM_PROMPT.strip()
+        """The AI instructions: the person's own prompt, else ``prompt.txt.example``, else the built-in one."""
+        return cls._ai_prompt()[0]
 
     @classmethod
     def explain(cls) -> list:
@@ -1485,31 +1455,23 @@ _IMPORT_SNAPSHOT.update(
 
 
 def load_env_file_keys() -> dict:
-    """Parse the install's .env into {key: value} without touching os.environ.
-
-    Returns an empty dict when python-dotenv is missing or .env doesn't exist,
-    so callers (warnings, CLI) degrade gracefully.
-    """
-    try:
-        from dotenv import dotenv_values
-    except Exception:  # pragma: no cover
-        return {}
-    path = os.path.join(str(DATA_ROOT), ".env")
-    if not os.path.exists(path):
-        return {}
-    try:
-        return {k: v for k, v in (dotenv_values(path) or {}).items()}
-    except Exception:
-        return {}
+    """The install's .env as {key: value}, without touching os.environ."""
+    return settings_file.values(settings_file.read_text(DATA_ROOT / ".env"))
 
 
 def config_warnings() -> list:
     """Human-readable configuration problems that are not fatal.
 
+    - lines of .env that say nothing Odicto can read
+    - an AI prompt that an old .env holds
     - unknown keys in .env (typos would otherwise be silently ignored forever)
     - removed keys still present in old .env files
     """
-    warnings: list = []
+    warnings: list = [f"Line {number} of .env cannot be read, so it has no effect. Is a quote or a = missing?"
+                      for number in settings_file.unreadable_lines(settings_file.read_text(DATA_ROOT / ".env"))]
+    prompt_source = Config.prompt_source_label()
+    if prompt_source.startswith(".env"):
+        warnings.append(f"The AI prompt comes from {prompt_source}. The next Save in Setup moves it to {PROMPT_LIVE_NAME}.")
     env_vals = load_env_file_keys()
     retired_grok = [
         k for k in ("GROK_API_KEY", "GROK_API_BASE", "GROK_STT_MODEL") if k in env_vals

@@ -30,6 +30,7 @@ class _Managed(unittest.TestCase):
         return patcher.start()
 
     def mac(self, inside=True, permitted=True, orphaned=False, served=False, clicked=False):
+        self.patched(dist.sys, "platform", new="darwin")  # or the Windows run makes Start Menu items
         self.patched(self.manager, "_mac_app", return_value=mac_app)
         for name, value in (("inside", inside), ("permitted", permitted), ("orphaned", orphaned), ("serve", served),
                             ("click", clicked)):
@@ -62,11 +63,15 @@ class TestClick(_Managed):
         self.assertEqual(self.click(running=True), [["start"], ["setup"]])
 
     def test_a_click_opens_setup_when_odicto_cannot_start(self):
-        self.assertEqual(self.click(results=[2, 0]), [["start"], ["setup"]])
-        self.assertEqual(self.code, 0)
+        # A click has no window for an error, so a start that broke showed nothing at all.
+        for failed in (2, OSError("no such program"), dist.DistributionError("Windows did not start Odicto in time")):
+            with self.subTest(failed), contextlib.redirect_stderr(io.StringIO()):
+                self.assertEqual(self.click(results=[failed, 0]), [["start"], ["setup"]])
+                self.assertEqual(self.code, 0)
 
     def test_a_second_click_during_a_start_does_nothing(self):
-        self.assertEqual(self.click(results=[dist.BusyError("Another Odicto operation is running")]), [["start"]])
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(self.click(results=[dist.BusyError("Another Odicto operation is running")]), [["start"]])
         self.assertEqual(self.code, 0)
 
     def test_a_mac_without_the_permissions_opens_setup_first(self):

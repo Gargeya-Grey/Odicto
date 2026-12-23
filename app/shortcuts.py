@@ -85,6 +85,10 @@ def _family(name: str) -> str:
     return "cmd" if family == "windows" else family
 
 
+def _side(name: str) -> str:
+    return next((side for side in ("left", "right") if name.startswith(side + " ")), "")
+
+
 def _key(token: str) -> str:
     """The one spelling of a key that every backend that has it binds; "" when none does."""
     name = " ".join(token.lower().split())
@@ -229,8 +233,10 @@ def _held_for_ask_ai(values: dict, dictate: str, system: str) -> tuple[str, str]
     key, shown = _key(value), label(value, system)
     if not key or not (_family(key) or _kind(key, system)):
         return "", f"Ask AI cannot use {shown}, because this computer cannot use that key as a shortcut."
-    if any(key in (held, _family(held)) for held in map(_key, _tokens(dictate))):
-        return "", f"Ask AI cannot use {shown}, because Dictate already uses that key."
+    for held in map(_key, _tokens(dictate)):
+        # Almost everyone presses the left Ctrl for a Ctrl without a side.
+        if _place(held, system) == _place(key, system) and _side(key) in ("", _side(held) or "left"):
+            return "", f"Ask AI cannot use {shown}, because Dictate already uses that key."
     return key, ""
 
 

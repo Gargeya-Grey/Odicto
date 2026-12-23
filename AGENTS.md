@@ -20,6 +20,21 @@ test forward into the installed runtime.
 > including refactorings that were deliberately rejected and the coupling that makes them unsafe.
 > Run `.\tools\verify.ps1` after any change; it is the whole safety net in one command.
 
+## Faults that came back, and what stops each
+
+Each of these happened more than once. Fix a new case where its rule says, and add the case to its test. A fault that
+comes back without a row here gets a row and a test in the same change.
+
+| Rule | What fails without it |
+|---|---|
+| **Each fact has one home.** The installer, the manager, Odicto and the page read the same table or function; where they cannot, a test compares them. `.env` is read and written only through `app/settings_file.py`. | `test_settings_file`, `test_setup_page_truth.TestThePageAndOdictoAgree`, `test_easy_install.TestEasyInstallerBuild` |
+| **A message says only what the code knows.** A lost answer, or an error after the write, proves nothing. | `test_setup_page_truth.TestALostAnswerProvesNothing`, `test_managed_apply` |
+| **Any step can be the last one.** Ask of each write what a power cut, a second click or an error right after it leaves behind. A new step of an install, a start or an update is a new event in the random walk. | `test_managed_trial.TestAnyOrderOfEvents`, `test_comes_back.TestAStopWins` |
+| **Old and new releases meet.** The manager of the older release can run the first start of a newer one, and after a rollback the older release finds the files of the newer. | `test_managed_open`, `test_managed_distribution` |
+| **An extra never stops the main thing.** Dictation, the start, Setup and an update go on without AI, an icon, a shortcut or a readable settings line. | `test_config_validation.TestEverySavedLineCanBeRead`, `test_startup_waiting` |
+| **What a person wrote, changed or deleted stays theirs.** | `test_settings_file.TestASaveLeavesTheRest`, `test_linux_menu`, `test_easy_install.TestWindowsStartMenuShortcuts` |
+| **Code for another system counts after it ran there.** Open a draft pull request early, and read all three platform jobs before you call the work ready. A test that plays another system patches `sys.platform` itself. | CI on Windows, macOS and Linux |
+
 ## Goal
 
 Make the app runnable end-to-end: venv, Python deps, optional Ollama LLM,
@@ -359,8 +374,13 @@ supplied it) with:
   commented-out lines: the next tier applies. A blank shortcut is the exception: it is off.
   The readers in `config.py` make every saved line usable, because the start, an update and Setup
   all read the same file: a word outside its table (`AI_CHOICES`, `HUD_CHOICES`) gives the default, and a
-  number out of range the default or the nearest limit, both with one warning in the log.
+  number out of range the default or the nearest limit, both with one warning in the log. `true|1|yes|on|y|t` is yes,
+  `false|0|no|off|n|f` is no, and another word is no with a warning. The page and Save read a number with the
+  same `read_number`.
   A new setting takes one of these readers and never raises (`TestEverySavedLineCanBeRead`).
+- **`.env` has one reader and one writer, `app/settings_file.py`,** for Odicto, Setup, the tray and Subtitles. A Save lays
+  the file out as `.env.example` is, and keeps the text and the meaning of every setting that was not changed. A line
+  that nobody can read stays too, with `#? ` before it, and the log names it.
 - **API keys are per provider and remembered:** `META_API_KEY`,
   `OPENROUTER_API_KEY`, and `GEMINI_API_KEY` are independent; the setup page
   saves whichever provider you configured, masks stored values, and never
@@ -375,9 +395,10 @@ supplied it) with:
   is missing, or equals the standard prompt of any released version, `prompt.txt.example`
   is used. Changing `DEFAULT_SYSTEM_PROMPT` means adding the old text's SHA-256 to
   `config._OLDER_PROMPT_HASHES`. That example must match
-  `DEFAULT_SYSTEM_PROMPT` in `config.py` byte-for-byte. Setup Save writes
-  `prompt.txt` and sets `SYSTEM_PROMPT_FILE=prompt.txt` with `SYSTEM_PROMPT`
-  empty. Do not store a second copy of the body in `.env`.
+  `DEFAULT_SYSTEM_PROMPT` in `config.py` byte-for-byte. `config.ai_prompt` is the one rule for which
+  prompt counts: `prompt.txt`, then the file that an old `.env` names, then the text in it, then the example.
+  Setup Save writes `prompt.txt` and sets `SYSTEM_PROMPT_FILE=prompt.txt` with `SYSTEM_PROMPT`
+  empty, and any Save moves an older prompt there. Do not store a second copy of the body in `.env`.
 - **OpenRouter:** set `LLM_PROVIDER=openrouter`, `OPENROUTER_API_KEY`, and
   `OPENROUTER_MODEL`. Localhost `LLM_API_BASE` is auto-rewritten to
   `OPENROUTER_API_BASE`. Every chat call sends `provider.sort=latency` (lowest
@@ -539,7 +560,8 @@ CPU when its bounded CUDA probe fails, and always on macOS. `SAMPLE_RATE` is alw
   receive FLAC uploads; OpenRouter stays WAV.
 - **Save:** the page sends only the fields that were changed on it (`changedFields`), with `fetch`, and gets
   `{saved, message, kind, shortcuts}`. So a new field must show what Odicto uses, and `merge_env` must leave a setting
-  that it does not get as Odicto uses it (`TestThePageAndOdictoAgree`). A refused Save
+  that it does not get as Odicto uses it (`TestThePageAndOdictoAgree`). A list that arrives after the page has opened
+  fills its fields inside `withoutEdit`, so that is no edit. A refused Save
   writes nothing (neither `.env` nor `prompt.txt`) and leaves the page as it was, with each reason under its
   shortcut. An accepted one reloads the page on the same view, which then shows the message. Until the answer comes the
   form is `inert`. After the write every answer says `saved: true`, and a lost answer never claims a result (`NO_ANSWER`). A restart that
@@ -557,9 +579,11 @@ CPU when its bounded CUDA probe fails, and always on macOS. `SAMPLE_RATE` is alw
 - **Updates (managed install):** `update --apply` is the one operation that installs a waiting release
   (Setup's **Install X and restart**, the tray's **Install update X**, and Setup's Start). Setup starts it
   through `app/managed_updates.py` and closes itself; the page reloads when the new Setup answers. Save's
-  restart passes `--no-auto-updates` and never installs. After an update only `mic` and `speech-download`
-  count as started. Decisions: `docs/engineering-notes.md`, "Updates that need no second start". Never run
-  it on a machine that runs Odicto for real.
+  restart passes `--no-auto-updates` and never installs. A newer version is on trial until it has started once
+  (`trial` in `active.json`): only `mic` and `speech-download` count as started, and a first start that fails, with an
+  exit code or an error, brings the version before back. `BusyError`, `RefusedError` and another running copy say nothing
+  about the version, so its trial goes on. Decisions: `docs/engineering-notes.md`, "Updates that need no second start".
+  Never run it on a machine that runs Odicto for real.
 - **Setup page:** each launch makes a CSRF token (`X-Odicto-Token` header or hidden field).
   The Host header is checked strictly. Bodies are capped at 1 MiB (411 no length, 400 bad
   length, 413 too large).

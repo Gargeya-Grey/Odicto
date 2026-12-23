@@ -45,6 +45,7 @@ _ALIASES = {
     "\\": ("backslash",), ";": ("semicolon",), "'": ("apostrophe",), ",": ("comma",),
     ".": ("period",), "/": ("slash",),
 }
+_DEAD_GRAVE = 0xFE50  # the ` of a keyboard that has it only as an accent, such as the Spanish one
 
 
 def _key_names(key):
@@ -91,6 +92,8 @@ class _Backend:
             if not symbol and len(name) == 1 and " " <= name <= "\xff":
                 symbol = ord(name)  # a Latin-1 keysym is its character, such as ü
             code = self.display.keysym_to_keycode(symbol) if symbol else 0
+            if name == "grave" and not code:
+                code = self.display.keysym_to_keycode(_DEAD_GRAVE)
             if code and code not in found:
                 found.append(code)
         return tuple(found)

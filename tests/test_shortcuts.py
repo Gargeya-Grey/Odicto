@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
 
 from dotenv import dotenv_values  # noqa: E402
 
+import config  # noqa: E402
 import setup_web  # noqa: E402
 import shortcuts  # noqa: E402
 from config import Config, parse_hold_hotkey  # noqa: E402
@@ -229,6 +230,9 @@ class TestOneKeyOneShortcut(unittest.TestCase):
         for dictate, modifier, reason in (
                 ("ctrl+grave", "ctrl", "Ctrl, because Dictate already uses that key."),
                 ("left ctrl+grave", "control", "Ctrl, because Dictate already uses that key."),
+                # Almost everyone presses the left one, so every dictation would be an Ask AI.
+                ("ctrl+grave", "left ctrl", "Left Ctrl, because Dictate already uses that key."),
+                ("ctrl+win", "left win", "Left Win, because Dictate already uses that key."),
                 ("ctrl+win", "win", "Win, because Dictate already uses that key."),
                 ("ctrl+grave", "grave", "`, because Dictate already uses that key."),
                 # A refused Dictate uses Ctrl+` instead.
@@ -242,9 +246,11 @@ class TestOneKeyOneShortcut(unittest.TestCase):
                                  [f"Ask AI cannot use {reason}"])
 
     def test_an_old_ai_modifier_that_works_stays(self):
-        for modifier in ("shift", "right ctrl", "f10"):
-            with self.subTest(modifier=modifier):
-                result, refused = shortcuts.usable({**STANDARD, "AI_HOTKEY": "", "AI_MODIFIER": modifier}, "win32")
+        for dictate, modifier in (("ctrl+grave", "shift"), ("ctrl+grave", "right ctrl"), ("ctrl+grave", "f10"),
+                                  ("right ctrl+grave", "left ctrl")):
+            with self.subTest(dictate=dictate, modifier=modifier):
+                result, refused = shortcuts.usable(
+                    {**STANDARD, "HOTKEY": dictate, "AI_HOTKEY": "", "AI_MODIFIER": modifier}, "win32")
                 self.assertEqual((result["AI_MODIFIER"], refused), (modifier, []))
 
     def test_an_old_ai_modifier_does_nothing_beside_a_shortcut_of_ask_ai(self):
@@ -315,7 +321,7 @@ class SetupServer:
         stack = ExitStack()
         test.addCleanup(stack.close)
         stack.enter_context(patch.object(setup_web, "ENV_PATH", str(self.env)))
-        stack.enter_context(patch.object(setup_web, "prompt_live_path", return_value=str(self.prompt)))
+        stack.enter_context(patch.object(config, "_prompt_dir", return_value=directory.name))
         self.restart = stack.enter_context(patch.object(
             setup_web, "restart_odicto", return_value="Settings saved. Odicto restarted."))
         server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)
@@ -610,6 +616,26 @@ class TestTheKeyThatIsStored(unittest.TestCase):
         # Windows and Linux know that name whichever of the two layouts is on.
         for layout in (None, {"KeyA": "\u0444"}):
             self.assertEqual(self.stored(("\u0444", "KeyA", ["ctrl"], layout)), ["ctrl+a"])
+
+    def test_the_key_left_of_1_is_the_one_of_this_keyboard(self):
+        cases = (
+            ("²", "ctrl", "²", "ctrl+²"), ("²", "ctrl", "", "ctrl+²"),  # a French keyboard
+            ("º", "ctrl", "", "ctrl+º"), ("ª", "ctrl shift", "º", "ctrl+shift+º"),  # a Spanish one
+            ("§", "ctrl", "", "ctrl+§"), ("°", "ctrl shift", "§", "ctrl+shift+§"),
+            ("\\", "ctrl", "", "ctrl+\\"), ("|", "ctrl shift", "\\", "ctrl+shift+\\"),
+            ("ё", "ctrl", "ё", "ctrl+grave"), ("~", "ctrl shift", "", "ctrl+shift+grave"),
+            # An accent key. On a German keyboard it is ^, on a US International one `.
+            ("Dead", "ctrl", "^", "ctrl+dead"), ("Dead", "ctrl", "", "ctrl+dead"), ("Dead", "ctrl", "`", "ctrl+grave"))
+        self.assertEqual(self.stored(*((key, "Backquote", held.split(), {"Backquote": alone} if alone else None)
+                                       for key, held, alone, _ in cases)), [stored for *_, stored in cases])
+
+    def test_a_sign_of_another_key_is_not_mistaken_for_it(self):
+        self.assertEqual(self.stored(
+            ("`", "Digit7", ["ctrl", "alt"], {"Digit7": "è"}),  # AltGr+7 on a French keyboard
+            # An embedded browser of a Mac sends control characters.
+            ("\x1c", "Backslash", ["ctrl"], None), ("\x1b", "BracketLeft", ["ctrl"], None), ("\x00", "Digit2", ["ctrl"], None),
+            ("\x7f", "Backspace", ["ctrl"], None),
+        ), ["ctrl+alt+è", "ctrl+\\", "ctrl+[", "ctrl+2", "ctrl+backspace"])
 
     def test_an_accent_key_is_refused_and_not_mistaken_for_another_key(self):
         self.assertEqual(self.stored(("Dead", "Equal", ["ctrl"], None), ("Dead", "BracketLeft", ["ctrl"], self.FRENCH)),

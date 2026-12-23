@@ -106,8 +106,8 @@ class TestTheRestartSentence(unittest.TestCase):
 
     def test_an_error_that_nobody_expected_does_not_hide_that_the_settings_are_saved(self):
         for trouble, name in ((patch.object(setup_web, "_start_blockers", side_effect=KeyError("synthetic")), "KeyError"),
-                              (patch.object(setup_web, "read_env_raw", side_effect=PermissionError(13, "x")),
-                               "PermissionError")):
+                              (patch.object(setup_web, "validate_provider_requirements",
+                                            side_effect=PermissionError(13, "x")), "PermissionError")):
             with self.subTest(name=name), trouble, patch.object(setup_web.sys, "platform", "linux"), \
                     redirect_stderr(io.StringIO()) as log:
                 self.assertEqual(self.save(), ("err", NOT_RESTARTED + f"an unexpected error ({name}). "
