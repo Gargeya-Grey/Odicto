@@ -207,7 +207,7 @@ svg.i {
 #setupForm[inert] :is(.view, .savebar .tertiary) { opacity: 0.4; transition-delay: 0.2s; }
 
 .page-head { margin-bottom: 12px; }
-h1:focus { outline: none; }
+:is(h1, h2, h3)[tabindex="-1"]:focus { outline: none; }  /* a heading takes the focus only by script, to be read out */
 .page-head h1 { font-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem); line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; }
 .page-head p { margin-top: 10px; max-width: 56ch; color: var(--muted); }
 .page-head .lead-list { max-width: 60ch; margin-top: 10px; font-size: 1rem; }
@@ -360,6 +360,7 @@ input[readonly] { color: var(--muted); }
 .row-text h3, .row-text .row-title {
   display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 1.0625rem; line-height: 1.4; font-weight: 600; letter-spacing: -0.005em;
 }
+.row-text h3:has(> .dot) { flex-wrap: nowrap; align-items: baseline; }
 .row-text p { margin-top: 3px; font-size: 0.9375rem; color: var(--muted); }
 .row-text .row-sub { color: var(--muted); }
 .row-text p.row-reason { color: var(--danger); }
@@ -793,7 +794,6 @@ input[readonly] { color: var(--muted); }
 .dropzone-title { font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.5rem); line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; color: var(--text); text-wrap: balance; }
 .dropzone:disabled { opacity: 1; }
 .dropzone:disabled .drop-art { opacity: 0.4; }
-.sub-studio-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .sub-vocab-pill { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 13px; border-radius: var(--r-pill); background: var(--tint); font-size: 0.875rem; font-weight: 600; }
 #sub_engines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px 16px 20px; background-color: var(--surface); }
 #sub_engines > li { position: relative; display: flex; background: none; }
@@ -829,13 +829,11 @@ input[readonly] { color: var(--muted); }
 .sub-bar.busy .sub-bar-fill { transform: scaleX(0.28); animation: sub-sweep 1.5s ease-in-out infinite; }
 @keyframes sub-sweep { from { transform: translateX(-30%) scaleX(0.28); } to { transform: translateX(110%) scaleX(0.28); } }
 html[data-motion="off"] .sub-bar.busy .sub-bar-fill { transform: scaleX(1); opacity: 0.35; }
-.sub-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.sub-stat { display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 13px; border-radius: 11px; background: var(--field); font-size: 0.875rem; color: var(--muted); }
-.sub-stat .num { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--text); }
-.sub-stat.accent, .sub-stat.accent .num { color: var(--accent); }
-.sub-stat.accent { background: var(--tint); }
 .sub-downloads { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.sub-export-sep { width: 6px; }
+.sub-more { display: grid; gap: 18px; padding-bottom: 4px; }
+.sub-more > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 20px; }
+#sub_result_sect .sect-label { flex-wrap: wrap; align-items: center; }
+#sub_summary { flex: 1; }
 .sub-media { display: flex; flex-direction: column; gap: 12px; }
 .sub-video-frame { position: relative; border-radius: 18px; overflow: hidden; background: #090c0b; }
 .sub-video-frame video { display: block; width: 100%; max-height: 340px; object-fit: contain; background: #090c0b; cursor: pointer; }
@@ -845,11 +843,12 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { transform: scaleX(1); opac
 }
 .sub-overlay:empty { opacity: 0; padding: 0; }
 .sub-player { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 18px; background: var(--field); }
-.sub-play-btn { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background-color: var(--lit); color: var(--on-lit); transition: background-color var(--t-med) ease; }
+.sub-play-btn { display: grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background-color: var(--raise); color: var(--accent); transition: background-color var(--t-med) ease; }
 .sub-play-btn svg.i { width: 18px; height: 18px; fill: currentColor; stroke: none; }
 .sub-skip-btn, .sub-pill-btn {
   display: inline-flex; align-items: center; justify-content: center; min-width: 40px; min-height: 40px; padding: 0 12px; border-radius: 12px;
-  color: var(--muted); font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color var(--t-med) ease, color var(--t-med) ease;
+  color: var(--muted); font-size: 0.875rem; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: background-color var(--t-med) ease, color var(--t-med) ease;
 }
 .sub-pill-btn { background-color: var(--field); }
 .sub-player .sub-pill-btn, .sub-nudge .sub-pill-btn { background-color: transparent; }
@@ -874,8 +873,6 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { transform: scaleX(1); opac
 .sub-replace-bar input { flex: 1; min-width: 170px; }
 .sub-plain, .cue-list { max-height: 460px; overflow: auto; border-radius: 18px; background: var(--field); }
 .sub-plain { padding: 20px 22px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
-.sub-made { font-size: 0.9375rem; color: var(--muted); }
-.sub-made strong { color: var(--text); }
 .sub-file-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 0 4px; }
 .sub-opts { margin-top: 12px; }
 .cue-list { padding: 6px; }
@@ -921,7 +918,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
     background-color: color-mix(in oklab, var(--text) 5%, var(--field)); color: var(--text); transition-duration: 0ms;
   }
   .dropzone:hover:not(:disabled, .over) { background-color: var(--row-hover); transition-duration: 0ms; }
-  .sub-play-btn:hover { background-color: var(--lit-hi); transition-duration: 0ms; }
+  .sub-play-btn:hover { background-color: var(--raise-hi); transition-duration: 0ms; }
   .segmented > button:hover { color: var(--text); transition-duration: 0ms; }
   .cue-list li:not(.playing, .cue-empty):hover { background-color: color-mix(in oklab, var(--text) 4%, transparent); transition-duration: 0ms; }
   .cue-text:hover { background-color: color-mix(in oklab, var(--text) 5%, transparent); transition-duration: 0ms; }
@@ -949,7 +946,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   .sub-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .row { flex-wrap: wrap; gap: 12px 16px; padding: 16px 18px; }
   .row.block { flex-wrap: nowrap; }
-  :is(.row-keys, .row-field, .row-swatches, .row-update, #sub_consent_sect .row) .row-text { flex: 1 1 100%; }
+  :is(.row-keys, .row-field, .row-swatches, .row-update, #sub_consent_sect .row, #sub_fail_sect .row, .sub-prog-head) .row-text { flex: 1 1 100%; }
   .row-swatches .row-ctl { flex: 1 1 100%; }
   .lm-row .row-ctl { flex-wrap: wrap; }
   .rowbtn, .choice, .disclosure-head { padding: 14px 18px; }
@@ -957,8 +954,12 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   .swatch { width: 48px; }
   .swname { min-width: 0; margin-left: 6px; text-align: left; }
   .sub-player { flex-wrap: wrap; }
+  .sub-nudge { flex: 1 1 100%; justify-content: space-between; }
+  .sub-nudge .sub-skip-btn { padding: 0 8px; }
+  #sub_summary:not(:empty) { order: 3; flex: 1 1 100%; }
   .cue-list li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .cue-idx { display: none; }
+  .cue-time { justify-self: start; }
   .cue-copy { opacity: 1; justify-self: start; }
   .stage { margin-inline: -16px; overflow-x: clip; }  /* the board keeps its size and moves until the lit keys are in sight */
   .board { width: 940px; translate: var(--camera, 0px) 0; }
@@ -1704,7 +1705,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <ul class="group">
               <li class="row">
                 <div class="row-text">
-                  <h3><span class="dot warn"></span><span id="sub_consent_title">Send the audio?</span></h3>
+                  <h3 id="sub_consent_head"><span class="dot warn"></span><span id="sub_consent_title">Send the audio?</span></h3>
                   <p id="sub_consent_text"></p>
                   <p class="row-sub">Address: <code id="sub_consent_origin"></code></p>
                 </div>
@@ -1749,26 +1750,15 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
           </section>
 
           <section class="sect" id="sub_result_sect" aria-labelledby="h_sub_result" hidden>
-            <div class="sect-label"><h2 id="h_sub_result">Subtitles</h2><span class="sect-note" id="sub_summary"></span></div>
+            <div class="sect-label"><h2 id="h_sub_result">Your subtitles</h2><span class="sect-note" id="sub_summary"></span><button type="button" class="btn small" id="sub_new" onclick="subReset()">New recording</button></div>
             <ul class="group">
-              <li class="row block">
-                <div class="sub-studio-head">
-                  <div class="sub-stats" id="sub_stats"></div>
-                  <button type="button" class="btn tertiary small" id="sub_new" onclick="subReset()">New recording</button>
+              <li class="row block" id="sub_save_row">
+                <div class="sub-downloads">
+                  <button type="button" class="btn primary" id="sub_save_srt" data-sub-format="srt">Save subtitles</button>
+                  <button type="button" class="btn" id="sub_save_txt" data-sub-format="txt">Save text</button>
+                  <button type="button" class="btn" id="sub_copy" onclick="subCopyFormat('txt')">Copy text</button>
                 </div>
-                <div class="sub-studio-head">
-                  <div class="row-text"><h3>Download</h3><p id="sub_download_note">SRT works in most video editors and players. VTT is for web video.</p></div>
-                  <div class="sub-downloads">
-                    <button type="button" class="btn primary small" data-sub-format="srt">SRT</button>
-                    <button type="button" class="btn small" data-sub-format="vtt">VTT</button>
-                    <button type="button" class="btn small" data-sub-format="txt">Text</button>
-                    <button type="button" class="btn small" data-sub-format="timed" id="sub_dl_timed">Timed</button>
-                    <span class="sub-export-sep" aria-hidden="true"></span>
-                    <button type="button" class="btn tertiary small" id="sub_copy" onclick="subCopy()">Copy text</button>
-                    <button type="button" class="btn tertiary small" id="sub_copy_timed" onclick="subCopyFormat('timed')">Copy timed</button>
-                    <button type="button" class="btn tertiary small" id="sub_copy_srt" onclick="subCopyFormat('srt')">Copy SRT</button>
-                  </div>
-                </div>
+                <p class="note" id="sub_download_note"></p>
               </li>
               <li class="row block" id="sub_media_row" hidden>
                 <div class="sub-media">
@@ -1781,8 +1771,8 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                     <button type="button" class="sub-play-btn" id="sub_play" aria-label="Play" title="Play or pause (Space)">
                       <svg class="i" id="sub_play_ico" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6,4 20,12 6,20"/></svg>
                     </button>
-                    <button type="button" class="sub-skip-btn" onclick="subSeekBy(-5)" title="Back 5 seconds">-5s</button>
-                    <button type="button" class="sub-skip-btn" onclick="subSeekBy(5)" title="Forward 5 seconds">+5s</button>
+                    <button type="button" class="sub-skip-btn" onclick="subSeekBy(-5)" title="Back 5 seconds">−5 s</button>
+                    <button type="button" class="sub-skip-btn" onclick="subSeekBy(5)" title="Forward 5 seconds">+5 s</button>
                     <div class="sub-scrub-wrap">
                       <input type="range" class="sub-scrub" id="sub_scrub" min="0" max="1000" value="0" step="1" data-nodirty="true" aria-label="Playback position">
                       <div class="sub-scrub-track"><span class="sub-scrub-fill" id="sub_scrub_fill"></span></div>
@@ -1798,32 +1788,58 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   <div class="sub-tool-row">
                     <div class="sub-search-wrap">
                       <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-                      <input type="text" id="sub_search" placeholder="Search lines… click any line to edit" data-nodirty="true" autocomplete="off" spellcheck="false">
+                      <input type="text" id="sub_search" placeholder="Find a word" aria-label="Find a word" data-nodirty="true" autocomplete="off" spellcheck="false">
                       <span class="sub-search-meta"><span id="sub_search_count"></span><button type="button" class="sub-search-clear" id="sub_search_clear" onclick="subClearSearch()" hidden aria-label="Clear search">×</button></span>
                     </div>
                     <button type="button" class="sub-pill-btn" id="sub_replace_toggle" onclick="subToggleReplace()" aria-pressed="false">Replace</button>
-                    <div class="sub-nudge" title="Shift all subtitle timestamps">
-                      <button type="button" class="sub-skip-btn" onclick="subNudge(-500)">-0.5s</button>
-                      <button type="button" class="sub-skip-btn" onclick="subNudge(-100)">-0.1s</button>
-                      <span class="sub-nudge-val" id="sub_nudge_val">0.0s</span>
-                      <button type="button" class="sub-skip-btn" onclick="subNudge(100)">+0.1s</button>
-                      <button type="button" class="sub-skip-btn" onclick="subNudge(500)">+0.5s</button>
-                    </div>
-                    <button type="button" class="sub-pill-btn" id="sub_expand" onclick="subToggleExpand()" aria-pressed="false">Expand</button>
+                    <button type="button" class="sub-pill-btn" id="sub_expand" onclick="subToggleExpand()" aria-pressed="false">Show more</button>
                     <button type="button" class="btn tertiary small" id="sub_undo" onclick="subUndo()" hidden>Undo</button>
-                    <button type="button" class="btn tertiary small" id="sub_reset_edits" onclick="subResetEdits()" hidden>Reset edits</button>
+                    <button type="button" class="btn tertiary small" id="sub_reset_edits" onclick="subResetEdits()" hidden>Undo all changes</button>
                   </div>
                   <div class="sub-replace-bar" id="sub_replace_bar" hidden>
-                    <input type="text" id="sub_replace_input" placeholder="Replace matching text with…" data-nodirty="true" autocomplete="off" spellcheck="false">
+                    <input type="text" id="sub_replace_input" placeholder="Write this in its place" aria-label="Write this in its place" data-nodirty="true" autocomplete="off" spellcheck="false">
                     <button type="button" class="btn small" onclick="subApplyReplace()">Replace all</button>
                   </div>
                 </div>
-                <p class="sub-made" id="sub_made"></p>
                 <ol class="cue-list" id="sub_cues" aria-label="Timed lines"></ol>
                 <p class="sub-plain" id="sub_plain" hidden></p>
+                <p class="note" id="sub_made"></p>
+              </li>
+              <li class="row block" id="sub_more_row">
+                <details class="more-choices">
+                  <summary>More choices</summary>
+                  <div class="sub-more">
+                    <div>
+                      <div class="row-text"><h3>Subtitles for a web page</h3><p>A VTT file.</p></div>
+                      <div class="row-ctl"><button type="button" class="btn small" data-sub-format="vtt" aria-label="Save the VTT file">Save</button></div>
+                    </div>
+                    <div>
+                      <div class="row-text"><h3>Text with times</h3><p>Each line starts with its time.</p></div>
+                      <div class="row-ctl">
+                        <button type="button" class="btn small" data-sub-format="timed" aria-label="Save the text with times">Save</button>
+                        <button type="button" class="btn small" onclick="subCopyFormat('timed')" aria-label="Copy the text with times">Copy</button>
+                      </div>
+                    </div>
+                    <div>
+                      <div class="row-text"><h3>Subtitles to paste</h3><p>What is in the subtitles file (SRT).</p></div>
+                      <div class="row-ctl"><button type="button" class="btn small" onclick="subCopyFormat('srt')" aria-label="Copy the subtitles">Copy</button></div>
+                    </div>
+                    <div>
+                      <div class="row-text"><h3>Move all times</h3><p>When the words come too early or too late.</p></div>
+                      <div class="sub-nudge" role="group" aria-label="Move all times">
+                        <button type="button" class="sub-skip-btn" onclick="subNudge(-500)">−0.5 s</button>
+                        <button type="button" class="sub-skip-btn" onclick="subNudge(-100)">−0.1 s</button>
+                        <span class="sub-nudge-val" id="sub_nudge_val" role="status">0.0 s</span>
+                        <button type="button" class="sub-skip-btn" onclick="subNudge(100)">+0.1 s</button>
+                        <button type="button" class="sub-skip-btn" onclick="subNudge(500)">+0.5 s</button>
+                      </div>
+                    </div>
+                    <p class="note" id="sub_stats"></p>
+                  </div>
+                </details>
               </li>
             </ul>
-            <p class="sect-foot" id="sub_result_foot">Click any timestamp to hear that moment, or click any line to edit it. Downloads update immediately.</p>
+            <p class="sect-foot" id="sub_result_foot">Press a time to hear that moment. Press a line to correct it. What you save has your corrections.</p>
           </section>
 
           <section class="sect" id="sub_file_sect" aria-labelledby="h_sub_file">
@@ -1848,7 +1864,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
               </summary>
               <div class="disclosure-body">
                 <ul class="group" id="sub_engines" role="radiogroup" aria-labelledby="h_sub_engine">
-                  <li class="row sub-eng-empty"><p class="note" id="sub_engines_state">Loading the speech engines…</p></li>
+                  <li class="row sub-eng-empty"><p class="note" id="sub_engines_state">One moment.</p></li>
                 </ul>
                 <ul class="group sub-opts">
                   <li class="row block">
@@ -5983,35 +5999,35 @@ var SUB_VIDEO_EXT = /\.(mp4|m4v|mov|mkv|webm|ogv|avi|wmv)$/i;
 var SUB_LANGS = [];
 var SUB_STAGES = {
   uploading: 'Uploading', starting: 'Starting', decoding: 'Reading the audio',
-  downloading: 'Downloading the speech model', loading: 'Loading the speech model', transcribing: 'Transcribing',
+  downloading: 'Downloading what Odicto needs to listen', loading: 'Getting ready to listen', transcribing: 'Transcribing',
   waiting: 'Waiting'
 };
 var SUB_ERRORS = {
   unsupported: 'This file could not be read. Try an MP3, M4A, WAV or MP4 file.',
-  no_audio: 'This file has no sound track.',
+  no_audio: 'This file has no sound.',
   too_long: 'This recording is longer than 2 hours. Split it into shorter parts, then try again.',
-  too_large: 'This file is larger than 2 GB. Export the audio alone, then try again.',
+  too_large: 'This file is larger than 2 GB. Save only its sound to a new file, then try again.',
   closing: 'Setup is closing. Open it again, then try again.',
   empty: 'This file is empty.',
-  bad_option: 'That engine, model or language is not available. Reload the page and try again.',
-  destination_changed: 'The address this engine sends audio to changed since this page loaded. Reload the page, then try again.',
-  redirected: 'The engine’s address tried to send the recording somewhere else, so Odicto stopped and sent nothing more. Check the saved address on the Connections page, then try again.',
-  model_in_use: 'That local model is being downloaded or deleted right now. Wait for it to finish, then try again.',
-  key_missing: 'No key is saved for this engine. Add one on the Connections page, then try again.',
-  key_rejected: 'The engine refused the saved key. Check it on the Connections page, then try again.',
-  rate_limited: 'The engine’s usage limit was reached.',
-  part_too_large: 'The engine refused a part of this recording as too large.',
-  network: 'The engine could not be reached. Check the internet connection, then try again.',
-  engine_unavailable: 'This engine is not available on this computer.',
-  model_download: 'The speech model could not be downloaded. Check the internet connection, then try again.',
-  model_load: 'The speech model could not start. Try another local model.',
+  bad_option: 'This choice is not available. Reload the page and try again.',
+  destination_changed: 'The address of this service has changed since this page loaded. Reload the page, then try again.',
+  redirected: 'The service tried to send the recording to another address, so Odicto stopped and sent nothing more. Check the saved address on the Connections page, then try again.',
+  model_in_use: 'Odicto is downloading or deleting this model at the moment. Wait until it is done, then try again.',
+  key_missing: 'No key is saved for this service. Add one on the Connections page, then try again.',
+  key_rejected: 'The service refused the saved key. Check it on the Connections page, then try again.',
+  rate_limited: 'This account has reached its limit.',
+  part_too_large: 'The service says that a part of this recording is too large.',
+  network: 'Odicto could not reach the service. Check your internet connection, then try again.',
+  engine_unavailable: 'This does not work on this computer. Choose another way to listen.',
+  model_download: 'The download did not finish. Check your internet connection, then try again.',
+  model_load: 'The speech model could not start. Choose another model.',
   busy: 'Another recording is still being transcribed. Wait for it, or cancel it.',
   elevated: 'Setup had administrator rights, so it changed nothing and closes now for safety. Open Odicto Setup from the Start menu, then try again.',
   disk_full: 'There is not enough free disk space for this file.',
   interrupted: 'The upload stopped before the whole file arrived. Try again.',
   cancelled: 'Transcription cancelled.',
   stale: 'Setup restarted since this page opened. Reload the page, then try again.',
-  failed: 'Transcription failed. Try again, or choose another engine.'
+  failed: 'This did not work. Try again, or choose another way to listen.'
 };
 var SUB_TIMING = { word: 'word timings', segment: 'phrase timings', none: 'no timings returned' };
 function subBusy() { return !!(SUB.upload || SUB.job || SUB.pending || SUB.cancelling || SUB.checking); }
@@ -6033,7 +6049,7 @@ function subPickModel(engine, currentId) {
 }
 // Why Start is off, or '' when it can go. The page never swaps the engine to make it go.
 function subStartBlocked(engine, modelId) {
-  if (!engine) return 'Choose a speech engine first.';
+  if (!engine) return 'First choose how Odicto listens.';
   if (!engine.ready) return engine.label + ' is not ready. ' + (engine.reason || '') + ' Choose another engine to continue.';
   if (engine.kind === 'local' && !modelId) return 'No local model is available on this computer.';
   return '';
@@ -6104,6 +6120,8 @@ function subSnapshot(engine) {
     privacy: engine.privacy || '', bills: engine.bills || '' });
 }
 // Who receives the audio, in words: the provider, or the address itself when a custom address replaces the provider's own.
+// How an engine is named inside a sentence: "Run it again on this computer", "Run it again with Groq Whisper".
+function subWith(engine) { return engine.kind === 'local' ? 'on this computer' : 'with ' + engine.label; }
 function subRecipient(engine) {
   if (engine.destination_custom && engine.destination) return engine.destination.replace(/^https:\/\//, '');
   return engine.provider || engine.label || 'this engine';
@@ -6116,20 +6134,25 @@ function subSnapshotHolds(snapshot, engines) {
   }
   return false;
 }
+// One thing at a time: the recording and how Odicto listens show only while nothing else is asked, runs or waits.
 function subView(state) {
   if (state !== 'done') setStatusText('sub_live', '');
   el('sub_consent_sect').hidden = state !== 'consent';
   el('sub_progress_sect').hidden = state !== 'running';
   el('sub_fail_sect').hidden = state !== 'failed';
   el('sub_result_sect').hidden = state !== 'done';
+  el('sub_file_sect').hidden = el('sub_engine_sect').hidden = state !== 'idle';
+  if (!document.activeElement || !document.activeElement.closest('#view-subtitles [hidden]')) return;
+  if (state === 'idle' && !el('sub_drop').disabled) el('sub_drop').focus();
+  else subFocus(el({ consent: 'sub_consent_head', running: 'sub_stage_head', done: 'h_sub_result' }[state] || 'h_subtitles'));
 }
 function loadSubEngines() {
   if (subBusy()) return;
   postJson('/subtitles/engines').then(subEnginesLoaded)
-    .catch(function () { el('sub_engines_state').textContent = 'The speech engines could not be loaded. Reload the page.'; });
+    .catch(function () { el('sub_engines_state').textContent = 'The list did not arrive. Reload the page.'; });
 }
 function subEnginesLoaded(reply) {
-  if (!reply.ok) { el('sub_engines_state').textContent = 'The speech engines could not be loaded. Reload the page.'; return; }
+  if (!reply.ok) { el('sub_engines_state').textContent = 'The list did not arrive. Reload the page.'; return; }
   if (SUB.upload || SUB.job || SUB.cancelling || SUB.checking) return;  // a running job is not redrawn from a late answer
   var fresh = reply.engines || [];
   if (SUB.pending && !subSnapshotHolds(SUB.pending.snapshot, fresh)) {
@@ -6138,7 +6161,7 @@ function subEnginesLoaded(reply) {
     SUB.pending = null;
     subView('idle');
     el('sub_file').value = '';
-    toast('err', 'The address this engine sends audio to changed while you were deciding. Nothing was sent. Choose the file again to see the new address.');
+    toast('err', 'The address of this service has changed while you were deciding. Nothing was sent. Choose the file again to see the new address.');
   }
   SUB.engines = fresh;
   SUB.defaultId = reply.default || '';
@@ -6437,7 +6460,7 @@ function subStopElapsed() {
 function subStepIndex(stage) {
   var low = String(stage || '').toLowerCase();
   if (low.indexOf('upload') === 0 || low.indexOf('start') === 0 || low.indexOf('check') === 0) return 0;
-  if (low.indexOf('reading') === 0 || low.indexOf('download') === 0 || low.indexOf('load') === 0) return 1;
+  if (/^(reading|download|getting)/.test(low)) return 1;
   if (low.indexOf('transcrib') === 0 || low.indexOf('wait') === 0) return 2;
   return -1;
 }
@@ -6497,7 +6520,7 @@ function subPoll() {
       }
       var detail;
       if (s.state === 'waiting') detail = 'Continuing with ' + label + ' in about ' + Math.ceil(s.retry_in || 0) + ' seconds. Nothing is sent anywhere else.';
-      else if (s.state === 'downloading') detail = 'This happens once for each local model. Keep this tab open.';
+      else if (s.state === 'downloading') detail = 'It downloads once. Keep this tab open.';
       else if (engine && engine.kind === 'cloud') detail = 'Only the audio track is sent to ' + (engine.destination || engine.provider) + ', never the video. Keep this tab open.';
       subShow(stage, exact ? s.progress : null, 'info', detail);
       SUB.timer = setTimeout(subPoll, 700);
@@ -6566,7 +6589,7 @@ function subFailJob(s) {
   SUB.failed = s;
   subControls(false);
   var engine = subEngine(s.engine);
-  var label = engine ? engine.label : 'The engine';
+  var label = engine && engine.kind === 'cloud' ? engine.label : 'Odicto';
   var group = el('sub_fail_group');
   group.textContent = '';
   el('sub_fail_file').textContent = SUB.name;
@@ -6587,9 +6610,9 @@ function subFailJob(s) {
     var btn = mk('button', 'btn primary small', wait ? 'Continue in ' + mmss(wait) : 'Try again');
     btn.type = 'button';
     btn.addEventListener('click', function () { subRerun(engine.id); });
-    var sub = wait ? engine.label + ' asks you to wait about ' + mmss(wait) + '. The recording starts again from the beginning.'
+    var sub = wait ? label + ' asks you to wait about ' + mmss(wait) + '. The recording starts again from the beginning.'
       : 'Starts again from the beginning.';
-    group.appendChild(subFailRow((wait ? 'Wait and continue with ' : 'Try again with ') + label, sub, btn));
+    group.appendChild(subFailRow((wait ? 'Wait and continue ' : 'Try again ') + subWith(engine), sub, btn));
     if (wait) {
       btn.disabled = true;
       var left = Math.ceil(wait);
@@ -6604,32 +6627,32 @@ function subFailJob(s) {
   for (var i = 0; canRerun && i < SUB.engines.length; i++) {
     (function (other) {
       if (!other.ready || (engine && other.id === engine.id)) return;
-      var b = mk('button', 'btn small', 'Use ' + other.label);
+      var b = mk('button', 'btn small', 'Use ' + (other.kind === 'local' ? 'this computer' : other.label));
       b.type = 'button';
       b.addEventListener('click', function () { subRerun(other.id); });
-      group.appendChild(subFailRow('Run again with ' + other.label, other.privacy + ' Starts from the beginning.', b));
+      group.appendChild(subFailRow('Run it again ' + subWith(other), other.privacy + ' Starts from the beginning.', b));
     })(SUB.engines[i]);
   }
   if (kept) {
     var box = mk('div', 'row-ctl sub-downloads');
-    [['srt', 'SRT'], ['vtt', 'VTT'], ['txt', 'Text']].forEach(function (f) {
+    [['srt', 'Save subtitles'], ['txt', 'Save text']].forEach(function (f) {
       var b = mk('button', 'btn small', f[1]);
       b.type = 'button';
       b.addEventListener('click', function () { subDownload(f[0], s.partial_files); });
       box.appendChild(b);
     });
-    group.appendChild(subFailRow('Download what finished', s.partial_cues.length + (s.partial_cues.length === 1 ? ' line' : ' lines') + ' from the parts that were done.', box));
+    group.appendChild(subFailRow('Save what is done', s.partial_cues.length + (s.partial_cues.length === 1 ? ' line' : ' lines') + ' from the parts that were done.', box));
   }
   if (keptText) {
-    var textBtn = mk('button', 'btn small', 'Text');
+    var textBtn = mk('button', 'btn small', 'Save text');
     textBtn.type = 'button';
     textBtn.addEventListener('click', function () { subDownload('txt', s.partial_files); });
-    group.appendChild(subFailRow('Download what finished', 'The text from the parts that were done. This engine returned no timings, so there is no SRT or VTT.', textBtn));
+    group.appendChild(subFailRow('Save what is done', 'The text from the parts that were done. It has no times, so there are no subtitles.', textBtn));
   }
-  var discard = mk('button', 'btn tertiary small', 'Discard');
+  var discard = mk('button', 'btn small', 'New recording');
   discard.type = 'button';
   discard.addEventListener('click', subReset);
-  group.appendChild(subFailRow('Discard', 'Forget this recording and start over.', discard));
+  group.appendChild(subFailRow('Choose another file', 'Odicto forgets this recording.', discard));
   subView('failed');
   subFocus(group.querySelector('h3'));
 }
@@ -6656,7 +6679,6 @@ function subRerun(engineId) {
   SUB.failed = null;
   SUB.engineId = engineId;
   subRenderEngines();
-  subView('idle');
   subStart(file, engineId);
 }
 function subReset() {
@@ -6735,7 +6757,7 @@ function subCancelConfirmed() {
 }
 function subCancelUnconfirmed() {
   if (!SUB.cancelling) return;
-  subShow('Cancel not confirmed', 0, 'err', 'Odicto could not confirm that the transcription stopped, so audio may still be going to the engine. Try cancelling again. If it keeps failing, close Setup to stop it.');
+  subShow('Cancel not confirmed', 0, 'err', 'Odicto could not confirm that the transcription stopped, so audio may still be going to the service. Try cancelling again. If it keeps failing, close Setup to stop it.');
   el('sub_cancel').disabled = false;
   el('sub_cancel').textContent = 'Cancel again';
 }
@@ -6885,33 +6907,13 @@ function subLiveFiles() {
   return { srt: subFormatSrt(SUB.cues), vtt: subFormatVtt(SUB.cues), txt: subFormatTxt(SUB.cues), timed: subFormatTimedTxt(SUB.cues) };
 }
 function subRenderStats() {
-  var box = el('sub_stats');
-  if (!box || !SUB.result) return;
-  box.textContent = '';
-  var s = SUB.result, textOnly = s.timing === 'none';
-  var stats = subStats(textOnly ? [] : SUB.cues, s.duration || 0, textOnly ? s.text : '');
-  function addStat(num, unit, accent) {
-    var chip = mk('span', 'sub-stat' + (accent ? ' accent' : ''));
-    chip.appendChild(mk('span', 'num', String(num)));
-    if (unit) chip.appendChild(document.createTextNode(' ' + unit));
-    box.appendChild(chip);
-  }
-  if (stats.durationSec > 0) addStat(mmss(stats.durationSec), 'duration', false);
-  if (!textOnly) addStat(stats.lines, stats.lines === 1 ? 'line' : 'lines', false);
-  if (stats.words > 0) addStat(stats.words.toLocaleString(), stats.words === 1 ? 'word' : 'words', false);
-  if (stats.wpm > 0) addStat(stats.wpm, 'wpm', false);
-  var language = '';
-  try { language = s.language ? new Intl.DisplayNames(['en'], { type: 'language' }).of(s.language) : ''; } catch (e) { language = s.language || ''; }
-  if (language) addStat(language, '', false);
-  var edited = subHasEdits();
-  if (edited) addStat('Edited', '', true);
-  if (el('sub_reset_edits')) el('sub_reset_edits').hidden = !edited;
-  var nv = el('sub_nudge_val');
-  if (nv) {
-    var sec = (SUB.shiftMs / 1000).toFixed(1);
-    nv.textContent = (SUB.shiftMs > 0 ? '+' : '') + sec + 's';
-    nv.classList.toggle('shifted', SUB.shiftMs !== 0);
-  }
+  if (!SUB.result) return;
+  var stats = subStats(SUB.cues, SUB.result.duration || 0), shift = el('sub_nudge_val');
+  setStatusText('sub_stats', mmss(stats.durationSec) + ' long, ' + stats.words.toLocaleString() + (stats.words === 1 ? ' word' : ' words')
+    + (stats.wpm > 0 ? ', ' + stats.wpm + ' words a minute' : ''));
+  el('sub_reset_edits').hidden = !subHasEdits();
+  shift.textContent = (SUB.shiftMs > 0 ? '+' : SUB.shiftMs < 0 ? '−' : '') + (Math.abs(SUB.shiftMs) / 1000).toFixed(1) + ' s';
+  shift.classList.toggle('shifted', SUB.shiftMs !== 0);
 }
 function subAppendHighlighted(parent, text, query) {
   if (!query) { parent.textContent = text; return; }
@@ -6970,7 +6972,7 @@ function subRenderCues() {
   if (countEl) countEl.textContent = query ? (shown + ' of ' + cues.length) : '';
   if (clearEl) clearEl.hidden = !query;
   if (!cues.length) {
-    var empty = mk('li', 'cue-empty', 'No speech was found in this recording.');
+    var empty = mk('li', 'cue-empty', 'Odicto heard no words in this recording.');
     list.appendChild(empty);
   } else if (!shown) {
     list.appendChild(mk('li', 'cue-empty', 'No lines match “' + query + '”.'));
@@ -7062,7 +7064,7 @@ function subUndo() {
   subRenderCues();
   subRenderStats();
   subSyncOverlay();
-  toast('neutral', 'Undid last edit.');
+  toast('neutral', 'The last change is undone.');
 }
 function subNudge(deltaMs) {
   if (!SUB.cues.length) return;
@@ -7082,14 +7084,14 @@ function subResetEdits() {
   subRenderCues();
   subRenderStats();
   subSyncOverlay();
-  toast('neutral', 'Restored original subtitles.');
+  toast('neutral', 'These are the first subtitles again.');
 }
 function subToggleExpand() {
   var list = el('sub_cues'), btn = el('sub_expand');
   if (!list || !btn) return;
   var on = list.classList.toggle('expanded');
   btn.setAttribute('aria-pressed', on ? 'true' : 'false');
-  btn.textContent = on ? 'Compact' : 'Expand';
+  btn.textContent = on ? 'Show less' : 'Show more';
   // The height snaps and the lines fade in again, so nothing in the page flow animates its size.
   list.classList.remove('settling');
   void list.offsetWidth;
@@ -7238,10 +7240,10 @@ function subDone(s) {
   SUB.editingIdx = -1;
   subControls(false);
   el('sub_file').value = '';
-  if (el('sub_search')) el('sub_search').value = '';
-  if (el('sub_replace_bar')) el('sub_replace_bar').hidden = true;
-  if (el('sub_replace_toggle')) el('sub_replace_toggle').setAttribute('aria-pressed', 'false');
-  if (el('sub_undo')) el('sub_undo').hidden = true;
+  el('sub_search').value = '';
+  el('sub_replace_bar').hidden = true;
+  el('sub_replace_toggle').setAttribute('aria-pressed', 'false');
+  el('sub_undo').hidden = true;
   var textOnly = s.timing === 'none';
   var cues = (s.cues || []).map(function (c) { return { start_ms: c.start_ms, end_ms: c.end_ms, text: c.text }; });
   SUB.cues = cues;
@@ -7249,23 +7251,22 @@ function subDone(s) {
   var list = el('sub_cues');
   subRenderCues();
   var none = textOnly ? !s.text : !cues.length;
-  var buttons = document.querySelectorAll('[data-sub-format], #sub_copy, #sub_copy_timed, #sub_copy_srt');
-  for (var j = 0; j < buttons.length; j++) {
-    var fmt = buttons[j].getAttribute('data-sub-format');
-    var timedOnly = fmt === 'srt' || fmt === 'vtt' || fmt === 'timed' || buttons[j].id === 'sub_copy_timed' || buttons[j].id === 'sub_copy_srt';
-    buttons[j].disabled = none || (textOnly && timedOnly);
-  }
-  if (el('sub_toolbar')) el('sub_toolbar').hidden = textOnly || none;
+  // The one lit button is what this result can be: subtitles, or the text when no times came with it.
+  el('sub_save_row').hidden = none;
+  el('sub_save_srt').hidden = textOnly;
+  el('sub_save_txt').classList.toggle('primary', textOnly);
+  el('sub_toolbar').hidden = el('sub_more_row').hidden = el('sub_result_foot').hidden = none || textOnly;
   var language = '';
   try { language = s.language ? new Intl.DisplayNames(['en'], { type: 'language' }).of(s.language) : ''; } catch (e) { language = s.language || ''; }
   var count = cues.length + (cues.length === 1 ? ' line' : ' lines');
-  el('sub_summary').textContent = none ? 'No speech found' : (textOnly ? 'Text only · no timings' : count + (language ? ' · ' + language : ''));
+  el('h_sub_result').textContent = none ? 'No speech found' : textOnly ? 'Your text' : 'Your subtitles';
+  el('sub_summary').textContent = none ? '' : [textOnly ? '' : count, language].filter(Boolean).join(' · ');
   if (s.partial) toast('err', 'Part of this file is damaged. The subtitles stop at ' + subClock((s.duration || 0) * 1000) + '.');
   var engine = subEngine(s.engine);
   var made = el('sub_made');
   made.textContent = '';
-  made.appendChild(document.createTextNode('Made with '));
-  made.appendChild(mk('strong', '', engine ? engine.label : 'a speech engine'));
+  made.appendChild(document.createTextNode('Made '));
+  made.appendChild(mk('strong', '', engine ? subWith(engine) : 'by Odicto'));
   var model = engine && engine.kind === 'local' ? subModelText(engine, s.model) : (s.model || '');
   if (model) made.appendChild(document.createTextNode(' (' + model + ')'));
   made.appendChild(document.createTextNode((s.parts > 1 ? ' · ' + s.parts + ' parts' : '') + ' · ' + (SUB_TIMING[s.timing] || SUB_TIMING.word) + ' · '));
@@ -7273,12 +7274,10 @@ function subDone(s) {
   copy.id = 'sub_copy_note';
   made.appendChild(copy);
   if (s.cleanup_pending) subWatchResultCleanup(s.job, 30);
-  var better = SUB.engines.filter(function (e) { return e.ready && (e.timing === 'word' || e.timing === 'segment') && (!engine || e.id !== engine.id); })
-    .map(function (e) { return e.label; });
-  el('sub_download_note').textContent = textOnly
-    ? 'This engine returned text without timings, so SRT, VTT and Timed are off.' + (better.length ? ' Run it again with ' + better.join(', ') + ' for subtitles.' : '')
-    : 'SRT works in most video editors and players. VTT is for web video. Timed is great for notes.';
-  el('sub_result_foot').hidden = textOnly;
+  var better = SUB.engines.filter(function (e) { return e.ready && (e.timing === 'word' || e.timing === 'segment') && (!engine || e.id !== engine.id); });
+  el('sub_download_note').textContent = !textOnly ? 'The subtitles file (SRT) works in most video apps and players.'
+    : 'This service gives text without times, so there are no subtitles.'
+      + (better.length ? ' For subtitles, run the recording again ' + better.map(subWith).join(' or ') + '.' : '');
   list.hidden = textOnly;
   var plain = el('sub_plain');
   plain.hidden = !textOnly;
@@ -7306,16 +7305,12 @@ function subDownload(format, files) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
 }
-function subCopy() {
-  subCopyFormat('txt');
-}
 function subCopyFormat(format) {
   var files = subLiveFiles();
   if (!files || !files[format]) return;
-  var labels = { txt: 'Text copied.', timed: 'Timestamped text copied.', srt: 'SRT copied.' };
   navigator.clipboard.writeText(files[format]).then(
-    function () { toast('ok', labels[format] || 'Copied.'); },
-    function () { toast('err', 'The browser did not allow copying. Use the download button instead.'); });
+    function () { toast('ok', 'Copied.'); },
+    function () { toast('err', 'The browser did not allow copying. Save it instead.'); });
 }
 function initSubtitles() {
   var drop = el('sub_drop'), input = el('sub_file'), view = el('view-subtitles');
