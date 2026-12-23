@@ -142,11 +142,13 @@ class Element_ extends Node_ {
   focus() {
     if (!this.canFocus_() || document.activeElement === this) return;
     const before = document.activeElement;
+    before.settle_();
     active = this;
     if (before !== document.body) ['blur', 'focusout'].forEach((type) => before.dispatchEvent(new Event_(type, { bubbles: type === 'focusout', relatedTarget: this })));
     ['focus', 'focusin'].forEach((type) => this.dispatchEvent(new Event_(type, { bubbles: type === 'focusin', relatedTarget: before })));
   }
-  blur() { if (active === this) { active = null; this.dispatchEvent(new Event_('blur')); this.dispatchEvent(new Event_('focusout', { bubbles: true })); } }
+  settle_() { if (this.set_.typed) { this.set_.typed = false; this.dispatchEvent(new Event_('change', { bubbles: true })); } }   // typed text counts once the person leaves the field
+  blur() { if (active === this) { this.settle_(); active = null; this.dispatchEvent(new Event_('blur')); this.dispatchEvent(new Event_('focusout', { bubbles: true })); } }
   click() {
     if (this.disabled) return;
     const tick = this.localName === 'input' && /^(checkbox|radio)$/.test(this.type), was = this.checked;
@@ -336,10 +338,11 @@ const provided = {
   // ---------------------------------------------------- the words of a test
   CALLS, ANSWERS, shows, wait,
   press(which) { const node = one(which); if (!shows(node) || node.disabled || isInert(node)) throw new Error(which + ' cannot be pressed'); node.focus(); node.click(); return wait(0); },
-  write(which, text) { const node = one(which); node.focus(); node.value = text; node.dispatchEvent(new Event_('input', { bubbles: true, inputType: 'insertText' })); return wait(0); },
+  write(which, text) { const node = one(which); node.focus(); node.value = text; node.set_.typed = true; node.dispatchEvent(new Event_('input', { bubbles: true, inputType: 'insertText' })); return wait(0); },
   async key(name, more) {
     const node = document.activeElement, init = Object.assign({ key: name, code: name, bubbles: true, cancelable: true, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false }, more);
     if (node.dispatchEvent(new Event_('keydown', init))) {
+      if (name === 'Enter' && node.localName === 'input') node.settle_();
       if (name === 'Escape' && modal && modal.dispatchEvent(new Event_('cancel', { cancelable: true }))) modal.close();
       if ((name === 'Enter' || name === ' ') && node.matches('button, summary, a')) node.click();
       if (name === 'Enter' && node.matches('input') && node.closest('form')) node.closest('form').dispatchEvent(new Event_('submit', { bubbles: true, cancelable: true }));
