@@ -35,7 +35,8 @@ class _Home(unittest.TestCase):
 
 class TestInstall(_Home):
     def spawned(self, port=None, *, elevated=False, shell=None):
-        with patch.object(windows_admin, "caller_is_elevated", return_value=elevated), \
+        with patch.dict(os.environ, {windows_admin._HANDED_OVER: ""}), \
+                patch.object(windows_admin, "caller_is_elevated", return_value=elevated), \
                 patch.object(windows_admin, "spawn_independent_as_shell_user", side_effect=shell) as as_user, \
                 patch.object(base, "spawn_independent") as plain:
             managed_updates.install(str(self.home), port)

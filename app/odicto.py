@@ -57,7 +57,7 @@ def _setup_for_normal_user() -> bool:
 
     if not hand_to_normal_user([sys.executable, os.path.join(_repo_root(), "odicto.py"), "setup"]):
         return False
-    print("Odicto Setup opens in your browser, without administrator rights.", flush=True)
+    print("Opening Odicto Setup in your browser, without administrator rights.", flush=True)
     return True
 
 
@@ -153,13 +153,13 @@ def cmd_managed_setup(_args) -> int:
     def report_address(port: int, reused: bool) -> None:
         _managed_receipt("setup-reused" if reused else "setup-owned", setup_port=port)
 
-    _managed_startup_guard()
-    if _setup_for_normal_user():
-        return 0
     # Set by `update --apply`: take the same port, for the page that waits there, and open no new tab.
     reopen = os.environ.pop("ODICTO_SETUP_REOPEN", "")
     if reopen:
         os.environ["SETUP_PORT"] = reopen
+    _managed_startup_guard()
+    if _setup_for_normal_user():
+        return 0
     lease = StateLease(Path(_data_root()) / "setup.lock")
     reuse = setup_web.take_setup_lease(lease, setup_web.setup_port())
     if reuse is not None:

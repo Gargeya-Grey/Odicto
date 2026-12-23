@@ -14,7 +14,7 @@ sets them and shows a live preview.
   field of dots), `reach` and `stream` (pixel rows). Each one is quiet in silence, follows speech, moves with the
   stem's bead while Odicto works, and goes into the stem at Done.
 - Six shapes: `leaf` (default), `capsule`, `drop`, `sprout`, `split`, `slate`. Every voice stays inside every shape.
-- Its frames take at most a third of one processor core: on a slow computer the leaf paints 45, 30, 20 or 10 times a
+- Its frames take about a third of one processor core at most: on a slow computer the leaf paints 45, 30, 20 or 10 times a
   second instead of 60, and moves as fast as before. Hidden, it paints nothing. `tools/hud_frames.py` shows the real
   widget for some seconds and prints frames a second and what they cost; `--app <folder>` measures the installed release.
   It binds no key, opens no microphone and reads no `.env`, so it may run beside Odicto.

@@ -18,6 +18,7 @@ import math
 import os
 import random
 import re
+import statistics
 import time
 import unittest
 from unittest.mock import MagicMock, patch
@@ -1649,6 +1650,30 @@ class TestTick(unittest.TestCase):
             "Notice": dict(state=AppState.PROCESSING, paste_delivered=True, last_status="ai_fallback"),
             "Error": dict(state=AppState.IDLE, last_status="empty"),
         }
+
+    def test_motion_reads_a_clock_without_steps(self):
+        # On Windows time.monotonic() moves every 15.6 ms (Python before 3.13): some frames stood still.
+        seen = [indicator.clock()]
+        while len(seen) < 50:
+            if (now := indicator.clock()) != seen[-1]:
+                seen.append(now)
+        self.assertLess(statistics.median(b - a for a, b in zip(seen, seen[1:])), 0.001)
+
+    def test_the_timer_is_exact_only_while_something_moves(self):
+        # Qt's usual timer rounds to the steps of Windows: 33 ms took 47. An exact one is not for a leaf that rests.
+        from PySide6.QtCore import Qt
+
+        _, hud = _hud(**self._cases()["Error"])
+        try:
+            hud._sync_from_app()
+            self.assertEqual(hud._tick.timerType(), Qt.TimerType.PreciseTimer)
+            _settle(hud)
+            hud._on_tick()
+            self.assertEqual((hud._tick.interval(), hud._tick.timerType()), (250, Qt.TimerType.CoarseTimer))
+            hud._wake_tick()
+            self.assertEqual(hud._tick.timerType(), Qt.TimerType.PreciseTimer)
+        finally:
+            _close(hud)
 
     def test_a_settled_done_notice_or_error_uses_the_slow_tick(self):
         for name, attrs in self._cases().items():

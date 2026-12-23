@@ -286,7 +286,7 @@ supplied it) with:
   keys, with a live preview: `const HUD` in `assets/setup_template.html` is a port of the shapes and voices, and
   `tests/test_leaf_preview_parity.py` runs both sides and compares them, and `tests/test_leaf_preview_picture.py` compares
   their pictures, so change both together.
-  The HUD's frames take at most a third of one processor core: it measures them and paints 60, 45, 30, 20 or 10 times a
+  The HUD's frames take about a third of one processor core at most: it measures them and paints 60, 45, 30, 20 or 10 times a
   second (`indicator._Pace`). `tools/hud_frames.py` measures them on a real screen. Motion reads `indicator.clock()`, never
   `time.monotonic()`, which goes in steps of 15.6 ms on Windows. A hidden HUD paints nothing. The page has its own ceiling (`leafFrame`: 60 pictures a second
   down to 10, about a third of one core for all that the browser does for them), draws no leaf that is scrolled away, and

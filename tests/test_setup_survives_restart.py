@@ -316,6 +316,7 @@ class TestTraySetupLaunch(unittest.TestCase):
         self.addCleanup(lambda: __import__("shutil").rmtree(data, ignore_errors=True))
         env = _child_env(data)
         env["QT_QPA_PLATFORM"] = "offscreen"
+        env.pop("ODICTO_NORMAL_USER", None)
         done = subprocess.run([sys.executable, "-c", _ELEVATED_TRAY_PROBE, APP_DIR], env=env, cwd=data,
                               capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -338,7 +339,8 @@ class TestSetupLeavesTheAdministrator(unittest.TestCase):
         import windows_admin
 
         served = []
-        managed = {"ODICTO_MANAGED_HOME": "synthetic-home", "ODICTO_LAUNCH_TOKEN": "synthetic-token"}
+        managed = {"ODICTO_MANAGED_HOME": "synthetic-home", "ODICTO_LAUNCH_TOKEN": "synthetic-token",
+                   windows_admin._HANDED_OVER: ""}
         with tempfile.TemporaryDirectory() as data, patch.dict(os.environ, {**managed, **environment}), \
                 patch.object(windows_admin, "caller_is_elevated", return_value=elevated), \
                 patch.object(windows_admin, "spawn_independent_as_shell_user", side_effect=shell) as given, \
@@ -362,6 +364,15 @@ class TestSetupLeavesTheAdministrator(unittest.TestCase):
                 slow = windows_admin.ShellLaunchUncertain("slow")
                 self.assertEqual(self.opened(command, shell=slow), ([setup], 0), "never two of them")
                 self.assertEqual(self.opened(command, **{windows_admin._HANDED_OVER: "1"}), ([], 1), "never in a circle")
+
+    def test_no_other_test_opens_setup_on_the_desktop(self):
+        """The gate sees an administrator on Windows, so without the mark in tests/__init__.py it would."""
+        import windows_admin
+
+        with patch.object(windows_admin, "caller_is_elevated", return_value=True), \
+                patch.object(windows_admin, "spawn_independent_as_shell_user") as given:
+            self.assertFalse(windows_admin.hand_to_normal_user(["x"]))
+        given.assert_not_called()
 
 
 class TestShellLaunchParts(unittest.TestCase):

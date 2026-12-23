@@ -522,7 +522,7 @@ number in this section.
 - **Crisp over smooth where it matters.** What stands still or steps is crisp: the pixel rows, the dots of Ripple, the AI
   glyph and the label dots are drawn *without* antialiasing, on whole device pixels. What glides is smooth: a drop, a
   spark or a thread moves less than a pixel in a frame, and on whole pixels it would jump. So are body, shadow and glow.
-- **It is a guest on the computer.** Its frames take at most a third of one processor core, on a slow computer too (4.11),
+- **It is a guest on the computer.** Its frames take about a third of one processor core at most, on a slow computer too (4.11),
   and nothing at all while it is hidden.
 - **Length follows the words.** The pill's width follows its label (voice room + label +
   insets), and when the label changes the width *springs* to the new size. In normal use it
