@@ -773,6 +773,18 @@ else:
             shutil.copytree(self.healthy_template, self.install / ".venv", symlinks=True)
             return self.install / ".venv"
 
+        def venv_program(self, venv):
+            """A program in the venv that runs for as long as a test needs it.
+
+            On Linux it is a copy, because /proc/<pid>/exe names the file that runs. macOS 27 kills a
+            copied system program, so there it is a link, as the python of a venv is."""
+            program = venv / "bin" / "sleep"  # new coreutils dispatch by argv[0], so the name stays
+            if sys.platform == "darwin":
+                os.symlink("/bin/sleep", str(program))
+            else:
+                shutil.copy(shutil.which("sleep"), program)
+            return program
+
         def test_selection_skips_a_newer_default_and_prefers_the_highest_supported(self):
             code, out, err = _bash('odicto_find_python "" "$T1" "$T2" "$T3" "$T4"',
                                    T1=self.fake_python("py313", "3 13 2"), T2=self.fake_python("py310", "3 10 4"),
@@ -845,10 +857,7 @@ else:
         def test_move_aside_refuses_while_a_process_runs_from_the_venv(self):
             venv = self.broken_venv()
             os.unlink(venv / "bin" / "python")
-            # New coreutils dispatches by argv[0], so preserve the utility name.
-            runner = venv / "bin" / "sleep"
-            shutil.copy(shutil.which("sleep"), runner)
-            proc = subprocess.Popen([str(runner), "60"])
+            proc = subprocess.Popen([str(self.venv_program(venv)), "60"])
             self.addCleanup(proc.kill)
             code, out, err = self.move()
             self.assertEqual(1, code, err)
@@ -877,7 +886,7 @@ else:
             # different text. The installer matches the physical and the given spelling.
             venv = self.broken_venv()
             os.unlink(venv / "bin" / "python")
-            shutil.copy(shutil.which("sleep"), venv / "bin" / "sleep")
+            self.venv_program(venv)
             link = self.linked_install()
             cases = [  # (how the process is started, the install folder the installer is given)
                 ("symlink path", link, link),
@@ -922,7 +931,7 @@ else:
             # folder: the command names that folder only through the process's working folder.
             venv = self.broken_venv()
             os.unlink(venv / "bin" / "python")
-            shutil.copy(shutil.which("sleep"), venv / "bin" / "sleep")
+            self.venv_program(venv)
             (self.install / "main.py").write_text("import time\ntime.sleep(60)\n")
             # The rule reads the program name, the first word of the command. A Python whose own
             # path holds a space is an accepted miss, so start it under a space-free name.
