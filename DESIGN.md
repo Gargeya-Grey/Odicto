@@ -149,6 +149,7 @@ colour.
 | `--raise`, `--raise-hi`, `--edge` | a key: its top, its top under the pointer, its lower edge |
 | `--lit`, `--lit-hi`, `--lit-edge`, `--on-lit`, `--glow` | the lit key |
 | `--cap`, `--cap-top`, `--cap-edge`, `--legend` | a drawn key: a keycap in a text, the keyboard on Home |
+| `--press`, `--lit-press` | a drawn key, and a lit one, while the real key is held |
 | `--text`, `--muted`, `--faint` | what a person reads, what supports it, a hint |
 | `--accent`, `--tint` | a link, the caret, the word that can be changed; the ground of what is chosen |
 | `--logo-stem`, `--warn`, `--danger`, `--moon` | the logo, amber, soft red, moon blue. The same hue in every theme |
@@ -158,6 +159,8 @@ colour.
 - A rule uses a token and never a colour of its own. The few exceptions are the video frame of Subtitles and the swatches.
 - The page and the pill share only the colours with a meaning: in the dark scheme `--logo-stem`, `--warn`, `--danger` and
   `--moon` are the pill's. Everything else is chosen for a page that is read, not for a pill that is glanced at.
+- **A light page is not white.** The page has the lightness 0.94, a list 0.964, and nothing is above 0.975. Pure white shone in the
+  eyes. Every ground keeps a little of the theme's colour.
 - An amber or red text needs a ground that it was measured on: a chip mixes 14 % of the colour into `--float`.
 
 #### 2.3.1 Light and dark
@@ -223,7 +226,7 @@ One curve, `--ease: cubic-bezier(0.23, 1, 0.32, 1)`, and three durations.
 
 | Token | Value | For |
 |---|---|---|
-| `--t-fast` | 90 ms | a key goes down |
+| `--t-fast` | 90 ms | a key goes down. The colour of a held key on Home comes at once, and goes in `--t-med` |
 | `--t-med` | 160 ms | a tone fades out, a knob slides, a menu opens, a page fades in, a layer leaves |
 | `--t-slow` | 280 ms | a layer arrives, a bar grows |
 
@@ -342,7 +345,7 @@ From the top: what needs the person, what to do, the keyboard, the paper, the le
 - **Start answers at once.** The page says "Odicto is starting." before the first answer, asks every second until it runs, and
   then puts the caret into the paper.
 - **The keyboard** is a picture of *this* computer's keyboard where the browser tells its layout. It shows the keys to press,
-  and a key that is pressed on the desk goes down on it. When the shortcut needs a key that this keyboard does not have, Home
+  and a key that is pressed on the desk goes down on it and takes colour (`--press`) in the same picture. When the shortcut needs a key that this keyboard does not have, Home
   says so and offers other keys. It takes no click. In a narrow window it moves until the lit keys are in sight.
 - **The paper** is a real field to try it in, with the pill standing on it.
 - **The letter** says the whole setup in a few sentences: "When I press [Ctrl + `], write what I say. I speak [English]. Listen [on
@@ -519,7 +522,7 @@ number in this section.
 - **Crisp over smooth where it matters.** What stands still or steps is crisp: the pixel rows, the dots of Ripple, the AI
   glyph and the label dots are drawn *without* antialiasing, on whole device pixels. What glides is smooth: a drop, a
   spark or a thread moves less than a pixel in a frame, and on whole pixels it would jump. So are body, shadow and glow.
-- **It is a guest on the computer.** Its frames take at most a fifth of one processor core, on a slow computer too (4.11),
+- **It is a guest on the computer.** Its frames take about a third of one processor core at most, on a slow computer too (4.11),
   and nothing at all while it is hidden.
 - **Length follows the words.** The pill's width follows its label (voice room + label +
   insets), and when the label changes the width *springs* to the new size. In normal use it
@@ -881,9 +884,9 @@ say, how loud it is and what Odicto does with it are in one place, and the eye h
   gap and centring stay.
 - **Pace.** While something moves: a frame every **16 ms**. A finished frame that only stands (a standing error): **250 ms**. Hidden:
   no frames at all, 0 % of the processor.
-- **Ceiling: a fifth of one processor core.** The leaf adds up what its own frames cost. When they would take more, on a slow computer or on
-  one that is busy, it paints every **33 ms**, then every **50 ms**, then every **100 ms**, and goes back when there is room again (with 10 %
-  to spare, or it would go up and down). All motion is in seconds, so it gets coarser, never slower: `dt` is the real time since the last
+- **Ceiling: a third of one processor core.** The leaf measures what its own frames cost: the quickest quarter of the last 40, because a frame
+  that waits for other programs is no work. When they would take more, on a slow computer, it paints every **22 ms**, then every **33**, **50**
+  and **100 ms**, and goes back when there is room again (with 10 % to spare, or it would go up and down). All motion is in seconds, so it gets coarser, never slower: `dt` is the real time since the last
   frame, capped at 50 ms or at 1.5 times the wait, whichever is longer.
 - **On the Setup page: a third of one core**, because a browser does far more for a picture than the page's own script: about 13 times what
   the script takes to draw a leaf, and twice what the voice's sums take. The page adds that up in the same way and waits three times as long

@@ -9,3 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 import os
 
 os.environ.pop("ODICTO_LAUNCH_TOKEN", None)
+
+# On Windows an administrator's Setup hands itself to the desktop's normal user. A test must never open one there, so
+# this process and its children count as handed over (windows_admin._HANDED_OVER). The tests of the hand-over clear it.
+os.environ["ODICTO_NORMAL_USER"] = "1"

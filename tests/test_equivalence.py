@@ -177,24 +177,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # choices behind "More choices", Subtitles one thing at a time. The released v1.16.0 tree gave every recorded hash. Every state
 # changed by the same 4836 lines (2199 out, 2637 in), apart from the values that the state itself sets; the three messages lost
 # the class "show", because the page hides a part only with `hidden` (or as empty).
-_GOLDEN_PAGE_HASHES = {'admin_on': '758116ec4bfda8c9cf9ca62f578a9ad7f0e9f7e8729f59f13152e56ed342045f',
- 'admin_unavailable': '98781b67c337acccde3cdbf48701d15fb99452ac48319b1214a1b37dd705db66',
- 'fresh_empty_env': 'c7ba77c5f084abf292c37bd872b1c161bc2f3413cb113e262185556c3bc042bc',
- 'history_and_custom': '6c13b15009ba5addf384440e7fd4a2962023fca0bcf2b0f6a6dc5ce32aa69dea',
- 'hotkey_short': '1a31e7716edfa204933cf68a048ad8108b4585521e14c990cdca07b5448bd968',
- 'msg_err': '60a44a19d33b62d15ed7f5dc68570b7af60db72c3f90b0de36db762288923062',
- 'msg_neutral': '4c202421cee4a9548e4c642a032a5145ea61fae9d4db7d727967998c098e9c56',
- 'msg_ok': '22eb95331eda0563f9eb3a97b9d12cd8e76c2bdedba1a7c6dd2ee252c5665e4b',
- 'polish_enabled': '6f1d8ecc104079d5c2bb0bebfdea118a42d5e593c358be13744875e35fd58066',
- 'prompt_from_file': 'a09abd22e093720cbd6b322237aa5e304f4f8802c980820b0641d302846cd7d8',
- 'prompt_from_inline_env': 'd1f74a8d306c863447f6f29fe0f5994d7be315a79e3fc6473a9af92d0429d3cc',
- 'provider_gemini': '7709778c46b6f62b3b7b99c2eb2432194b7becf5c751f024abec974ca92e151e',
- 'provider_groq': '8803091d649c9fa09ebebe325dd7687c3b3b9cdedc0e21898d375edcd9ad79cc',
- 'provider_meta': '5608320f3a34936ae8b05c27e739271f39aca980419f17575a3539ab15367f97',
- 'provider_none': 'c7ba77c5f084abf292c37bd872b1c161bc2f3413cb113e262185556c3bc042bc',
- 'provider_ollama': '09f07b7863acc2c8305e23b52321788a8b7a4818ccbd32bf4ec950345d4bd9e0',
- 'provider_openrouter': '796a308ee80e2b067169182afb206fe3e08f24ec02c351395527117b2bdb7db2',
- 'stt_gemini': '88c6411961537e91b0f0dfcaea26a65adaef796c3af62152451faaf207de73f2'}
+# 2026-12-23, v1.17.1, softer light and a key that shows its press: the light tokens, warn and danger a little darker for their
+# contrast on them, and the press colour of the drawn keys. The released v1.17.0 tree gave every recorded hash. Every state
+# changed by the same 50 lines (22 out, 28 in) of the stylesheet only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '5ae56bef3c8f8739349f6fc0ca726a789ffc104dc6af88b15124ee98872cb39b',
+ 'admin_unavailable': '2d0ff05f03e564d56bd1d0f16f6fbdff9b7fe7634bc70fe4180160beeae730df',
+ 'fresh_empty_env': 'e47fbdc904ea185b024f26285b634b0d0ee7d867486b9f9794e446cb5ee37310',
+ 'history_and_custom': '6fe1e8034910e5029e27fcc878fd7a156ca062c7f69424a56ac1f9d93e5de8ad',
+ 'hotkey_short': 'f0ee06dd76fa1d083c53375683d96f12e1346ba8cc84849c33fba244e8f3b654',
+ 'msg_err': 'cce78eb39d9947c55b2e02cf2e3fa4a1c7b568842ec4a034c54fa04631658837',
+ 'msg_neutral': '4f5aaa1624a2f2a00912721638b26e035f72e1012f74d1894e5c7951fd56af17',
+ 'msg_ok': 'd605cc633a287f31a1b482bfecca9a72a2b502c9aadee5ea8324f09bedcfbb2a',
+ 'polish_enabled': '725b22a39b6f77eb45946199ccd788ab232b093868c1bb54a388d51032a22267',
+ 'prompt_from_file': 'af5a28b29a8f6aab09a6454814b596dc74bccfc6ff8f43c6ba842a198d8250dd',
+ 'prompt_from_inline_env': '1951ccb5cda27dc618e11afb3217812d0a876c8ac4158b799c9cd6b30f7df063',
+ 'provider_gemini': 'e52d06a93826e110cc76ec24699bc50bcf071ac3d24509b3b41244d563ffb076',
+ 'provider_groq': 'ea07cf677142d843d38c54bd1b1cb01bb411b2c8e32649773046d2ff393b6549',
+ 'provider_meta': '7c52a6a60c4a0fc540004bf079893894c0667cde777277bb32428966be16c3af',
+ 'provider_none': 'e47fbdc904ea185b024f26285b634b0d0ee7d867486b9f9794e446cb5ee37310',
+ 'provider_ollama': '6ced6484bbf97a4597cf8ddf38cb43e5fe6ba983b33d36519606f12f35f56b14',
+ 'provider_openrouter': 'b402db68f6c2033cda1d3c5bcccc64fc6ecff8e6bf6018da6eb389f22a8e87bf',
+ 'stt_gemini': '64669637b804215cf46cdda455b28810794f8fea0ccc11926d1a740a0cb6a69e'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

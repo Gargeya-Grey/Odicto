@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
 
+from parent_pipe import end_with_parent
 from subtitles import EngineError, Segment, TranscribeResult, Word
 
 SAMPLE_RATE = 16000
@@ -576,15 +577,7 @@ def _download_main(argv: List[str]) -> int:
     if model is None or family is None:
         return 2
 
-    def watch_parent() -> None:
-        try:
-            while sys.stdin.buffer.read(1024):
-                pass
-        except Exception:
-            pass
-        os._exit(3)
-
-    threading.Thread(target=watch_parent, daemon=True, name="odicto-model-parent").start()
+    end_with_parent()
     try:
         family.delete_parts(model)
         family.download(model, lambda _bytes: None, threading.Event())
@@ -598,4 +591,4 @@ if __name__ == "__main__":
     code = _download_main(sys.argv[1:])
     sys.stdout.flush()
     sys.stderr.flush()
-    os._exit(code)  # the stdin watcher still blocks in read()
+    os._exit(code)  # a library's thread must not hold the end back

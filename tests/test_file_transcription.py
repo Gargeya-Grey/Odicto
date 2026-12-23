@@ -305,7 +305,7 @@ class TestMain(unittest.TestCase):
         line = line if line is not None else json.dumps({"input": "x.wav", "engine": "local", "model": "base",
                                                           "language": "auto"}).encode() + b"\n"
         with mock.patch.object(ft, "run_job", side_effect=side_effect), \
-                mock.patch.object(ft.threading, "Thread"), \
+                mock.patch.object(ft, "end_with_parent"), \
                 redirect_stdout(out), redirect_stderr(err):
             code = ft.main([], stdin=io.BytesIO(line))
         return code, [json.loads(text) for text in out.getvalue().splitlines()], err.getvalue()
@@ -354,12 +354,7 @@ class TestMain(unittest.TestCase):
         # The watcher thread reads the rest of stdin until EOF; the job line must already be taken.
         stdin = io.BytesIO(b'{"engine": "local"}\n')
         taken = []
-
-        def start_watch(**kwargs):
-            taken.append(stdin.tell() > 0)
-            return mock.Mock()
-
-        with mock.patch.object(ft.threading, "Thread", side_effect=start_watch), \
+        with mock.patch.object(ft, "end_with_parent", side_effect=lambda: taken.append(stdin.tell() > 0)), \
                 mock.patch.object(ft, "run_job"), redirect_stdout(io.StringIO()):
             ft.main([], stdin=stdin)
         self.assertEqual(taken, [True])

@@ -90,6 +90,10 @@ _CREATE_NO_WINDOW = 0x08000000
 _WAIT_OBJECT_0 = 0
 
 
+# Set for a process that was started this way. It never hands its work on again, whatever Windows says about its rights.
+_HANDED_OVER = "ODICTO_NORMAL_USER"
+
+
 class ShellLaunchUncertain(RuntimeError):
     """The launcher was started but did not finish in time: it may still start the command.
     A caller must not start a second copy as a fallback."""
@@ -185,7 +189,7 @@ def spawn_independent_as_shell_user(args, timeout: float = 30.0) -> None:
         if len(line) >= 1024:  # CreateProcessWithTokenW's documented command-line limit
             raise RuntimeError("the launch command is too long for CreateProcessWithTokenW")
         command = ct.create_unicode_buffer(line)
-        env = ct.create_unicode_buffer(environment_block(os.environ))
+        env = ct.create_unicode_buffer(environment_block({**os.environ, _HANDED_OVER: "1"}))
         startup = StartupInfo()
         startup.cb = ct.sizeof(StartupInfo)
         info = ProcessInformation()
@@ -208,6 +212,23 @@ def spawn_independent_as_shell_user(args, timeout: float = 30.0) -> None:
         for handle in reversed(handles):
             if handle:
                 w.k32.CloseHandle(handle)
+
+
+def hand_to_normal_user(args) -> bool:
+    """When this process runs as administrator, let the desktop's normal user start ``args`` instead.
+
+    True: it was started, or may still be, so the caller starts no second one. False: this process has normal rights,
+    or this desktop has no normal user to give it to, and the caller starts it itself."""
+    if not caller_is_elevated() or os.environ.get(_HANDED_OVER):
+        return False
+    try:
+        spawn_independent_as_shell_user(args)
+    except ShellLaunchUncertain as error:
+        _say(f"Warning: Odicto is slow to start with normal rights ({error}); not starting another copy.")
+    except Exception as error:
+        _say(f"Warning: Odicto cannot leave the administrator rights here ({type(error).__name__}: {error}).")
+        return False
+    return True
 
 
 def _say(text: str) -> None:

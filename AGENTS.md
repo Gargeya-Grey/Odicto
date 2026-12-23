@@ -38,6 +38,7 @@ comes back without a row here gets a row and a test in the same change.
 | **Measure the thing itself.** An F7 line is as wide as it is drawn: the sum of its words is up to 15 px short in Hindi. A rule about what floats over the Setup page is for every element: a list of tags misses the next one. | `test_hud_motion.TestLiveCaption`, `test_setup_structure.TestAppearanceView` |
 | **A press arrives and keeps the focus.** A control of the Setup page that works gets `setWorking`, never `disabled`. A list that is drawn anew uses `keepFocus`. A drawing takes no click. A picture shows none of this. | `test_setup_focus`, `page_sweep.mjs` of the verify skill (needs Chrome) |
 | **A page test does what a person does,** on the whole page (`use_page` in `tests/page_fakes.py`). Its stand-in browser knows no styles, so the page hides a part only with `hidden`. | `test_setup_page_look.TestPageShell` |
+| **Mend the place that every way goes through.** Setup leaves the administrator itself (`odicto._setup_for_normal_user`), whoever starts it; a child waits for the end of its parent only through `app/parent_pipe.py`; a Python child on Windows gets `CREATE_NO_WINDOW`, never `DETACHED_PROCESS`. Two of these were first mended at one caller, and came back through another. | `test_setup_survives_restart.TestSetupLeavesTheAdministrator`, `test_parent_pipe`, `test_comes_back` |
 | **Code for another system counts after it ran there.** Open a draft pull request early, and read all three platform jobs before you call the work ready. A test that plays another system patches `sys.platform` itself. | CI on Windows, macOS and Linux |
 
 ## Goal
@@ -285,8 +286,9 @@ supplied it) with:
   keys, with a live preview: `const HUD` in `assets/setup_template.html` is a port of the shapes and voices, and
   `tests/test_leaf_preview_parity.py` runs both sides and compares them, and `tests/test_leaf_preview_picture.py` compares
   their pictures, so change both together.
-  The HUD's frames take at most a fifth of one processor core: it measures them and paints 60, 30, 20 or 10 times a
-  second (`indicator._Pace`). A hidden HUD paints nothing. The page has its own ceiling (`leafFrame`: 60 pictures a second
+  The HUD's frames take about a third of one processor core at most: it measures them and paints 60, 45, 30, 20 or 10 times a
+  second (`indicator._Pace`). `tools/hud_frames.py` measures them on a real screen. Motion reads `indicator.clock()`, never
+  `time.monotonic()`, which goes in steps of 15.6 ms on Windows. A hidden HUD paints nothing. The page has its own ceiling (`leafFrame`: 60 pictures a second
   down to 10, about a third of one core for all that the browser does for them), draws no leaf that is scrolled away, and
   rests a minute after the last pointer, key or scroll.
 - **Theme colour:** `THEME_COLOR=forest|ocean|plum|ember|graphite|#rrggbb` (default `forest`) sets the colour of
@@ -384,9 +386,9 @@ supplied it) with:
   the rest. The page sends its own upload id, so Cancel reaches a job whose id it never received.
   One job at a time runs in its own process (`app/file_transcription.py`), which exits when Setup's pipe
   closes. PyAV opens only an allow-list of demuxers, so playlist and concat scripts cannot read other files.
-  An elevated Setup refuses uploads, downloads and deletes. So the tray of an elevated (admin-mode)
-  owner opens Setup with the desktop shell's normal-rights token
-  (`windows_admin.spawn_independent_as_shell_user`); only when that fails does Setup open elevated. Transcripts live in memory only and are never logged.
+  An elevated Setup refuses uploads, downloads and deletes. So a Setup that finds itself elevated lets the
+  desktop's normal user open it (`windows_admin.hand_to_normal_user`, with the desktop shell's token), whoever
+  started it: the tray of an admin-mode owner, a terminal, the installer. Only when that fails does it open elevated. Transcripts live in memory only and are never logged.
 - First Ollama pull downloads the LLM (size depends on model). Odicto only
   starts/calls Ollama when `LLM_PROVIDER=ollama`.
 - **Config cascade:** saved generic `LLM_*` keys (`LLM_MODEL`, `LLM_MAX_TOKENS`,

@@ -24,6 +24,7 @@ import threading
 from pathlib import Path
 
 import platforms
+from parent_pipe import wait_for_data as _wait_for_pipe_data
 
 
 def _repo_root() -> str:
@@ -47,7 +48,22 @@ def _main_py() -> str:
     return os.path.join(_repo_root(), "main.py")
 
 
+def _setup_for_normal_user() -> bool:
+    """True when this Setup had administrator rights and the desktop's normal user opens one instead.
+
+    An administrator Setup refuses model files and recordings, and closes. Whoever starts it can be an administrator:
+    a terminal, the installer, the tray in admin mode. So Setup asks this itself, before it takes its lease or a port."""
+    from windows_admin import hand_to_normal_user
+
+    if not hand_to_normal_user([sys.executable, os.path.join(_repo_root(), "odicto.py"), "setup"]):
+        return False
+    print("Opening Odicto Setup in your browser, without administrator rights.", flush=True)
+    return True
+
+
 def cmd_setup(_args) -> int:
+    if _setup_for_normal_user():
+        return 0
     import setup_web
 
     setup_web.run_server()
@@ -68,34 +84,6 @@ def _managed_receipt(state: str, *, setup_port: int | None = None) -> None:
         temporary = path.with_suffix(".new")
         temporary.write_text(json.dumps(value), encoding="utf-8")
         os.replace(temporary, path)
-
-
-def _wait_for_pipe_data(descriptor: int) -> None:
-    """Wait for launcher data without a pending ReadFile on the pipe (Windows).
-
-    Windows queues every operation on a synchronous pipe handle behind a pending read,
-    so a thread blocked in os.read makes any other stdin call (numpy's OpenBLAS load
-    seeks it) wait too. The managed owner then hung in `import recorder` until the
-    launcher's startup timeout. Polling with PeekNamedPipe never holds the handle.
-    """
-    import ctypes
-    import msvcrt
-    from ctypes import wintypes
-
-    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
-    peek = kernel32.PeekNamedPipe
-    peek.argtypes = [wintypes.HANDLE, ctypes.c_void_p, wintypes.DWORD, ctypes.c_void_p,
-                     ctypes.POINTER(wintypes.DWORD), ctypes.c_void_p]
-    peek.restype = wintypes.BOOL
-    handle = msvcrt.get_osfhandle(descriptor)
-    available = wintypes.DWORD()
-    while True:
-        if not peek(handle, None, 0, None, ctypes.byref(available), None):
-            # The launcher closed the pipe or exited; the caller logs and ends the child.
-            raise OSError("the launcher pipe closed")
-        if available.value:
-            return
-        time.sleep(0.05)
 
 
 def _log_early(text: str) -> None:
@@ -170,6 +158,8 @@ def cmd_managed_setup(_args) -> int:
     if reopen:
         os.environ["SETUP_PORT"] = reopen
     _managed_startup_guard()
+    if _setup_for_normal_user():
+        return 0
     lease = StateLease(Path(_data_root()) / "setup.lock")
     reuse = setup_web.take_setup_lease(lease, setup_web.setup_port())
     if reuse is not None:

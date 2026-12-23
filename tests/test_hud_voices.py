@@ -471,13 +471,13 @@ class TestInTheWidget(unittest.TestCase):
     """The widget owns the clock: it moves the voice, hands it to the painter and lets it rest."""
 
     def _show(self, kind, clock):
-        with patch.object(Config, "HUD_WAVEFORM", kind), patch("indicator.time.monotonic", lambda: clock[0]):
+        with patch.object(Config, "HUD_WAVEFORM", kind), patch("indicator.clock", lambda: clock[0]):
             app, hud = _hud(state=AppState.RECORDING)
             hud._sync_from_app()
         return app, hud
 
     def _run(self, hud, clock, seconds):
-        with patch("indicator.time.monotonic", lambda: clock[0]):
+        with patch("indicator.clock", lambda: clock[0]):
             for _ in range(round(seconds * 60)):
                 clock[0] += 1.0 / 60.0
                 hud._on_tick()

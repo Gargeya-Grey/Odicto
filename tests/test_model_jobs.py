@@ -211,8 +211,8 @@ class TestDownloadChild(unittest.TestCase):
         registry = fakes.registered()
         self.family = registry.__enter__()
         self.addCleanup(registry.__exit__, None, None, None)
-        patcher = mock.patch.object(local_models.threading, "Thread")
-        patcher.start()
+        patcher = mock.patch.object(local_models, "end_with_parent")
+        self.watch = patcher.start()
         self.addCleanup(patcher.stop)
 
     def test_it_downloads_the_named_model_through_its_family(self):
@@ -252,11 +252,9 @@ class TestDownloadChild(unittest.TestCase):
         self.assertIn("RuntimeError", err.getvalue())
         self.assertNotIn("secret", err.getvalue())
 
-    def test_the_child_watches_its_parent_through_stdin(self):
-        with mock.patch.object(local_models.threading, "Thread") as thread:
-            local_models._download_main(["download", "fake-1"])
-        self.assertEqual(thread.call_args.kwargs["name"], "odicto-model-parent")
-        self.assertTrue(thread.call_args.kwargs["daemon"])
+    def test_the_child_ends_with_its_parent(self):
+        with mock.patch.object(self.family, "delete_parts", lambda _: self.watch.assert_called_once_with()):
+            self.assertEqual(local_models._download_main(["download", "fake-1"]), 0)
 
 
 if __name__ == "__main__":

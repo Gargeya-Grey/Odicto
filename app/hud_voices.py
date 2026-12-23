@@ -72,12 +72,16 @@ def _inside(walls: Vessel, d: np.ndarray, y: np.ndarray, soft: float) -> np.ndar
 
 def _image(rgb: np.ndarray, alpha: np.ndarray) -> QImage:
     """A picture from arrays: rgb (h, w, 3) in 0..255 and alpha (h, w) in 0..1."""
-    h, w = alpha.shape
     a = np.clip(alpha, 0.0, 1.0)
+    return _mixed([rgb[..., colour] * a for colour in range(3)], a)
+
+
+def _mixed(rgb: list[np.ndarray], alpha: np.ndarray) -> QImage:
+    """A picture from red, green and blue that are already multiplied with their alpha."""
+    h, w = alpha.shape
     pixels = np.empty((h, w, 4), np.uint8)
-    for channel, colour in enumerate((2, 1, 0)):
-        pixels[..., channel] = rgb[..., colour] * a + 0.5
-    pixels[..., 3] = a * 255.0 + 0.5
+    for channel, light in enumerate((*reversed(rgb), alpha * 255.0)):
+        pixels[..., channel] = light + 0.5
     data = pixels.tobytes()
     return QImage(data, w, h, w * 4, QImage.Format.Format_ARGB32_Premultiplied).copy()
 
@@ -103,13 +107,13 @@ def _sprinkle(p: QPainter, geo: hl.LeafGeometry, d: np.ndarray, y: np.ndarray, r
     near = np.arange(1 - reach, reach + 1)              # the pixels around a dot
     column, row = np.floor(x).astype(np.int64), np.floor(y).astype(np.int64)
     dx, dy = near - (x - column)[:, None], near - (y - row)[:, None]
-    away = np.sqrt(dx[:, None, :] ** 2 + dy[:, :, None] ** 2)
-    light = (np.clip(r + 0.5 - away, 0.0, 1.0) * alpha[:, None, None]).ravel()
-    at = ((row[:, None, None] + near[:, None] - top) * w + column[:, None, None] + near - left).ravel()
-    colour = np.repeat(rgb, near.size * near.size, 0)
-    total = np.bincount(at, light, w * h)
-    mixed = np.stack([np.bincount(at, light * colour[:, c], w * h) for c in range(3)], 1)
-    picture = _image((mixed / np.maximum(total, 1e-9)[:, None]).reshape(h, w, 3), total.reshape(h, w))
+    away = np.sqrt((dx * dx)[:, None, :] + (dy * dy)[:, :, None]).reshape(d.size, -1)
+    light = np.minimum(1.0, np.maximum(0.0, r + 0.5 - away)) * alpha[:, None]
+    at = ((row - top) * w + column - left)[:, None] + (near[:, None] * w + near).ravel()
+    red, green, blue, total = (np.bincount(at.ravel(), part.ravel(), w * h).reshape(h, w)
+                               for part in (*(light * rgb[:, c, None] for c in range(3)), light))
+    less = 1.0 / np.maximum(1.0, total)         # as bright as a pixel gets, in the colour of the mixture
+    picture = _mixed([red * less, green * less, blue * less], total * less)
     picture.setDevicePixelRatio(dpr)
     p.drawImage(QPointF(left / dpr, top / dpr), picture)
 
@@ -203,6 +207,15 @@ def _near_pairs(d: np.ndarray, y: np.ndarray, reach: float) -> tuple[np.ndarray,
             np.sqrt(away.ravel()[close]) + 1e-6)
 
 
+def _read(at: np.ndarray, *lines: np.ndarray) -> list[np.ndarray]:
+    """What every line says at these places, counted in its points, and level beyond its ends. As np.interp, but it
+    looks for each place once and not once for each line."""
+    at = np.minimum(np.maximum(at, 0.0), lines[0].size - 1.0)
+    k = np.minimum(at.astype(np.intp), lines[0].size - 2)
+    after, share = k + 1, at - k
+    return [(low := line[k]) + (line[after] - low) * share for line in lines]
+
+
 @lru_cache(maxsize=64)
 def _pool(shape: str, height: float, droop: float) -> tuple[np.ndarray, float]:
     """(where each band beats, row 0 first; how far out a syllable has its full force) for the water
@@ -211,6 +224,14 @@ def _pool(shape: str, height: float, droop: float) -> tuple[np.ndarray, float]:
     pool = np.maximum(0.0, walls.bottom - walls.top - 6.0) * (walls.bottom > walls.bottom.max() - 9.0)
     filled = np.cumsum(pool) / pool.sum()
     return np.interp((0.9, 0.7, 0.5, 0.3, 0.1), filled, D), float(np.interp(0.03, filled, D))
+
+
+@lru_cache(maxsize=64)
+def _basin(shape: str, height: float, droop: float, cell: float) -> np.ndarray:
+    """Where the soft body of the water may be, 0..1. No hard end where it flows into the stem."""
+    walls = vessel(shape, height, droop)
+    ds, ys = _cells(walls.height, cell)
+    return _inside(walls, ds, ys, 1.0) * np.minimum(1.0, ds / 4.0)
 
 
 class Water(LivingVoice):
@@ -298,7 +319,7 @@ class Water(LivingVoice):
         beat = 0.12 + 0.88 * np.maximum(0.0, np.sin(2.0 * math.pi * self.BEATS * t + np.arange(5) * 1.9)) ** 2
         drive = np.array(frame.voice.rows) ** 1.3 * beat
         lift = (drive * np.exp(-((d[:, None] - zones) / 6.5) ** 2)).sum(1)
-        deep = np.clip(1.0 - (np.interp(d, D, walls.bottom) - wall - y) / 9.0, 0.0, 1.0)
+        deep = np.clip(1.0 - (_read(d, walls.bottom)[0] - wall - y) / 9.0, 0.0, 1.0)
         thrown = np.clip(1.0 - (d - begins) / 22.0, 0.0, 1.0) * self.onset
         along = (self.SWAY * math.sin(t * 1.9) * (1.0 - self.work)
                  + self.ROCK * math.sin(frame.now * BEAD) * self.work)
@@ -326,10 +347,10 @@ class Water(LivingVoice):
             # The vessel holds them. A slope pushes at a right angle: straight up would lift a drop
             # that runs into it for free, and the pool would never come to rest. Its ends push along.
             for side, line, slopes in ((-1.0, walls.top, walls.top_slope), (1.0, walls.bottom, walls.bottom_slope)):
-                slope = np.interp(d, D, slopes)
-                out = np.maximum(0.0, side * (y - np.interp(d, D, line)) + wall) * side / (1.0 + slope * slope)
+                edge, slope = _read(d, line, slopes)
+                out = np.maximum(0.0, side * (y - edge) + wall) * side / (1.0 + slope * slope)
                 d, y = d + out * slope, y - out
-            near, far = (np.interp(y / walls.height, ACROSS, end) for end in (walls.near, walls.far))
+            near, far = _read((y / walls.height + 0.5) * (ACROSS.size - 1), walls.near, walls.far)
             d = np.clip(d, np.maximum(4.5 + self.uneven, near + wall), far - wall)
             vd, vy = (d - was_d) / dt, (y - was_y) / dt
 
@@ -346,7 +367,8 @@ class Water(LivingVoice):
               col: tuple[int, int, int], dpr: float, walls: Vessel) -> None:
         pos = self.old + (self.pos - self.old) * (self.debt / self.STEP)
         glint = np.array(style.palette.glint, float)
-        self._draw_body(p, geo, pos, np.array(col, float), glint, walls)
+        inside = _basin(self.shape, round(frame.height, 2), round(frame.droop, 4), self.CELL)
+        self._draw_body(p, geo, pos, np.array(col, float), glint, inside)
         d, y = pos.T
         quick = np.minimum(1.0, np.hypot(*self.vel.T) / 140.0)
         alpha = (0.42 + 0.33 * self.skin + 0.40 * quick) * (1.0 - 0.30 * d / hl.VOICE_W)
@@ -366,25 +388,24 @@ class Water(LivingVoice):
         fx, fy, at = x - column, y - row, row * wide + column
         dens = sum(np.bincount(at + step, share, wide * high) for step, share in (
             (0, (1.0 - fx) * (1.0 - fy)), (1, fx * (1.0 - fy)), (wide, (1.0 - fx) * fy), (wide + 1, fx * fy)))
-        dens = dens.reshape(high, wide) * self.GAIN
-        for _ in range(m):
-            dens[1:-1] = 0.5 * dens[1:-1] + 0.25 * (dens[2:] + dens[:-2])
-            dens[:, 1:-1] = 0.5 * dens[:, 1:-1] + 0.25 * (dens[:, 2:] + dens[:, :-2])
-        return dens[m:-m, m:-m]
+        dens = dens.reshape(high, wide) * (self.GAIN * 0.25 ** (2 * m))
+        for _ in range(2 * m):      # one pass is 1 2 1, and that is 1 1 done twice. It takes one cell from each side
+            dens = dens[1:] + dens[:-1]
+        for _ in range(2 * m):
+            dens = dens[:, 1:] + dens[:, :-1]
+        return dens
 
     def _draw_body(self, p: QPainter, geo: hl.LeafGeometry, pos: np.ndarray, col: np.ndarray,
-                   glint: np.ndarray, walls: Vessel) -> None:
+                   glint: np.ndarray, inside: np.ndarray) -> None:
         """The water between the drops: a soft body with light on its surface."""
-        ds, ys = _cells(walls.height, self.CELL)
-        dens = self._density(pos, ds.size, ys.size)
+        rows, columns = inside.shape
+        dens = self._density(pos, columns, rows)
         body = _smooth((dens - 0.45) / 0.5)
         rise = np.zeros_like(dens)
         rise[1:-1] = dens[2:] - dens[:-2]
         light = np.clip(rise * 1.4, 0.0, 1.0) * np.exp(-((dens - 0.62) / 0.28) ** 2)
-        alpha = ((0.20 * body + 0.34 * light) * _inside(walls, ds, ys, 1.0)
-                 * np.minimum(1.0, ds / 4.0) * self.here)      # no hard end where it flows into the stem
         mix = (light * 0.5)[..., None]
-        _spread(p, geo, col * (1.0 - mix) + glint * mix, alpha, self.CELL)
+        _spread(p, geo, col + (glint - col) * mix, (0.20 * body + 0.34 * light) * inside * self.here, self.CELL)
 
 
 # --------------------------------------------------------------------------- fire
