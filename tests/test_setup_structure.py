@@ -1,6 +1,7 @@
 """Setup page structure and naming (unit 4): one name per thing, a clear order inside each view.
 
-The markup checks read the rendered page; the behaviour checks run the page's own functions in Node.
+The markup checks read the rendered page; the behaviour checks open it in Node (tests/page_fakes.py) or run single
+functions of it there.
 """
 
 from __future__ import annotations
@@ -12,6 +13,7 @@ import subprocess
 import unittest
 from pathlib import Path
 
+from tests.page_fakes import models, needs_node, use_page
 from tests.test_equivalence import _render_page
 
 TEMPLATE = (Path(__file__).resolve().parent.parent / "assets" / "setup_template.html").read_text(encoding="utf-8")
@@ -59,21 +61,21 @@ class TestOneNamePerThing(unittest.TestCase):
         self.assertIn("AI prompt", labels)
         self.assertFalse("AI answers" in labels)
         self.assertFalse("Prompt" in labels)
-        self.assertIn('data-view="ai" title="AI"', PAGE)
-        self.assertIn('data-view="prompt" title="AI prompt"', PAGE)
+        self.assertNotRegex(PAGE, r'class="nav-item[^>]* title=')  # the menu always shows its words, so none hides in a tooltip
 
     def test_the_headings_are_ai_and_ai_prompt(self):
         self.assertIn('<h1 id="h_ai">AI</h1>', PAGE)
         self.assertIn('<h1 id="h_prompt">AI prompt</h1>', PAGE)
-        self.assertRegex(view("ai"), r"powers Ask AI and Polish")
+        self.assertIn("The AI answers your questions and corrects your text. It is not needed to dictate.", view("ai"))
 
-    def test_the_home_summary_uses_the_same_names(self):
-        home = view("overview")
-        self.assertIn('<span class="meter-label">AI</span>', home)
-        self.assertIn('<span class="meter-label">AI prompt</span>', home)
+    def test_the_list_of_settings_uses_the_same_names(self):
+        rows = view("settings")
+        self.assertIn('<span class="meter-label">AI</span>', rows)
+        self.assertIn('<span class="meter-label">AI prompt</span>', rows)
 
     def test_the_old_names_are_gone_from_the_page_and_its_script(self):
-        for old in (r"AI answers", r"AI replies", r"(?<!Ask )AI shortcut", r"AI answer\b", r"No cloud keys yet", r"No AI replies"):
+        # "The AI answers me" says what it does. "AI answers" was the name of its page.
+        for old in (r"(?<![Tt]he )AI answers", r"AI replies", r"(?<!Ask )AI shortcut", r"AI answer\b", r"No cloud keys yet", r"No AI replies"):
             self.assertIsNone(re.search(old, PAGE), old)
 
     def test_a_key_is_saved_or_no_key(self):
@@ -104,14 +106,10 @@ class TestSpeechView(unittest.TestCase):
         self.assertNotIn("lead-list", head)
         self.assertEqual(len(re.findall(r"<p>", head)), 1)
 
-    def test_sections_run_microphone_engine_live_then_engine_settings_then_whisper_models_vocabulary(self):
-        order = heading_ids(self.SPEECH)
-        self.assertEqual(order[:3], ["h_mic", "h_engine", "h_live"])
-        for later in ("h_whisper", "h_local_models", "h_vocabulary"):
-            self.assertGreater(order.index(later), order.index("h_live"))
-        self.assertLess(order.index("h_gemini_stt"), order.index("h_whisper"))
-        self.assertLess(order.index("h_whisper"), order.index("h_local_models"))
-        self.assertLess(order.index("h_local_models"), order.index("h_vocabulary"))
+    def test_sections_run_from_what_everybody_needs_to_what_few_need(self):
+        self.assertEqual(heading_ids(self.SPEECH), [
+            "h_mic", "h_languages", "h_engine", "h_gemini_stt", "h_cohere_stt", "h_groq_stt", "h_or_stt",
+            "h_vocabulary", "h_live", "h_whisper", "h_local_models"])
 
     def test_refresh_sits_in_the_control_row_not_in_the_section_label(self):
         label = re.search(r'<div class="sect-label"><h2 id="h_mic">.*?</div>', self.SPEECH, re.S).group(0)
@@ -132,7 +130,7 @@ class TestSpeechView(unittest.TestCase):
             self.assertFalse(label.startswith(value + " "), label)
             self.assertNotIn(" - ", label)
             self.assertNotRegex(label, r"GPU|CUDA|auto stays")
-        self.assertRegex(self.SPEECH, r'data-detail="tiny\.en · fastest, least accurate · about 1 GB of GPU memory"')
+        self.assertRegex(self.SPEECH, r'data-detail="tiny\.en · fastest, least accurate · about 1 GB on a graphics card"')
 
     def test_the_device_and_live_engine_lists_use_plain_names_over_the_same_values(self):
         device = re.search(r'id="WHISPER_DEVICE".*?</select>', self.SPEECH, re.S).group(0)
@@ -148,57 +146,37 @@ class TestSpeechView(unittest.TestCase):
         self.assertNotIn("open", details.group(1))
         self.assertIn("Manage downloaded models", self.SPEECH)
         self.assertIn('id="lm_count"', self.SPEECH)
-        self.assertRegex(self.SPEECH, r'<summary class="group disclosure-head">')
+        self.assertRegex(self.SPEECH, r'<summary class="disclosure-head">')
 
     def test_no_jargon_in_the_engine_list(self):
         engines = self.SPEECH[self.SPEECH.index('h_engine'):self.SPEECH.index('h_live')]
         self.assertNotIn("ONNX", engines)
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
 class TestLocalModelsDisclosure(unittest.TestCase):
-    FAKE = r"""
-function Node_(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.className = ''; this._text = ''; this.hidden = false; this.disabled = false; }
-Node_.prototype.appendChild = function (c) { this.children.push(c); return c; };
-Node_.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
-Node_.prototype.addEventListener = function () {};
-Object.defineProperty(Node_.prototype, 'textContent', {
-  get: function () { return this._text + this.children.map(function (c) { return c.textContent; }).join(''); },
-  set: function (v) { this._text = String(v); this.children = []; }
-});
-Node_.prototype.style = {};
-var document = { createElement: function (t) { return new Node_(t); }, createTextNode: function (t) { var n = new Node_('#text'); n._text = t; return n; } };
-var byId = { lm_list: new Node_('ul'), lm_total: new Node_('span'), lm_count: new Node_('span'), lm_details: { open: false }, lm_meter: new Node_('div'), lm_meter_fill: new Node_('span') };
-byId.lm_meter_fill.style = {};
-function el(id) { return byId[id] || null; }
-var LM = { data: null, timer: 0, confirm: '', busy: false, opened: false };
-function lmCancel() {} function lmDelete() {} function lmDownload() {}
-"""
+    def page(self, steps: str, answers: list):
+        return use_page("showView('speech'); var list = el('lm_details'); await wait(0);\n" + steps, answers={"/local-models": answers})
 
-    def run_steps(self, steps: str):
-        parts = [re.search(r"function %s\(.*?\n}\n" % n, SCRIPT, re.S).group(0) for n in ("mk", "fmtBytes", "lmRow", "renderLocalModels")]
-        model = {"id": "tiny", "label": "Draft", "family": "Whisper", "downloaded": False, "bytes_on_disk": 0, "approx_bytes": 75e6,
-                 "available": True, "note": "", "memory_note": "", "used_by_dictation": False}
-        data = lambda job, n=1: json.dumps({"bytes_on_disk": 0, "downloaded": n, "job": job, "models": [model, dict(model, id="base")]})
-        source = self.FAKE + "\n".join(parts) + "\nvar IDLE = %s, BUSY = %s;\n" % (data({}), data({"state": "downloading", "model": "tiny", "bytes": 1, "total": 2}))
-        source += steps + "\nconsole.log(JSON.stringify(out));"
-        return run_node(source)
+    def setUp(self):
+        self.idle = models("small")
+        self.busy = models("small", job={"state": "downloading", "model": "base", "bytes": 72.5e6, "total": 145e6})
 
     def test_it_says_how_many_are_downloaded_and_stays_closed_while_idle(self):
-        out = self.run_steps("LM.data = IDLE; renderLocalModels(); var out = { count: byId.lm_count.textContent, open: byId.lm_details.open };")
-        self.assertEqual(out, {"count": " (1 of 2)", "open": False})
+        out = self.page("out = [el('lm_count').textContent, list.open, el('lm_total').textContent];", [self.idle])
+        self.assertEqual(out, [" (1 of 5)", False, "484 MB on this disk"])
 
-    def test_it_opens_when_a_download_is_running(self):
-        out = self.run_steps("LM.data = BUSY; renderLocalModels(); var out = { open: byId.lm_details.open };")
-        self.assertTrue(out["open"])
+    def test_it_opens_when_a_download_is_running_and_says_how_far_it_is(self):
+        out = self.page("""var bar = list.querySelector('[role="progressbar"]');
+out = [list.open, bar.getAttribute('aria-label'), bar.getAttribute('aria-valuenow'), bar.firstElementChild.style.transform,
+  text(bar.nextElementSibling)];""", [self.busy])
+        self.assertEqual(out, [True, "Downloading Standard", "50", "scaleX(0.5)", "73 MB of about 145 MB."])
 
     def test_it_opens_once_and_does_not_fight_a_user_who_closed_it(self):
-        out = self.run_steps("""
-LM.data = BUSY; renderLocalModels(); var first = byId.lm_details.open;
-byId.lm_details.open = false; renderLocalModels();
-var out = { first: first, afterClose: byId.lm_details.open };
-LM.data = IDLE; renderLocalModels(); LM.data = BUSY; renderLocalModels(); out.nextJob = byId.lm_details.open;""")
-        self.assertEqual(out, {"first": True, "afterClose": False, "nextJob": True})
+        out = self.page("""
+out = [list.open]; list.open = false; await wait(1000); out.push(list.open);
+await wait(1000); await loadLocalModels(); out.push(list.open);""", [self.busy, self.busy, self.idle, self.busy])
+        self.assertEqual(out, [True, False, True])
 
 
 def css_block(selector: str) -> str:
@@ -211,12 +189,14 @@ def css_block(selector: str) -> str:
 class TestSubtitlesView(unittest.TestCase):
     SUB = view("subtitles")
 
-    def test_the_engine_comes_before_the_recording_and_the_states_come_first(self):
+    def test_the_states_come_first_then_the_recording_then_how_odicto_listens(self):
+        # One of the states stands alone while it lasts. When idle, the one thing to do is to drop a recording, and the
+        # line below it says how Odicto will listen, before anything is sent.
         order = heading_ids(self.SUB)
-        self.assertEqual(order, ["h_sub_consent", "h_sub_progress", "h_sub_fail", "h_sub_result", "h_sub_engine", "h_sub_file"])
+        self.assertEqual(order, ["h_sub_consent", "h_sub_progress", "h_sub_fail", "h_sub_result", "h_sub_file", "h_sub_engine"])
 
     def test_the_engine_section_holds_the_model_and_the_language(self):
-        engine = self.SUB[self.SUB.index('id="sub_engine_sect"'):self.SUB.index('id="sub_file_sect"')]
+        engine = self.SUB[self.SUB.index('id="sub_engine_sect"'):]
         self.assertIn('id="sub_model"', engine)
         self.assertIn('id="sub_language"', engine)
         self.assertNotIn('id="sub_drop"', engine)
@@ -240,78 +220,67 @@ class TestSubtitlesView(unittest.TestCase):
         self.assertIn(".cue-list.settling li { animation: cue-settle var(--t-med)", TEMPLATE)
 
     def test_every_duration_in_the_subtitles_styles_is_a_token(self):
-        start = TEMPLATE.index("/* Subtitles studio:")
-        end = TEMPLATE.index("/* A control beside its action")
+        start = TEMPLATE.index("= subtitles */")
+        end = TEMPLATE.index("= under the pointer")
         literal = re.findall(r"[:\s,](\d+(?:\.\d+)?ms)\b", TEMPLATE[start:end])
         self.assertEqual(literal, [])
 
     def test_the_small_controls_reach_32px(self):
-        for selector in (".sub-skip-btn", ".sub-pill-btn", ".sub-search-clear"):
-            self.assertRegex(css_block(selector), r"height: 32px", selector)
-        self.assertRegex(css_block(".sub-eng-action"), r"min-height: 32px")
-        # The drawn pill stays small; its hit area grows to 32 px.
-        self.assertIn("button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inset: -5px -3px; }", TEMPLATE)
+        for selector in (".sub-skip-btn, .sub-pill-btn", ".sub-search-clear", ".sub-eng-action", ".sub-vocab-pill"):
+            height = re.search(r"(?:^|[ ;{])(?:min-)?height: (\d+)px", css_block("\n" + selector))
+            self.assertGreaterEqual(int(height.group(1)), 32, selector)
+        # What is drawn smaller has a hit area that reaches further.
+        self.assertIn("button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; position: absolute; inset: -5px -3px; }", TEMPLATE)
+        # A finger needs 44 px.
+        self.assertRegex(TEMPLATE, r"@media \(pointer: coarse\) \{[^@]*\.sub-skip-btn, \.sub-pill-btn, \.sub-search-clear[^{]*\{ min-height: 44px; \}")
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
 class TestEngineCards(unittest.TestCase):
-    FAKE = r"""
-function Node_(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.className = ''; this._text = ''; this.hidden = false; this.disabled = false; this.childNodes = this.children; }
-Node_.prototype.appendChild = function (c) { this.children.push(c); return c; };
-Node_.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
-Node_.prototype.addEventListener = function () {};
-Object.defineProperty(Node_.prototype, 'textContent', {
-  get: function () { return this._text + this.children.map(function (c) { return c.textContent; }).join(''); },
-  set: function (v) { this._text = String(v); this.children = []; this.childNodes = this.children; }
-});
-var document = { createElement: function (t) { return new Node_(t); } };
-var byId = {};
-function el(id) { return byId[id] || (byId[id] = new Node_('x')); }
-var SUB = { engines: [], engineId: 'a', modelId: '', defaultId: 'a', vocabCount: 0 };
-function subEngine(id) { return SUB.engines.filter(function (e) { return e.id === id; })[0] || null; }
-function subModel() { return null; } function subPickModel() { return ''; } function subStartBlocked() { return ''; }
-function subRenderOptions() {} function subRenderPricing() {} function subRenderDropHint() {} function subControls() {}
-function subBusy() { return false; } function subSelectEngine() {} function showView() {}
-"""
+    READY = {"id": "a", "kind": "cloud", "label": "Engine A", "ready": True, "privacy": "Sent to A.", "bills": "A bills you."}
+    NO_KEY = {"id": "groq", "kind": "cloud", "label": "Engine B", "ready": False, "needs_key": True, "reason": "No key saved.",
+              "privacy": "Sent to B.", "bills": "B bills you.", "part_minutes": 20}
 
-    def render(self, engines):
-        parts = [re.search(r"function %s\(.*?\n}\n" % n, SCRIPT, re.S).group(0) for n in ("mk", "subRenderEngines")]
-        source = self.FAKE + "\n".join(parts) + """
-SUB.engines = %s; subRenderEngines();
-function dump(n) { return { tag: n.tag, cls: n.className, text: n.textContent, attrs: n.attrs, kids: n.children.map(dump) }; }
-console.log(JSON.stringify(dump(byId.sub_engines)));""" % json.dumps(engines)
-        return run_node(source)
-
-    def walk(self, node):
-        yield node
-        for kid in node["kids"]:
-            yield from self.walk(kid)
+    def page(self, engines: list, steps: str):
+        return use_page("showView('subtitles'); await wait(0); var cards = el('sub_engines').children, details = el('sub_engine_details');\n" + steps,
+                        answers={"/subtitles/engines": {"ok": True, "default": "a", "engines": engines, "vocabulary_count": 0}})
 
     def test_a_cloud_engine_without_a_key_says_it_once_and_offers_one_link(self):
-        card = self.render([
-            {"id": "a", "kind": "cloud", "label": "Engine A", "ready": True, "privacy": "Sent to A.", "bills": "A bills you."},
-            {"id": "b", "kind": "cloud", "label": "Engine B", "ready": False, "needs_key": True, "reason": "No key saved.",
-             "privacy": "Sent to B.", "bills": "B bills you.", "part_minutes": 20},
-        ])
-        row = card["kids"][1]
-        text = row["text"]
-        self.assertEqual(text.count("Needs a key"), 1)
-        self.assertNotIn("No key saved", text)
-        self.assertNotIn("Key required", text)
-        self.assertNotIn("Add one on Connections", text)
-        links = [n for n in self.walk(row) if "Add key" in n["text"] and n["tag"] == "button" and n["kids"] == []]
-        self.assertEqual(len(links), 1)
-        self.assertEqual(links[0]["attrs"]["aria-label"], "Add a key for Engine B")
-        self.assertIn("Sent to B.", text)
+        words, links, shown = self.page([self.READY, self.NO_KEY], """
+details.open = true; var links = cards[1].querySelectorAll('.sub-eng-action');
+out = [text(cards[1]), [].map.call(links, function (one) { return one.getAttribute('aria-label'); })];
+await press(links[0]); out.push(text('#sheet_title'));""")
+        self.assertEqual(words.count("Needs a key"), 1)
+        self.assertNotIn("No key saved", words)
+        self.assertNotIn("Add one on Connections", words)
+        self.assertIn("Sent to B.", words)
+        self.assertEqual(links, ["Add a key for Engine B"])
+        self.assertEqual(shown, "Connect Groq")  # step by step, not a page full of fields
 
     def test_a_ready_cloud_engine_has_no_add_key_link(self):
-        card = self.render([{"id": "a", "kind": "cloud", "label": "Engine A", "ready": True, "privacy": "Sent to A.", "bills": "A bills you."}])
-        self.assertNotIn("Add key", card["kids"][0]["text"])
-        self.assertIn("Key saved", card["kids"][0]["text"])
+        words = self.page([self.READY], "details.open = true; out = text(cards[0]);")
+        self.assertNotIn("Add key", words)
+        self.assertIn("Key saved", words)
 
     def test_an_engine_that_is_not_ready_for_another_reason_gives_that_reason(self):
-        card = self.render([{"id": "a", "kind": "local", "label": "Engine A", "ready": False, "reason": "Not available on this computer."}])
-        self.assertIn("Not available on this computer.", card["kids"][0]["text"])
+        local = {"id": "a", "kind": "local", "label": "Engine A", "ready": False, "reason": "Not available on this computer."}
+        self.assertIn("Not available on this computer.", self.page([local], "details.open = true; out = text(cards[0]);"))
+
+    def test_the_part_is_closed_and_says_how_odicto_listens_until_a_choice_is_needed(self):
+        shown = "out = [details.open, text('#sub_engine_details summary'), subStartBlocked(subEngine(SUB.engineId), '') !== ''];"
+        self.assertEqual(self.page([self.READY, self.NO_KEY], shown),
+                         [False, "Odicto listens with Engine A A bills you. It finds the language by itself.", False])
+        opened, words, blocked = self.page([dict(self.READY, ready=False, reason="It is away.")], shown)
+        self.assertEqual((opened, words, blocked), (True, "How Odicto listens First choose how Odicto listens.", True))
+
+    def test_a_list_that_does_not_arrive_is_said_where_the_person_looks(self):
+        shown = "out.push([text('#sub_drop_hint'), el('sub_drop').disabled, el('sub_engines').children.length]);"
+        steps = "out = []; showView('subtitles'); await wait(0); %s showView('overview'); showView('subtitles'); await wait(0); %s" % (shown, shown)
+        ready = {"ok": True, "default": "a", "engines": [self.READY, self.NO_KEY], "vocabulary_count": 0}
+        ask, sorry = ["Audio goes to Engine A after you confirm. Video never leaves this computer.", False, 2], ["Setup did not answer. Reload the page.", True, 1]
+        for answers, expected in (([None, ready], [sorry, ask]), ([ready, None], [ask, ask]), ([{"ok": False}, {"ok": False}], [sorry, sorry])):
+            with self.subTest(answers=len(answers), first=expected[0][0]):
+                self.assertEqual(use_page(steps, answers={"/subtitles/engines": answers}), expected)
 
 
 class TestAppearanceView(unittest.TestCase):
@@ -326,9 +295,9 @@ class TestAppearanceView(unittest.TestCase):
         self.assertIn("Choose how Odicto looks. This page changes at once; the pill changes when you save.", self.APP)
 
     def test_the_preview_is_a_sticky_stage_on_tall_screens_and_opaque(self):
-        self.assertRegex(TEMPLATE, r"@media \(min-height: 700px\) \{\s*\.leaf-sticky \{ position: sticky; top: 16px;")
-        stage = css_block(".leaf-stage")
-        self.assertIn("var(--canvas)", stage)
+        self.assertRegex(TEMPLATE, r"@media \(min-height: 700px\) \{\s*\.leaf-sticky \{ position: sticky; top: var\(--bar-h\);")  # below the bar
+        self.assertRegex(css_block(".leaf-stage"), r"background: [^;]*, var\(--stage\);")  # the rows pass under it
+        self.assertRegex(css_block(":root"), r"--stage: oklch\([^/]*\);")
         sticky = self.APP[self.APP.index('class="leaf-sticky"'):self.APP.index('id="h_appearance_colour"')]
         self.assertIn('id="leaf_preview"', sticky)
         # The sticky wrapper's parent must hold the rows it stays above.
@@ -436,7 +405,7 @@ class TestShortcutsView(unittest.TestCase):
     def test_the_three_fixed_rows_are_their_own_group_with_a_fixed_chip(self):
         self.assertEqual(heading_ids(self.SHORT), ["h_style", "h_keys_speak", "h_keys_edit", "h_keys_fixed"])
         group = self.SHORT[self.SHORT.index('id="h_keys_fixed"'):]
-        self.assertIn(">Set in the settings file<", group)
+        self.assertIn(">Changed only in the settings file<", group)
         self.assertEqual(group.count('<span class="chip muted"'), 3)
         self.assertEqual(group.count(">Fixed</span>"), 3)
         for chords in ("keycaps_row_cancel", "keycaps_row_keep", "keycaps_row_reset"):
@@ -460,14 +429,19 @@ class TestShortcutsView(unittest.TestCase):
         self.assertNotIn("createElement('kbd')", body)
 
 
-class TestRail(unittest.TestCase):
-    def icon(self, name: str) -> str:
-        return re.search(r'data-view="%s"[^>]*><svg class="i" viewBox="0 0 24 24" aria-hidden="true">(.*?)</svg>' % name, PAGE).group(1)
+class TestMenu(unittest.TestCase):
+    def test_three_places_in_words(self):
+        places = re.findall(r'<button type="button" class="nav-item[^"]*" data-view="(\w+)"[^>]*><span class="nav-label">([^<]+)</span>', PAGE)
+        self.assertEqual(places, [("overview", "Home"), ("subtitles", "Subtitles"), ("settings", "Settings")])
 
-    def test_subtitles_is_a_speech_bubble_and_does_not_look_like_shortcuts(self):
-        self.assertNotEqual(self.icon("subtitles"), self.icon("controls"))
-        self.assertNotIn("<rect", self.icon("subtitles"))
-        self.assertIn("M21 15a2 2 0 0 1-2 2H8l-5 4V5", self.icon("subtitles"))
+    def test_the_list_of_settings_is_the_menu_with_what_is_set(self):
+        picture = r'"[^>]*><svg class="i" aria-hidden="true"><use href="#(i-\w+)"/></svg><span class="(?:meter-main"><span class="meter|nav)-label">([^<]+)</span>'
+        menu = re.findall(r'data-view="(\w+)' + picture, PAGE)
+        rows = re.findall(r'data-goto="(\w+)' + picture, view("settings"))
+        self.assertEqual([name for name, _, _ in menu], ["speech", "controls", "ai", "polish", "prompt", "connections", "appearance", "updates", "system"])
+        self.assertEqual(menu, rows)  # the same pages, pictures, names and order
+        pictures = [re.search(r'<symbol id="%s"[^>]*>(.*?)</symbol>' % icon, PAGE).group(1) for _, icon, _ in menu]
+        self.assertEqual(len(set(pictures)), len(menu))
 
 
 class TestPromptView(unittest.TestCase):
@@ -496,7 +470,7 @@ class TestSystemAndUpdatesViews(unittest.TestCase):
     def test_system_has_no_motion_and_its_last_section_is_not_called_reset_again(self):
         system = view("system")
         self.assertNotIn("Motion", system)
-        self.assertEqual(heading_ids(system), ["h_admin", "h_about", "h_reset"])
+        self.assertEqual(heading_ids(system), ["h_sign_in", "h_admin", "h_about", "h_reset"])
         self.assertIn('<h2 id="h_reset">Start over</h2>', system)
         self.assertEqual(system.count(">Reset<"), 0)
 

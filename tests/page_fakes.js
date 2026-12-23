@@ -121,8 +121,10 @@ class Element_ extends Node_ {
     else this.set_.value = String(value);
   }
   get text() { return this.textContent.replace(/\s+/g, ' ').trim(); }
-  get selected() { return this.closest('select').chosen_ === this; }
-  set selected(on) { if (on) this.closest('select').set_.option = this; }
+  get selected() { const list = this.closest('select'); return list ? list.chosen_ === this : Boolean(this.set_.selected); }
+  set selected(on) { this.set_.selected = Boolean(on); this.settleOption_(); }
+  settleOption_() { const list = this.set_.selected && this.closest('select'); if (list) list.set_.option = this; }
+  insertBefore(node, before) { super.insertBefore(node, before); if (node.localName === 'option') node.settleOption_(); return node; }   // it may be chosen before it is in a list
   get checked() { return 'checked' in this.set_ ? this.set_.checked : this.hasAttribute('checked'); }
   set checked(on) {
     if (on && this.type === 'radio') document.querySelectorAll('input[type="radio"][name="' + this.name + '"]').forEach((other) => { other.set_.checked = false; });

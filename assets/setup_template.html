@@ -6157,11 +6157,16 @@ function subView(state) {
 }
 function loadSubEngines() {
   if (subBusy()) return;
-  postJson('/subtitles/engines').then(subEnginesLoaded)
-    .catch(function () { el('sub_engines_state').textContent = 'The list did not arrive. Reload the page.'; });
+  postJson('/subtitles/engines').then(subEnginesLoaded, subEnginesMissing);
+}
+// Without the list nothing can start, and the page says so where the person looks. A list that is there already stays.
+function subEnginesMissing() {
+  if (SUB.loaded) return;
+  el('sub_engines_state').textContent = el('sub_drop_hint').textContent = 'Setup did not answer. Reload the page.';
+  el('sub_drop').disabled = true;
 }
 function subEnginesLoaded(reply) {
-  if (!reply.ok) { el('sub_engines_state').textContent = 'The list did not arrive. Reload the page.'; return; }
+  if (!reply.ok) { subEnginesMissing(); return; }
   if (SUB.upload || SUB.job || SUB.cancelling || SUB.checking) return;  // a running job is not redrawn from a late answer
   var fresh = reply.engines || [];
   if (SUB.pending && !subSnapshotHolds(SUB.pending.snapshot, fresh)) {
