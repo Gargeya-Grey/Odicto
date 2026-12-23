@@ -190,7 +190,8 @@ class TestLocalModelsRoute(SpeechModelRouteTests):
 
     def test_each_model_says_which_languages_it_knows(self):
         """The first minute asks for the languages and then says where Odicto listens best. ``null`` is any language."""
-        rows = {row["id"]: row["languages"] for row in self.post("/local-models")[1]["models"]}
+        with fakes.real_faster_whisper():
+            rows = {row["id"]: row["languages"] for row in self.post("/local-models")[1]["models"]}
         self.assertIn("hi", rows["tiny"])
         self.assertEqual(rows["tiny.en"], ["en"])
         self.assertIsNone(rows["fake-1"])

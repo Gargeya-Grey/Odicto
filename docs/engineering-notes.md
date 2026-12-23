@@ -165,10 +165,11 @@ words. Four modules make it, and each one knows only the ones before it:
 
 The five `HUD_*` keys choose the style (`HudStyle`); the widget reads them once.
 
-The pill no longer mirrors the Odicto Mobile voice bubble. The phone app is unchanged. The
-shared colour tokens stay equal: `_Theme` must equal the setup page's CSS tokens
-(`TestBrandLook`), and the painter's colours must equal `_Theme` (`tests/test_hud_leaf.py`),
-so the desktop HUD, the setup page and the phone cannot drift apart silently.
+The pill no longer mirrors the Odicto Mobile voice bubble. The phone app is unchanged. The colours with a
+meaning stay equal: the pale jade of the logo, amber, red and the moon of `_Theme` must equal the setup page's CSS
+tokens (`TestBrandLook`), and the painter's colours must equal `_Theme` (`tests/test_hud_leaf.py`), so the desktop
+HUD, the setup page and the phone cannot drift apart silently. The text and the grounds of the page are its own: they
+follow the theme that the person picks.
 
 **No test stores a picture.** A pixel-hash gate is not a viable substitute — Qt renders differently
 per platform, so the gate would fail on CI for reasons unrelated to the change. One test compares two
