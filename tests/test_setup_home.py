@@ -83,17 +83,25 @@ class TestHomeStates(unittest.TestCase):
                          ("Hold Ctrl Win and speak.", "Let go when you are done. Your words appear where your cursor is."))
         self.assertEqual(sorted(held[1]), ["ControlLeft", "MetaLeft"])
 
+    def test_only_an_odicto_that_listens_says_that_this_page_can_be_closed(self):
+        waiting = {**OFF, "running": True, "waiting_for": "mic"}
+        for status, told in ((OFF, ""), (waiting, ""), ({**OFF, "running": True}, ""),
+                             (READY, "Odicto is on and listens on USB Microphone. You can close this page."),
+                             ({**READY, "admin": True}, "Odicto is on and listens on USB Microphone. You can close this page. It also works in admin windows.")):
+            with self.subTest(status):
+                self.assertEqual(home("out = text('#hero_foot');", status), told)
+
     def test_an_edit_that_waits_for_save_does_not_change_the_keys_on_home(self):
         out = home("el('HOTKEY').value = 'ctrl+space'; markDirty(); pollStatus(); await wait(0); out = [hero().title, lit()];", READY)
         self.assertEqual(out, ["Press Ctrl ` and speak.", ["Backquote", "ControlLeft"]])
 
     def test_keys_that_this_keyboard_does_not_have_are_said_and_nobody_is_asked_to_press_them(self):
         german = {**AMERICAN, "Backquote": "^", "Equal": "\u00b4", "BracketLeft": "\u00fc"}
-        out = home("out = [hero(), lit(), shows(el('try_dictation'))]; await press('#start_button'); out.push([].map.call(document.querySelectorAll('.pick-card b, .pick-card .cap-row'), text));",
+        out = home("out = [hero(), lit(), shows(el('try_dictation'))]; await press('#start_button'); out.push([].map.call(document.querySelectorAll('.pick-name'), text));",
                    READY, layout=german)
         self.assertEqual(out[:3], [{"title": "Choose your keys.", "main": "Choose other keys", "restart": True,
                                     "sub": "Odicto waits for Ctrl + `, and your keyboard has no ` key of its own."}, [], False])
-        self.assertFalse(any("`" in keys for keys in out[3]), out[3])
+        self.assertEqual(out[3], ["CtrlWin", "CtrlSpace"])
 
     def test_a_browser_that_does_not_tell_the_keyboard_is_no_reason_to_doubt_the_keys(self):
         self.assertEqual(home("out = hero().title;", READY, layout=None), "Press Ctrl ` and speak.")
