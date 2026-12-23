@@ -172,24 +172,29 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # new painter with a switch between a dictation and F7, and the form leaves an unchecked radio out. The focus never goes under
 # the stage or the save bar, and forced colours show choices, switches and the focus. The page before it gave every recorded
 # hash; every state changed by the same 1498 lines (440 out, 1058 in) only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'ff7a1fb2c9ce8211d50a89316bdd127de3e7d5597f4b73d74a2b2a5630ffa09c',
- 'admin_unavailable': '6e26da12e9c57ea90abe32f47663923ae717b642f0de3756f51bb43150571d0d',
- 'fresh_empty_env': 'fd35516b15435d6454a1ed979afe718d211187ffc444306d213382927990ad67',
- 'history_and_custom': 'bcd22ad926429735a7cb920401910d17ab56fb6e797526ef2e1dc5fc7e2b5e27',
- 'hotkey_short': 'a119a60896aefcadcbe17b1d55c7578bd4f0ab72ac88fc6f17edd0821f41a7c9',
- 'msg_err': '6dc7e7b3f5fa1f21493ee29dff07ea7636d1639d97525672beb47fa5cc403426',
- 'msg_neutral': '1bec64d589cac575b96599249b55b689120ed31a5f68c09db92c27ee9b46340f',
- 'msg_ok': '6fc3e17c49240bf9bd1b3d5e31b33298bf19b298b35b814a6e92fa2c0f49816c',
- 'polish_enabled': '49328130e9820d1d99245f35ef7b02797ce3ce205ba3fb7f9773fbae6a4154de',
- 'prompt_from_file': '379254404d5f3299ebed44e0461d4bc5a95e10c0153e0909ef77f6b813c8baa2',
- 'prompt_from_inline_env': '903d467498d00f285ec94808656e02badac1daa7de982126afdce1d85449a18f',
- 'provider_gemini': '3237790a3fb3c2e3aa89f36a1ed48b8f00577f1eac3a22830688c989966e580c',
- 'provider_groq': 'bec6d30261bda9f0f326496e3a69b40feee6b4c2425368214deff6db62ac15ea',
- 'provider_meta': 'a75bd907e349c538868d893830ec022586ace84162442914970d25f316c1f4ed',
- 'provider_none': 'fd35516b15435d6454a1ed979afe718d211187ffc444306d213382927990ad67',
- 'provider_ollama': 'ece5e8a3db323a95e103811f602063467b03239fb442f4fb34e45726d105b68b',
- 'provider_openrouter': '2e4d7ff871e78f49e167f7f0c530d7b601e4c9be0395ff89ef2b31074dd29077',
- 'stt_gemini': '0513b01fb2bc7c7b3d99b3de60f47e2513106e8acf77974c4b8028a9f01d6018'}
+# 2026-12-23, v1.17.0, the page as a keyboard in soft light (DESIGN.md): a new stylesheet, three places in the header, Home
+# with the drawn keyboard, the letter and the first two questions, the questions of the sheet, Settings as a list, technical
+# choices behind "More choices", Subtitles one thing at a time. The released v1.16.0 tree gave every recorded hash. Every state
+# changed by the same 4652 lines (2138 out, 2514 in), apart from the values that the state itself sets; the three messages lost
+# the class "show", because the page hides a part only with `hidden` (or as empty).
+_GOLDEN_PAGE_HASHES = {'admin_on': '02d3237a7bb5308f0b0baef59464c56c6c51e75090b05aa310246aa9d3a8e7b3',
+ 'admin_unavailable': 'dad5c340f878bdc6a9ad20c46440d1fa69a380c629f3595e7053010dd65890c6',
+ 'fresh_empty_env': '6586d0bfd8903b774cc0c3e5ca1f7a672a5e215e6bd9b15ac10af4e814d9fe4d',
+ 'history_and_custom': '8bd70a7420dcccfec4c6ad7df8d2b6c074babb7c38e9cb85892fd7f40f0c9ae4',
+ 'hotkey_short': 'ea9eb06450ca00283a98735ca532cf815c0cc1a36ea720dc71365fa0198c4f7f',
+ 'msg_err': '21d38567cd1ea5e44275f47b0e28fb78779cce5c5640f94b335b9ff9c32840cc',
+ 'msg_neutral': '214be143c900901ef986660fd0794b63e66e56ba63e677cc1cc611c47124bf6f',
+ 'msg_ok': '6d2c5d2c5f6fc11d11ac82180861bb8f61a088f535947795e3a60bfc99d3a508',
+ 'polish_enabled': 'a18635699ab51c80e456243e6f124acb23f6b7a1e8353de305a29a793511fa14',
+ 'prompt_from_file': 'f0f3e916d3b893020e90be776d98382616cc89c60a82eec4865c11eb340cc007',
+ 'prompt_from_inline_env': 'c6fc336d4b5c5702b35634e5ce58bd362c5478c6c3ffa35513096c0cac26a3a3',
+ 'provider_gemini': 'db5da2473e1bb2173646d24a4afd6788890b0058bfca3d29d1cf26d3f2c308c7',
+ 'provider_groq': 'dd0fe6823c697baa0b86069faa8bcd279025a124869920d1acd8a52cb369f4b6',
+ 'provider_meta': '8456b9f87a4129b503c1c37a47a5857947541b2d8ce148ee25a2ecc8f3e7564d',
+ 'provider_none': '6586d0bfd8903b774cc0c3e5ca1f7a672a5e215e6bd9b15ac10af4e814d9fe4d',
+ 'provider_ollama': '5902d978486e39643802b0227d37d01378d65c78fb9b10530a93b94827d63007',
+ 'provider_openrouter': '6ce9a67cd03c0826ecfb83e1999383c914babad55539c424c223f4b5b6725926',
+ 'stt_gemini': 'fca20c66b9513bee0a63d92b8582ec2556982ddac424b76e3e0758c2b4a03537'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

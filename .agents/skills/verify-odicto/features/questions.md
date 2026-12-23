@@ -27,7 +27,8 @@ Preconditions: an isolated Setup (see `SKILL.md`) with an empty data root and `H
   too, press `Next`: "Where should Odicto listen?" says "Best for you" at Google Gemini. With English alone it says so at
   "On this computer". `Back` keeps the languages.
 - **Closing costs nothing.** Press `Esc`. Home is as before, the save bar is not there, and `$DATA/.env` has not changed.
-- **Skip.** Press `Skip`, reload: Home says "Odicto is off." and asks nothing.
+- **Skip.** Press `Skip`, reload: Home says "Odicto is off." (on a Mac that has its permissions "Ready to start.") and asks
+  nothing.
 - **A word.** Press the word after "I speak". The question opens with what is set now.
 - **Never press the last button** (`Use these keys`, `Use these`, `Use this`, `Download and use it`, `Use this key`): it
   saves, and Save starts Odicto. `tests/test_setup_sheet.py` presses them on the whole page.

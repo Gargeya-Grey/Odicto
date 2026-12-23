@@ -114,7 +114,9 @@ GATE = {
     # Plus 83 portable checks for v1.16.0: the six shapes, the living voices and their port on the page, the F7 words
     # on the leaf, the pace of the frames, the pictures of the voices and shapes in Appearance, and the preview's picture
     # beside the HUD's: 3211.
-    "floor": 3211,
+    # Plus 84 portable checks for v1.17.0 (134 new, 50 of the old look gone): the whole page in Node, with its questions, the
+    # letter on Home, Subtitles, the keyboard focus after every press, and the contrast of the new colours: 3295.
+    "floor": 3295,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

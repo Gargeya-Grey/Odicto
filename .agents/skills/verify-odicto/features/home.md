@@ -27,7 +27,7 @@ Open Setup. Home is the first page, and the logo leads back to it.
 Preconditions: an isolated Setup (see `SKILL.md`), where no Odicto runs. A fresh data root opens the first minute: press
 `Skip` first.
 
-- **Off.** `#overview` reads "Odicto is off." with "Start Odicto" lit, no Restart, and a still, dim pill.
+- **Off.** Home (`#view-overview`) reads "Odicto is off." (on a Mac that has its permissions "Ready to start.") with "Start Odicto" lit, no Restart, and a still, dim pill.
 - **Other states.** Only a running Odicto has them and an agent never starts one. The sweep (`SKILL.md`) opens ten of them
   and takes a picture of each. For one state, call `renderStatus({...})` in the page with `pollStatus` replaced by an empty
   function, using the fields of `runtime_status()`. `tests/test_setup_home.py` holds the words of all.
