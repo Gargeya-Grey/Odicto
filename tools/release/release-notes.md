@@ -86,7 +86,7 @@ entries. Windows admin/startup changes may prompt through UAC. Migration does no
 launch dictation. Afterwards use `odicto setup` and `odicto start`, like a new user.
 
 On macOS/Linux, retire an existing source login-startup entry before migration. Afterward, turn on
-**Start Odicto when I sign in** on **Home** in Setup.
+**Start Odicto when I sign in** on the **System** page in Setup.
 
 Never run the source and installed applications together. When both copies are 1.5.0 or
 later, the second one refuses to start and says "Another copy of Odicto is running". A copy

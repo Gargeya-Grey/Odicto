@@ -60,16 +60,19 @@ For the installation command from a release ZIP, see
 
 ## Your first dictation
 
-1. On **Home** in Setup, follow the permission steps that appear. On macOS, turn on the switch
-   for **Odicto** under Accessibility, then under Input Monitoring, and allow the microphone.
-   If macOS asks, choose **Quit & Reopen**. Odicto then opens again by itself.
-2. Select **Start Odicto**. Odicto uses your default microphone. Local dictation may download
-   a speech model on first start. This model works offline once it is ready.
-3. When **Try dictation** appears, click the field, press the shown shortcut, speak, and
-   press it again. Your words should appear in the field.
+1. Setup opens on **Home**. Press **Get started** and answer two questions: which languages you speak, and where
+   Odicto listens. **Best for you** marks the answer that fits your languages. On your computer, Odicto downloads
+   what it needs once and then works without internet. For Google Gemini or Groq you need a free account, and
+   Setup leads you through it.
+2. On a Mac, Home now asks for permissions. Turn on the switch for **Odicto** under Accessibility, then under
+   Input Monitoring, and allow the microphone. If macOS asks, choose **Quit & Reopen**. Odicto then opens
+   again by itself.
+3. Home shows which keys to press on a picture of the keyboard. Click the field below it, press the keys, say a
+   sentence, and press them again. Your words appear in the field. From now on that works in every app: click where
+   you want to write first.
 
-To have Odicto ready after every restart of your computer, turn on **Start Odicto when I sign in**
-on **Home**.
+To have Odicto ready whenever you turn on your computer, press **Start Odicto with my computer**, which appears after your
+first sentence. The switch for it is in Setup under **Settings**, **System**.
 
 ## If something does not work
 
@@ -87,8 +90,10 @@ that the installer printed.
 | Windows blocks the file and offers no **Run anyway**. | Your device policy may block this installer. |
 | The installer says another copy is present. | Follow [Moving from a source checkout](../README.md#moving-from-a-source-checkout). |
 | Setup does not open in the browser. | Enter the address printed by the installer in your browser. |
-| Setup waits for a microphone. | Check the microphone permission and connect a microphone. Choose a different device under **Speech** if needed. |
-| Setup waits for the speech model. | Connect to the internet and keep Odicto open while it downloads the model. |
+| Home says "Odicto finds no microphone." | Connect a microphone, and allow it when your computer asks. Press **Choose a microphone** to use another one. |
+| Home says "Odicto learns to listen." | Odicto downloads what it needs, once. Stay connected to the internet until the title changes. |
+| Home says "These keys do not work." or "Choose your keys." | Another app uses these keys, or your keyboard does not have them. Press the button below the title and choose others. |
+| Your words are wrong, or in the wrong language. | On **Home**, press the word after "I speak" and choose every language that you use. The word after "Listen" changes what listens. |
 | The installer stops before Odicto is installed. | Check the error it reports. Fix that issue and run the installer again. |
 
 If you still need help, [open an issue](https://github.com/Gargeya-Grey/Odicto/issues/new). Include

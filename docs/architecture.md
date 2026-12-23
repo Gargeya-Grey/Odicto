@@ -82,7 +82,7 @@ On Windows, `tools/distribution/managed_admin.py` and
 `scripts/windows/managed_admin.ps1` manage a home-specific elevation task targeting
 the stable `bin/odicto.ps1 admin-task` command. A private reservation and startup
 pipe bind elevated readiness to the initiating launch. The task has no login
-trigger; `app/managed_autostart.py` owns the single stable login entry (the switch on Home,
+trigger; `app/managed_autostart.py` owns the single stable login entry (the switch on System and its word on Home,
 `odicto autostart` and `odicto remove-autostart`). Enabling
 admin mode requires compatible release capabilities during update and rollback.
 The elevated task rechecks readiness before spawning, since a medium-integrity
