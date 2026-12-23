@@ -334,6 +334,13 @@ out = [].filter.call(el('view-overview').querySelectorAll('.recipe'), shows)
             with self.subTest(env):
                 self.assertEqual(["F7", "See your words while you speak."] in self.shown({**CHOSEN, **env}), there)
 
+    def test_on_a_mac_it_says_how_to_reach_the_keys_from_f1_to_f12(self):
+        off = {name: "" for name in ("RECOVER_HOTKEY", "RESET_CONTEXT_HOTKEY", "CTRL_KEEP_CONTEXT_KEYS", "LIVE_HOTKEY", "POLISH_HOTKEY")}
+        for platform, env, said in (("MacIntel", CHOSEN, True), ("Win32", CHOSEN, False), ("MacIntel", {**CHOSEN, **off}, False)):
+            with self.subTest(platform=platform, env=env):
+                self.assertEqual(use_page("out = shows(el('fn_note')) ? text('#fn_note') : '';", env=env, platform=platform),
+                                 "On a MacBook, hold Fn while you press a key from F1 to F12." if said else "")
+
 
 if __name__ == "__main__":
     unittest.main()

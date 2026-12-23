@@ -240,6 +240,15 @@ class TestTheWordsOfTheLetter(unittest.TestCase):
         self.assertEqual(out[0], "Which keys start Odicto?")
         self.assertEqual(out[2], [{"HOTKEY": "ctrl+cmd", "AI_HOTKEY": "ctrl+shift+cmd", "HOTKEY_TOGGLE": "false"}])
 
+    def test_a_save_that_takes_long_says_that_odicto_starts(self):
+        slow = {"/save": {"$after": 60000, "saved": True, "kind": "ok", "message": "Settings saved."}}
+        for change, button in (("el('LIVE_HOTKEY').value = 'f10'; markDirty();", "#save_button"),
+                               ("await press('#word_keys'); await pick('long key at the bottom');", "#sheet_yes")):
+            with self.subTest(button=button):
+                out = sheet(f"{change} await press('{button}'); out = [text('{button}')]; await wait(3100); out.push(text('{button}'));"
+                            "await wait(60000); out.push(asked('/save').length, asked('reload').length);", slow)
+                self.assertEqual(out, ["Saving", "Starting Odicto", 1, 1])
+
     def test_nothing_changed_saves_nothing(self):
         out = sheet("await press('#word_keys'); await press(yes); await wait(0); out = [sheet().open, asked('/save'), focused()];")
         self.assertEqual(out, [False, [], "word_keys"])

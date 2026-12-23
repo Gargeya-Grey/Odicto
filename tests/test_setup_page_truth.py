@@ -21,7 +21,7 @@ from dotenv import dotenv_values
 import config
 import setup_web
 import shortcuts
-from tests.page_fakes import models, needs_node, use_page
+from tests.page_fakes import CHOSEN, models, needs_node, use_page
 from tests.test_equivalence import _render_page
 from tests.test_polish_upgrade import private_config
 from tests.test_setup_structure import SCRIPT, TEMPLATE, functions, run_node
@@ -422,6 +422,25 @@ await test({ ok: true, message: 'Connected successfully.', $after: 900 }); await
                           ["Failed", "This key does not work. Copy the whole key and paste it again.", "", None],
                           ["Failed", "Setup did not answer. Reload the page to see whether this changed.", "", None],
                           ["Testing", "", "", "true"], ["Connected", ""]])
+
+
+@needs_node
+class TestWhatThePageLeavesToThePerson(unittest.TestCase):
+    def test_openrouter_is_asked_only_when_it_is_the_chosen_ai(self):
+        asked = "var asked = function () { return CALLS.filter(function (call) { return call[0] === '/openrouter-models'; }).length; };"
+        self.assertEqual(use_page(asked + """
+out = [asked()];
+showView('ai'); await press('.provider-card[data-value="openrouter"]'); out.push(asked());
+await press('.provider-card[data-value="groq"]'); await press('.provider-card[data-value="openrouter"]'); out.push(asked());"""), [0, 1, 1])
+        self.assertEqual(use_page(asked + "out = asked();", env={**CHOSEN, "LLM_PROVIDER": "openrouter", "OPENROUTER_API_KEY": "x"}), 1)
+
+    def test_live_polish_and_bring_back_can_be_turned_off(self):
+        self.assertEqual(use_page("""
+showView('controls'); out = [];
+for (const [name, row] of [['Live', 'live'], ['Polish', 'polish'], ['Bring back speech', 'recover']]) {
+  await press('[aria-label="Turn off the ' + name + ' shortcut"]'); out.push(text('#keycaps_row_' + row));
+}
+out.push(changedFields());"""), ["Not set"] * 3 + [{"LIVE_HOTKEY": "", "POLISH_HOTKEY": "", "RECOVER_HOTKEY": ""}])
 
 
 class TestRefusedSave(unittest.TestCase):

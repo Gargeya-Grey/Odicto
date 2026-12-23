@@ -54,6 +54,19 @@ WORKING = job("transcribing", progress=0.25)
 
 
 @needs_node
+class TestTheListSaysWhatDictationUses(unittest.TestCase):
+    def test_same_as_dictation_stands_only_beside_the_model_that_dictation_uses(self):
+        for used, chips in ((True, ["Same as dictation", "Higher · downloaded"]), (False, ["Higher · downloaded"])):
+            with self.subTest(used=used):
+                listed = engines()
+                listed["engines"][0]["models"][0]["dictation"] = used
+                self.assertEqual(use_page("""
+showView('subtitles'); await wait(0);
+out = [].map.call(document.querySelector('[data-row="local"]').querySelectorAll('.chip'), function (chip) { return chip.textContent; });""",
+                                          answers={"/subtitles/engines": listed}), chips)
+
+
+@needs_node
 class TestAPersonMakesSubtitles(unittest.TestCase):
     def use(self, steps: str, *statuses: dict, listed: dict | None = None, **browser):
         return use_page(SEEN + steps, answers={

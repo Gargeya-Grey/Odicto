@@ -176,7 +176,12 @@ class TestSettingsAndReadiness(unittest.TestCase):
         self.assertEqual(len(local["models"]), len(se.local_models.LOCAL_MODELS))
         for row in local["models"]:
             self.assertEqual(set(row), {"id", "label", "family", "note", "approx_bytes", "bytes_on_disk",
-                                        "downloaded", "available", "languages"})
+                                        "downloaded", "dictation", "available", "languages"})
+
+    def test_the_local_state_names_the_model_that_dictation_uses(self):
+        for size in ("small", "base"):
+            local = se.engine_states(self.env(WHISPER_MODEL_SIZE=size))[0]
+            self.assertEqual([row["id"] for row in local["models"] if row["dictation"]], [size])
 
     def test_the_privacy_line_names_the_receiver_and_never_the_video(self):
         self.assertIn("Groq", se.GROQ.privacy())

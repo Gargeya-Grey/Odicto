@@ -653,7 +653,7 @@ def engine_states(env: Mapping[str, str]) -> List[dict]:
             state["models"] = [{
                 "id": row.model.id, "label": row.model.label, "family": row.family_label,
                 "note": row.model.note, "approx_bytes": row.model.approx_bytes,
-                "bytes_on_disk": row.bytes_on_disk, "downloaded": row.downloaded,
+                "bytes_on_disk": row.bytes_on_disk, "downloaded": row.downloaded, "dictation": row.used_by_dictation,
                 "available": row.family_available,
                 "languages": list(row.languages) if row.languages is not None
                 else None} for row in rows]

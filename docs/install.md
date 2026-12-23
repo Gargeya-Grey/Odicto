@@ -1,7 +1,7 @@
 # Install Odicto
 
-Install Odicto, open Setup, and dictate your first sentence. You need an internet connection
-for the first download and a microphone.
+Install Odicto, open Setup, and dictate your first sentence. You need a microphone, about 2 GB of
+free disk space, and an internet connection for the first download.
 
 | Your computer | Install |
 | --- | --- |

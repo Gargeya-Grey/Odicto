@@ -1175,6 +1175,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
               <li class="recipe" id="howto_ai_off"><span><button type="button" class="btn small" onclick="openSheet('ai')">Turn on</button></span><p><strong>Let an AI help.</strong> It answers your questions and corrects your text.</p></li>
               <li class="recipe"><span><button type="button" class="btn small" onclick="showView('subtitles')">Open</button></span><p><strong>Write down a recording.</strong> Get the words of an audio or video file, also as subtitles.</p></li>
             </ul>
+            <p class="sect-foot" id="fn_note" hidden>On a MacBook, hold <kbd>Fn</kbd> while you press a key from F1 to F12.</p>
           </section>
         </section>
 
@@ -1976,11 +1977,11 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                     <span class="seg-knob" aria-hidden="true"></span>
                     <button type="button" class="gear__HOTKEY_LONG_SELECTED__" data-toggle="true" aria-pressed="__HOTKEY_LONG_ARIA__">
                       <span class="gear-name">Press, speak, press again</span>
-                      <span class="gear-hint">Long ride · good for whole paragraphs</span>
+                      <span class="gear-hint">Good for whole paragraphs</span>
                     </button>
                     <button type="button" class="gear__HOTKEY_SHORT_SELECTED__" data-toggle="false" aria-pressed="__HOTKEY_SHORT_ARIA__">
                       <span class="gear-name">Hold while you speak</span>
-                      <span class="gear-hint">Short ride · good for a few words</span>
+                      <span class="gear-hint">Good for a few words</span>
                     </button>
                   </div>
                 </div>
@@ -2013,6 +2014,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   <span class="keycaps" id="keycaps_row_live"></span>
                   <input type="text" name="LIVE_HOTKEY" id="LIVE_HOTKEY" value="__LIVE_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
                   <button type="button" class="btn small" data-record-for="LIVE_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_LIVE_HOTKEY" aria-label="Change Live shortcut">Change</button>
+                  <button type="button" class="btn tertiary small" onclick="turnOffShortcut('LIVE_HOTKEY')" aria-label="Turn off the Live shortcut">Turn off</button>
                 </div>
               </li>
             </ul>
@@ -2029,7 +2031,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   <span class="keycaps" id="keycaps_row_polish"></span>
                   <input type="text" name="POLISH_HOTKEY" id="POLISH_HOTKEY" value="__POLISH_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
                   <button type="button" class="btn small" data-record-for="POLISH_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_POLISH_HOTKEY" aria-label="Change Polish shortcut">Change</button>
-                  <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('POLISH_HOTKEY').value = ''; setShortcutReason('POLISH_HOTKEY', ''); updateKeycaps(); markDirty();" aria-label="Turn off the Polish shortcut">Turn off</button>
+                  <button type="button" class="btn tertiary small" onclick="turnOffShortcut('POLISH_HOTKEY')" aria-label="Turn off the Polish shortcut">Turn off</button>
                 </div>
               </li>
               <li class="row row-keys">
@@ -2038,7 +2040,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   <span class="keycaps" id="keycaps_row_recover"></span>
                   <input type="text" name="RECOVER_HOTKEY" id="RECOVER_HOTKEY" value="__RECOVER_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
                   <button type="button" class="btn small" data-record-for="RECOVER_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_RECOVER_HOTKEY" aria-label="Change Bring back speech shortcut">Change</button>
-                  <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('RECOVER_HOTKEY').value = ''; setShortcutReason('RECOVER_HOTKEY', ''); updateKeycaps(); markDirty();" aria-label="Turn off the Bring back speech shortcut">Turn off</button>
+                  <button type="button" class="btn tertiary small" onclick="turnOffShortcut('RECOVER_HOTKEY')" aria-label="Turn off the Bring back speech shortcut">Turn off</button>
                 </div>
               </li>
             </ul>
@@ -3055,7 +3057,9 @@ function initProviderCards() {
   }
 }
 
+var openrouterAsked = false;
 function showProvider(v) {
+  if (v === 'openrouter' && !openrouterAsked) { openrouterAsked = true; loadOpenrouterCatalog(); }  // nobody else is asked
   ['meta','openrouter','gemini','ollama','groq'].forEach(function(id) {
     var node = el('field-' + id);
     if (node) node.hidden = id !== v;
@@ -3671,8 +3675,8 @@ function renderMacNote() {
   if (!note || note.getAttribute('data-mac') !== 'true' || note.getAttribute('data-built')) return;
   note.setAttribute('data-built', 'true');
   note.textContent = '';
-  var parts = ['On a Mac ', ['cmd', 'q'], ' and ', ['cmd', 'w'], ' close things, and ', ['ctrl', 'space'],
-    ' changes the keyboard language. Choose other keys. ', ['esc'], ' stops without a change.'];
+  var parts = ['On a MacBook, hold ', ['fn'], ' while you press a key from F1 to F12. ', ['cmd', 'q'], ' and ', ['cmd', 'w'],
+    ' close things on a Mac, and ', ['ctrl', 'space'], ' changes the keyboard language. Choose other keys. ', ['esc'], ' stops without a change.'];
   parts.forEach(function (part) {
     if (typeof part === 'string') { note.appendChild(document.createTextNode(part)); return; }
     var chord = document.createElement('span');
@@ -3716,6 +3720,7 @@ function showRecipes() {
   el('also_keep').hidden = !(ai && shown('keep'));
   el('also_reset').hidden = !(ai && shown('reset'));
   el('howto_ai_off').hidden = ai;
+  el('fn_note').hidden = !(IS_MAC && [].some.call(document.querySelectorAll('.recipe:not([hidden]) kbd'), function (key) { return /^F\d+$/.test(key.textContent); }));
 }
 
 // ------------------------------------------------------------- dirty flag
@@ -3812,8 +3817,9 @@ var SAVE_REFUSED = {
   403: 'Nothing was saved, because Setup was started again after this page opened. Copy what you typed, reload the page, then save again.',
   413: 'Nothing was saved, because the text is too long. Shorten the AI prompt, your editing notes or the vocabulary, then press Save again.'
 };
-async function postSave(values) {
+async function postSave(values, starting) {
   var sent = {};   // without ``answer``: none came
+  var slow = setTimeout(starting, 3000, 'Starting Odicto');   // the settings are written by then, and the wait is for Odicto
   try {
     var response = await fetch('/save', {
       method: 'POST',
@@ -3823,6 +3829,7 @@ async function postSave(values) {
     sent.status = response.status;
     sent.answer = await response.json();
   } catch (e) {}
+  clearTimeout(slow);
   return sent;
 }
 function saveProblem(sent) {
@@ -3843,8 +3850,9 @@ async function saveSettings() {
   var values = changedFields();
   SAVING = form.inert = true;  // a good Save ends with a reload, which drops what is typed until then
   setWorking(save, true);
-  save.innerHTML = '<span class="spinner"></span> Saving';
-  var sent = await postSave(values), answer = sent.answer;
+  function say(words) { save.innerHTML = '<span class="spinner"></span> ' + words; }
+  say('Saving');
+  var sent = await postSave(values, say), answer = sent.answer;
   if (answer && answer.saved) { reloadSaved(answer); return; }
   SAVING = form.inert = false;
   setWorking(save, false);
@@ -4101,6 +4109,13 @@ function setShortcutReason(id, text) {
   node.textContent = text;
   node.hidden = !text;
   if (text) announceHotkey(text);
+}
+function turnOffShortcut(id) {
+  if (hotkeyRecorder) stopHotkeyRecording(true);
+  el(id).value = '';
+  setShortcutReason(id, '');
+  updateKeycaps();
+  markDirty();
 }
 // The check that Save and the start use. A refused shortcut gives way to the one before it.
 function checkShortcut(targetId, before) {
@@ -5320,9 +5335,9 @@ async function saveSheet() {
   });
   if (!Object.keys(values).length) { el('sheet').close(); return; }
   SAVING = true;
-  asked.busy = 'Saving';
-  sheetButtons();
-  var sent = await postSave(values);
+  function say(words) { asked.busy = words; sheetButtons(); }
+  say('Saving');
+  var sent = await postSave(values, say);
   SAVING = false;
   if (sent.answer && sent.answer.saved) {
     if (asked.first && sent.answer.kind === 'ok') {   // Home itself says it, and the field there waits for the first words
@@ -6808,14 +6823,12 @@ function subRenderEngines() {
       head.appendChild(mk('span', 'choice-mark'));
       btn.appendChild(head);
       var chips = mk('span', 'sub-eng-chips');
-      if (engine.same_as_dictation) chips.appendChild(mk('span', 'chip', 'Same as dictation'));
+      var picked = engine.kind === 'local' ? subModel(engine, SUB.modelId) || subModel(engine, engine.default_model) : null;
+      if (engine.same_as_dictation && (!picked || picked.dictation)) chips.appendChild(mk('span', 'chip', 'Same as dictation'));
       if (engine.kind === 'cloud') chips.appendChild(mk('span', engine.ready ? 'chip muted' : 'chip warn', engine.ready ? 'Key saved' : (engine.needs_key ? 'Needs a key' : 'Not ready')));
       if (engine.destination_custom) chips.appendChild(mk('span', 'chip warn', 'Custom address'));
       if (on && !engine.ready && engine.kind !== 'cloud') chips.appendChild(mk('span', 'chip warn', 'Not ready'));
-      if (engine.kind === 'local' && engine.ready) {
-        var picked = subModel(engine, SUB.modelId) || subModel(engine, engine.default_model);
-        if (picked) chips.appendChild(mk('span', 'chip muted', picked.label + (picked.downloaded ? ' · downloaded' : ' · downloads first')));
-      }
+      if (picked && engine.ready) chips.appendChild(mk('span', 'chip muted', picked.label + (picked.downloaded ? ' · downloaded' : ' · downloads first')));
       if (chips.childNodes.length) btn.appendChild(chips);
       // A card says each thing once: the chip says what is missing, the link fixes it, the line says where audio goes.
       var line = engine.ready || engine.needs_key ? (engine.privacy + ' ' + engine.bills) : (engine.reason || 'Not available on this computer.');
@@ -8251,7 +8264,6 @@ initCustomSelect();
 initOpenrouterFreeOnly();
 initModelSelects();
 initEffortSelects();
-loadOpenrouterCatalog();
 initTranscribeMode();
 initLanguages();
 initGearbox();
