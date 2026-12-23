@@ -7,9 +7,12 @@ list and the model picker come from `POST /subtitles/engines`; the page names no
 
 ## Sub-features
 
-- `sub-engine` lists the engines (`#sub_engines`, radio rows, above the Recording drop zone) with where the audio goes and
+- `sub-one-thing` the page shows the drop zone, or the question, or the running job, or the failure, or the result, and
+  never two of them.
+- `sub-engine` one closed line below the drop zone says how Odicto listens (`#sub_engine_details`; it opens by itself when
+  the chosen engine cannot run). It lists the engines (`#sub_engines`, radio rows) with where the audio goes and
   who bills it; the dictation engine is preselected when ready ("Same as dictation"); an engine with no key shows one
-  "Needs a key" chip and one "Add key" link, and cannot be chosen.
+  "Needs a key" chip and one "Add key" button, and cannot be chosen.
 - `sub-model` the Local model picker (`#sub_model`) shows for the local engine when it has more than one model, and
   the language list narrows to what the chosen model can do.
 - `sub-consent` the first upload to a cloud engine stops at "Send the audio to <Provider>?" with the address in mono (buttons "Not now" and "Send the audio"; remembered
@@ -19,8 +22,8 @@ list and the model picker come from `POST /subtitles/engines`; the page names no
 - `sub-text-only` an engine that returns no timings gives a text file; SRT and VTT are off.
 - `sub-pick` starts a job from the file picker (`#sub_file`) or a drop on the target (`#sub_drop`).
 - `sub-progress` shows the 4-step visual stepper (Upload → Read audio → Transcribe → Subtitles), live percentage, elapsed clock, Uploading, Reading the audio, Downloading or Loading the speech model, Transcribing, with a progress bar and Cancel.
-- `sub-result` lists timed lines (`#sub_cues`), stats strip (duration, line count, word count, pace, language), local in-browser audio/video playback with live caption overlay and click-to-seek timestamps, inline click-to-edit cues, search + find-and-replace with undo, global timing nudge, and expandable view (`#sub_summary`).
-- `sub-download` saves `<file name>.srt`, `.vtt`, `.txt`, or `.timed.txt` (reflecting any live inline edits or timing shifts); `sub-copy` copies text, timestamped text, or SRT.
+- `sub-result` "Your subtitles" with a summary (`#sub_summary`), local in-browser audio/video playback with live caption overlay and click-to-seek times, timed lines (`#sub_cues`) that a click corrects, and find and replace with undo.
+- `sub-download` "Save subtitles" (`<file name>.srt`), "Save text" (`.txt`) and "Copy text" stand first. "More choices" holds the VTT file, text with times (`.timed.txt`), the SRT to paste, moving all times, and the numbers. Every file has the corrections and the moved times.
 - `sub-vocab` forwards saved Personal vocabulary terms (`GEMINI_TRANSCRIBE_VOCABULARY`) to local Whisper, Groq and Gemini, and shows a count pill linking to Speech.
 - `sub-cancel` stops the worker and deletes the upload.
 - `sub-errors` explains unreadable files, no sound track, over 2 hours, over 2 GB, model download failure,
@@ -29,7 +32,7 @@ list and the model picker come from `POST /subtitles/engines`; the page names no
 
 ## How to get to it (user POV)
 
-- Sidebar button `Subtitles`, or `#subtitles` in the address.
+- `Subtitles` in the header, or `#subtitles` in the address.
 - Click the drop target to open the file picker, or drop a file onto it.
 
 ## Driving it with T3 preview tools
@@ -41,11 +44,11 @@ Preconditions:
   junk file (`echo 'not audio' > junk.mp3`). For Cancel, a file of a few minutes (`say -f long.txt`).
 
 - **Pick a file.** `preview_act` `upload`, `selector: #sub_file`, `paths: [<abs speech.m4a>]`.
-  `preview_wait_for` text `Download` (60 s). The section label `Subtitles` shows `<n> lines · English` and
-  `#sub_cues` lists lines with times like `0:00.0 – 0:03.4`.
+  `preview_wait_for` text `Your subtitles` (60 s). Beside it stands `<n> lines · English`, and
+  `#sub_cues` lists lines with times like `0:00.0 – 0:03.4`. The drop zone is gone until `New recording`.
 - **No settings touched.** `preview_evaluate`
   `({dirty: DIRTY, savebar: document.getElementById('savebar').hidden})` returns `dirty: false, savebar: true`.
-- **Download.** Click the button named `SRT`. `preview_status` lists `speech.srt` under downloads; copy it to
+- **Download.** Click `Save subtitles`. `preview_status` lists `speech.srt` under downloads; copy it to
   `$EVID` and check it starts `1` / `00:00:00,000 --> …`.
 - **Bad file.** Upload `junk.mp3`. Text `Not transcribed` and `This file could not be read.` appear.
 - **Cancel.** Upload the long file, wait for text `Transcribing`, confirm `pgrep -fl file_transcription.py`

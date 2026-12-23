@@ -110,10 +110,17 @@ evidence folder outside it.
 - **Drive:** T3 Code preview tools on `http://127.0.0.1:18765/#<view>` (`open: false`); set a file with
   `preview_act` `upload`, `selector: #sub_file`. Over HTTP, read the token from
   `<meta name="odicto-token">` and send it as `X-Odicto-Token`; `scripts/subtitles_journey.py` does this.
-- **Never press Start, Save, Reset, the admin switch or the sign-in switch** there: they launch or restart the
-  dictation app or write a real startup entry (Hard limits). Prove those with `tests/test_setup_*.py`. The isolated
-  page hides the sign-in switch, because only a managed install has one. To look at it, show the row in the page:
+- **Never press Start, Save, Reset, the last button of a question, the admin switch or the sign-in switch** there: they
+  launch or restart the dictation app or write a real startup entry (Hard limits). Prove those with
+  `tests/test_setup_*.py`, which press them on the whole page with a stand-in server (`use_page` in
+  `tests/page_fakes.py`). The isolated page hides the sign-in switch (System), its word in the letter on Home and the
+  Updates page, because only a managed install has them. To look at the switch, show its row in the page:
   `document.getElementById('sign_in_start').hidden = false`.
+- **Sweep:** `node .agents/skills/verify-odicto/scripts/page_sweep.mjs http://127.0.0.1:18765 "$EVID/sweep"` after any
+  change of the page (about 90 s, needs Chrome). It opens every page, every state of Home and every question at 1200, 700
+  and 390 px, light and dark. It checks that every control gets its click, that every text has its contrast, that nothing
+  is wider than the window, and that no script fails. It presses and saves nothing. A picture shows none of this, so look
+  at the pictures too. The README shows Home (`docs/images/home-*.webp`): take both again when Home looks different.
 - **Test audio:** on macOS `say -o speech.aiff "..."` then `afconvert -f m4af -d aac speech.aiff speech.m4a`.
   Never use a recording of someone else or private content.
 - **Evidence:** screenshots (`preview_snapshot` `save: true`), downloads (path from `preview_status`),

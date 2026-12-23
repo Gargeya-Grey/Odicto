@@ -34,6 +34,8 @@ comes back without a row here gets a row and a test in the same change.
 | **An extra never stops the main thing.** Dictation, the start, Setup and an update go on without AI, an icon, a shortcut or a readable settings line. | `test_config_validation.TestEverySavedLineCanBeRead`, `test_startup_waiting` |
 | **What a person wrote, changed or deleted stays theirs.** | `test_settings_file.TestASaveLeavesTheRest`, `test_linux_menu`, `test_easy_install.TestWindowsStartMenuShortcuts` |
 | **Measure the thing itself.** An F7 line is as wide as it is drawn: the sum of its words is up to 15 px short in Hindi. A rule about what floats over the Setup page is for every element: a list of tags misses the next one. | `test_hud_motion.TestLiveCaption`, `test_setup_structure.TestAppearanceView` |
+| **A press arrives and keeps the focus.** A control of the Setup page that works gets `setWorking`, never `disabled`. A list that is drawn anew uses `keepFocus`. A drawing takes no click. A picture shows none of this. | `test_setup_focus`, `page_sweep.mjs` of the verify skill (needs Chrome) |
+| **A page test does what a person does,** on the whole page (`use_page` in `tests/page_fakes.py`). Its stand-in browser knows no styles, so the page hides a part only with `hidden`. | `test_setup_page_look.TestPageShell` |
 | **Code for another system counts after it ran there.** Open a draft pull request early, and read all three platform jobs before you call the work ready. A test that plays another system patches `sys.platform` itself. | CI on Windows, macOS and Linux |
 
 ## Goal
@@ -204,12 +206,18 @@ supplied it) with:
   except the one of Dictate.
   A saved line never refuses a start either (see "Config cascade"). A refused start prints
   `Cannot start Odicto [code]: <plain sentence>`, and Setup shows that sentence.
-- **Home** (`renderStatus` in `assets/setup_template.html`): one hero state (ready, starting, waiting,
-  stopped, stopped by itself with `crashed_at`), at most one main button, a quiet Restart while Odicto runs
-  (`POST /restart`), one row per notice below the hero (`config.notice(code, message, view)`), and the leaf
+- **The Setup page is made for a person who has never heard of an API key.** `DESIGN.md` holds its rules, its words and
+  how to add to it. Read it before you change `assets/setup_template.html`.
+- **Home** (`renderStatus` in `assets/setup_template.html`): one row per notice above everything else
+  (`config.notice(code, message, view)`), one state (ready, starting, waiting, stopped, stopped by itself with
+  `crashed_at`), at most one lit button, a quiet Restart while Odicto runs (`POST /restart`), and the leaf
   shows the state (it moves for 3 s after a change, and on while Odicto starts, listens or transcribes and
   somebody is at the page). An error message stays until closed.
   Rendering the same state again writes nothing.
+- **The letter on Home** says in six sentences how Odicto works for this person. A word opens one question
+  (`openSheet`, `SHEET_STEPS`). A question never writes into the form, and its button saves by itself. A fresh install
+  starts with two questions; the server decides that (`data-fresh`). The question downloads Cohere's model before it
+  saves, because Odicto never downloads it by itself.
 - **STT is independent of `LLM_PROVIDER`:** `STT_PROVIDER=whisper|cohere|gemini|groq|openrouter|auto`
   (default `whisper`). The resolved provider **and model** are used for raw
   dictation and for AI mode. AI mode only adds the LLM on top of that transcript.
@@ -296,16 +304,17 @@ supplied it) with:
   from the saved value, so the first paint is already right. A click applies at once and is remembered by
   `POST /page-scheme` (token-checked, 1 MiB cap, only `light|dark|system` accepted), which rewrites that one line
   of `.env` and leaves every other byte alone (`setup_web.set_env_key`). It never restarts Odicto and never raises
-  the save bar, and Save neither carries nor changes it. The light tokens are a second block in
-  `assets/setup_template.html` (see `DESIGN.md` 2.3.1); `tests/test_setup_page_look.py` and `tests/test_theme.py`
-  compute the contrast of both schemes for every preset and the custom colours. Motion (Off, Reduced, Full) lives
-  beside Mode and stays in the browser's `localStorage`.
+  the save bar, and Save neither carries nor changes it. Each colour is one line in
+  `assets/setup_template.html`, `light-dark(light, dark)` (`DESIGN.md` 2.3.1); `tests/test_setup_page_look.py` and
+  `tests/test_theme.py` compute the contrast of both schemes for every preset and the custom colours. Motion (Off,
+  Reduced, Full) lives beside Mode and stays in the browser's `localStorage`.
 - **Subtitles (Setup page):** a user drops an audio or video file on Setup's Subtitles view and gets
   timed lines plus SRT, VTT and text downloads. The user picks the speech engine: **On this computer**
   (a local model chosen from a picker) or a cloud engine whose key is saved (Groq, Gemini, OpenRouter).
-  The page orders its idle view Speech engine (the engine cards, then the local model and language) and Recording (the drop zone), so the
-  engine is chosen before a file is. The engine card says where the audio goes and who bills it; a cloud engine without a key
-  says "Needs a key" once and offers one "Add key" link. The first upload to a cloud engine asks "Send the audio to <Provider>?"
+  The page shows one thing at a time: the drop zone, the question, the running job, the failure, or the result. The drop zone
+  says where the audio goes. One closed line below it says how Odicto listens; it holds the engine cards, the local model and
+  the language, and it opens by itself when the chosen engine cannot run. A cloud engine without a key says "Needs a key" and
+  has one "Add key" button. The first upload to a cloud engine asks "Send the audio to <Provider>?"
   (buttons "Not now" and "Send the audio") and shows the destination origin in mono in the question itself.
   The page shows before the upload where the audio goes (the origin, `scheme://host[:port]`, that the saved API
   address names, from `GROQ_API_BASE`, `OPENROUTER_API_BASE` or Gemini's `GOOGLE_GEMINI_BASE_URL`; never a user
@@ -523,7 +532,7 @@ Tests isolate the lock with `ODICTO_HOOK_LOCK_SCOPE` (`tools/run_tests.py` sets 
 
 `LLM_PROVIDER=groq` uses `GROQ_API_KEY`, `GROQ_API_BASE` and `GROQ_MODEL`
 (default `openai/gpt-oss-20b`), separately from `GROQ_STT_MODEL`. The setup page
-offers an editable chat model and the shared saved key on Speech.
+offers an editable chat model on AI. The one saved key of Groq stands on Connections and serves speech and AI.
 `POLISH_HOTKEY=f8` requests polish separately from dictation. A blank disables it;
 a default `F8` that another shortcut already uses is off, with no notice.
 `POLISH_MODEL` blank uses the selected AI model. Polish replaces the selection in place
@@ -575,9 +584,9 @@ CPU when its bounded CUDA probe fails, and always on macOS. `SAMPLE_RATE` is alw
   shortcut. An accepted one reloads the page on the same view, which then shows the message. Until the answer comes the
   form is `inert`. After the write every answer says `saved: true`, and a lost answer never claims a result (`NO_ANSWER`). A restart that
   fails is one sentence with its reason; `restart_odicto` raises `RuntimeError` with that reason only.
-- **Start at sign-in (managed install):** off after an install. The switch on Home (`POST /autostart`),
-  `odicto autostart` and `odicto remove-autostart` all call `managed_autostart.switch`. An entry that Odicto did
-  not make is named and kept. Windows gets a minimised `.lnk`; a `.cmd` of an older release is replaced after a start.
+- **Start at sign-in (managed install):** off after an install. The switch on System and its word in the letter on Home
+  (`POST /autostart`), `odicto autostart` and `odicto remove-autostart` all call `managed_autostart.switch`. An entry
+  that Odicto did not make is named and kept. Windows gets a minimised `.lnk`; a `.cmd` of an older release is replaced after a start.
 - **Icons (managed install, standard home only):** the install and a start make the Mac app when it is missing, or
   three Linux menu entries (`linux_menu.py`). A start makes the entries only once, so one that the person changed or
   deleted stays so. The installer brings back a missing one.
