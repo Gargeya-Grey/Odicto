@@ -122,8 +122,8 @@ svg.i {
   stroke-linecap: round; stroke-linejoin: round;
 }
 .visually-hidden {
-  position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
-  clip-path: inset(50%); white-space: nowrap; border: 0;
+  position: absolute !important; width: 1px !important; height: 1px !important; min-height: 0 !important; margin: -1px; padding: 0 !important;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0;
 }
 .skip-link {
   position: fixed; top: 12px; left: 12px; z-index: 300; padding: 12px 18px; border-radius: var(--r-control);
@@ -206,6 +206,7 @@ h1:focus { outline: none; }
 .page-head h1 { font-size: clamp(1.75rem, 1.4rem + 1.2vw, 2.25rem); line-height: 1.15; font-weight: 600; letter-spacing: -0.03em; }
 .page-head p { margin-top: 10px; max-width: 56ch; color: var(--muted); }
 .page-head .lead-list { max-width: 60ch; margin-top: 10px; font-size: 1rem; }
+.page-head + .group { margin-top: 28px; }
 
 /* ================================================================= keys
    What a person can press looks like a key. A press moves it down and its edge goes.
@@ -578,7 +579,7 @@ input[readonly] { color: var(--muted); }
 .pc-name { font-size: 1.0625rem; font-weight: 600; }
 .pc-hint { font-size: 0.9375rem; line-height: 1.4; color: var(--muted); }
 .pc-meta { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 6px; font-size: 0.875rem; color: var(--muted); }
-.notice { display: none; margin: 0 16px 16px; padding: 14px 18px; border-radius: var(--r-control); background: var(--field); color: var(--muted); font-size: 0.9375rem; }
+.notice { display: none; padding: 16px 22px 18px; color: var(--muted); font-size: 0.9375rem; }
 .notice.show { display: block; }
 .notice strong { color: var(--text); }
 .field-card { display: none; }
@@ -748,21 +749,23 @@ input[readonly] { color: var(--muted); }
 
 /* ============================================================ subtitles */
 .dropzone {
-  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 210px;
-  padding: 30px 22px; border-radius: 18px; background-color: var(--field); color: var(--muted); text-align: center;
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 292px;
+  padding: 34px 22px 30px; border-radius: var(--r-group); background-color: var(--surface); color: var(--muted); text-align: center; box-shadow: var(--shadow);
   transition: background-color var(--t-med) ease;
 }
 .dropzone:focus-visible { outline-offset: 0; }
 .dropzone:is(.over, #view-subtitles.drag-over .dropzone:not(:disabled)) { background-color: var(--chosen); outline: 2.5px solid var(--accent); }
-.dropzone-icon { display: grid; place-items: center; width: 56px; height: 56px; border-radius: 50%; background: var(--tint); color: var(--accent); }
-.dropzone-icon .i { width: 26px; height: 26px; }
-.dropzone-title { font-size: 1.1875rem; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
-.dropzone-hint { font-size: 0.9375rem; }
-.dropzone-formats { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 2px; font-size: 0.875rem; color: var(--faint); }
-.sub-file-foot, .sub-studio-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.drop-art { width: 176px; height: 60px; margin-bottom: 6px; fill: none; stroke-linecap: round; }
+.drop-sound { stroke: var(--accent); stroke-width: 4.5; }
+.drop-words { stroke: var(--legend); stroke-width: 6; }
+.drop-caret { stroke: var(--accent); stroke-width: 2.5; }
+.dropzone-title { font-size: clamp(1.25rem, 1.1rem + 0.7vw, 1.5rem); line-height: 1.25; font-weight: 600; letter-spacing: -0.02em; color: var(--text); text-wrap: balance; }
+.dropzone:disabled { opacity: 1; }
+.dropzone:disabled .drop-art { opacity: 0.4; }
+.sub-studio-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .sub-vocab-pill { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 13px; border-radius: var(--r-pill); background: var(--tint); font-size: 0.875rem; font-weight: 600; }
-#sub_engines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px 16px 20px; }
-#sub_engines > li { position: relative; display: flex; }
+#sub_engines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px 16px 20px; background-color: var(--surface); }
+#sub_engines > li { position: relative; display: flex; background: none; }
 #sub_engines > li.sub-eng-empty { grid-column: 1 / -1; }
 #sub_engines .choice {
   flex: 1; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 8px; min-height: 124px; padding: 16px 18px; border-radius: 18px;
@@ -842,6 +845,7 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { transform: scaleX(1); opac
 .sub-plain { padding: 20px 22px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .sub-made { font-size: 0.9375rem; color: var(--muted); }
 .sub-made strong { color: var(--text); }
+.sub-file-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 0 4px; }
 .sub-opts { margin-top: 12px; }
 .cue-list { padding: 6px; }
 .cue-list.expanded { max-height: 68vh; }
@@ -882,9 +886,10 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
     color: var(--text); background-color: var(--hover); transition-duration: 0ms;
   }
   :is(.rowbtn, .disclosure-head, .choice:not([aria-checked="true"])):hover { background-color: var(--row-hover); transition-duration: 0ms; }
-  :is(.cselect-trigger, .dropzone:not(:disabled, .over), .sub-pill-btn:not([aria-pressed="true"])):hover {
+  :is(.cselect-trigger, .sub-pill-btn:not([aria-pressed="true"])):hover {
     background-color: color-mix(in oklab, var(--text) 5%, var(--field)); color: var(--text); transition-duration: 0ms;
   }
+  .dropzone:hover:not(:disabled, .over) { background-color: var(--row-hover); transition-duration: 0ms; }
   .sub-play-btn:hover { background-color: var(--lit-hi); transition-duration: 0ms; }
   .segmented > button:hover { color: var(--text); transition-duration: 0ms; }
   .cue-list li:not(.playing, .cue-empty):hover { background-color: color-mix(in oklab, var(--text) 4%, transparent); transition-duration: 0ms; }
@@ -1113,15 +1118,15 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <p>Everything that Odicto can do. Most people need only the page Home.</p>
           </header>
           <ul class="group">
-            <li><button type="button" class="rowbtn meter" data-goto="connections"><svg class="i" aria-hidden="true"><use href="#i-connections"/></svg><span class="meter-main"><span class="meter-label">Connections</span><span class="meter-value" id="meter_keys_value"></span><span class="meter-sub" id="meter_keys_sub"></span></span><span class="dot" id="meter_keys_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li><button type="button" class="rowbtn meter" data-goto="ai"><svg class="i" aria-hidden="true"><use href="#i-ai"/></svg><span class="meter-main"><span class="meter-label">AI</span><span class="meter-value" id="meter_ai_value"></span><span class="meter-sub" id="meter_ai_sub"></span></span><span class="dot" id="meter_ai_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li><button type="button" class="rowbtn meter" data-goto="speech"><svg class="i" aria-hidden="true"><use href="#i-speech"/></svg><span class="meter-main"><span class="meter-label">Speech</span><span class="meter-value" id="meter_speech_value"></span><span class="meter-sub" id="meter_speech_sub"></span></span><span class="dot" id="meter_speech_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li><button type="button" class="rowbtn meter" data-goto="polish"><svg class="i" aria-hidden="true"><use href="#i-polish"/></svg><span class="meter-main"><span class="meter-label">Polish</span><span class="meter-value" id="meter_polish_value"></span><span class="meter-sub" id="meter_polish_sub"></span></span><span class="dot" id="meter_polish_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li><button type="button" class="rowbtn meter" data-goto="controls"><svg class="i" aria-hidden="true"><use href="#i-controls"/></svg><span class="meter-main"><span class="meter-label">Shortcuts</span><span class="meter-value" id="meter_controls_value"></span><span class="meter-sub" id="meter_controls_sub"></span></span><span class="dot" id="meter_controls_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li><button type="button" class="rowbtn meter" data-goto="appearance"><svg class="i" aria-hidden="true"><use href="#i-appearance"/></svg><span class="meter-main"><span class="meter-label">Appearance</span><span class="meter-value" id="meter_appearance_value"></span><span class="meter-sub" id="meter_appearance_sub"></span></span><span class="dot" id="meter_appearance_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li><button type="button" class="rowbtn meter" data-goto="prompt"><svg class="i" aria-hidden="true"><use href="#i-prompt"/></svg><span class="meter-main"><span class="meter-label">AI prompt</span><span class="meter-value" id="meter_prompt_value"></span><span class="meter-sub" id="meter_prompt_sub"></span></span><span class="dot" id="meter_prompt_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li__UPDATES_HIDDEN__><button type="button" class="rowbtn meter" data-goto="updates"><svg class="i" aria-hidden="true"><use href="#i-updates"/></svg><span class="meter-main"><span class="meter-label">Updates</span><span class="meter-value" id="meter_updates_value">Version __APP_VERSION__</span><span class="meter-sub" id="meter_updates_sub"></span></span><span class="dot" id="meter_updates_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li><button type="button" class="rowbtn meter" data-goto="system"><svg class="i" aria-hidden="true"><use href="#i-system"/></svg><span class="meter-main"><span class="meter-label">System</span><span class="meter-value" id="meter_system_value">Start with the computer, start from the beginning</span><span class="meter-sub" id="meter_system_sub"></span></span><span class="dot" id="meter_system_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="connections"><svg class="i" aria-hidden="true"><use href="#i-connections"/></svg><span class="meter-main"><span class="meter-label">Connections</span><span class="meter-value" id="meter_keys_value"></span><span class="meter-sub" id="meter_keys_sub"></span></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="ai"><svg class="i" aria-hidden="true"><use href="#i-ai"/></svg><span class="meter-main"><span class="meter-label">AI</span><span class="meter-value" id="meter_ai_value"></span><span class="meter-sub" id="meter_ai_sub"></span></span><span class="dot warn" id="meter_ai_dot" hidden></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="speech"><svg class="i" aria-hidden="true"><use href="#i-speech"/></svg><span class="meter-main"><span class="meter-label">Speech</span><span class="meter-value" id="meter_speech_value"></span><span class="meter-sub" id="meter_speech_sub"></span></span><span class="dot warn" id="meter_speech_dot" hidden></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="polish"><svg class="i" aria-hidden="true"><use href="#i-polish"/></svg><span class="meter-main"><span class="meter-label">Polish</span><span class="meter-value" id="meter_polish_value"></span><span class="meter-sub" id="meter_polish_sub"></span></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="controls"><svg class="i" aria-hidden="true"><use href="#i-controls"/></svg><span class="meter-main"><span class="meter-label">Shortcuts</span><span class="meter-value" id="meter_controls_value"></span><span class="meter-sub" id="meter_controls_sub"></span></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="appearance"><svg class="i" aria-hidden="true"><use href="#i-appearance"/></svg><span class="meter-main"><span class="meter-label">Appearance</span><span class="meter-value" id="meter_appearance_value"></span><span class="meter-sub" id="meter_appearance_sub"></span></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="prompt"><svg class="i" aria-hidden="true"><use href="#i-prompt"/></svg><span class="meter-main"><span class="meter-label">AI prompt</span><span class="meter-value" id="meter_prompt_value"></span><span class="meter-sub" id="meter_prompt_sub"></span></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li__UPDATES_HIDDEN__><button type="button" class="rowbtn meter" data-goto="updates"><svg class="i" aria-hidden="true"><use href="#i-updates"/></svg><span class="meter-main"><span class="meter-label">Updates</span><span class="meter-value" id="meter_updates_value">Version __APP_VERSION__</span><span class="meter-sub" id="meter_updates_sub"></span></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="system"><svg class="i" aria-hidden="true"><use href="#i-system"/></svg><span class="meter-main"><span class="meter-label">System</span><span class="meter-value" id="meter_system_value"></span><span class="meter-sub" id="meter_system_sub"></span></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
           </ul>
           <p class="sect-foot">Odicto v__APP_VERSION__. <a href="https://github.com/Gargeya-Grey/Odicto/releases" target="_blank" rel="noopener noreferrer">What's new in Odicto</a>. Your settings stay in the file <code>.env</code> on this computer.</p>
         </section>
@@ -1598,7 +1603,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
           <section class="sect" id="lm_sect" aria-labelledby="h_local_models">
             <div class="sect-label"><h2 id="h_local_models">Local models</h2><span class="sect-note" id="lm_total"></span></div>
             <details class="disclosure" id="lm_details">
-              <summary class="group disclosure-head">
+              <summary class="disclosure-head">
                 <span class="disclosure-text"><span class="disclosure-title">Manage downloaded models<span id="lm_count"></span></span><span class="disclosure-sub">Download, resume or delete a model. Subtitles can use any downloaded one.</span></span>
                 <svg class="i disclosure-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </summary>
@@ -1641,7 +1646,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
         <section class="view" id="view-subtitles" aria-labelledby="h_subtitles">
           <header class="page-head">
             <h1 id="h_subtitles">Subtitles</h1>
-            <p>Drop any audio or video recording to get synced, editable subtitles ready for video editors, web players and notes.</p>
+            <p>Turn a recording into words. You can correct them, play them back and save them as subtitles or as plain text.</p>
           </header>
 
           <span class="visually-hidden" id="sub_live" role="status" aria-live="polite"></span>
@@ -1772,77 +1777,79 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <p class="sect-foot" id="sub_result_foot">Click any timestamp to hear that moment, or click any line to edit it. Downloads update immediately.</p>
           </section>
 
-          <section class="sect" id="sub_engine_sect" aria-labelledby="h_sub_engine">
-            <div class="sect-label"><h2 id="h_sub_engine">Speech engine</h2><span class="sect-note" id="sub_engine_note"></span></div>
-            <ul class="group" id="sub_engines" role="radiogroup" aria-labelledby="h_sub_engine">
-              <li class="row sub-eng-empty"><p class="note" id="sub_engines_state">Loading the speech engines…</p></li>
-            </ul>
-            <ul class="group sub-opts">
-              <li class="row block">
-                <div class="row-grid">
-                  <div id="sub_model_field" hidden>
-                    <label class="field-label" for="sub_model">Local model</label>
-                    <div class="cselect">
-                      <select id="sub_model" data-nodirty="true"></select>
-                    </div>
-                  </div>
-                  <div>
-                    <label class="field-label" for="sub_language">Spoken language</label>
-                    <div class="cselect">
-                      <select id="sub_language" data-nodirty="true">
-                        <option value="auto" selected>Detect automatically</option>
-                        <option value="en">English</option>
-                        <option value="hi">Hindi</option>
-                        <option value="ar">Arabic</option>
-                        <option value="bn">Bengali</option>
-                        <option value="zh">Chinese</option>
-                        <option value="nl">Dutch</option>
-                        <option value="fr">French</option>
-                        <option value="de">German</option>
-                        <option value="gu">Gujarati</option>
-                        <option value="id">Indonesian</option>
-                        <option value="it">Italian</option>
-                        <option value="ja">Japanese</option>
-                        <option value="ko">Korean</option>
-                        <option value="mr">Marathi</option>
-                        <option value="pa">Punjabi</option>
-                        <option value="pl">Polish</option>
-                        <option value="pt">Portuguese</option>
-                        <option value="ru">Russian</option>
-                        <option value="es">Spanish</option>
-                        <option value="ta">Tamil</option>
-                        <option value="te">Telugu</option>
-                        <option value="th">Thai</option>
-                        <option value="tr">Turkish</option>
-                        <option value="uk">Ukrainian</option>
-                        <option value="ur">Urdu</option>
-                        <option value="vi">Vietnamese</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              </li>
-            </ul>
-            <p class="sect-foot">Cloud engines use the keys on the <button type="button" class="inline-link" onclick="showView('connections')">Connections</button> page. Odicto never changes your engine without asking. <a class="inline-link" id="sub_pricing" target="_blank" rel="noopener noreferrer" hidden>Pricing</a></p>
+          <section class="sect" id="sub_file_sect" aria-labelledby="h_sub_file">
+            <h2 class="visually-hidden" id="h_sub_file">Recording</h2>
+            <button type="button" class="dropzone" id="sub_drop" aria-describedby="sub_drop_hint">
+              <svg class="drop-art" viewBox="0 0 176 60" aria-hidden="true"><path class="drop-sound" d="M6 25v10M15 19v22M24 13v34M33 21v18M42 8v44M51 16v28M60 10v40M69 22v16M78 17v26M87 24v12"/><path class="drop-words" d="M108 14h62M108 30h50M108 46h30"/><path class="drop-caret" d="M148 38v16"/></svg>
+              <span class="dropzone-title" id="sub_drop_title">Drop a recording here, or choose a file</span>
+              <span id="sub_drop_hint">One moment.</span>
+            </button>
+            <input type="file" id="sub_file" hidden data-nodirty="true" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.mov,.mkv,.webm,.ogg,.oga,.opus,.flac,.aac,.aiff,.caf,.wma,.amr">
+            <div class="sub-file-foot">
+              <p class="note" id="sub_file_note">Audio or video, up to 2 hours.</p>
+              <button type="button" class="sub-vocab-pill" id="sub_vocab_pill" onclick="showView('speech')" hidden></button>
+            </div>
           </section>
 
-          <section class="sect" id="sub_file_sect" aria-labelledby="h_sub_file">
-            <div class="sect-label"><h2 id="h_sub_file">Recording</h2><span class="sect-note">Audio or video, up to 2 hours</span></div>
-            <ul class="group">
-              <li class="row block">
-                <button type="button" class="dropzone" id="sub_drop" aria-describedby="sub_drop_hint">
-                  <span class="dropzone-icon" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M12 15V4m-4 4 4-4 4 4"/><path d="M4 14v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></span>
-                  <span class="dropzone-title" id="sub_drop_title">Drop a recording here, or choose a file</span>
-                  <span class="dropzone-hint" id="sub_drop_hint">Choose a speech engine above.</span>
-                  <span class="dropzone-formats" aria-hidden="true"><span>MP3</span><span>M4A</span><span>WAV</span><span>MP4</span><span>MOV</span><span>MKV</span><span>WebM</span><span>OGG</span><span>FLAC</span></span>
-                </button>
-                <input type="file" id="sub_file" hidden data-nodirty="true" accept="audio/*,video/*,.mp3,.m4a,.wav,.mp4,.mov,.mkv,.webm,.ogg,.oga,.opus,.flac,.aac,.aiff,.caf,.wma,.amr">
-                <div class="sub-file-foot">
-                  <p class="note" id="sub_file_note"></p>
-                  <button type="button" class="sub-vocab-pill" id="sub_vocab_pill" onclick="showView('speech')" hidden></button>
-                </div>
-              </li>
-            </ul>
+          <section class="sect" id="sub_engine_sect" aria-labelledby="h_sub_engine">
+            <details class="disclosure" id="sub_engine_details">
+              <summary class="disclosure-head">
+                <span class="disclosure-text"><h2 class="disclosure-title" id="h_sub_engine">How Odicto listens</h2><span class="disclosure-sub" id="sub_engine_note"></span></span>
+                <svg class="i disclosure-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <div class="disclosure-body">
+                <ul class="group" id="sub_engines" role="radiogroup" aria-labelledby="h_sub_engine">
+                  <li class="row sub-eng-empty"><p class="note" id="sub_engines_state">Loading the speech engines…</p></li>
+                </ul>
+                <ul class="group sub-opts">
+                  <li class="row block">
+                    <div class="row-grid">
+                      <div id="sub_model_field" hidden>
+                        <label class="field-label" for="sub_model">Local model</label>
+                        <div class="cselect">
+                          <select id="sub_model" data-nodirty="true"></select>
+                        </div>
+                      </div>
+                      <div>
+                        <label class="field-label" for="sub_language">Spoken language</label>
+                        <div class="cselect">
+                          <select id="sub_language" data-nodirty="true">
+                            <option value="auto" selected>Detect automatically</option>
+                            <option value="en">English</option>
+                            <option value="hi">Hindi</option>
+                            <option value="ar">Arabic</option>
+                            <option value="bn">Bengali</option>
+                            <option value="zh">Chinese</option>
+                            <option value="nl">Dutch</option>
+                            <option value="fr">French</option>
+                            <option value="de">German</option>
+                            <option value="gu">Gujarati</option>
+                            <option value="id">Indonesian</option>
+                            <option value="it">Italian</option>
+                            <option value="ja">Japanese</option>
+                            <option value="ko">Korean</option>
+                            <option value="mr">Marathi</option>
+                            <option value="pa">Punjabi</option>
+                            <option value="pl">Polish</option>
+                            <option value="pt">Portuguese</option>
+                            <option value="ru">Russian</option>
+                            <option value="es">Spanish</option>
+                            <option value="ta">Tamil</option>
+                            <option value="te">Telugu</option>
+                            <option value="th">Thai</option>
+                            <option value="tr">Turkish</option>
+                            <option value="uk">Ukrainian</option>
+                            <option value="ur">Urdu</option>
+                            <option value="vi">Vietnamese</option>
+                          </select>
+                        </div>
+                      </div>
+                    </div>
+                  </li>
+                </ul>
+                <p class="sect-foot">Cloud engines use the keys on the <button type="button" class="inline-link" onclick="showView('connections')">Connections</button> page. Odicto never changes your engine without asking. <a class="inline-link" id="sub_pricing" target="_blank" rel="noopener noreferrer" hidden>Pricing</a></p>
+              </div>
+            </details>
           </section>
 
         </section>
@@ -3384,12 +3391,11 @@ function rememberModel(provider, model){
 }
 
 // ------------------------------------------- the rows of the Settings page
-function setMeter(meter, value, sub, tone) {
+function setMeter(meter, value, sub, warn) {
   setStatusText('meter_' + meter + '_value', value);
   setStatusText('meter_' + meter + '_sub', sub);
-  var dotEl = el('meter_' + meter + '_dot'), navDot = el('nav_dot_' + meter);
-  if (dotEl) dotEl.className = 'dot' + (tone ? ' ' + tone : '');
-  if (navDot) navDot.className = 'nav-dot' + (tone === 'warn' ? ' warn' : '');
+  if (el('meter_' + meter + '_dot')) el('meter_' + meter + '_dot').hidden = !warn;   // a dot only when something is missing
+  if (el('nav_dot_' + meter)) el('nav_dot_' + meter).className = 'nav-dot' + (warn ? ' warn' : '');
 }
 // The tab says that one of the settings needs the person, or that a new version waits.
 function syncSettingsDot() {
@@ -3398,16 +3404,15 @@ function syncSettingsDot() {
 }
 function updateMeters() {
   var savedKeys = Object.keys(KEY_LABELS).filter(function (id) { return !!(el(id) || {}).value; });
-  setMeter('keys', savedKeys.length ? listWords(savedKeys.map(function (id) { return KEY_LABELS[id]; })) : 'No keys',
-    savedKeys.length ? '' : 'speech on this computer needs none', savedKeys.length ? 'ok' : '');
+  setMeter('keys', savedKeys.length ? listWords(savedKeys.map(function (id) { return KEY_LABELS[id]; })) : 'None', savedKeys.length ? '' : 'speech on this computer needs none');
 
   var provider = el('LLM_PROVIDER').value || 'none';
   if (provider === 'none') {
-    setMeter('ai', 'Off', 'Odicto writes only what you say', '');
+    setMeter('ai', 'Off', 'Odicto writes only what you say');
   } else if (providerKeySaved(provider) || provider === 'ollama') {
-    setMeter('ai', PROVIDER_LABELS[provider] || provider, (el(provider.toUpperCase() + '_MODEL') || {}).value || MODEL_DEFAULTS[provider] || '', 'ok');
+    setMeter('ai', PROVIDER_LABELS[provider] || provider, (el(provider.toUpperCase() + '_MODEL') || {}).value || MODEL_DEFAULTS[provider] || '');
   } else {
-    setMeter('ai', PROVIDER_LABELS[provider] || provider, 'needs a key', 'warn');
+    setMeter('ai', PROVIDER_LABELS[provider] || provider, 'needs a key', true);
   }
 
   var stt = el('STT_PROVIDER').value;
@@ -3432,17 +3437,18 @@ function updateMeters() {
   else if (stt === 'auto' && !providerKeySaved('gemini')) sttModel = 'Whisper until a Gemini key is saved';
   else sttModel = mode === 'smart' ? 'smart transcription' : 'word for word';
   var missing = sttMissing(stt).toLowerCase();
-  setMeter('speech', sttLabels[stt] || stt, missing || sttModel, missing ? 'warn' : 'ok');
+  setMeter('speech', sttLabels[stt] || stt, missing || sttModel, Boolean(missing));
 
   var polish = keyLabel((el('POLISH_HOTKEY') || {}).value || '');
-  if (polish && provider !== 'none') setMeter('polish', polish, 'corrects the text you select', 'ok');
-  else setMeter('polish', 'Off', polish ? 'needs the AI' : '', '');
-  setMeter('controls', keyLabel((el('HOTKEY') || {}).value || ''), pressTwice() ? 'press, speak, press again' : 'hold while you speak', 'ok');
-  setMeter('appearance', themeWords(el('THEME_COLOR').value).replace(/^./, function (c) { return c.toUpperCase(); }), '', 'ok');
+  if (polish && provider !== 'none') setMeter('polish', polish, 'corrects the text you select');
+  else setMeter('polish', 'Off', polish ? 'needs the AI' : '');
+  setMeter('controls', keyLabel((el('HOTKEY') || {}).value || ''), pressTwice() ? 'press, speak, press again' : 'hold while you speak');
+  setMeter('appearance', themeWords(el('THEME_COLOR').value).replace(/^./, function (c) { return c.toUpperCase(); }), '');
 
   var srcEl = el('prompt_status');
   var own = !!srcEl && srcEl.getAttribute('data-own') === 'true';
-  setMeter('prompt', own ? 'Your own text' : 'The built-in text', '', own ? 'ok' : 'info');
+  setMeter('prompt', own ? 'Your own text' : 'The built-in text', '');
+  setMeter('system', el('sign_in_start').hidden ? 'Reset all settings' : el('sign_in_toggle').checked ? 'Starts with the computer' : 'Starts when you open it', '');
   updateProviderCards();
   syncSettingsDot();
   renderLetter();
@@ -4333,10 +4339,11 @@ function renderNotices(notices) {
     var words = mk('div', 'row-text');
     words.appendChild(mk('p', '', notice.message));
     row.appendChild(words);
-    if (VIEW_BUTTON_NAMES[notice.view]) {
-      var open = mk('button', 'btn small', 'Open ' + VIEW_BUTTON_NAMES[notice.view]);
+    var ask = notice.code === 'ai_key';   // the sheet leads through it; the page Connections is for people who know it
+    if (ask || VIEW_BUTTON_NAMES[notice.view]) {
+      var open = mk('button', 'btn small', ask ? 'Connect the AI' : 'Open ' + VIEW_BUTTON_NAMES[notice.view]);
       open.type = 'button';
-      open.addEventListener('click', function () { showView(notice.view); });
+      open.addEventListener('click', function () { if (ask) openSheet('ai'); else showView(notice.view); });
       row.appendChild(open);
     }
     box.appendChild(row);
@@ -4556,7 +4563,7 @@ async function setSignInStart(box) {
   SIGN_IN_BUSY = false;
   el('sign_in_switch').className = 'switch';
   box.checked = answer.enabled;
-  renderLetter();
+  updateMeters();
   toast(answer.ok ? 'ok' : 'err', answer.message);
 }
 
@@ -5105,8 +5112,9 @@ function drawSheet() {
   el('sheet').scrollTop = 0;
   el('sheet_title').focus();
 }
-function openSheet(step, first) {
-  SHEET = { path: [step], choices: {}, answers: {}, why: {}, words: languageWords(), first: Boolean(first), twice: pressTwice(), models: loadLocalModels() };
+function openSheet(step, first, service) {   // ``service`` is who the step account connects, when it is the first step
+  SHEET = { path: [step], choices: {}, answers: {}, why: {}, words: languageWords(), first: Boolean(first), service: service || '',
+    twice: pressTwice(), models: loadLocalModels() };
   if (first && !SHEET.words.length) SHEET.words = [LANGUAGE_NAMES[languageCode(navigator.language || '')]].filter(Boolean);
   el('sheet').showModal();
   drawSheet();
@@ -6097,7 +6105,7 @@ function subRenderEngines() {
         var addKey = mk('button', 'sub-eng-action', 'Add key →');
         addKey.type = 'button';
         addKey.setAttribute('aria-label', 'Add a key for ' + engine.label);
-        addKey.addEventListener('click', function () { showView('connections'); });
+        addKey.addEventListener('click', function () { openSheet('account', false, engine.id); });
         li.appendChild(addKey);
       }
       list.appendChild(li);
@@ -6105,7 +6113,6 @@ function subRenderEngines() {
   }
   var activeEngine = subEngine(SUB.engineId);
   var blocked = subStartBlocked(activeEngine, SUB.modelId);
-  el('sub_engine_note').textContent = blocked || '';
   var vp = el('sub_vocab_pill');
   if (vp) {
     var usesVocab = !!(activeEngine && activeEngine.ready && activeEngine.supports_vocabulary);
@@ -6113,6 +6120,9 @@ function subRenderEngines() {
     if (!vp.hidden) vp.textContent = 'Using ' + SUB.vocabCount + (SUB.vocabCount === 1 ? ' vocabulary term' : ' vocabulary terms');
   }
   subRenderOptions();
+  setStatusText('h_sub_engine', activeEngine ? 'Odicto listens ' + (activeEngine.kind === 'local' ? 'on this computer' : 'with ' + activeEngine.label) : 'How Odicto listens');
+  setStatusText('sub_engine_note', blocked || subHow(activeEngine));
+  if (blocked) el('sub_engine_details').open = true;   // the person has to choose first
   subRenderPricing();
   subRenderDropHint();
   subControls(subBusy());
@@ -6129,6 +6139,12 @@ function subSelectEngine(id, focus) {
     if (btn) btn.focus();
   }
 }
+// One line for the closed part below the drop zone: how exact it is or who bills it, and the language.
+function subHow(engine) {
+  var model = engine.kind === 'local' && subModel(engine, SUB.modelId), language = el('sub_language');
+  return (model ? model.label + ' quality' + (model.downloaded ? '' : ', after one download of ' + fmtBytes(model.approx_bytes)) + '.' : engine.bills)
+    + (language.value === 'auto' ? ' It finds the language by itself.' : ' The language is ' + language.options[language.selectedIndex].text + '.');
+}
 // The one fact the card does not carry is the price: a link under the list, for the engine that is chosen now.
 function subRenderPricing() {
   var engine = subEngine(SUB.engineId);
@@ -6140,8 +6156,7 @@ function subRenderPricing() {
 }
 // The line under the drop zone says where this recording goes, for the engine that is chosen now.
 function subDropHint(engine, consented) {
-  if (!engine) return 'Choose a speech engine above.';
-  if (!engine.ready) return 'Choose an engine that is ready to start.';
+  if (!engine || !engine.ready) return 'First choose below how Odicto listens.';
   if (engine.kind !== 'cloud') return 'Stays on this computer.';
   return 'Audio goes to ' + subRecipient(engine) + (consented ? '' : ' after you confirm') + '. Video never leaves this computer.';
 }
@@ -6178,10 +6193,6 @@ function subRenderOptions() {
     lang.appendChild(lo);
   }
   refreshCustomSelect(lang);
-  var note = '';
-  if (engine && engine.kind === 'local') note = 'The first use of each local model downloads it once. Keep this tab open.';
-  else if (engine) note = 'Keep this tab open until the subtitles are ready.';
-  el('sub_file_note').textContent = note;
 }
 function subControls(running) {
   el('sub_drop').disabled = running || !!subStartBlocked(subEngine(SUB.engineId), SUB.modelId);
@@ -7220,6 +7231,7 @@ function initSubtitles() {
   var options = el('sub_language').options;
   for (var k = 0; k < options.length; k++) SUB_LANGS.push({ value: options[k].value, text: options[k].textContent });
   el('sub_model').addEventListener('change', function () { SUB.modelId = el('sub_model').value; subRenderEngines(); });
+  el('sub_language').addEventListener('change', subRenderEngines);
   drop.addEventListener('click', function () { if (!subBusy()) input.click(); });
   input.addEventListener('change', function () { subStart(input.files && input.files[0]); });
   ['dragenter', 'dragover'].forEach(function (name) {
