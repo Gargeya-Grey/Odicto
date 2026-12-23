@@ -547,9 +547,9 @@ out.push(text('#update_status'), reloads());""", comes_back=False)
 
     def test_a_download_that_fails_says_why_and_offers_it_again(self) -> None:
         failed = {"ok": False, "state": "error", "message": "Odicto could not reach GitHub."}
-        shown = self.install("await press('#check_updates'); out = [card(), posts(), el('check_updates').disabled];",
+        shown = self.install("await press('#check_updates'); out = [card(), posts(), el('check_updates').getAttribute('aria-disabled')];",
                              {"POST /updates": failed})
-        self.assertEqual(shown, [["Odicto could not reach GitHub.", "", "Install 1.9.2 and restart", True], ["/updates"], False])
+        self.assertEqual(shown, [["Odicto could not reach GitHub.", "", "Install 1.9.2 and restart", True], ["/updates"], None])
 
     def test_the_last_install_is_named_and_can_be_tried_again(self) -> None:
         # Bug 28: a rolled back version showed as "is ready" with nothing to press.

@@ -475,6 +475,67 @@ class TestMenu(unittest.TestCase):
         self.assertEqual(len(set(pictures)), len(menu))
 
 
+@needs_node
+class TestTheListOfSettings(unittest.TestCase):
+    def rows(self, **opened):
+        """What each row says, the rows with a dot, the pages with a dot in the menu, and the dot on Settings."""
+        return use_page("""
+showView('settings'); await wait(0); var said = {}, dots = [];
+document.querySelectorAll('.meter[data-goto]').forEach(function (row) {
+  if (!shows(row)) return;
+  var name = row.getAttribute('data-goto'), dot = row.querySelector('.dot');
+  said[name] = [text(row.querySelector('.meter-value')), text(row.querySelector('.meter-sub'))].filter(Boolean).join(', ');
+  if (dot && shows(dot)) dots.push(name);
+});
+out = [said, dots, [].map.call(document.querySelectorAll('#settings_nav .nav-dot.warn'), function (dot) { return dot.parentNode.getAttribute('data-view'); }), el('nav_dot_settings').className];""", **opened)
+
+    def test_every_row_says_what_is_set_and_nothing_is_missing(self):
+        said, *dots = self.rows(env={})
+        self.assertEqual(said, {
+            "speech": "Whisper on this computer, Draft (English)", "controls": "Ctrl + `, press, speak, press again", "ai": "Off, Odicto writes only what you say",
+            "polish": "Off, needs the AI", "prompt": "The built-in text", "connections": "None, speech on this computer needs none",
+            "appearance": "Forest green", "system": "Reset all settings"})
+        self.assertEqual(dots, [[], [], "nav-dot"])
+
+    def test_a_dot_stands_only_where_something_is_missing(self):
+        said, *dots = self.rows(env={"STT_PROVIDER": "gemini", "LLM_PROVIDER": "groq", "HOTKEY_TOGGLE": "false", "THEME_COLOR": "ocean"})
+        self.assertEqual(said, {
+            "speech": "Gemini Transcribe, needs a key", "controls": "Ctrl + `, hold while you speak", "ai": "Groq, needs a key", "polish": "Off, needs the AI",
+            "prompt": "The built-in text", "connections": "None", "appearance": "Ocean blue", "system": "Reset all settings"})
+        self.assertEqual(dots, [["speech", "ai"], ["speech", "ai"], "nav-dot warn"])
+
+    def test_what_needs_the_ai_is_offered_only_when_the_ai_answers(self):
+        for key, home, polish in (("", [["howto_ai_off"], "is not connected yet"], "Polish needs an AI. Connect Groq"),
+                                  ("k", [["howto_ai_card", "howto_polish_card"], "the AI answers me"], "Same as AI: openai/gpt-oss-20b")):
+            with self.subTest(key=key):
+                shown = use_page("""
+await wait(0); out = [[['howto_ai_card', 'howto_polish_card', 'howto_ai_off'].filter(function (id) { return shows(el(id)); }), text('#word_ai')]];
+showView('polish'); await wait(0); out.push(text('#polish_model_summary'));""", env={"WHISPER_MODEL_SIZE": "small", "LLM_PROVIDER": "groq", "GROQ_API_KEY": key})
+                self.assertEqual(shown, [home, polish])
+
+
+@needs_node
+class TestOneThingIsLit(unittest.TestCase):
+    """The lit button is the one to press next, so a page lights one at most. Home and Subtitles are tested in every state
+    in their own files; the bar with Save and the sheet lie over the page."""
+
+    def test_no_page_lights_two_buttons(self):
+        for person, opened in (("new", {"env": {}}), ("in use", {}), ("no keys", {"env": {"STT_PROVIDER": "gemini", "LLM_PROVIDER": "groq"}}),
+                               ("managed", {"page": {"managed": True, "sign_in": True, "admin": (True, True)}})):
+            with self.subTest(person=person):
+                lit = use_page("""
+out = {}; for (var view of [].map.call(document.querySelectorAll('.view'), function (view) { return view.id.slice(5); })) {
+  showView(view, true); await wait(0); document.querySelectorAll('.view.active details').forEach(function (part) { part.open = true; }); await wait(0);
+  out[view] = [].filter.call(document.querySelectorAll('.view.active .btn.primary'), shows).map(text);
+}""", **opened)
+                self.assertEqual(len(lit), 12)
+                self.assertEqual({view: names for view, names in lit.items() if len(names) > 1}, {})
+
+    def test_the_drawn_keyboard_takes_no_click(self):
+        # It is drawn in perspective, so its box lies over the main button of Home.
+        self.assertIn("pointer-events: none;", css_block("\n.stage"))
+
+
 class TestPromptView(unittest.TestCase):
     def test_the_status_reads_in_plain_words_for_each_source(self):
         default = view("prompt", _render_page({}))
@@ -535,73 +596,43 @@ class TestResetDialog(unittest.TestCase):
         self.assertIn('id="reset_button" onclick="resetSettings()" aria-haspopup="dialog">Reset…<', PAGE)
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
 class TestResetDialogBehaviour(unittest.TestCase):
-    FAKE = r"""
-function Node_(id) { this.id = id; this.hidden = true; this.disabled = false; this.textContent = ''; this.listeners = {}; }
-Node_.prototype.addEventListener = function (t, f) { this.listeners[t] = f; };
-Node_.prototype.focus = function () { document.activeElement = this; };
-var byId = {}; ['reset_overlay', 'reset_cancel', 'reset_confirm', 'reset_button'].forEach(function (i) { byId[i] = new Node_(i); });
-byId.reset_confirm.textContent = 'Reset everything';
-function el(id) { return byId[id] || null; }
-var document = { activeElement: byId.reset_button, body: { style: {} } };
-var calls = [], DIRTY = true, location = { hash: '#system', reload: function () { calls.push('reload'); } };
-function toast(kind, text) { calls.push('toast:' + kind + ':' + text); }
-var fetchReply = { ok: true };
-function fetch(url, init) { calls.push('fetch:' + url + ':' + init.method); return Promise.resolve({ json: function () { return Promise.resolve(fetchReply); } }); }
-function key(k, shift) { var ev = { key: k, shiftKey: !!shift, prevented: false, preventDefault: function () { this.prevented = true; }, stopPropagation: function () {} }; byId.reset_overlay.listeners.keydown(ev); return ev; }
-"""
+    """The reset that a person asks for, on the whole page."""
 
-    def run_steps(self, steps: str):
-        source = self.FAKE + functions("resetDialogOpen", "resetSettings", "closeResetDialog", "confirmReset", "initResetDialog") \
-            + "\nvar RESET = { opener: null, busy: false };\ninitResetDialog();\n(async function () {\n" + steps + "\n})();"
-        return run_node(source)
+    def ask(self, steps: str, answer=None, **browser):
+        return use_page("""
+showView('system'); await wait(0); await press('#reset_button');
+var shown = function () { return shows(el('reset_overlay')); }, asked = function () { return CALLS.filter(function (call) { return /reset|reload/.test(call[0]); }).map(function (call) { return call[0]; }); };
+""" + steps, answers={"/reset": answer or {"ok": True, "$after": 300}}, **browser)
 
-    def test_it_opens_with_the_safe_button_focused_and_the_page_scroll_locked(self):
-        got = self.run_steps("""
-resetSettings();
-console.log(JSON.stringify({ open: !byId.reset_overlay.hidden, focus: document.activeElement.id, overflow: document.body.style.overflow, calls: calls }));""")
-        self.assertEqual(got, {"open": True, "focus": "reset_cancel", "overflow": "hidden", "calls": []})
+    def test_it_opens_on_the_safe_button_and_the_page_behind_stays_where_it_is(self):
+        got = self.ask("out = [shown(), focused(), document.body.style.overflow, asked()];")
+        self.assertEqual(got, [True, "reset_cancel", "hidden", []])
 
-    def test_cancel_and_escape_close_it_return_focus_and_reset_nothing(self):
-        got = self.run_steps("""
-resetSettings(); byId.reset_cancel.listeners.click();
-var a = { hidden: byId.reset_overlay.hidden, focus: document.activeElement.id, overflow: document.body.style.overflow };
-resetSettings(); var esc = key('Escape'); var b = { hidden: byId.reset_overlay.hidden, prevented: esc.prevented, focus: document.activeElement.id };
-byId.reset_overlay.hidden = false; byId.reset_overlay.listeners.click({ target: byId.reset_overlay }); var c = byId.reset_overlay.hidden;
-console.log(JSON.stringify({ a: a, b: b, c: c, calls: calls }));""")
-        self.assertEqual(got["a"], {"hidden": True, "focus": "reset_button", "overflow": ""})
-        self.assertEqual(got["b"], {"hidden": True, "prevented": True, "focus": "reset_button"})
-        self.assertTrue(got["c"])
-        self.assertEqual(got["calls"], [], "no request is made until the danger button is pressed")
+    def test_cancel_escape_and_a_click_beside_it_close_it_and_reset_nothing(self):
+        for way in ("await press('#reset_cancel');", "await key('Escape');", "el('reset_overlay').click(); await wait(0);"):
+            with self.subTest(way=way):
+                got = self.ask(way + "out = [shown(), focused(), document.body.style.overflow || '', asked()];")
+                self.assertEqual(got, [False, "reset_button", "", []])
 
     def test_tab_stays_inside_the_dialog(self):
-        got = self.run_steps("""
-resetSettings();
-key('Tab'); var first = document.activeElement.id;
-key('Tab'); var wrap = document.activeElement.id;
-key('Tab', true); var back = document.activeElement.id;
-console.log(JSON.stringify([first, wrap, back]));""")
+        got = self.ask("out = []; await key('Tab'); out.push(focused()); await key('Tab'); out.push(focused()); await key('Tab', { shiftKey: true }); out.push(focused());")
         self.assertEqual(got, ["reset_confirm", "reset_cancel", "reset_confirm"])
 
-    def test_the_danger_button_posts_the_reset_once_and_reloads(self):
-        got = self.run_steps("""
-resetSettings(); byId.reset_confirm.listeners.click(); byId.reset_confirm.listeners.click();
-await new Promise(function (r) { setTimeout(r, 20); });
-console.log(JSON.stringify({ calls: calls, label: byId.reset_confirm.textContent, dirty: DIRTY }));""")
-        self.assertEqual(got["calls"], ["fetch:/reset:POST", "reload"])
-        self.assertEqual(got["label"], "Resetting…")
-        self.assertFalse(got["dirty"])
+    def test_the_danger_button_resets_once_and_opens_the_page_anew(self):
+        got = self.ask("""
+await press('#reset_confirm'); out = [text('#reset_confirm'), focused()];
+await press('#reset_confirm'); await press('#reset_cancel'); await key('Escape'); out.push(shown());
+await wait(300); out.push(asked());""")
+        self.assertEqual(got, ["Resetting…", "reset_confirm", True, ["/reset", "reload"]])
 
-    def test_a_failed_reset_says_why_and_leaves_the_dialog_usable(self):
-        got = self.run_steps("""
-fetchReply = { ok: false, message: 'Missing .env.example' };
-resetSettings(); byId.reset_confirm.listeners.click();
-await new Promise(function (r) { setTimeout(r, 20); });
-console.log(JSON.stringify({ calls: calls, disabled: byId.reset_confirm.disabled, label: byId.reset_confirm.textContent, hidden: byId.reset_overlay.hidden }));""")
-        self.assertEqual(got["calls"], ["fetch:/reset:POST", "toast:err:Missing .env.example"])
-        self.assertFalse(got["disabled"])
-        self.assertEqual(got["label"], "Reset everything")
+    def test_a_failed_reset_says_why_and_can_be_asked_for_again(self):
+        got = self.ask("""
+await press('#reset_confirm'); out = [text('#toast_region .status span'), shown(), focused()];
+await press('#reset_button'); out.push(focused(), text('#reset_confirm')); await press('#reset_confirm'); out.push(asked());""",
+                       {"ok": False, "message": "Missing .env.example"})
+        self.assertEqual(got, ["Missing .env.example", False, "reset_button", "reset_cancel", "Reset everything", ["/reset", "/reset"]])
 
 
 class TestPolishView(unittest.TestCase):

@@ -284,7 +284,7 @@ input[readonly] { color: var(--muted); }
 .switch input:checked + .switch-track { background: var(--lit); }
 .switch input:checked + .switch-track .switch-thumb { transform: translateX(22px); background: var(--on-lit); }
 .switch input:focus-visible + .switch-track { outline: 2.5px solid var(--accent); outline-offset: 3px; }
-.switch input:disabled + .switch-track { opacity: 0.4; }
+.switch input[aria-disabled="true"] + .switch-track { opacity: 0.4; }
 .switch.busy .switch-thumb { animation: thumb-wait 0.9s ease infinite alternate; }
 @keyframes thumb-wait { to { opacity: 0.35; } }
 
@@ -2475,6 +2475,24 @@ var PROVIDER_KEY_IDS = {
 var KEY_LABELS = { GROQ_API_KEY: 'Groq', GEMINI_API_KEY: 'Gemini', OPENROUTER_API_KEY: 'OpenRouter', META_API_KEY: 'Meta' };
 
 function el(id) { return document.getElementById(id); }
+// A control that works now takes no second press, and it keeps the focus. A browser takes the focus away from one that is `disabled`.
+function setWorking(control, on) {
+  if (on) control.setAttribute('aria-disabled', 'true');
+  else control.removeAttribute('aria-disabled');
+}
+document.addEventListener('click', function (e) {
+  if (e.target.closest('.btn[aria-disabled="true"], input[aria-disabled="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+// Call this before a list is drawn anew, and its answer afterwards: the control in the same place of the same row gets the focus.
+function keepFocus(list) {
+  var held = document.activeElement, row = list.contains(held) && held.closest('[data-row]');
+  if (!row) return function () {};
+  var at = [].indexOf.call(row.querySelectorAll('button'), held);
+  return function () {
+    var again = list.querySelector('[data-row="' + row.getAttribute('data-row') + '"]'), buttons = again ? again.querySelectorAll('button') : [];
+    if (buttons.length) (buttons[at] || buttons[0]).focus();
+  };
+}
 // A request can do its work and still lose its answer. So a page without the answer says only this.
 var NO_ANSWER = 'Setup did not answer. Reload the page to see whether this changed.';
 function pageToken() {
@@ -2656,10 +2674,9 @@ function chooseOption(entry, opt) {
   evt.initEvent('change', true, false);
   entry.sel.dispatchEvent(evt);
   refreshCustomSelect(entry.sel);
+  // The list goes, so its button gets the focus, unless the choice opened a field and moved the focus there.
+  if (entry.menu.contains(document.activeElement) || document.activeElement === document.body) entry.trigger.focus();
   closeCustomSelect(entry, true);
-  if (entry.sel.id === 'polish_model_select') {
-    (entry.sel.value === '__custom__' ? el('polish_model_custom') : entry.trigger).focus();
-  }
 }
 function refreshCustomSelect(sel) {
   var entry = null;
@@ -2972,6 +2989,9 @@ function providerKeySaved(provider) {
   var input = el(id);
   return !!(input && input.value);
 }
+function aiNeedsKey(service) { return Boolean(PROVIDER_KEY_IDS[service]) && !providerKeySaved(service); }
+// Whether the AI answers: what needs it is offered only then.
+function aiWorks(service) { return service !== 'none' && !aiNeedsKey(service); }
 function updateProviderCards() {
   var hidden = el('LLM_PROVIDER');
   var current = hidden ? (hidden.value || 'none') : 'none';
@@ -3056,20 +3076,20 @@ function polishProvider() {
 function polishModelSummary() {
   var provider = polishProvider();
   var names = { meta: 'Meta', openrouter: 'OpenRouter', gemini: 'Gemini', groq: 'Groq', ollama: 'Ollama', none: 'No AI' };
-  var none = provider === 'none';
+  var off = !aiWorks(provider);
   var chip = el('polish_provider_label');
   chip.textContent = names[provider] || provider;
-  chip.className = 'chip ' + (none ? 'warn' : 'muted');
+  chip.className = 'chip ' + (off ? 'warn' : 'muted');
   var value = el('POLISH_MODEL').value.trim();
   var aiModel = el(provider.toUpperCase() + '_MODEL');
   var fallback = (aiModel && aiModel.value.trim()) || MODEL_DEFAULTS[provider] || '';
   var summary = el('polish_model_summary');
-  if (none) {
+  if (off) {
     summary.textContent = 'Polish needs an AI. ';
     var choose = document.createElement('button');
     choose.type = 'button';
     choose.className = 'inline-link';
-    choose.textContent = 'Choose an AI';
+    choose.textContent = provider === 'none' ? 'Choose an AI' : 'Connect ' + names[provider];
     choose.addEventListener('click', function () { showView('ai'); });
     summary.appendChild(choose);
   } else {
@@ -3534,13 +3554,10 @@ function syncSettingsDot() {
   el('nav_dot_settings').className = 'nav-dot' + (warn ? ' warn' : el('updates_dot').hidden ? '' : ' news');
 }
 function updateMeters() {
-  var savedKeys = Object.keys(KEY_LABELS).filter(function (id) { return !!(el(id) || {}).value; });
-  setMeter('keys', savedKeys.length ? listWords(savedKeys.map(function (id) { return KEY_LABELS[id]; })) : 'None', savedKeys.length ? '' : 'speech on this computer needs none');
-
   var provider = el('LLM_PROVIDER').value || 'none';
   if (provider === 'none') {
     setMeter('ai', 'Off', 'Odicto writes only what you say');
-  } else if (providerKeySaved(provider) || provider === 'ollama') {
+  } else if (aiWorks(provider)) {
     setMeter('ai', PROVIDER_LABELS[provider] || provider, (el(provider.toUpperCase() + '_MODEL') || {}).value || MODEL_DEFAULTS[provider] || '');
   } else {
     setMeter('ai', PROVIDER_LABELS[provider] || provider, 'needs a key', true);
@@ -3570,8 +3587,12 @@ function updateMeters() {
   var missing = sttMissing(stt).toLowerCase();
   setMeter('speech', sttLabels[stt] || stt, missing || sttModel, Boolean(missing));
 
+  var savedKeys = Object.keys(KEY_LABELS).filter(function (id) { return !!(el(id) || {}).value; });
+  setMeter('keys', savedKeys.length ? listWords(savedKeys.map(function (id) { return KEY_LABELS[id]; })) : 'None',
+    savedKeys.length || aiNeedsKey(provider) || missing === 'needs a key' ? '' : 'speech on this computer needs none');
+
   var polish = keyLabel((el('POLISH_HOTKEY') || {}).value || '');
-  if (polish && provider !== 'none') setMeter('polish', polish, 'corrects the text you select');
+  if (polish && aiWorks(provider)) setMeter('polish', polish, 'corrects the text you select');
   else setMeter('polish', 'Off', polish ? 'needs the AI' : '');
   setMeter('controls', keyLabel((el('HOTKEY') || {}).value || ''), pressTwice() ? 'press, speak, press again' : 'hold while you speak');
   setMeter('appearance', themeWords(el('THEME_COLOR').value).replace(/^./, function (c) { return c.toUpperCase(); }), '');
@@ -3685,7 +3706,7 @@ function updateKeycaps() {
 
 // Home shows only what works now: a shortcut that is off, or that needs the AI while the AI is off, is not there.
 function showRecipes() {
-  var ai = el('LLM_PROVIDER').value !== 'none', live = el('LIVE_STT_PROVIDER').value;
+  var ai = aiWorks(el('LLM_PROVIDER').value), live = el('LIVE_STT_PROVIDER').value;
   var captions = live === 'auto' ? engineInUse() : live;
   function works(id, needed) { return Boolean(needed && el(id).value.trim()); }
   function shown(name) { return Boolean((el('keycaps_row_' + name).getAttribute('data-chords') || '').trim()); }
@@ -3822,11 +3843,13 @@ async function saveSettings() {
   SHORTCUT_IDS.forEach(function (id) { setShortcutReason(id, ''); });
   var form = el('setupForm'), save = el('save_button'), place = document.activeElement;
   var values = changedFields();
-  SAVING = form.inert = save.disabled = true;  // a good Save ends with a reload, which drops what is typed until then
+  SAVING = form.inert = true;  // a good Save ends with a reload, which drops what is typed until then
+  setWorking(save, true);
   save.innerHTML = '<span class="spinner"></span> Saving';
   var sent = await postSave(values), answer = sent.answer;
   if (answer && answer.saved) { reloadSaved(answer); return; }
-  SAVING = form.inert = save.disabled = false;
+  SAVING = form.inert = false;
+  setWorking(save, false);
   save.textContent = 'Save';
   var reasons = answer ? answer.shortcuts : {}, ids = Object.keys(reasons);
   if (ids.length) {
@@ -3880,7 +3903,7 @@ function pollPullStatus() {
     } else if (s.done) {
       clearTimeout(_pullTimer);
       var btn = el('pull_button');
-      btn.disabled = false;
+      setWorking(btn, false);
       btn.textContent = s.exit_code === 0 ? 'Download complete' : 'Download failed - retry';
       node.textContent = (s.log ? s.log + '\n' : '') + (s.exit_code === 0 ? 'Done. The model is ready for local AI.' : 'The download failed. Check that Ollama is running and retry.');
     }
@@ -3889,7 +3912,7 @@ function pollPullStatus() {
 async function startPull() {
   var btn = el('pull_button');
   var node = el('pull_status');
-  btn.disabled = true;
+  setWorking(btn, true);
   node.hidden = false;
   node.textContent = 'Starting download...';
   try {
@@ -3900,7 +3923,7 @@ async function startPull() {
     });
     var data = await resp.json();
     if (!data.ok) {
-      btn.disabled = false;
+      setWorking(btn, false);
       node.textContent = data.message;
       return;
     }
@@ -3908,7 +3931,7 @@ async function startPull() {
     clearTimeout(_pullTimer);
     _pullTimer = setTimeout(pollPullStatus, 600);
   } catch (e) {
-    btn.disabled = false;
+    setWorking(btn, false);
     node.textContent = 'Could not reach the setup page server.';
   }
 }
@@ -3936,7 +3959,7 @@ function togglePromptExpand() {
     promptSlot.insertBefore(promptEl, promptSlot.firstChild);
     promptOverlay.hidden = true;
     document.body.style.overflow = '';
-    if (expandBtn) expandBtn.textContent = 'Expand editor';
+    if (expandBtn) { expandBtn.textContent = 'Expand editor'; expandBtn.focus(); }
     setTimeout(syncPromptPanelHeight, 0);
   }
 }
@@ -4313,8 +4336,7 @@ function initServerToasts() {
 
 async function testConnection() {
   var btn = el('test_button');
-  btn.disabled = true;
-  btn.setAttribute('data-busy', 'true');
+  setWorking(btn, true);
   setTestTag('loading', 'Testing');
   setStatus('neutral', 'Sending a short test request to the service…');
   var controller = new AbortController();
@@ -4351,8 +4373,7 @@ async function testConnection() {
     el('status').textContent = e && e.name === 'AbortError' ? serviceProblem('timed out', provider) : NO_ANSWER;
   } finally {
     clearTimeout(timer);
-    btn.removeAttribute('data-busy');
-    btn.disabled = false;
+    setWorking(btn, false);
   }
 }
 
@@ -4379,7 +4400,7 @@ async function confirmReset() {
   if (RESET.busy) return;
   RESET.busy = true;
   var go = el('reset_confirm');
-  go.disabled = true; el('reset_cancel').disabled = true;
+  setWorking(go, true); setWorking(el('reset_cancel'), true);
   go.textContent = 'Resetting…';
   try {
     var resp = await fetch('/reset', { method: 'POST' });
@@ -4395,7 +4416,7 @@ async function confirmReset() {
     toast('err', NO_ANSWER);
   }
   RESET.busy = false;
-  go.disabled = false; el('reset_cancel').disabled = false;
+  setWorking(go, false); setWorking(el('reset_cancel'), false);
   go.textContent = 'Reset everything';
   closeResetDialog();
 }
@@ -4409,9 +4430,7 @@ function initResetDialog() {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeResetDialog(); return; }
     if (e.key !== 'Tab') return;
     // The dialog is modal: Tab goes round its own two buttons and never reaches the page behind the scrim.
-    var items = [el('reset_cancel'), el('reset_confirm')].filter(function (b) { return !b.disabled; });
-    if (!items.length) { e.preventDefault(); return; }
-    var at = items.indexOf(document.activeElement);
+    var items = [el('reset_cancel'), el('reset_confirm')], at = items.indexOf(document.activeElement);
     var next = e.shiftKey ? (at <= 0 ? items.length - 1 : at - 1) : (at < 0 || at === items.length - 1 ? 0 : at + 1);
     e.preventDefault();
     items[next].focus();
@@ -4626,7 +4645,7 @@ function pollStatus() {
   });
 }
 async function startOdicto() {
-  if (STARTING) return;   // aria-disabled, not disabled: the focus stays on the button
+  if (STARTING) return;
   var btn = el('start_button');
   var permission = SETUP_PERMISSION;
   if (HERO_VIEW === 'controls') { openSheet('keys'); return; }
@@ -4637,7 +4656,7 @@ async function startOdicto() {
   }
   if (permission && permission.code === 'macos_accessibility_unavailable') { pollStatus(); return; }
   STARTING = permission ? 'Opening settings…' : 'Starting…';
-  btn.setAttribute('aria-disabled', 'true');
+  setWorking(btn, true);
   setStatusText('start_button', STARTING);
   setStatusText('setup_result', '');
   pollStatus();
@@ -4660,16 +4679,16 @@ async function startOdicto() {
     setStatusText('setup_result', 'Could not reach Setup.');
   }
   STARTING = '';
-  btn.removeAttribute('aria-disabled');
+  setWorking(btn, false);
   setStatusText('start_button', setupActionLabel());
   pollStatus();
 }
 
 async function restartOdicto() {
-  if (RESTARTING) return;   // aria-disabled, not disabled: the focus stays on the button
+  if (RESTARTING) return;
   RESTARTING = true;
   var btn = el('restart_button');
-  btn.setAttribute('aria-disabled', 'true');
+  setWorking(btn, true);
   btn.textContent = 'Restarting\u2026';
   setStatusText('setup_result', '');
   pollStatus();
@@ -4681,7 +4700,7 @@ async function restartOdicto() {
     answer = { ok: false, message: 'Could not reach Setup.' };
   }
   RESTARTING = false;
-  btn.removeAttribute('aria-disabled');
+  setWorking(btn, false);
   btn.textContent = 'Restart';
   toast(answer.ok ? 'ok' : 'err', answer.message);
   pollStatus();
@@ -4719,7 +4738,7 @@ async function setAdminMode(box) {
   var sw = el('admin_switch');
   var note = el('admin_note');
   var noteText = el('admin_note_text');
-  box.disabled = true;
+  setWorking(box, true);
   if (sw) sw.classList.add('busy');
   if (note) note.hidden = false;
   if (noteText) noteText.textContent = 'Approve the Windows prompt to ' + (wanted ? 'turn this on' : 'turn this off') + '. Odicto restarts afterwards.';
@@ -4737,7 +4756,7 @@ async function setAdminMode(box) {
     box.checked = !wanted;
     if (noteText) noteText.textContent = NO_ANSWER;
   }
-  box.disabled = false;
+  setWorking(box, false);
   if (sw) sw.classList.remove('busy');
   pollStatus();
 }
@@ -4905,7 +4924,7 @@ function saidLanguages() {
 }
 function renderLetter() {
   var dictate = chordKeys(el('HOTKEY').value), ask = chordKeys(el('AI_HOTKEY').value), provider = el('LLM_PROVIDER').value || 'none';
-  var say = 'The AI', answer = 'is on', connected = providerKeySaved(provider) || provider === 'ollama';
+  var say = 'The AI', answer = 'is on', connected = aiWorks(provider);
   if (provider === 'none') answer = 'is off';
   else if (!connected) answer = 'is not connected yet';
   else if (ask.length) {
@@ -5122,7 +5141,6 @@ var SHEET_STEPS = {
     }
   }
 };
-function aiNeedsKey(service) { return Boolean(PROVIDER_KEY_IDS[service]) && !providerKeySaved(service); }
 // Why a service did not take the test request, in plain words. An answer that is not known here is shown as it came.
 function serviceProblem(text, provider) {
   var service = serviceWords(provider);
@@ -5257,7 +5275,7 @@ function sheetStep() { return SHEET.path[SHEET.path.length - 1]; }
 function sheetSay(text) { setStatusText('sheet_err', text); el('sheet_key').setAttribute('aria-invalid', String(Boolean(text))); }
 function sheetButtons() {
   var step = SHEET_STEPS[sheetStep()], yes = el('sheet_yes');
-  yes.setAttribute('aria-disabled', String(Boolean(SHEET.busy)));
+  setWorking(yes, SHEET.busy);
   yes.textContent = SHEET.busy || (typeof step.yes === 'function' ? step.yes() : step.yes);
   if (SHEET.busy) yes.insertBefore(mk('span', 'spinner'), yes.firstChild);
   if (sheetStep() !== 'download') yes.hidden = false;
@@ -6789,13 +6807,14 @@ function subEnginesLoaded(reply) {
   subRenderEngines();
 }
 function subRenderEngines() {
-  var list = el('sub_engines');
+  var list = el('sub_engines'), focusBack = keepFocus(list);
   list.textContent = '';
   var chosen = subEngine(SUB.engineId);
   if (chosen && chosen.kind === 'local') SUB.modelId = subPickModel(chosen, SUB.modelId);
   for (var i = 0; i < SUB.engines.length; i++) {
     (function (engine) {
       var li = mk('li');
+      li.setAttribute('data-row', engine.id);
       var on = engine.id === SUB.engineId;
       var btn = mk('button', 'choice' + (engine.ready ? '' : ' off'));
       btn.type = 'button';
@@ -6853,6 +6872,7 @@ function subRenderEngines() {
       list.appendChild(li);
     })(SUB.engines[i]);
   }
+  focusBack();
   var activeEngine = subEngine(SUB.engineId);
   var blocked = subStartBlocked(activeEngine, SUB.modelId);
   var vp = el('sub_vocab_pill');
@@ -6940,7 +6960,7 @@ function subControls(running) {
   el('sub_drop').disabled = running || !!subStartBlocked(subEngine(SUB.engineId), SUB.modelId);
   el('sub_cancel').hidden = !running;
   el('sub_retry').hidden = running;
-  if (!SUB.cancelling) { el('sub_cancel').disabled = false; el('sub_cancel').textContent = 'Cancel'; }
+  if (!SUB.cancelling) { setWorking(el('sub_cancel'), false); el('sub_cancel').textContent = 'Cancel'; }
 }
 function subStart(file, engineId) {
   if (!file || subBusy()) return;
@@ -7344,7 +7364,7 @@ function subCancel() {
   clearTimeout(SUB.timer);
   SUB.cancelling = { job: job, uploadId: uploadId };
   subShow('Cancelling', null, 'info', 'Waiting for Odicto to confirm that nothing more is being sent. Keep this tab open.');
-  el('sub_cancel').disabled = true;
+  setWorking(el('sub_cancel'), true);
   el('sub_cancel').textContent = 'Cancelling…';
   postJson('/transcribe/cancel', { job: job, upload: uploadId }).then(function (reply) {
     if (!SUB.cancelling) return;
@@ -7376,7 +7396,7 @@ function subCancelConfirmed() {
 function subCancelUnconfirmed() {
   if (!SUB.cancelling) return;
   subShow('Cancel not confirmed', 0, 'err', 'Odicto could not confirm that the transcription stopped, so audio may still be going to the service. Try cancelling again. If it keeps failing, close Setup to stop it.');
-  el('sub_cancel').disabled = false;
+  setWorking(el('sub_cancel'), false);
   el('sub_cancel').textContent = 'Cancel again';
 }
 // Pure client-side subtitle formatters and studio transforms (parity with app/subtitles.py).
@@ -8032,7 +8052,7 @@ function initSubtitles() {
 }
 
 // ------------------------------------------------------------ local models (Speech page)
-var LM = { data: null, timer: 0, confirm: '', busy: false, opened: false };
+var LM = { data: null, timer: 0, confirm: '', opened: false, shape: '' };
 function loadAudioDevices() {
   var sel = el('AUDIO_INPUT_DEVICE');
   var status = el('mic_live_status');
@@ -8090,7 +8110,7 @@ function loadAudioDevices() {
 function loadLocalModels() {
   clearTimeout(LM.timer);
   return postJson('/local-models').then(function (reply) {
-    if (!reply.ok) { el('lm_list').textContent = ''; el('lm_list').appendChild(mk('li', 'row', 'The local models could not be loaded.')); return; }
+    if (!reply.ok) { LM.shape = ''; el('lm_list').textContent = ''; el('lm_list').appendChild(mk('li', 'row', 'The local models could not be loaded.')); return; }
     var before = (LM.data || {}).job || {};
     LM.data = reply;
     drawModels();
@@ -8104,11 +8124,12 @@ function loadLocalModels() {
     }
   }).catch(function () { LM.timer = setTimeout(loadLocalModels, 3000); });
 }
-function renderLocalModels() {
-  var d = LM.data, list = el('lm_list');
-  if (!d) return;
-  list.textContent = '';
-  var job = d.job || {};
+function showBytes(bar, job) {
+  fillBar(bar, job.bytes / job.total);
+  bar.nextElementSibling.textContent = fmtBytes(job.bytes) + ' of about ' + fmtBytes(job.total) + '.';
+}
+function renderModelTotals() {
+  var d = LM.data, job = d.job || {};
   el('lm_total').textContent = fmtBytes(d.bytes_on_disk) + ' on this disk';
   var count = el('lm_count');
   if (count) count.textContent = ' (' + d.downloaded + ' of ' + d.models.length + ')';
@@ -8128,11 +8149,17 @@ function renderLocalModels() {
     meter.hidden = !d.bytes_on_disk;
     fill.style.transform = 'scaleX(' + frac + ')';
   }
-  for (var i = 0; i < d.models.length; i++) list.appendChild(lmRow(d.models[i], job));
+}
+function renderLocalModels() {
+  var d = LM.data, list = el('lm_list'), focusBack = keepFocus(list);
+  list.textContent = '';
+  for (var i = 0; i < d.models.length; i++) list.appendChild(lmRow(d.models[i], d.job || {}));
+  focusBack();
 }
 // One model with its state and its one action. The library draws it, and so does the engine that needs it.
 function lmRow(m, job) {
   var li = mk('li', 'row row-field lm-row');
+  li.setAttribute('data-row', m.id);
   var text = mk('div', 'row-text');
   var h = mk('h3');
   h.appendChild(document.createTextNode(m.label + ' '));
@@ -8148,9 +8175,9 @@ function lmRow(m, job) {
     bar.setAttribute('role', 'progressbar');
     bar.setAttribute('aria-label', 'Downloading ' + m.label);
     bar.appendChild(mk('span', 'sub-bar-fill'));
-    fillBar(bar, job.bytes / job.total);
     text.appendChild(bar);
-    text.appendChild(mk('p', 'row-sub', fmtBytes(job.bytes) + ' of about ' + fmtBytes(job.total) + '.'));
+    text.appendChild(mk('p', 'row-sub'));
+    showBytes(bar, job);
   }
   if (job.state === 'error' && job.model === m.id) text.appendChild(mk('p', 'row-sub', 'The download did not finish. Check the internet connection, then try again.'));
   var confirming = LM.confirm === m.id;
@@ -8186,7 +8213,7 @@ function lmRow(m, job) {
     var get = mk('button', 'btn small', 'Download');
     get.type = 'button';
     get.setAttribute('aria-label', 'Download ' + m.label + ', ' + fmtBytes(m.approx_bytes));
-    get.disabled = job.state === 'downloading';
+    setWorking(get, job.state === 'downloading');
     get.addEventListener('click', function () { lmDownload(m); });
     ctl.appendChild(get);
   }
@@ -8200,13 +8227,23 @@ function engineModel(value) {
   return null;
 }
 function renderEngineModel() {
-  var own = engineModel('cohere'), list = el('stt_engine_model');
+  var own = engineModel('cohere'), list = el('stt_engine_model'), focusBack = keepFocus(list);
   if (!own) return;
   list.textContent = '';
   list.appendChild(lmRow(own, LM.data.job || {}));
+  focusBack();
   el('stt_engine_model_note').hidden = own.downloaded;
 }
-function drawModels() { renderLocalModels(); renderEngineModel(); syncSttProvider(); sheetModels(); }
+// While a download runs, only its numbers move. Rows that are drawn anew every second would swallow a press on their buttons.
+function drawModels() {
+  var job = LM.data.job || {}, shape = JSON.stringify([job.state, job.model, LM.confirm, LM.data.models.map(function (m) {
+    return [m.id, m.downloaded, m.available, m.used_by_dictation];
+  })]);
+  renderModelTotals();
+  if (shape === LM.shape) [].forEach.call(document.querySelectorAll('.lm-row .sub-bar'), function (bar) { showBytes(bar, job); });
+  else { LM.shape = shape; renderLocalModels(); renderEngineModel(); syncSttProvider(); }
+  sheetModels();
+}
 function lmDownload(m) {
   postJson('/local-models/download', { model: m.id }).then(function (reply) {
     if (!reply.ok) toast('err', reply.message || 'The download could not start.');
@@ -8279,12 +8316,12 @@ function showUpdateState(state, version) {
   var offered = state === 'available' || state === 'ready';
   el('updates_dot').hidden = !offered;
   syncSettingsDot();
-  el('check_updates').disabled = false;
+  setWorking(el('check_updates'), false);
   el('check_updates').textContent = offered ? updateOffer(version) : (state === 'blocked' ? 'Try again' : 'Check for updates');
 }
 function updateBusy(label) {
   var button = el('check_updates');
-  button.disabled = true;
+  setWorking(button, true);
   button.innerHTML = '<span class="spinner" aria-hidden="true"></span>';  // a fixed string: no page data goes into it
   button.appendChild(document.createTextNode(label));
 }

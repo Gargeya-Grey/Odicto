@@ -2,8 +2,9 @@
 
 `use_page` opens the page as Setup would send it and runs a few lines of JavaScript with it. The lines set `out`.
 They speak in `press('#start_button')`, `write('#sheet_find', 'hin')`, `await key('Enter')`, `text('#hero')`,
-`shows(node)`, `focused()` and `await wait(ms)`; `CALLS` is what the page asked its server for, `ANSWERS` what the
-server says next: a value, a list (one after the other, the last one stays), None for no answer, or a function.
+`give('#sub_file', 'talk.m4a', 'audio/mp4')`, `shows(node)`, `focused()` and `await wait(ms)`; `SAVED` is the names of
+the files the page saved, `CALLS` what it asked its server for, `ANSWERS` what the server says next: a value, a list
+(one after the other, the last one stays), None for no answer, or a function.
 `$status` in an answer is its HTTP status and `$after` how many milliseconds it takes. page_fakes.js is the browser:
 it has no layout and no styles, so how the page looks is no part of it.
 """

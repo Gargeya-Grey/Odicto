@@ -35,7 +35,11 @@ class Node_ {
     node.parentNode = this;
     return node;
   }
-  removeChild(node) { changes++; this.childNodes.splice(this.childNodes.indexOf(node), 1); node.parentNode = null; return node; }
+  removeChild(node) {   // a part that is taken out loses the focus at once, also when it is put in somewhere else
+    if (active && node.contains(active)) active = null;
+    changes++; this.childNodes.splice(this.childNodes.indexOf(node), 1); node.parentNode = null;
+    return node;
+  }
   remove() { if (this.parentNode) this.parentNode.removeChild(this); }
   replaceWith(node) { this.parentNode.insertBefore(node, this); this.remove(); }
   contains(node) { for (; node; node = node.parentNode) if (node === this) return true; return false; }
@@ -160,6 +164,7 @@ class Element_ extends Node_ {
     const label = !tick && this.closest('label'), acts = this.closest('a, button, summary');
     if (label && !acts) { const field = label.htmlFor ? document.getElementById(label.htmlFor) : label.querySelector('input, select, textarea'); if (field && field !== this) field.click(); }
     if (acts && acts.localName === 'summary') { acts.parentNode.open = !acts.parentNode.open; acts.parentNode.dispatchEvent(new Event_('toggle')); }
+    if (acts && acts.localName === 'a' && acts.download) SAVED.push(acts.download);
     if (acts && acts.localName === 'a' && /^#/.test(acts.getAttribute('href') || '')) { location.hash = acts.getAttribute('href'); top.dispatchEvent(new Event_('hashchange')); }
     if (acts && acts.localName === 'button' && (acts.type || 'submit') === 'submit' && acts.closest('form')) acts.closest('form').dispatchEvent(new Event_('submit', { bubbles: true, cancelable: true, submitter: acts }));
   }
@@ -274,7 +279,7 @@ Object.defineProperties(document, {
   documentElement: { get: () => document.firstElementChild },
   body: { get: () => document.documentElement.children.find((node) => node.localName === 'body') },
   head: { get: () => document.documentElement.firstElementChild },
-  activeElement: { get: () => (active && shows(active) && !active.disabled && !isInert(active) ? active : document.body) }
+  activeElement: { get: () => (active && active.isConnected ? active : document.body) }
 });
 Object.assign(document, {
   visibilityState: 'visible', readyState: 'complete', parentNode: null,
@@ -282,6 +287,8 @@ Object.assign(document, {
   createEvent: () => { const event = new Event_(''); event.initEvent = (type, bubbles) => { event.type = type; event.bubbles = bubbles; }; return event; },
   getElementById(id) { const node = byId.get(id); return node && node.id === id && node.isConnected ? node : descendants(document).find((other) => other.id === id) || null; }
 });
+// A part that was just hidden keeps the focus until the browser paints again; then nothing has it.
+function paint() { if (active && !active.canFocus_()) active = null; }
 function isInert(node) { return Boolean((modal && !modal.contains(node)) || node.closest('[inert]')); }
 function shows(node) {
   if (!node.isConnected || node.type === 'hidden') return false;
@@ -312,10 +319,13 @@ function store(start) {
 const RealDate = Date;
 class Date_ extends RealDate { constructor(...parts) { if (parts.length) super(...parts); else super(CLOCK); } static now() { return CLOCK; } }
 
-const CALLS = [], ANSWERS = input.answers;
+const CALLS = [], SAVED = [], ANSWERS = input.answers;
+let onTheWay = 0;   // answers that come before the page can do anything else
 async function fetch_(url, options) {
-  const [path, query] = String(url).split('?'), { method = 'GET', body } = options || {}, form = Object.fromEntries(new URLSearchParams(body || query));
+  const [path, query] = String(url).split('?'), { method = 'GET', body } = options || {};
+  const form = Object.fromEntries([...new URLSearchParams(query), ...new URLSearchParams(body instanceof Blob ? '' : body)]);
   if (path !== '/status') CALLS.push([path, form, method]);
+  onTheWay++; await new Promise(later); onTheWay--; paint();
   let answer = ANSWERS[method + ' ' + path in ANSWERS ? method + ' ' + path : path];
   if (Array.isArray(answer)) answer = answer.length > 1 ? answer.shift() : answer[0];
   if (typeof answer === 'function') answer = await answer(form);
@@ -338,8 +348,14 @@ const provided = {
   clearTimeout: (id) => { timers.delete(id); }, clearInterval: (id) => { timers.delete(id); }, requestAnimationFrame: (run) => provided.setTimeout(() => run(provided.performance.now()), 16), cancelAnimationFrame: (id) => { timers.delete(id); },
   addEventListener: (...given) => top.addEventListener(...given), removeEventListener: (...given) => top.removeEventListener(...given),
   // ---------------------------------------------------- the words of a test
-  CALLS, ANSWERS, shows, wait,
+  CALLS, SAVED, ANSWERS, shows, wait,
   press(which) { const node = one(which); if (!shows(node) || node.disabled || isInert(node)) throw new Error(which + ' cannot be pressed'); node.focus(); node.click(); return wait(0); },
+  give(which, name, type) {   // choose a file
+    const node = one(which);
+    node.files = [Object.assign(new Blob(['sound'], { type }), { name })];
+    node.dispatchEvent(new Event_('change', { bubbles: true }));
+    return wait(0);
+  },
   write(which, text) { const node = one(which); node.focus(); node.value = text; node.set_.typed = true; node.dispatchEvent(new Event_('input', { bubbles: true, inputType: 'insertText' })); return wait(0); },
   async key(name, more) {
     const node = document.activeElement, init = Object.assign({ key: name, code: name, bubbles: true, cancelable: true, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false }, more);
@@ -363,7 +379,8 @@ function one(which) { const node = typeof which === 'string' ? document.querySel
 async function wait(ms) {
   const end = CLOCK + ms;
   for (;;) {
-    await new Promise(later);
+    do await new Promise(later); while (onTheWay);
+    paint();
     const due = [...timers].filter(([, timer]) => timer.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
     if (!due) break;
     timers.delete(due[0]); CLOCK = Math.max(CLOCK, due[1].at); due[1].run();
