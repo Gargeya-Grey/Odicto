@@ -132,19 +132,30 @@ class TestModelJobs(unittest.TestCase):
         self.assertEqual(jobs.status()["error"], "")
         self.assertEqual(jobs.start(self.one), "started", "the slot is free again")
 
-    def test_a_download_that_was_stopped_or_failed_leaves_no_part_behind(self):
-        """The hub library cannot go on with a part, so it is only lost space. The model is given back after that."""
-        for code, end in ((SLEEP, lambda jobs: jobs.cancel()), (FAIL, lambda jobs: None)):
-            with self.subTest(code):
+    def test_a_stop_takes_all_of_it_away_and_a_failure_keeps_the_files_that_are_complete(self):
+        """"Try again" uses a complete file. A part is only lost space, because the hub library starts it again from
+        nothing. Whoever cleans up holds the model until that is done."""
+        for code, end, cleans, other in ((SLEEP, lambda jobs: jobs.cancel(), "delete_unfinished", "delete_parts"),
+                                         (FAIL, lambda jobs: None, "delete_parts", "delete_unfinished")):
+            with self.subTest(cleans):
                 jobs, held = self.jobs(code), []
-                with mock.patch.object(self.family, "delete_parts",
-                                       lambda model: held.append(jobs.leases.holder(mj._lease_key(model)))):
+                with mock.patch.object(self.family, cleans, lambda model: held.append(jobs.leases.holder(mj._lease_key(model)))), \
+                        mock.patch.object(self.family, other) as not_this:
                     jobs.start(self.one)
                     end(jobs)
                     self.assertTrue(_wait(lambda: held and jobs.leases.holder(mj._lease_key(self.one)) == ""))
                 self.assertEqual(len(held), 1)
                 self.assertTrue(held[0], "nobody else could take the model at that moment")
+                not_this.assert_not_called()
                 jobs.cancel()
+
+    def test_a_stop_in_the_last_moment_keeps_a_model_that_is_complete(self):
+        jobs = self.jobs(SLEEP)
+        jobs.start(self.one)
+        self.family.complete.add("fake-1")
+        jobs.cancel()
+        self.assertTrue(_wait(lambda: jobs.status()["state"] == "idle"))
+        self.assertEqual((self.family.deleted, self.family.parts_deleted), ([], []))
 
     def test_a_complete_download_has_no_parts_to_delete(self):
         jobs = self.jobs(OK)

@@ -136,17 +136,18 @@ var all = function (from, which, read) { return [].map.call(from.querySelectorAl
 out = [].map.call(el('lm_list').children, function (row) { return {
   chips: all(row, 'h3 .chip', text), state: all(row, '.row-ctl > .lm-state', text), dot: all(row, '.lm-state .dot', function (dot) { return dot.className; }),
   buttons: all(row, 'button', function (button) { return button.getAttribute('aria-label'); }),
-  bar: all(row, '[role="progressbar"]', function (bar) { return [bar.getAttribute('aria-label'), bar.getAttribute('aria-valuenow'), text(bar.nextElementSibling)]; }) }; });
+  says: text(row.querySelector('.row-text p')), bar: all(row, '[role="progressbar"]', function (bar) { return [bar.getAttribute('aria-label'), bar.getAttribute('aria-valuenow'), text(bar.nextElementSibling)]; }) }; });
 """, answers={"/local-models": listed})
 
     def test_the_title_says_what_the_model_is_and_the_state_stands_beside_the_action(self):
         draft, higher, best = self.rows(
             model("tiny", "Draft", 75e6), model("small", "Higher", 484e6, downloaded=True, used_by_dictation=True),
             model("best", "Best", 1.6e9, bytes_on_disk=10e6))
-        self.assertEqual(draft, {"chips": ["Whisper", "tiny"], "state": ["Not downloaded"], "dot": ["dot"], "buttons": ["Download Draft, 75 MB"], "bar": []})
-        self.assertEqual(higher, {"chips": ["Whisper", "small", "Used by dictation"], "state": ["Downloaded"], "dot": ["dot ok"], "buttons": ["Delete Higher"], "bar": []})
-        # What a stopped download left does not count: the library starts again, so the page offers a download, no "resume".
-        self.assertEqual((best["state"], best["buttons"]), (["Not downloaded"], ["Download Best, 1.6 GB"]))
+        self.assertEqual(draft, {"chips": ["Whisper", "tiny"], "state": ["Not downloaded"], "dot": ["dot"], "buttons": ["Download Draft, 75 MB"], "says": "About 75 MB.", "bar": []})
+        self.assertEqual(higher, {"chips": ["Whisper", "small", "Used by dictation"], "state": ["Downloaded"], "dot": ["dot ok"], "buttons": ["Delete Higher"], "says": "484 MB on disk.", "bar": []})
+        # What a failed download left is named and can go. It is no "resume": the library starts an unfinished file again.
+        self.assertEqual((best["state"], best["buttons"]), (["Not downloaded"], ["Delete the unfinished download of Best", "Download Best, 1.6 GB"]))
+        self.assertEqual(best["says"], "About 1.6 GB. 10 MB is on this disk, from a download that has not finished.")
 
     def test_a_download_shows_how_far_it_is_and_can_be_cancelled(self):
         first, second = self.rows(model("tiny", "Draft", 75e6), model("small", "Higher", 484e6),

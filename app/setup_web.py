@@ -2149,15 +2149,16 @@ class _Handler(BaseHTTPRequestHandler):
             refuse("in_use", "This model is being used or downloaded right now. Cancel that first.")
             return
         try:
-            if not family.inspect(model).downloaded:
+            disk = family.inspect(model)
+            if not disk.downloaded and not disk.bytes_on_disk:
                 refuse("not_downloaded", "This model is not downloaded.")
                 return
-            warning = family.delete_warning(model, env)
+            warning = family.delete_warning(model, env) if disk.downloaded else ""
             if warning and (form.get("confirm") or [""])[0] != "1":
                 refuse("confirm", warning)
                 return
             try:
-                family.delete(model)
+                (family.delete if disk.downloaded else family.delete_unfinished)(model)
             except local_models.ModelBusy:
                 refuse("busy", "Some of this model's files are still in use, so it was not fully deleted. "
                                "Dictation may have it open. Quit Odicto, or wait until it frees the model, "

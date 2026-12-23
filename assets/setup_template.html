@@ -8181,9 +8181,11 @@ function lmRow(m, job) {
   h.appendChild(mk('span', 'chip muted', m.id));
   if (m.used_by_dictation) h.appendChild(mk('span', 'chip muted', 'Used by dictation'));
   text.appendChild(h);
-  var size = m.downloaded ? fmtBytes(m.bytes_on_disk) + ' on disk. ' : 'About ' + fmtBytes(m.approx_bytes) + '. ';
-  text.appendChild(mk('p', '', m.available ? size + (m.note ? m.note + ' ' : '') + m.memory_note : (m.reason || 'Not available on this computer.')));
   var downloading = job.state === 'downloading' && job.model === m.id;
+  var rest = m.downloaded || downloading ? 0 : m.bytes_on_disk;   // of a download that failed, or that Odicto runs now
+  var size = m.downloaded ? fmtBytes(m.bytes_on_disk) + ' on disk. ' : 'About ' + fmtBytes(m.approx_bytes) + '. '
+    + (rest ? fmtBytes(rest) + ' is on this disk, from a download that has not finished. ' : '');
+  text.appendChild(mk('p', '', m.available ? size + (m.note ? m.note + ' ' : '') + m.memory_note : (m.reason || 'Not available on this computer.')));
   if (downloading) {
     var bar = mk('div', 'sub-bar');
     bar.setAttribute('role', 'progressbar');
@@ -8224,6 +8226,12 @@ function lmRow(m, job) {
     d1.addEventListener('click', function () { LM.confirm = m.id; drawModels(); });
     ctl.appendChild(d1);
   } else {
+    if (rest) {
+      var clear = mk('button', 'btn tertiary small', 'Delete');
+      clear.type = 'button'; clear.setAttribute('aria-label', 'Delete the unfinished download of ' + m.label);
+      clear.addEventListener('click', function () { lmDelete(m, false); });
+      ctl.appendChild(clear);
+    }
     var get = mk('button', 'btn small', 'Download');
     get.type = 'button';
     get.setAttribute('aria-label', 'Download ' + m.label + ', ' + fmtBytes(m.approx_bytes));
@@ -8251,7 +8259,7 @@ function renderEngineModel() {
 // While a download runs, only its numbers move. Rows that are drawn anew every second would swallow a press on their buttons.
 function drawModels() {
   var job = LM.data.job || {}, shape = JSON.stringify([job.state, job.model, LM.confirm, LM.data.models.map(function (m) {
-    return [m.id, m.downloaded, m.available, m.used_by_dictation];
+    return [m.id, m.downloaded, m.available, m.used_by_dictation, m.downloaded || m.id === job.model && job.state === 'downloading' ? 0 : m.bytes_on_disk];
   })]);
   renderModelTotals();
   if (shape === LM.shape) [].forEach.call(document.querySelectorAll('.lm-row .sub-bar'), function (bar) { showBytes(bar, job); });
@@ -8269,7 +8277,7 @@ function lmDelete(m, confirmed) {
   postJson('/local-models/delete', { model: m.id, confirm: confirmed ? '1' : '' }).then(function (reply) {
     LM.confirm = '';
     if (!reply.ok) toast('err', reply.message || 'The model could not be deleted.');
-    else toast('ok', m.label + ' deleted.');
+    else toast('ok', m.downloaded ? m.label + ' deleted.' : 'The unfinished files are deleted.');
     loadLocalModels();
   }).catch(function () { toast('err', NO_ANSWER); });
 }

@@ -266,6 +266,14 @@ class TestLocalModelsRoute(SpeechModelRouteTests):
         self.assertEqual(reply["error"], "not_downloaded")
         self.assertEqual(self.family.deleted, [])
 
+    def test_what_an_unfinished_download_left_goes_without_a_question(self):
+        self.saved_env = {"WHISPER_MODEL_SIZE": "fake-1"}   # nobody loses a model here, not even the one of dictation
+        self.family.on_disk["fake-1"] = 152_000_000
+        with mock.patch.object(self.family, "delete_unfinished") as gone:
+            self.assertTrue(self.post("/local-models/delete", {"model": "fake-1"})[1]["ok"])
+        gone.assert_called_once()
+        self.assertEqual(self.family.deleted, [])
+
     def test_deleting_the_dictation_model_needs_a_confirmation_that_shows_the_warning(self):
         self.family.complete.add("fake-1")
         self.saved_env = {"WHISPER_MODEL_SIZE": "fake-1"}

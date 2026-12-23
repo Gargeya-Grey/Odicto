@@ -48,6 +48,9 @@ class FakeFamily:
     def delete_parts(self, model):
         self.parts_deleted.append(model.id)
 
+    def delete_unfinished(self, model):
+        self.delete(model)
+
     def delete(self, model):
         if self.delete_busy:
             raise local_models.ModelBusy("locked")

@@ -16,6 +16,7 @@ from __future__ import annotations
 import dataclasses
 import importlib.util
 import os
+import shutil
 import sys
 import threading
 from dataclasses import dataclass
@@ -204,19 +205,34 @@ class FasterWhisperFamily:
         download_model(model.spec)
         on_progress(self.inspect(model).bytes_on_disk)
 
-    def delete_parts(self, model: LocalModel) -> None:
-        """Delete what a stopped download left behind. The hub library starts again from nothing, so a part is only
-        lost space, and it would count as progress of the next download. The part of a download that another process
-        runs now stays: the library holds one lock per file while it loads."""
+    def delete_parts(self, model: LocalModel) -> bool:
+        """Delete the files that a download did not finish; the complete ones stay for the next try. The hub library
+        starts a part again from nothing, so it is only lost space, and it would count as progress of the next
+        download. The part of a download that another process runs now stays, and the answer is then False: the
+        library holds one lock per file while it loads."""
         from filelock import FileLock
 
-        folder = self._repo_folder(model.spec)
+        folder, all_gone = self._repo_folder(model.spec), True
         for part in (folder / "blobs").glob("*.incomplete") if folder else ():
             try:
                 with FileLock(folder.parent / ".locks" / folder.name / (part.name.split(".")[0] + ".lock"), timeout=0):
                     part.unlink()
             except OSError:  # filelock.Timeout is one too
-                pass
+                all_gone = False
+        return all_gone
+
+    def delete_unfinished(self, model: LocalModel) -> None:
+        """Delete all that is there of a model whose download did not finish, or raise ``ModelBusy``. The hub lists no
+        repository without a revision, so the rest goes with the repository's own folder."""
+        if not self.delete_parts(model):
+            raise ModelBusy("a download of it runs")
+        try:
+            self.delete(model)
+        except ModelBusy:
+            try:
+                shutil.rmtree(self._repo_folder(model.spec))
+            except OSError as error:
+                raise ModelBusy(type(error).__name__) from None
 
     def delete(self, model: LocalModel) -> None:
         """Delete this model's repository from the hub cache, and nothing else.

@@ -69,7 +69,7 @@ class TestRegistryRows(unittest.TestCase):
 
     def test_every_family_has_the_methods_the_pipeline_calls(self):
         for family in lm.FAMILIES.values():
-            for name in ("available", "inspect", "download", "delete_parts", "delete", "used_by_dictation", "delete_warning",
+            for name in ("available", "inspect", "download", "delete_parts", "delete_unfinished", "delete", "used_by_dictation", "delete_warning",
                          "memory_note", "languages", "transcribe"):
                 self.assertTrue(callable(getattr(family, name, None)), (family, name))
             self.assertTrue(getattr(family, "label", ""))
@@ -147,13 +147,41 @@ class TestFasterWhisperFamily(unittest.TestCase):
         with other:
             self.assertEqual(other.stdout.readline().strip(), b"held")
             FW.delete_parts(self.tiny)
-            self.assertTrue(part.exists())
+            with self.assertRaises(lm.ModelBusy):
+                FW.delete_unfinished(self.tiny)
+            self.assertTrue(part.exists() and (part.parent / "complete").exists())
             other.stdin.close()
         FW.delete_parts(self.tiny)
         self.assertFalse(part.exists())
 
+    def test_nothing_stays_of_a_model_whose_download_did_not_finish(self):
+        """Cohere's files come side by side: one can be complete, with 152 MB, when a person stops the download."""
+        folder = self._part().parent.parent   # no revision yet, so the hub does not list it
+        beside = folder.with_name("models--Systran--faster-whisper-base")
+        beside.mkdir()
+        FW.delete_unfinished(self.tiny)
+        self.assertEqual((folder.exists(), beside.exists()), (False, True))
+
+    @needs_symlinks
+    def test_nor_of_a_model_with_some_files_of_a_revision(self):
+        folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny", {"config.json": b"{}"})
+        (folder / "blobs" / "aaa.1234abcd.incomplete").write_bytes(b"x" * 500)
+        FW.delete_unfinished(self.tiny)
+        self.assertFalse(folder.exists())
+
+    @needs_symlinks
+    def test_a_folder_of_the_person_behind_a_link_is_not_emptied(self):
+        own = Path(self.tmp.name) / "own"
+        own.mkdir()
+        (own / "keep.txt").write_text("keep")
+        os.symlink(own, Path(self.cache) / "models--Systran--faster-whisper-tiny")
+        with self.assertRaises(lm.ModelBusy):
+            FW.delete_unfinished(self.tiny)
+        self.assertTrue((own / "keep.txt").exists())
+
     def test_a_model_that_was_never_loaded_has_no_parts(self):
         FW.delete_parts(self.tiny)
+        FW.delete_unfinished(self.tiny)
         lm.FAMILIES["cohere-onnx"].delete_parts(lm.get_model("cohere-nano"))
 
     @needs_symlinks

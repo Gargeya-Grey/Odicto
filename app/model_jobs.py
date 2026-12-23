@@ -84,13 +84,16 @@ class ModelJobs:
     def _exited(self, child: SupervisedChild, model: local_models.LocalModel, owner: str) -> None:
         """The download's exit was seen (``SupervisedChild.on_exit_observed``): the one place it gives the model back."""
         family = local_models.family_of(model)
+        with self._lock:
+            stopped = self._child is child and self._cancelled
         ok = False
         try:
-            ok = child.proc.poll() == 0 and family is not None and family.inspect(model).downloaded
-            if not ok and family is not None:
-                family.delete_parts(model)
+            there = family.inspect(model).downloaded
+            ok = there and child.proc.poll() == 0
+            if not there:   # after a failure the complete files stay, because "Try again" uses them
+                (family.delete_unfinished if stopped else family.delete_parts)(model)
         except Exception:
-            ok = False
+            pass
         with self._lock:
             if self._child is child:
                 self._child = None
