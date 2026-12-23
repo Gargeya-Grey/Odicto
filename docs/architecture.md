@@ -313,7 +313,8 @@ grain, a rail with the logo, a running card of five pixel bars and the nav (icon
 and translucent glass panels. Eleven views (Home, Connections, AI, Speech, Polish, Subtitles, Shortcuts,
 Appearance, AI prompt, Updates, System), one form with a floating save bar, and `__TOKEN__` placeholders filled
 one-pass by `setup_web._page()`. Every colour is a token (`--h` and `--k` are the only theme inputs).
-The Home hero and the Appearance preview draw the leaf with one painter (the `leaf*` functions).
+The Home hero, the Appearance preview and the pictures of the voices and shapes draw the leaf with one painter
+(`leafDraw`), from the same numbers as the HUD: `const HUD` is a port of `hud_shapes.py` and `hud_voices.py`.
 
 | Module | Responsibility | Public API other modules call |
 |---|---|---|
@@ -321,8 +322,10 @@ The Home hero and the Appearance preview draw the leaf with one painter (the `le
 | `app/config.py` | `ENV_DEFAULTS`, cascade resolvers, the readers that make every saved line usable, hotkey parsing, which AI prompt counts | `Config`, `ENV_DEFAULTS`, `read_number`, `ai_prompt`, `parse_hold_hotkey`, `validate_hotkey_pair`, `config_warnings`, `prompt_live_path` |
 | `app/settings_file.py` | The text of `.env`: how it is read (python-dotenv's grammar, any encoding) and how a line of it is written. Odicto, Setup, the tray and Subtitles all use it, so a line means the same to each, and a change of one setting leaves the others as they are | `load`, `read_text`, `values`, `settings`, `with_value`, `with_marks`, `marked`, `unreadable_lines` |
 | `app/shortcuts.py` | Every rule about which keys Odicto takes as a shortcut: the key table per system, the refusal sentences, and what the app binds in place of a refused one. No Qt, no platform import; Setup and the start both read it | `refusals`, `usable`, `chosen`, `label`, `KEYS`, `FIELDS`, `NAMES` |
-| `app/indicator.py` | PySide6 always-on-top, click-through HUD widget. Owns what the painter does not: state and stem, clock and 60 fps ticks, label width spring, voice envelope, F7 caption text, window. Also the tray icon and its menu: recent dictations, speech engine, log, Install update (managed install with a release waiting), Setup, Quit | `DictationIndicator`, `GuiState`, `status_label` |
-| `app/hud_leaf.py` | The leaf HUD painter. Pure: no widget, no timer, no config. Entry and exit timelines, voice envelope, geometry, shadow, body, voice, label, AI mark, caption card | `LeafPainter`, `LeafFrame`, `HudStyle`, `VoiceEnvelope`, `Stem`, `STEM_FOR_ORB`, `label_font`, `label_width`, `enter_opening`, `leave_opening` |
+| `app/indicator.py` | PySide6 always-on-top, click-through HUD widget. Owns what the painter does not: state and stem, clock, the pace of the frames (`_Pace`: 60, 30, 20 or 10 a second, so that they take at most a fifth of one processor core), the springs of the leaf's size, voice envelope, F7 words on the leaf, window. Also the tray icon and its menu: recent dictations, speech engine, log, Install update (managed install with a release waiting), Setup, Quit | `DictationIndicator`, `GuiState`, `status_label` |
+| `app/hud_leaf.py` | The leaf HUD painter. Pure: no widget, no timer, no config. Entry and exit timelines, voice envelope, geometry, shadow, body, pixel rows (Reach, Stream), label, AI mark | `LeafPainter`, `LeafFrame`, `HudStyle`, `VoiceEnvelope`, `Stem`, `STEM_FOR_ORB`, `label_font`, `label_width`, `leaf_path`, `enter_opening`, `leave_opening` |
+| `app/hud_shapes.py` | The six outlines of the HUD as numbers (numpy, no Qt), and where the walls of the voice side are | `SHAPES`, `LeafGeometry`, `outline`, `vessel`, `text_side`, `overhang` |
+| `app/hud_voices.py` | The living voices: water, fire, silk, ripple. Each has a past, so it is an object that the widget moves once per tick and the painter lets draw | `field_for`, `LivingVoice`, `VOICES` |
 | `app/theme.py` | The `THEME_COLOR` maths. No Qt. Presets, OKLab/OKLCH with a gamut clamp that lowers chroma, `hud_palette` (the leaf colours of a theme) and `page_theme` (`--h`, `--k` for the setup page). Forest is today's constants, not a computed colour | `parse_theme`, `hud_palette`, `page_theme`, `theme_hue_k`, `PRESETS`, `FOREST`, `Palette` |
 | `app/refiner.py` | LLM clients and the refine call, conversation history, provider ping | `TextRefiner`, `test_provider`, `openrouter_effort_for_model`, `build_system_prompt_with_context` |
 | `app/setup_web.py` | Loopback setup page server; reads/writes `.env` and `prompt.txt` atomically. Every writer of `.env` holds one lock (`.env.lock`) from its read to its replacement, because the running app writes the file too | `run_server`, `_page`, `merge_env`, `set_env_key` (also the tray's writer), `validate_provider_requirements` |
@@ -427,10 +430,16 @@ graph LR
     indicator --> app_state
     indicator --> config
     indicator --> hud_leaf
+    indicator --> hud_voices
     indicator --> paths
     indicator --> platforms
     indicator --> typer
+    hud_leaf --> hud_shapes
+    hud_leaf --> hud_voices
     hud_leaf --> theme
+    hud_voices --> hud_leaf
+    hud_voices --> hud_shapes
+    hud_voices --> theme
     openrouter_catalog --> config
     setup_web --> config
     setup_web --> local_models
@@ -598,17 +607,18 @@ stateDiagram-v2
     end note
 ```
 
-`AppState` (main) drives `GuiState` (indicator). The HUD polls the app on a 60 fps tick and
-maps state plus `last_status` into `BOOTING / RECORDING / PROCESSING / SUCCESS / ERROR /
+`AppState` (main) drives `GuiState` (indicator). The HUD polls the app on its tick (60 times a
+second, fewer on a slow computer) and maps state plus `last_status` into `BOOTING / RECORDING / PROCESSING / SUCCESS / ERROR /
 RESET / HIDDEN`. The leaf shows Done when the paste key is sent (PROCESSING with
 `paste_delivered is True` maps to SUCCESS), and the clipboard wait still blocks the next
 capture. Auto-hide starts only at IDLE: Done stays about 1.2 s in total, an error 1.5 s. Each
-tick the widget builds one `LeafFrame` (stem, AI mark, label, label width, opening, voice,
-droop) and `hud_leaf.LeafPainter` draws all of it. The state maps to a stem
+tick the widget moves the living voice (`hud_voices`) and builds one `LeafFrame` (stem, AI mark, label, label width,
+opening, voice, droop, height), and `hud_leaf.LeafPainter` draws all of it. The state maps to a stem
 (`orb_kind` then `STEM_FOR_ORB`). The leaf grows from a seed on entry (`enter_opening`, 0.62 s)
 and closes in reverse on exit (`leave_opening`, 0.5 s, shorter). The label width follows the
-critically damped `_Spring`. With F7 captions, a card sits above the leaf and the window grows
-upward, so the leaf stays put. Every animation rate is per second.
+critically damped `_Spring`. With F7 the words are on the leaf itself, in the place of the label: the
+leaf is long at once, and a second line makes it taller upward, so nothing the user reads moves sideways. The
+window has room for that from the start. Every animation rate is per second.
 
 ## 7. Single instance — the invariant that keeps typing sane
 
@@ -808,10 +818,11 @@ serve` (only when `LLM_PROVIDER=ollama`), plus `powershell` from the start scrip
 | add a language to the list, or change how a wrong one is corrected | the table and `better_fit` in `app/spoken_languages.py`; `CloudTranscriber._ask` asks again, `_listed_instead` serves local Whisper. Proof: `tests/test_spoken_languages.py` |
 | add a hotkey | `ENV_DEFAULTS`, a name in `shortcuts.NAMES`, `main._match_active_chord` and `_bind_hotkeys`, and its row on the Shortcuts view with `reason_<SETTING>`. Proof: `tests/test_shortcuts.py` |
 | change which keys may be a shortcut | `app/shortcuts.py` only. A key added to `KEYS` must be one the backend of each listed system can bind (`platforms/_x11.py`, `platforms/macos.py`, the `keyboard` library on Windows) |
-| change the HUD look | `app/hud_leaf.py` (shape, colours, shadow, voice pixels, label, AI mark, caption card, entry and exit curves). The widget's `_Theme` colours must equal the setup page tokens (`TestBrandLook`), and the painter's must equal `_Theme` (`tests/test_hud_leaf.py`). No test covers pixels: render each state offscreen and check it by eye (engineering notes §3.5) |
-| change when the HUD moves: state, timing, window | `app/indicator.py` (`_transition_to`, `_on_tick`, `_is_static`, the label width spring, `_canvas_size`, the caption text) |
+| change the HUD look | `app/hud_leaf.py` (colours, shadow, materials, pixel rows, label, AI mark, entry and exit curves). The widget's `_Theme` colours must equal the setup page tokens (`TestBrandLook`), and the painter's must equal `_Theme` (`tests/test_hud_leaf.py`). Change the page's drawing (`leafDraw` in `assets/setup_template.html`) with it: `tests/test_leaf_preview_picture.py` compares the two pictures. No test knows how it should look: render each state offscreen and check it by eye (engineering notes §3.5) |
+| change a living voice or a shape of the HUD, or add one | a voice is one class in `app/hud_voices.py` and its row in `VOICES`; a shape is one function in `app/hud_shapes.py` and its row in `SHAPES`. Change the port in `const HUD` (`assets/setup_template.html`) with it: `tests/test_leaf_preview_parity.py` plays the same speech through both sides and compares them. Then the choice itself (the row "HUD style choice" below), `DESIGN.md` 4.3 or 4.4, and a look at it by eye |
+| change when the HUD moves: state, timing, window, F7 words | `app/indicator.py` (`_transition_to`, `_on_tick`, `_Pace`, `_is_static`, the springs `_w_tw` and `_h_tw`, `_canvas_size`, `_paint_words`) |
 | change a theme colour or add a preset (`THEME_COLOR`) | `app/theme.py` (`PRESETS`, `hud_palette`, `page_theme`). The setup page repeats the maths in the `THEME` block of `assets/setup_template.html` (`THEME_PRESETS`, `THEME_FOREST`, the matrices), and `tests/test_theme.py` keeps the two equal. The page seeds `--h` and `--k` in `setup_web._theme_tokens`; the Colour panel is in the Appearance view. The painter reads colours only from `HudStyle.palette`, so a new HUD colour is a new `Palette` field plus its row in `THEME_FOREST` (the preview) |
-| add or change a HUD style choice (`HUD_WAVEFORM`, `HUD_TEXTURE`, `HUD_EDGE`, `HUD_SHAPE`, `HUD_SIZE`) | `app/hud_leaf.py` (`HUD_STYLE_CHOICES`, `HudStyle`) and `app/config.py` (`HUD_CHOICES`, `ENV_DEFAULTS`), `.env.example`, and the setup page's Appearance view in `assets/setup_template.html` (its buttons, and the preview's `LEAF_*` tables, which `tests/test_leaf_preview_parity.py` keeps equal to the painter). The widget reads them once, in `DictationIndicator.__init__` |
+| add or change a HUD style choice (`HUD_WAVEFORM`, `HUD_TEXTURE`, `HUD_EDGE`, `HUD_SHAPE`, `HUD_SIZE`) | `app/hud_leaf.py` (`HUD_STYLE_CHOICES`, `HudStyle`) and `app/config.py` (`HUD_CHOICES`, `ENV_DEFAULTS`), `.env.example`, and the setup page's Appearance view in `assets/setup_template.html` (its radios with their pictures, and the port of the leaf, which `tests/test_leaf_preview_parity.py` and `tests/test_leaf_preview_picture.py` keep equal to the HUD). The widget reads them once, in `DictationIndicator.__init__` |
 | change the setup page | `assets/setup_template.html` for markup/CSS/JS; `app/setup_web.py` only for tokens and handlers |
 | change the setup page's light or dark colours (`SETUP_SCHEME`) | `assets/setup_template.html`: the dark `:root` block, the `:root[data-scheme="light"]` block and its `prefers-color-scheme: light` twin (a test keeps them one list), and the two `@supports not (color: oklch())` hex copies. A new colour or shadow is a token in all of them, never a literal in a rule. The server seeds `<html data-scheme>` (`setup_web._scheme_tokens`) and remembers a click through `POST /page-scheme` (`_handle_page_scheme`, `set_env_key`). Proof: `tests/test_setup_page_look.py`, `tests/test_theme.py` (contrast, both schemes), `tests/test_setup_scheme.py` |
 | change Subtitles (file transcription) | cue rules and file formats in `app/subtitles.py`; decoding and the job in `app/file_transcription.py`; the engine call, part planning, cloud adapters and the one guarded HTTP client (`guarded_client`: no redirects, only the approved https origin) in `app/speech_engines.py`; the child process owner in `app/supervised_child.py`; the slot, spool and worker in `app/transcription_jobs.py`; the routes `/transcribe/upload`, `/transcribe/status`, `/transcribe/cancel`, `/subtitles/engines` in `app/setup_web.py`; the view in `assets/setup_template.html` (`view-subtitles`, `SUB_*`). Proof: `tests/test_subtitles.py`, `test_file_transcription.py`, `test_transcription_jobs.py`, `test_setup_transcribe.py`, `test_speech_engines.py`, `test_engines_round3.py`, `test_setup_speech_models.py`, and the verify-odicto Subtitles journey |
@@ -860,9 +871,11 @@ These are known, chosen limits — not oversights:
 - **`transcriber.build_transcriber` and `cuda_is_safe_to_load` were deleted** as dead code;
   `cuda_is_safe_to_load`'s docstring claimed tests used it, and none did.
 - **HUD paint has no automated coverage** (no pixel tests — Qt rendering differs per platform),
-  so painting changes are verified by eye. The tests cover what the widget gives the painter.
-- **`hud_leaf.py` stays pure.** It imports Qt, numpy, the standard library and `theme` (no Qt there
-  either), and holds no clock. `indicator.py` imports it, never the other way round (`tests/test_hud_leaf.py` checks).
+  so painting changes are verified by eye. The tests cover what the widget gives the painter, the outlines and the
+  motion of the living voices, which are numbers.
+- **`hud_leaf.py` stays pure.** It imports Qt, numpy, the standard library, `theme` and `hud_shapes` (no Qt in
+  these two), and holds no clock. `hud_voices.py` imports it, and `indicator.py` imports both, never the other way round
+  (`tests/test_hud_leaf.py` checks).
 - **`app/platforms/macos.py` and `app/platforms/linux.py` cannot be imported on Windows.** Their only
   real gate is the 3-OS CI job.
 

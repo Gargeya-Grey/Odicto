@@ -73,6 +73,8 @@
   --stage: var(--well);
   --stage-glow: var(--accent-soft);
   --stage-rim: var(--rim);
+  --stage-text: oklch(0.945 calc(0.008 * var(--k)) var(--h)); --stage-muted: oklch(0.79 calc(0.010 * var(--k)) var(--h)); /* what is written on it */
+  --stage-accent: oklch(0.87 calc(0.088 * var(--k)) var(--h)); --stage-lamp: oklch(0.87 calc(0.088 * var(--k)) var(--h) / 0.45);
   --knob: var(--glass-hi); /* the segmented control's moving thumb */
   --ring: 0 0 0 0 transparent; /* a hairline around a surface that has no top rim to show it (light only) */
   --shadow-knob: 0 0 0 0 transparent;
@@ -123,6 +125,10 @@
     --vein: rgb(179 237 211 / 0.16);
     --logo-stem: #8edcbb;
     --hi-edge: rgb(255 255 255 / 0.16);
+    --stage-text: #e7e5df;
+    --stage-muted: #b2b5b5;
+    --stage-accent: #8edcbb;
+    --stage-lamp: rgb(156 231 198 / 0.45);
   }
 }
 /* Light scheme. A forced choice (data-scheme) wins; with System (or nothing) the browser's own preference decides.
@@ -577,8 +583,37 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .leaf-sticky { margin-top: 34px; }
 @media (min-height: 700px) {
   .leaf-sticky { position: sticky; top: 16px; z-index: 5; }
+  .pill-zone section * { scroll-margin-top: 216px; } /* the keyboard never goes to a choice under the stage */
 }
-.leaf-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 585 / 168; }
+.leaf-stage canvas { display: block; width: 100%; height: 168px; }
+.leaf-view { /* a small switch on the stage, which is dark in both schemes: so are the colours of the switch */
+  --text: var(--stage-text); --muted: var(--stage-muted); --accent: var(--stage-accent); --glow: var(--stage-lamp); --rim: var(--stage-rim);
+  --well: rgb(0 0 0 / 0.32); --well-in: inset 0 1px 2px rgb(0 0 0 / 0.35), 0 1px 0 var(--stage-rim); --knob: rgb(255 255 255 / 0.09); --shadow-knob: 0 0 0 0 transparent;
+  position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); width: 168px; padding: 2px; border-radius: 10px;
+}
+.leaf-view .seg-knob { top: 2px; bottom: 2px; left: 2px; width: calc((100% - 4px) / 2); border-radius: 8px; }
+.leaf-view > button { min-height: 26px; padding: 3px 10px 3px 18px; border-radius: 8px; font-size: 12.5px; line-height: 16px; }
+
+/* Appearance: the voices and the shapes of the pill. Each choice is a radio with a picture of what it does; the picture plays while it is pointed at. */
+.looks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, max(150px, (100% - 20px) / 3)), 1fr)); gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; } /* three in a row at most */
+.look { position: relative; display: flex; }
+.look > input { position: absolute; inset: 0; z-index: 1; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.look-face {
+  position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 14px;
+  background: var(--well); box-shadow: var(--well-in); color: var(--muted); transition: background-color var(--t-med) var(--ease), color var(--t-fast) var(--ease);
+}
+.look-face::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; transition: box-shadow var(--t-med) var(--ease); }
+.look-art { display: flex; justify-content: center; background: radial-gradient(150px 70px at 50% 58%, var(--stage-glow), transparent 75%), linear-gradient(var(--stage), var(--stage)), var(--canvas); }
+.look-art canvas { display: block; width: 208px; max-width: 100%; height: 80px; }
+.look .gear-name { position: relative; margin: 10px 14px 0; line-height: 18px; transition: translate var(--t-med) var(--ease); }
+.look .gear-name::before { content: ''; position: absolute; left: -10px; top: 2px; width: 2px; height: 14px; border-radius: 2px; background: var(--accent); box-shadow: 0 0 7px var(--glow); opacity: 0; }
+.look .gear-hint { margin: 2px 14px 12px; line-height: 16px; }
+.look:hover .look-face { background: var(--hover); color: var(--text); }
+.look > input:checked + .look-face { background: var(--accent-soft); color: var(--text); }
+.look > input:checked + .look-face::after { box-shadow: inset 0 0 0 1px var(--sel-line); }
+.look > input:checked + .look-face .gear-name { translate: 8px 0; }
+.look > input:checked + .look-face .gear-name::before { opacity: 1; }
+.look > input:focus-visible + .look-face { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Appearance: theme colour swatches. Each is a small leaf; the chosen one has a glowing stem under it. */
 .swatches { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
@@ -664,7 +699,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .home-update:not([hidden]) + .hero { margin-top: 12px; }
 #update_note { overflow-wrap: anywhere; } /* it names a file by its whole path */
 .hero-stage { position: relative; z-index: 1; flex: none; max-width: 100%; line-height: 0; padding: var(--hero-pad); margin: var(--hero-bleed); border-radius: 14px; background: var(--hero-stage); box-shadow: inset 0 1px 0 var(--hero-rim); }
-.hero-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 239 / 71; }
+.hero-stage canvas { display: block; width: 239px; max-width: 100%; height: 71px; }
 .hero-text { position: relative; flex: 1 1 180px; min-width: 0; } /* buttons that do not fit beside it take their own line */
 .hero-title { font-size: 19px; line-height: 26px; font-weight: 500; letter-spacing: -0.01em; }
 .hero-sub { margin-top: 3px; font-size: 14px; line-height: 20px; color: var(--muted); }
@@ -892,7 +927,9 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .dialog-list li::before { top: 9px; }
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 
-/* Save bar and toasts float; they never move the page */
+/* Save bar and toasts float; they never move the page, and the keyboard never goes to a control under the bar */
+.main * { scroll-margin-bottom: 96px; }
+html:has(.main textarea:focus) { scroll-padding-bottom: 96px; } /* in a text box the browser shows the line that is written, not the box */
 .savebar {
   position: fixed; bottom: 20px; left: calc(var(--rail-w) + (100vw - var(--rail-w)) / 2); z-index: 70;
   width: min(var(--col) - 80px, calc(100vw - var(--rail-w) - 48px)); transform: translateX(-50%);
@@ -1307,6 +1344,15 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+@media (forced-colors: active) { /* Windows High Contrast paints over the backgrounds and drops the shadows: lines mark what is chosen, the switches, and where the keyboard is */
+  .nav-pill, .seg-knob, .look > input:checked + .look-face::after, .model-chip.active,
+  [aria-checked="true"]:not(:focus-visible), .sub-pill-btn[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .swatch.selected::after, .switch input:checked + .switch-track .switch-thumb { background: Highlight; }
+  .switch-track::before { border: 1px solid; opacity: 1; }
+  .switch-thumb { background: CanvasText; }
+  :focus-visible, input:focus-visible + :is(.switch-track, .sub-scrub-track) { outline: 2px solid CanvasText !important; outline-offset: 2px; }
+  .segmented > button:focus-visible { outline-offset: -6px; }
+}
 </style>
 </head>
 <body>
@@ -1351,7 +1397,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
 
   <main class="main" id="main_content">
     <div class="main-inner">
-      <form id="setupForm" method="post" action="/save" novalidate>
+      <form id="setupForm" method="post" action="/save" autocomplete="off" novalidate><!-- off: else Firefox keeps an unsaved choice over the reload that Discard does -->
 
         <!-- ============================================================== home -->
         <section class="view active" id="view-overview" aria-labelledby="h_overview">
@@ -2328,7 +2374,14 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
           <div class="pill-zone">
             <div class="leaf-sticky">
               <h2 class="visually-hidden" id="h_appearance_preview">Preview</h2>
-              <div class="leaf-stage"><canvas id="leaf_preview" width="585" height="168" role="img" aria-label="Preview of the dictation pill"></canvas></div>
+              <div class="leaf-stage">
+                <canvas id="leaf_preview" width="696" height="168" role="img" aria-label="Preview of the dictation pill"></canvas>
+                <div class="segmented leaf-view" id="leaf_view" role="group" aria-label="What the preview shows" style="--n:2">
+                  <span class="seg-knob" aria-hidden="true"></span>
+                  <button type="button" data-view-name="dictate" aria-pressed="true">Dictate</button>
+                  <button type="button" data-view-name="live" aria-pressed="false">Live</button>
+                </div>
+              </div>
             </div>
 
             <section class="sect" aria-labelledby="h_appearance_colour">
@@ -2361,21 +2414,62 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
               <div class="sect-label"><h2 id="h_appearance_style">Dictation pill</h2><span class="sect-note">Applies when you save</span></div>
               <ul class="group">
                 <li class="row block">
-                  <div class="row-text"><h3>Waveform</h3><p>How your voice shows in the pill.</p></div>
-                  <div class="gearbox">
-                    <input type="hidden" name="HUD_WAVEFORM" id="HUD_WAVEFORM" value="__HUD_WAVEFORM__">
-                    <div class="segmented hud-seg" role="group" aria-label="Waveform" data-hud-key="HUD_WAVEFORM" style="--n:2; --i:__HUD_WAVEFORM_I__">
-                      <span class="seg-knob" aria-hidden="true"></span>
-                      <button type="button" class="gear__HUD_WAVEFORM_0_SEL__" data-value="reach" aria-pressed="__HUD_WAVEFORM_0_ARIA__">
-                        <span class="gear-name">Reach</span>
-                        <span class="gear-hint">rows reach left with your voice</span>
-                      </button>
-                      <button type="button" class="gear__HUD_WAVEFORM_1_SEL__" data-value="stream" aria-pressed="__HUD_WAVEFORM_1_ARIA__">
-                        <span class="gear-name">Stream</span>
-                        <span class="gear-hint">your voice flows to the left over time</span>
-                      </button>
-                    </div>
-                  </div>
+                  <div class="row-text"><h3 id="t_HUD_WAVEFORM">Voice</h3><p>How your voice moves in the pill.</p></div>
+                  <fieldset class="looks" data-hud-key="HUD_WAVEFORM" aria-labelledby="t_HUD_WAVEFORM">
+                    <label class="look"><input type="radio" name="HUD_WAVEFORM" value="water"__HUD_WAVEFORM_0_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Water</span> <span class="gear-hint">drops that jump with every syllable</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_WAVEFORM" value="fire"__HUD_WAVEFORM_1_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Fire</span> <span class="gear-hint">a flame that grows with your voice</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_WAVEFORM" value="silk"__HUD_WAVEFORM_2_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Silk</span> <span class="gear-hint">three fine threads, calm and clean</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_WAVEFORM" value="ripple"__HUD_WAVEFORM_3_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Ripple</span> <span class="gear-hint">rings across a field of dots</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_WAVEFORM" value="reach"__HUD_WAVEFORM_4_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Reach</span> <span class="gear-hint">rows that reach left</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_WAVEFORM" value="stream"__HUD_WAVEFORM_5_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Stream</span> <span class="gear-hint">your voice flows left over time</span>
+                    </span></label>
+                  </fieldset>
+                </li>
+                <li class="row block">
+                  <div class="row-text"><h3 id="t_HUD_SHAPE">Shape</h3><p>The form of the pill.</p></div>
+                  <fieldset class="looks" data-hud-key="HUD_SHAPE" aria-labelledby="t_HUD_SHAPE">
+                    <label class="look"><input type="radio" name="HUD_SHAPE" value="leaf"__HUD_SHAPE_0_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Leaf</span> <span class="gear-hint">soft tip</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_SHAPE" value="capsule"__HUD_SHAPE_1_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Capsule</span> <span class="gear-hint">round ends</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_SHAPE" value="drop"__HUD_SHAPE_2_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Drop</span> <span class="gear-hint">a glass globe for the voice</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_SHAPE" value="sprout"__HUD_SHAPE_3_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Sprout</span> <span class="gear-hint">two leaves on one stem</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_SHAPE" value="split"__HUD_SHAPE_4_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Split</span> <span class="gear-hint">voice and text apart</span>
+                    </span></label>
+                    <label class="look"><input type="radio" name="HUD_SHAPE" value="slate"__HUD_SHAPE_5_CHECKED__><span class="look-face">
+                      <span class="look-art"><canvas width="208" height="80" aria-hidden="true"></canvas></span>
+                      <span class="gear-name">Slate</span> <span class="gear-hint">slanted ends</span>
+                    </span></label>
+                  </fieldset>
                 </li>
                 <li class="row block">
                   <div class="row-text"><h3>Texture</h3><p>The surface of the pill.</p></div>
@@ -2407,23 +2501,6 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                       <button type="button" class="gear__HUD_EDGE_1_SEL__" data-value="soft" aria-pressed="__HUD_EDGE_1_ARIA__">
                         <span class="gear-name">Soft</span>
                         <span class="gear-hint">almost no edge</span>
-                      </button>
-                    </div>
-                  </div>
-                </li>
-                <li class="row block">
-                  <div class="row-text"><h3>Shape</h3><p>The form of the pill.</p></div>
-                  <div class="gearbox">
-                    <input type="hidden" name="HUD_SHAPE" id="HUD_SHAPE" value="__HUD_SHAPE__">
-                    <div class="segmented hud-seg" role="group" aria-label="Shape" data-hud-key="HUD_SHAPE" style="--n:2; --i:__HUD_SHAPE_I__">
-                      <span class="seg-knob" aria-hidden="true"></span>
-                      <button type="button" class="gear__HUD_SHAPE_0_SEL__" data-value="leaf" aria-pressed="__HUD_SHAPE_0_ARIA__">
-                        <span class="gear-name">Leaf</span>
-                        <span class="gear-hint">soft tip</span>
-                      </button>
-                      <button type="button" class="gear__HUD_SHAPE_1_SEL__" data-value="capsule" aria-pressed="__HUD_SHAPE_1_ARIA__">
-                        <span class="gear-name">Capsule</span>
-                        <span class="gear-hint">round ends</span>
                       </button>
                     </div>
                   </div>
@@ -3885,7 +3962,8 @@ function formState() {
     var field = form.elements[i];
     if (!field.name || field.name === '_odicto_token' || field.disabled || field.type === 'button' || field.type === 'submit' || field.type === 'file') continue;
     if (field.getAttribute('data-nodirty')) continue;
-    state[field.name] = (field.type === 'checkbox' || field.type === 'radio') ? (field.checked ? '1' : '0') : field.value;
+    if (field.type === 'radio' && !field.checked) continue; // the chosen one speaks for its group
+    state[field.name] = field.type === 'checkbox' ? (field.checked ? '1' : '0') : field.value;
   }
   return state;
 }
@@ -4656,9 +4734,8 @@ function setHeroLeaf(state) {
   HERO_LEAF = state;
   el('hero').setAttribute('data-leaf', state);
   if (!LEAF.hero) return;
-  LEAF.hero.inst.state = state;
-  LEAF.hero.inst.stateAt = performance.now() / 1000;
-  leafPreviewSync();
+  if (LEAF.still) LEAF.hero.leaf = null; else if (LEAF.hero.leaf) LEAF.hero.leaf.to(state);   // with motion off: a new picture
+  leafRun();   // only this leaf: a dictation must not wake the others
 }
 function renderStatus(s) {
   var tone = 'stopped', title = 'Odicto is installed', sub = 'Start it to get ready for your first dictation.', chip = 'Stopped';
@@ -4934,7 +5011,7 @@ function renderDictationFlow() {
 const THEME_PRESETS = {forest:[165, 1], ocean:[232, 1], plum:[318, 0.95], ember:[32, 1], graphite:[230, 0.12]};
 const THEME_HEX_K = {DIVISOR:0.13, MIN:0.08, MAX:1, NEUTRAL:0.02};
 const THEME_FOREST = {jade:[142,220,187], surface_top:[27,64,46], surface_bottom:[9,31,22], cool:[3,18,24], vein:[205,245,222],
-  sheen:[225,255,238], rim:[215,250,230], card_top:[24,58,42], card_bottom:[10,32,23], glint:[240,255,248],
+  sheen:[225,255,238], rim:[215,250,230], glint:[240,255,248],
   stem_hi:[244,255,250], bead:[238,255,248]};
 function themeToLinear(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
 function themeFromLinear(c) { return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
@@ -4997,383 +5074,959 @@ function themePalette(theme) { // every themed leaf colour; Forest is the consta
 }
 
 // ----------------------------------------------------- appearance preview
-// A port of the approved leaf pill (voice, veins, surface, stem, label, seed) so a choice shows at once.
-// The constants below must stay equal to the Qt painter's (a parity test compares them).
-const LEAF_K = {H:36, STEM_H:32, STEM_W:2, VOICE_W:84, STEM_GAP:8, TIP:58, TEXT_GAP:12, RIGHT_INSET:18, ROWS:5, PIX:2, PITCH:3, ROW_PITCH:4, HIST:24};
-const LEAF_C = {jade:[142,220,187], warn:[242,194,122], danger:[242,163,155], ink:[231,229,223]};
-const LEAF_VIEW = {W:390, H:112, ZOOM:1.5, BOTTOM:70};
-const LEAF_HERO = {W:208, H:62, ZOOM:1.15, BOTTOM:46}; // the Home hero: one open leaf at 1x, in Odicto's state
+// The pill as the HUD draws it, so a choice shows at once. HUD is the numbers: a port of app/hud_shapes.py,
+// app/hud_voices.py and the clocks of app/hud_leaf.py, with their names. It touches no canvas, so
+// tests/test_leaf_preview_parity.py can run it in Node and compare it with the Python. What follows it draws the numbers.
+const HUD = (function () {
+  const { PI, abs, ceil, cos, exp, floor, hypot, max, min, sin, sqrt, tanh } = Math;
+  const K = {LEAF_H:36, STEM_H:32, STEM_W:2, VOICE_W:84, STEM_GAP:8, TIP_LEN:58, TIP_ROUND:4, TEXT_GAP:12, RIGHT_INSET:18,
+    ROWS:5, PIX:2, PITCH:3, ROW_PITCH:4, HIST:24, DROOP:0.06, RISE_PX:12, ENTER_S:0.62, LEAVE_S:0.5, DOTS_W:17,
+    CAPTION_W:384, CAPTION_LINE:20, CAPTION_BASE:5.398, PLAIN_GRAIN:0.4, INK:[231, 229, 223]};
+  const { LEAF_H, VOICE_W, ROWS, PIX, PITCH, DROOP } = K;
+  const COLS = floor((VOICE_W - K.STEM_GAP - 6) / PITCH);
+
+  // ---- maths
+  const clamp = (v, lo = 0, hi = 1) => max(lo, min(hi, v));
+  const mix = (a, b, t) => a + (b - a) * t;
+  const seg = (t, start, span) => clamp((t - start) / span);
+  const smooth = (x) => { x = clamp(x); return x * x * (3 - 2 * x); };
+  const toward = (v, goal, step) => v < goal ? min(goal, v + step) : max(goal, v - step);
+  const near = (v, goal, dt, tau) => v + (goal - v) * (1 - exp(-dt / tau));
+  const follow = (v, goal, dt, attack, release) => near(v, goal, dt, goal > v ? attack : release);
+  const snap = (v, dpr) => floor(v * dpr + 0.5) / dpr;
+  const list = (n, f) => Array.from({ length: n }, (_, i) => f(i));
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  function lcg(seed) { return () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
+  function at(line, x) { // a line with a value at 0, 1, 2 .. and straight between them
+    x = clamp(x, 0, line.length - 1);
+    const i = min(floor(x), line.length - 2);
+    return mix(line[i], line[i + 1], x - i);
+  }
+  function bezier(x1, y1, x2, y2) { // a CSS cubic-bezier easing
+    const curve = (u, a, b) => 3 * (1 - u) * (1 - u) * u * a + 3 * (1 - u) * u * u * b + u * u * u;
+    return (t) => {
+      if (t <= 0 || t >= 1) return clamp(t);
+      let lo = 0, hi = 1, u = t;
+      for (let i = 0; i < 24; i++) { u = (lo + hi) / 2; if (curve(u, x1, x2) < t) lo = u; else hi = u; }
+      return curve(u, y1, y2);
+    };
+  }
+  const ease = bezier(0.2, 0, 0, 1), accelerate = bezier(0.3, 0, 1, 1);
+  const kept = new Map();
+  function once(name, make) { // what follows from the shape alone is worked out once
+    if (!kept.has(name)) { if (kept.size > 100) kept.clear(); kept.set(name, make()); }
+    return kept.get(name);
+  }
+
+  // ---- how far it has opened, and the voice that drives it
+  const OPEN = {rise:1, grow:1, openH:1, openL:1, openR:1, tip:1, content:1, fade:1};
+  function entering(t) {
+    if (t >= K.ENTER_S) return OPEN;
+    const part = (start, span) => ease(seg(max(0, t) / K.ENTER_S, start, span));
+    return {rise:part(0, 0.22), grow:part(0.14, 0.2), openH:part(0.26, 0.26), openL:part(0.32, 0.4), openR:part(0.3, 0.34),
+      tip:part(0.5, 0.32), content:part(0.42, 0.3), fade:1};
+  }
+  function leaving(t, base) {
+    const out = (start, span) => 1 - accelerate(seg(t, start, span));
+    const o = {rise:out(0.26, 0.14), grow:out(0.22, 0.1), openH:out(0.14, 0.14), openL:out(0.06, 0.18), openR:out(0.06, 0.18),
+      tip:out(0.02, 0.12), content:out(0, 0.1), fade:t >= K.LEAVE_S ? 0 : 1 - seg(t, 0.3, 0.1)};
+    Object.keys(o).forEach((k) => { o[k] = min(o[k], base[k]); });
+    return o;
+  }
+  class Voice { // row 0 is the top row; hist[row][0] is the newest column
+    constructor() { this.rows = list(ROWS, () => 0); this.hist = list(ROWS, () => list(K.HIST, () => 0)); this.level = this.histT = 0; }
+    advance(dt, bands) {
+      this.rows = this.rows.map((v, i) => follow(v, bands[i], dt, 0.025, 0.14));
+      this.level = follow(this.level, sum(bands) / ROWS, dt, 0.03, 0.2);
+      this.histT += dt;
+      const steps = floor(this.histT / 0.045);
+      this.histT -= steps * 0.045;
+      for (let n = 0; n < min(steps, K.HIST); n++) this.hist.forEach((h, i) => { h.unshift(this.rows[i]); h.pop(); });
+    }
+  }
+
+  // ---- the six shapes: closed polygons, the first one has the voice
+  function arc(x, y, rx, ry, start, end) { // part of an ellipse; angles are quarter turns: 0 is right, 1 is down
+    const n = floor(abs(end - start) * 20);
+    return list(n + 1, (i) => { const a = mix(start, end, i / n) * PI / 2; return [x + rx * cos(a), y + ry * sin(a)]; });
+  }
+  function curve(...points) { // a Bezier curve with these control points
+    return list(25, (i) => {
+      let p = points;
+      while (p.length > 1) p = p.slice(1).map((q, k) => [mix(p[k][0], q[0], i / 24), mix(p[k][1], q[1], i / 24)]);
+      return p[0];
+    });
+  }
+  function roundBox(x0, y0, x1, y1, r) {
+    r = min(r, (x1 - x0) / 2, (y1 - y0) / 2);
+    return [...arc(x1 - r, y0 + r, r, r, -1, 0), ...arc(x1 - r, y1 - r, r, r, 0, 1), ...arc(x0 + r, y1 - r, r, r, 1, 2), ...arc(x0 + r, y0 + r, r, r, 2, 3)];
+  }
+  function roundCorners(corners, r) { // the corners start to turn r px before they are reached
+    return corners.flatMap((c, i) => {
+      const ways = [corners.at(i - 1), corners[(i + 1) % corners.length]].map((o) => [o[0] - c[0], o[1] - c[1]]);
+      const turn = min(r, 0.49 * min(...ways.map((w) => hypot(...w))));
+      const [start, end] = ways.map((w) => { const k = turn / max(hypot(...w), 1e-9); return [c[0] + w[0] * k, c[1] + w[1] * k]; });
+      return curve(start, c, end);
+    });
+  }
+  function opened(geo) { // multiply the numbers of an open shape by these
+    return {along:(geo.stemX - geo.left) / VOICE_W, down:geo.h / SHAPES[geo.shape].whole(geo.openH), middle:geo.top + geo.h / 2, right:geo.left + geo.w - geo.stemX};
+  }
+  function closed(geo, d, top, bottom, text) { // from its two walls left of the stem and its text side, top to bottom
+    const o = opened(geo), wall = (ys) => ys.map((y, i) => [geo.stemX - d[i] * o.along, o.middle + y * o.down]);
+    return [...wall(top).reverse(), ...text, ...wall(bottom)];
+  }
+  function leaf(geo) {
+    const { left:x, top:y, w, h, tip } = geo, r = min(h, w) / 2, ee = r + max(0, min(K.TIP_LEN, w * 0.4) - r) * tip;
+    const ty = y + h * (0.5 + geo.droop * tip), k = 0.5523, rr = K.TIP_ROUND * tip;
+    const between = (a, b) => [mix(a[0], b[0], tip), mix(a[1], b[1], tip)];
+    const low = [x + rr, ty + rr * 0.45], high = [x + rr, ty - rr * 0.45];
+    return [[...arc(x + w - r, y + r, r, r, -1, 0), ...arc(x + w - r, y + h - r, r, r, 0, 1),
+      ...curve([x + ee, y + h], between([x + ee - ee * k, y + h], [x + ee * 0.62, y + h]), between([x, ty + (y + h - ty) * k], [x + ee * 0.3, ty + (y + h - ty) * 0.5]), low),
+      ...curve(low, [x - rr, ty], high),
+      ...curve(high, between([x, ty - (ty - y) * k], [x + ee * 0.3, ty - (ty - y) * 0.5]), between([x + ee - ee * k, y], [x + ee * 0.62, y]), [x + ee, y])]];
+  }
+  function capsule(geo) { return [roundBox(geo.left, geo.top, geo.left + geo.w, geo.top + geo.h, geo.h / 2)]; }
+  function drop(geo) { // a globe for the voice that flows into a slim bar for the text
+    const bar = geo.openH / 2, middle = 46, long = 30 + 0.15 * max(0, geo.openH - LEAF_H), high = dropHeight(geo.openH) / 2;
+    const d = [...list(ceil(middle / 0.75), (i) => i * 0.75), ...list(31, (i) => middle + long * sin(i / 30 * PI / 2))];
+    const half = d.map((v) => {
+      const globe = high * sqrt(max(0, 1 - ((v - middle) / long) ** 2)), by = max(0, 1 - abs(globe - bar) / (high - bar));
+      return v < middle ? max(globe, bar) + (high - bar) / 4 * by * by : globe; // no corner where the globe meets the bar
+    });
+    const o = opened(geo), ry = bar * o.down, rx = min(ry, o.right);
+    return [closed(geo, d, half.map((v) => -v), half, arc(geo.stemX + o.right - rx, o.middle, rx, ry, -1, 1))];
+  }
+  function dropHeight(height) { return 54 + 0.8 * max(0, height - LEAF_H); }
+  const WAIST = 0.72;
+  function sprout(geo) { // two leaves on one stem
+    const blade = (length, belly, tip, droop) => {
+      const d = [...list(20, (i) => belly * i / 19), ...list(41, (i) => length - tip * (1 - i / 40) ** 2)].sort((a, b) => a - b);
+      const half = d.map((v) => geo.openH / 2 * (WAIST + (1 - WAIST) * sin(PI / 2 * min(1, v / belly))) * sin(PI / 2 * clamp((length - v) / tip) ** 0.92) ** 0.8);
+      const middle = d.map((v) => droop * geo.openH * geo.tip * smooth((v - length + tip) / tip));
+      return [d, middle.map((m, i) => m - half[i]), middle.map((m, i) => m + half[i])];
+    };
+    const o = opened(geo), [d, top, bottom] = blade(o.right, min(26, 0.4 * o.right), min(46, 0.6 * o.right), -0.05);
+    const along = (ys) => ys.map((y, i) => [geo.stemX + d[i], o.middle + y * o.down]);
+    return [closed(geo, ...blade(VOICE_W, 26, 62, geo.droop), [...along(top), ...along(bottom).reverse().slice(1)])];
+  }
+  function split(geo) { // one body for the voice and one for the text; the stem stands at the head of the text
+    const o = opened(geo), tall = geo.h / 2, bar = geo.openH / 2 * o.down;
+    return [roundBox(geo.left, o.middle - tall, geo.stemX - 17 * o.along, o.middle + tall, 22),
+      roundBox(geo.stemX - 12 * o.along, o.middle - bar, geo.stemX + o.right, o.middle + bar, 18)];
+  }
+  function slate(geo) { // slanted ends
+    const o = opened(geo), slant = 13 * geo.openH / LEAF_H, x0 = geo.left, x1 = geo.left + geo.w, y1 = geo.top + geo.h;
+    return [roundCorners([[x0 + slant * o.along, geo.top], [x1, geo.top], [x1 - min(slant, o.right / 2), y1], [x0, y1]], 6)];
+  }
+  const shape = (outline, more) => ({outline, whole:(height) => height, inset:0, waist:1, droops:false, level:false, ...more});
+  const SHAPES = {leaf:shape(leaf, {droops:true}), capsule:shape(capsule), drop:shape(drop, {whole:dropHeight}),
+    sprout:shape(sprout, {inset:26, waist:WAIST, droops:true}), split:shape(split, {whole:(height) => max(44, height)}), slate:shape(slate, {inset:11, level:true})};
+  function outline(geo) { return geo.w > 0 && geo.h > 0 ? SHAPES[geo.shape].outline(geo) : []; }
+  function geometry(f, name, dpr) { // the outline's box at this instant
+    const o = f.opening, spec = SHAPES[name], right = K.TEXT_GAP + f.labelW + K.RIGHT_INSET + spec.inset;
+    const stemX = snap(f.cx - (right - VOICE_W) / 2, dpr), cy = f.bottom + (1 - o.rise) * K.RISE_PX - f.height / 2;
+    const h = 5 + (spec.whole(f.height) - 5) * o.openH, left = stemX - 2.5 - (VOICE_W - 2.5) * o.openL;
+    return {left, top:cy - h / 2, w:stemX + 2.5 + (right - 2.5) * o.openR - left, h, stemX, cy, tip:spec.droops ? o.tip : 0, droop:DROOP, openH:f.height, shape:name};
+  }
+
+  // ---- the room for a voice: the walls left of the stem, from the stem and from the centre line
+  function span(u, v, line) { // the smallest and the largest v of a closed polygon where u = line
+    let lo = Infinity, hi = -Infinity;
+    for (let i = 0; i < u.length; i++) {
+      const j = (i + 1) % u.length;
+      if ((u[i] <= line) === (u[j] <= line)) continue;
+      const hit = v[i] + (line - u[i]) / (u[j] - u[i]) * (v[j] - v[i]);
+      lo = min(lo, hit); hi = max(hi, hit);
+    }
+    return [lo, hi];
+  }
+  const slopes = (a) => a.map((v, i) => i === 0 ? a[1] - v : i === a.length - 1 ? v - a[i - 1] : (a[i + 1] - a[i - 1]) / 2);
+  function vessel(name, height) {
+    height = Math.round(height * 100) / 100;
+    return once(name + ' ' + height, () => {
+      const spec = SHAPES[name], whole = spec.whole(height), droops = spec.droops ? 1 : 0;
+      const body = spec.outline({left:-VOICE_W, top:-whole / 2, w:3 * VOICE_W, h:whole, stemX:0, cy:0, tip:droops, droop:DROOP, openH:height, shape:name})[0];
+      const x = body.map((p) => p[0]), y = body.map((p) => p[1]), back = x.map((v) => -v), there = (s) => s[0] <= s[1];
+      let walls = list(VOICE_W + 1, (d) => span(x, y, -d)), sides = list(41, (i) => span(y, back, (i / 40 - 0.5) * whole));
+      const ends = (rows) => [rows.findIndex(there), rows.length - 1 - rows.slice().reverse().findIndex(there)];
+      const [c0, c1] = ends(walls), [r0, r1] = ends(sides);
+      walls = walls.map((s, d) => { // beyond its ends it has no room at all
+        const end = walls[clamp(d, c0, c1)], mid = (end[0] + end[1]) / 2;
+        return d === clamp(d, c0, c1) ? s : [mid, mid];
+      });
+      sides = sides.map((s, i) => sides[clamp(i, r0, r1)]);
+      const top = walls.map((s) => s[0]), bottom = walls.map((s) => s[1]), middle = walls.map((s) => droops * (s[0] + s[1]) / 2);
+      const free = ends(middle.map((m, d) => [2, min(m - top[d], bottom[d] - m)])); // 2 px of room on both sides
+      return {top, bottom, topSlope:slopes(top), bottomSlope:slopes(bottom), middle, near:sides.map((s) => s[0]), far:sides.map((s) => s[1]),
+        height:whole, first:free[0], last:free[1]};
+    });
+  }
+  function rowsAt(d, geo) { // [distance between two pixel rows, their middle line from the centre]
+    if (geo.shape === 'leaf' || geo.shape === 'capsule') {
+      const s = smooth((d - 24) / (VOICE_W - 26));
+      return [K.ROW_PITCH * geo.openH / LEAF_H * (1 - 0.62 * s), geo.droop * geo.h * geo.tip * s];
+    }
+    if (SHAPES[geo.shape].level) return [K.ROW_PITCH * geo.openH / LEAF_H, 0];
+    const v = vessel(geo.shape, geo.openH), top = at(v.top, d), bottom = at(v.bottom, d);
+    return [K.ROW_PITCH * (bottom - top) / LEAF_H, (top + bottom) / 2];
+  }
+  function edgeAt(side, d, geo) { // the fine line outside of the rows, above (-1) and below (1)
+    const [pitch, middle] = rowsAt(d, geo);
+    if (geo.shape !== 'leaf' && geo.shape !== 'capsule') return side * 3.1 * pitch + middle;
+    const s = smooth((d - 10) / (VOICE_W - 12));
+    return side * 12.5 * geo.openH / LEAF_H * (1 - 0.8 * s) + geo.droop * geo.h * geo.tip * s;
+  }
+
+  // ---- the voices. Each one draws with a brush: soft(columns, rows, cell, rgb, alpha) a coarse picture that is enlarged
+  // smoothly, dots(radius, [d, y, rgb, alpha]), squares([x, y, size, alpha]) in device pixels, thread(d, y, width, alpha, rgb).
+  const BEAD = PI * 1.4;
+  class Living { // who drives it, and how much of it is here
+    constructor(name) { this.shape = name; this.clear(); }
+    clear() { this.time = this.presence = this.work = this.fast = this.slow = 0; }
+    get onset() { return max(0, this.fast - this.slow); }
+    advance(dt, f) {
+      const here = f.stem === 'listen' || f.stem === 'work';
+      if (here && this.presence === 0) this.clear();
+      this.time += dt;
+      this.presence = toward(this.presence, here ? 1 : 0, dt / 0.3);
+      this.work = toward(this.work, f.stem === 'work' ? 1 : 0, dt / 0.25);
+      const loud = sum(f.voice.rows) / ROWS;
+      this.fast = near(this.fast, loud, dt, 0.02);
+      this.slow = near(this.slow, loud, dt, 0.12);
+      this.move(dt, f, vessel(this.shape, f.height));
+    }
+    paint(brush, f, geo, pal, col, dpr) { if (this.presence > 0) this.draw(brush, f, vessel(this.shape, f.height), pal, col, geo, dpr); }
+  }
+  function cells(height, cell) { // the middles of the columns and rows of a coarse picture of a vessel
+    const rows = ceil(height / cell);
+    return [list(floor(VOICE_W / cell), (i) => (i + 0.5) * cell), list(rows, (i) => (i - (rows - 1) / 2) * cell)];
+  }
+  const inside = (v, d, y, soft) => clamp((y - at(v.top, d)) / soft) * clamp((at(v.bottom, d) - y) / soft); // 0 at the walls
+
+  const WATER = {COUNT:280, DOT:0.62, REACH:3.615, REST:1.6, STIFF:0.0394, NEAR:0.1643, HOP:0.5, STEP:1 / 60, PARTS:2, GRAVITY:560, DRAG:0.45,
+    VISCOSITY:0.06, LIFT:9000, KICK:17000, SPRAY:9000, SWAY:26, ROCK:240, SPEED:260, WALL:2.4, UNEVEN:0.8, BEATS:[9.7, 8.3, 7.1, 5.9, 4.7],
+    CELL:1.5, BLUR:4, GAIN:5.43};
+  const PAIRS = 40000; // more than all pairs of 280 drops
+  const pair = {i:new Uint16Array(PAIRS), j:new Uint16Array(PAIRS), x:new Float64Array(PAIRS), y:new Float64Array(PAIRS), q:new Float64Array(PAIRS), r:new Float64Array(PAIRS)};
+  function pool(name, height) { // where each band beats, and how far out a syllable has its full force
+    return once('pool ' + name + ' ' + Math.round(height * 100), () => {
+      const v = vessel(name, height), deepest = max(...v.bottom);
+      let all = 0;
+      const filled = v.bottom.map((b, d) => { all += b > deepest - 9 ? max(0, b - v.top[d] - 6) : 0; return all; });
+      const where = (share) => { const i = max(1, filled.findIndex((n) => n >= share * all)); return i - 1 + clamp((share * all - filled[i - 1]) / (filled[i] - filled[i - 1])); };
+      return {zones:[0.9, 0.7, 0.5, 0.3, 0.1].map(where), begins:where(0.03)};
+    });
+  }
+  class Water extends Living { // drops that fall, press on each other and splash
+    clear() {
+      super.clear();
+      const n = WATER.COUNT, rnd = lcg(4), heart = max(27, pool(this.shape, LEAF_H).zones[2] - 7), out = (i) => sqrt((i + 0.5) / n);
+      const of = (f) => Float64Array.from({ length: n }, (_, i) => f(i));
+      this.d = of((i) => heart + 21 * out(i) * cos(i * 2.39996)); // one big drop beside the stem
+      this.y = of((i) => 14 * out(i) * sin(i * 2.39996));
+      this.oldD = this.d.slice(); this.oldY = this.y.slice();
+      this.vd = of(() => 0); this.vy = of(() => 0); this.skin = of(() => 0);
+      this.uneven = of(() => (rnd() * 2 - 1) * WATER.UNEVEN);
+      this.floor = max(...vessel(this.shape, LEAF_H).bottom);
+      this.debt = this.here = 0; this.start = null; this.full = 1;
+    }
+    move(dt, f, v) {
+      this.here = max(this.here, this.presence);
+      const down = max(...v.bottom) - this.floor; // the leaf grows upward; the water stays on its floor
+      if (down) {
+        [this.y, this.oldY, this.start ? this.start.y : []].forEach((a) => a.forEach((y, i) => { a[i] = y + down; }));
+        this.floor += down;
+      }
+      const called = f.stem !== 'listen' && f.stem !== 'work';
+      if (called && !this.start) { this.start = {d:this.d.slice(), y:this.y.slice()}; this.full = max(this.presence, 1e-9); }
+      if (this.start) {
+        this.flow(dt, v);
+        if (!called && this.presence >= this.full) this.start = null;
+        return;
+      }
+      if (f.opening.openL < 0.5 && this.time < K.ENTER_S) return; // held until there is a leaf to fall into
+      for (this.debt += dt; this.debt >= WATER.STEP;) { this.debt -= WATER.STEP; this.step(f, v, this.time - this.debt); }
+    }
+    flow(dt, v) { // into the stem, the near drops first
+      const gone = 1 - this.presence / this.full, dim = exp(-dt / 0.05);
+      for (let k = 0; k < WATER.COUNT; k++) {
+        const s = clamp(gone * 1.6 - 0.6 * this.start.d[k] / VOICE_W), d = this.start.d[k] * (1 - s * s), wall = WATER.WALL + this.uneven[k];
+        const high = at(v.top, d) + wall, low = at(v.bottom, d) - wall, middle = (high + low) / 2;
+        this.oldD[k] = this.d[k] = d;
+        this.oldY[k] = this.y[k] = clamp(this.start.y[k] * (1 - s * s), min(high, middle), max(low, middle));
+        this.vd[k] *= dim; this.vy[k] *= dim;
+      }
+      this.debt = 0;
+    }
+    step(f, v, t) {
+      const W = WATER, n = W.COUNT, dt = W.STEP / W.PARTS, { d, y, oldD, oldY, vd, vy, skin, uneven } = this, { zones, begins } = pool(this.shape, f.height);
+      const [fasterD, fasterY, wasD, wasY, near2, near3, dx, dy, above] = list(9, () => new Float64Array(n));
+      oldD.set(d); oldY.set(y);
+      // What moves it: weight, the bands under the pool, the syllable, the bead.
+      const drive = f.voice.rows.map((r, i) => r ** 1.3 * (0.12 + 0.88 * max(0, sin(2 * PI * W.BEATS[i] * t + i * 1.9)) ** 2));
+      const along = W.SWAY * sin(t * 1.9) * (1 - this.work) + W.ROCK * sin(f.now * BEAD) * this.work, drag = exp(-W.DRAG * dt), onset = this.onset;
+      for (let k = 0; k < n; k++) {
+        let lift = 0;
+        for (let i = 0; i < ROWS; i++) lift += drive[i] * exp(-(((d[k] - zones[i]) / 6.5) ** 2));
+        const deep = clamp(1 - (at(v.bottom, d[k]) - W.WALL - uneven[k] - y[k]) / 9), thrown = clamp(1 - (d[k] - begins) / 22) * onset;
+        fasterD[k] = dt * (W.SPRAY * thrown + along);
+        fasterY[k] = dt * (W.GRAVITY - W.LIFT * lift * deep - W.KICK * thrown);
+      }
+      let pairs = 0;
+      for (let part = 0; part < W.PARTS; part++) {
+        wasD.set(d); wasY.set(y);
+        for (let k = 0; k < n; k++) {
+          d[k] += clamp((vd[k] + fasterD[k]) * drag, -W.SPEED, W.SPEED) * dt;
+          y[k] += clamp((vy[k] + fasterY[k]) * drag, -W.SPEED, W.SPEED) * dt;
+        }
+        // How the drops press on each other. All at once: every pair sees where the others were.
+        for (const sums of [near2, near3, dx, dy]) sums.fill(0);
+        pairs = 0;
+        for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+          const x = d[i] - d[j], z = y[i] - y[j], r2 = x * x + z * z;
+          if (r2 >= W.REACH * W.REACH) continue;
+          const r = sqrt(r2) + 1e-6, q = 1 - r / W.REACH;
+          pair.i[pairs] = i; pair.j[pairs] = j; pair.x[pairs] = x; pair.y[pairs] = z; pair.r[pairs] = r; pair.q[pairs++] = q;
+          near2[i] += q * q; near2[j] += q * q; near3[i] += q * q * q; near3[j] += q * q * q;
+        }
+        for (let p = 0; p < pairs; p++) {
+          const i = pair.i[p], j = pair.j[p], q = pair.q[p];
+          const push = (W.STIFF * (near2[i] + near2[j] - 2 * W.REST) * q + W.NEAR * (near3[i] + near3[j]) * q * q) / pair.r[p];
+          dx[i] += push * pair.x[p]; dx[j] -= push * pair.x[p]; dy[i] += push * pair.y[p]; dy[j] -= push * pair.y[p];
+        }
+        for (let k = 0; k < n; k++) {
+          const less = W.HOP / max(W.HOP, hypot(dx[k], dy[k])), wall = W.WALL + uneven[k];
+          d[k] += dx[k] * less; y[k] += dy[k] * less;
+          for (const [side, line, slope] of [[-1, v.top, v.topSlope], [1, v.bottom, v.bottomSlope]]) { // a slope pushes at a right angle
+            const m = at(slope, d[k]), out = max(0, side * (y[k] - at(line, d[k])) + wall) * side / (1 + m * m);
+            d[k] += out * m; y[k] -= out;
+          }
+          const share = (y[k] / v.height + 0.5) * 40;
+          d[k] = min(max(d[k], 4.5 + uneven[k], at(v.near, share) + wall), at(v.far, share) - wall);
+          vd[k] = (d[k] - wasD[k]) / dt; vy[k] = (y[k] - wasY[k]) / dt;
+        }
+      }
+      // They take each other along, and the ones with nothing above them shine.
+      dx.set(vd); dy.set(vy);
+      for (let p = 0; p < pairs; p++) {
+        const i = pair.i[p], j = pair.j[p], thick = pair.q[p] * W.VISCOSITY * 0.5, x = thick * (dx[j] - dx[i]), z = thick * (dy[j] - dy[i]);
+        vd[i] += x; vd[j] -= x; vy[i] += z; vy[j] -= z;
+        const below = pair.y[p] / pair.r[p] * pair.q[p];
+        if (below > 0) above[i] += below; else above[j] -= below;
+      }
+      for (let k = 0; k < n; k++) skin[k] += (clamp(1 - above[k] / 0.55) - skin[k]) * 0.36;
+    }
+    density(d, y, wide, high) { // how much water is around every cell: each drop goes to the four next to it, then a blur
+      const m = WATER.BLUR, w = wide + 2 * m, h = high + 2 * m;
+      let dens = new Float64Array(w * h), next = new Float64Array(w * h);
+      for (let k = 0; k < d.length; k++) {
+        const x = d[k] / WATER.CELL - 0.5 + m, z = y[k] / WATER.CELL + (high - 1) / 2 + m, i = clamp(floor(x), 0, w - 2), j = clamp(floor(z), 0, h - 2), a = x - i, b = z - j;
+        dens[j * w + i] += (1 - a) * (1 - b) * WATER.GAIN; dens[j * w + i + 1] += a * (1 - b) * WATER.GAIN;
+        dens[j * w + w + i] += (1 - a) * b * WATER.GAIN; dens[j * w + w + i + 1] += a * b * WATER.GAIN;
+      }
+      for (let pass = 0; pass < 2 * m; pass++) {
+        const step = pass % 2 ? 1 : w; // along the columns, then along the rows
+        next.set(dens);
+        for (let c = 0; c < w * h; c++) {
+          const edge = step === 1 ? c % w === 0 || c % w === w - 1 : c < w || c >= w * h - w;
+          if (!edge) next[c] = 0.5 * dens[c] + 0.25 * (dens[c + step] + dens[c - step]);
+        }
+        [dens, next] = [next, dens];
+      }
+      return (i, j) => dens[(j + m) * w + i + m];
+    }
+    draw(brush, f, v, pal, col) {
+      const part = this.debt / WATER.STEP, d = this.oldD.map((o, k) => mix(o, this.d[k], part)), y = this.oldY.map((o, k) => mix(o, this.y[k], part));
+      const [ds, ys] = cells(v.height, WATER.CELL), dens = this.density(d, y, ds.length, ys.length), rgb = [], alpha = [];
+      ys.forEach((py, j) => ds.forEach((pd, i) => { // the water between the drops: a soft body with light on its surface
+        const here = dens(i, j), rise = j && j < ys.length - 1 ? dens(i, j + 1) - dens(i, j - 1) : 0;
+        const light = clamp(rise * 1.4) * exp(-(((here - 0.62) / 0.28) ** 2));
+        rgb.push(col.map((c, n) => mix(c, pal.glint[n], light * 0.5)));
+        alpha.push((0.2 * smooth((here - 0.45) / 0.5) + 0.34 * light) * inside(v, pd, py, 1) * min(1, pd / 4) * this.here);
+      }));
+      brush.soft(ds.length, ys.length, WATER.CELL, rgb, alpha);
+      brush.dots(WATER.DOT, list(WATER.COUNT, (k) => {
+        const quick = min(1, hypot(this.vd[k], this.vy[k]) / 140);
+        return [d[k], y[k], col.map((c, n) => mix(c, pal.glint[n], 0.6 * quick * quick)),
+          (0.42 + 0.33 * this.skin[k] + 0.4 * quick) * (1 - 0.3 * d[k] / VOICE_W) * min(1, d[k] / 4.5) * this.here];
+      }));
+    }
+  }
+
+  const FIRE = {CELL:1.5, HOT_S:0.06, SPARK:0.8};
+  const FLAME = [[0, 0.36, 0.13, 25], [0.3, 0.56, 0.19, 34], [0.6, 0.74, 0.17, 55], [0.85, 0.9, 0.12, 88], [1, 0.97, 0.045, 100]]; // heat, then OKLCH
+  function flameColours() { // 64 colours from cold to hot
+    return once('flame', () => list(64, (i) => {
+      const k = max(1, FLAME.findIndex((s) => s[0] >= i / 63)), [a, b] = [FLAME[k - 1], FLAME[k]], t = (i / 63 - a[0]) / (b[0] - a[0]);
+      return themeOklchToSrgb(mix(a[1], b[1], t), mix(a[2], b[2], t), mix(a[3], b[3], t));
+    }));
+  }
+  function noise(x, y) { // smooth value noise in 0..1 that repeats after 64
+    const grid = once('noise', () => list(4096, lcg(21))), xi = floor(x), yi = floor(y), fx = smooth(x - xi), fy = smooth(y - yi);
+    const p = (i, j) => grid[((yi + j) & 63) * 64 + ((xi + i) & 63)];
+    return mix(mix(p(0, 0), p(1, 0), fx), mix(p(0, 1), p(1, 1), fx), fy);
+  }
+  class Fire extends Living { // each band feeds its own height of a flame, and a syllable throws sparks
+    clear() { super.clear(); this.hot = list(ROWS, () => 0); this.sparks = []; this.embers = []; this.rnd = lcg(8); this.wait = 0; }
+    move(dt, f, v) {
+      const lit = this.time < 1 ? 0.75 * exp(-this.time / 0.22) : 0; // it flares when it is lit
+      this.hot = this.hot.map((h, i) => near(h, max(f.voice.rows[i] * (1 - this.work), lit), dt, FIRE.HOT_S));
+      this.sparks.forEach((s) => { // [d, y, speed out, speed down, age, life, phase]
+        s[4] += dt; s[0] += s[2] * dt; s[1] += (s[3] + 14 * sin(s[4] * 11 + s[6])) * dt; s[2] *= exp(-1.4 * dt); s[3] -= 30 * dt;
+      });
+      this.embers.forEach((e) => { e[2] += dt; }); // [d, y, age, life]
+      const room = (d, keep) => [at(v.top, d) + keep, at(v.bottom, d) - keep], { first, last } = v, rnd = this.rnd;
+      this.sparks = this.sparks.filter((s) => s[4] < s[5] && s[0] < last - 2 && room(s[0], 2)[0] < s[1] && s[1] < room(s[0], 2)[1]);
+      this.embers = this.embers.filter((e) => e[2] < e[3]);
+      this.wait = max(0, this.wait - dt);
+      if (this.wait > 0 || this.presence < 1) return;
+      if (this.work === 1) {
+        this.wait = 0.09;
+        const d = first + 34 + (last - first - 40) * rnd(), [high, low] = room(d, 4);
+        this.embers.push([d, high + (low - high) * rnd(), 0, 0.6 + 0.4 * rnd()]);
+      } else if (this.onset > 0.05 && this.work === 0) {
+        this.wait = 0.05;
+        const r = list(6, rnd);
+        this.sparks.push([first + 12 + r[0] * 16, (r[1] - 0.5) * 14, 70 + 90 * r[2], -4 - 8 * r[3], 0, 0.35 + 0.4 * r[4], r[5] * 6]);
+      }
+    }
+    heat(f, v) { // 0..1 for every cell, rows from the top, columns from the stem
+      const t = this.time, [ds, ys] = cells(v.height, FIRE.CELL), size = 1 + this.work * (0.5 + 0.18 * sin(f.now * BEAD));
+      return ys.flatMap((py) => ds.map((pd) => { // the flame is made for a leaf 36 px high and 80 px long, and stretched into its vessel
+        const d = (pd - v.first) * 80 / (v.last - v.first), u = clamp(d / 80), y = (py - at(v.middle, pd)) * LEAF_H / v.height;
+        let loud = 0, all = 0;
+        for (let i = 0; i < ROWS; i++) { const w = exp(-(((y - (i - 2) * 5) / 4.6) ** 2)); loud += w * this.hot[i]; all += w; }
+        const lick = y + 4.6 * u * sin(t * 4.3 - d * 0.1) + 1.6 * u * sin(t * 7.9 - d * 0.19);
+        const tongue = 0.6 * noise(lick * 0.17 + 5.5, d * 0.034 - t * 2.9) + 0.28 * noise(lick * 0.36, d * 0.08 - t * 5.4 + 3.3) + 0.12 * noise(lick * 0.8 + 9, d * 0.17 - t * 9);
+        const half = 15.5 * sin(PI / 2 * clamp((d + 1.5) / 20)) * (1 - u) ** 0.62 + 0.4;
+        const flame = (0.1 + 0.98 * loud / all) * (0.12 + 1.75 * tongue) * clamp(1 - (abs(lick) / half) ** 2.2) - 0.92 * u;
+        const flick = lick + (tongue - 0.5) * 5 * clamp(d / 12);
+        const pilot = (0.55 + 0.5 * tongue) * (1 - hypot(max(0, d - 3) / (17 * size), flick / (5 * size)));
+        const burn = max(flame, pilot) - (1 - this.presence) * (0.2 + 1.2 * u);
+        return (1 - exp(-1.7 * max(0, burn))) * smooth((d + 3) / 6) * inside(v, pd, py, 4);
+      }));
+    }
+    draw(brush, f, v) {
+      const colours = flameColours(), heat = this.heat(f, v), [ds, ys] = cells(v.height, FIRE.CELL), hue = (h) => colours[floor(63 * h)];
+      brush.soft(ds.length, ys.length, FIRE.CELL, heat.map((h) => colours[min(63, floor(h * 64))]), heat.map((h) => smooth(h / 0.34) * (0.55 + 0.45 * h)));
+      brush.dots(FIRE.SPARK, [
+        ...this.sparks.map(([d, y, , , age, life]) => { const k = age / life; return [d, y, hue(1 - 0.75 * k), (1 - k * k) * this.presence]; }),
+        ...this.embers.map(([d, y, age, life]) => { const k = age / life, way = 1 - k * k * k; return [d * way, y * way, hue(0.35 + 0.6 * k), min(1, 5 * k) * this.presence]; })]);
+    }
+  }
+
+  const SILK = {STRANDS:3, SAMPLES:48, SWING:15};
+  class Silk extends Living { // three fine threads, held at both ends
+    clear() { super.clear(); this.sway = list(ROWS, () => 0); this.phase = list(ROWS, () => 0); }
+    move(dt, f) {
+      this.sway = this.sway.map((s, i) => near(s, f.voice.rows[i], dt, 0.045));
+      this.phase = this.phase.map((p, i) => p + dt * (3.2 + 5.4 * this.sway[i]));
+    }
+    strands(f, v) { // [d of the samples, y of every strand at them]
+      const first = max(7, v.first + 4), last = v.last - 3, us = list(SILK.SAMPLES + 1, (i) => i / SILK.SAMPLES), a = this.sway.map((s) => s ** 0.8), ph = this.phase;
+      const ds = us.map((u) => first + (last - first) * u * smooth(this.presence)); // drawn out of the stem, and back
+      const low = a[4], mid = 0.6 * a[2] + 0.4 * a[3], high = 0.6 * a[0] + 0.4 * a[1], calm = 1 - min(1, 6 * f.voice.level);
+      return [ds, [-1, 0, 1].map((s) => us.map((u, n) => {
+        let wave = 0.62 * low * sin(5.2 * u - ph[4] + 0.55 * s) + 0.46 * mid * sin(9.6 * u - 1.5 * ph[2] + 1.15 * s + 1) + 0.24 * high * sin(17 * u - 2.2 * ph[0] + 1.9 * s + 2.1);
+        for (const start of [0, 0.5]) { // working: two waves on their way to the stem
+          const from = u - 1.15 + 1.3 * ((f.now * BEAD / (2 * PI) + start) % 1);
+          wave += 0.5 * this.work * exp(-((from / 0.13) ** 2)) * sin(from * 22 + 0.7 * s);
+        }
+        const held = max(0, sin(PI * min(1, u * 1.02) ** 0.72)) ** 1.25, breath = 0.5 * calm * sin(this.time * 1.6 + 4 * u);
+        const y = held * (wave * SILK.SWING * (1 - 0.28 * abs(s)) + breath) * v.height / LEAF_H, m = at(v.middle, ds[n]);
+        const room = min(m - at(v.top, ds[n]), at(v.bottom, ds[n]) - m) - 1; // the nearer the wall, the harder to go on
+        return m + room * tanh(y * this.presence / room);
+      }))];
+    }
+    draw(brush, f, v) {
+      const [d, ys] = this.strands(f, v), here = min(1, 4 * this.presence);
+      [0, 2, 1].forEach((i) => brush.thread(d, ys[i], i === 1 ? 1.25 : 0.9, (i === 1 ? 0.95 : 0.36) * here, K.INK)); // the main thread last
+    }
+  }
+
+  const RIPPLE = {PITCH:2, SPEED:105, LIFE:1.1, WIDTH:5.5, PING_S:2.4};
+  function dotField(name, height, pitch) { // every dot of the grid that has room to the walls, also to the left and to the right
+    return once('field ' + name + ' ' + Math.round(height * 100) + ' ' + pitch, () => {
+      const v = vessel(name, height), keep = 1.6, n = floor(v.height / 2 / pitch);
+      return list(floor(VOICE_W / pitch), (i) => 5.5 + pitch * i).filter((d) => d <= v.last).flatMap((d) => {
+        const high = max(...[-keep, 0, keep].map((s) => at(v.top, d + s))) + keep, low = min(...[-keep, 0, keep].map((s) => at(v.bottom, d + s))) - keep;
+        return list(2 * n + 1, (i) => [d, pitch * (i - n)]).filter(([, y]) => high <= y && y <= low);
+      });
+    });
+  }
+  class Ripple extends Living { // a still field of fine dots; every syllable sends a ring through it
+    clear() { super.clear(); this.rings = [[0, 0.6]]; this.since = 0; } // [age, strength]
+    move(dt) {
+      this.rings.forEach((r) => { r[0] += dt; });
+      this.rings = this.rings.filter((r) => r[0] < RIPPLE.LIFE);
+      this.since += dt;
+      const syllable = this.onset > 0.05 && this.since >= 0.13;
+      if (syllable || this.since >= RIPPLE.PING_S) { this.rings.push([0, syllable ? min(1, 0.35 + this.fast) : 0.22]); this.since = 0; }
+    }
+    lit(f, d, y) { // how much of a ring passes here at this moment, 0..1
+      const r = hypot(d, y * 1.25), bump = (from) => exp(-((from / RIPPLE.WIDTH) ** 2));
+      let lit = sum(this.rings.map(([age, strength]) => strength * bump(r - RIPPLE.SPEED * age) * (1 - age / RIPPLE.LIFE))) * (1 - this.work);
+      for (const start of [0, 0.5]) lit += this.work * 0.66 * bump(r - 100 * (1 - (f.now * BEAD / (2 * PI) + start) % 1)); // working: on their way to the stem
+      return min(1, lit);
+    }
+    draw(brush, f, v, pal, col, geo, dpr) {
+      const pitch = max(2, floor(RIPPLE.PITCH * dpr + 0.5)), half = 0.5 + 1e-6; // a rounding error must not send one row up and the next one down
+      brush.squares(col, dotField(this.shape, f.height, pitch / dpr).map(([d, y]) => {
+        const lit = this.lit(f, d, y), size = 1 + floor((pitch - 2) * min(1, 1.3 * lit) + 0.5); // one pixel stays free
+        return [floor((geo.stemX - d) * dpr - size / 2 + half), floor((geo.cy + y) * dpr - size / 2 + half), size,
+          (0.12 + 0.88 * min(1, 1.7 * lit)) * clamp(1.6 * this.presence - 0.6 * d / VOICE_W)];
+      }));
+    }
+  }
+
+  function voiceCells(geo, dpr) { // the pixel rows: [row, column, x, y] in device pixels, where the shape has room for them
+    const cell = max(1, floor(PIX * dpr + 1e-9)), v = vessel(geo.shape, geo.openH), out = [], dev = (x) => floor(x * dpr + 0.5);
+    for (let j = 0; j < COLS; j++) {
+      const x = dev(geo.stemX - K.STEM_GAP - (j + 1) * PITCH + (PITCH - PIX)), d = geo.stemX - x / dpr - PIX / 2, [spread, middle] = rowsAt(d, geo);
+      const pitch = max(cell + 1, dev(spread)), mid = floor((geo.cy + middle) * dpr - cell / 2 + 0.5);
+      const high = max(at(v.top, d - PIX / 2), at(v.top, d + PIX / 2)), low = min(at(v.bottom, d - PIX / 2), at(v.bottom, d + PIX / 2));
+      for (let i = 0; i < ROWS; i++) {
+        const y = mid + (i - 2) * pitch;
+        if (high <= y / dpr - geo.cy && (y + cell) / dpr - geo.cy <= low) out.push([i, j, x, y]);
+      }
+    }
+    const first = min(...out.map((c) => c[1])); // column 0 is the first one that the shape has room for
+    return out.map(([i, j, x, y]) => [i, j - first, x, y]);
+  }
+  class Rows { // Reach and Stream need no past: five rows of pixels from the frame alone
+    constructor(stream) { this.stream = stream; }
+    advance() {}
+    paint(brush, f, geo, pal, col, dpr) {
+      const u = f.sinceEnter / K.ENTER_S, sweep = u < 1.1 ? seg(u, 0.6, 0.42) * (COLS + 4) - 2 : null, size = max(1, floor(PIX * dpr + 1e-9));
+      brush.squares(col, voiceCells(geo, dpr).map(([i, j, x, y]) => {
+        const fall = 1 - 0.62 * (j / COLS);
+        let a = 0;
+        if (f.stem === 'work') a = max(0, 1 - abs(j - (1 - (f.now * 1.1 + i * 0.23 + j * 0.055) % 1) * COLS) / 1.4) * 0.6 * fall;
+        else a = clamp(this.stream ? f.voice.hist[i][j] * 1.6 : f.voice.rows[i] * COLS - j) * fall;
+        if (f.stem === 'listen' && a < 0.02 && j === 0) a = 0.26 + 0.1 * sin(f.now * 2.2 + i * 0.9); // the idle first pixel
+        if (sweep !== null) a = max(a, 0.6 * exp(-((sweep - j) ** 2) / 2) * fall); // sap fills the veins
+        return [x, y, size, clamp(a)];
+      }));
+    }
+  }
+  const VOICES = {water:Water, fire:Fire, silk:Silk, ripple:Ripple};
+  function field(wave, name) { return VOICES[wave] ? new VOICES[wave](name) : new Rows(wave === 'stream'); }
+
+  // ---- the F7 words and the size of the leaf (app/indicator.py)
+  class Spring { // critically damped, exact for any time step
+    constructor(value) { this.x = this.goal = value; this.v = 0; }
+    advance(dt) {
+      const w = 20.5, d = this.x - this.goal, c = this.v + w * d, e = exp(-w * dt);
+      this.x = this.goal + e * (d + c * dt); this.v = e * (this.v - w * c * dt);
+      if (abs(this.x - this.goal) < 0.05 && abs(this.v) < 2) { this.x = this.goal; this.v = 0; }
+    }
+  }
+  function wrapWords(words, width, room) { // one [first, end] per line, measured as it is drawn; a word wider than the room has a line of its own
+    const lines = [];
+    let start = 0, line = '';
+    words.forEach((word, i) => {
+      if (i > start && width(line + ' ' + word) > room) { lines.push([start, i]); start = i; line = ''; }
+      line = line ? line + ' ' + word : word;
+    });
+    if (words.length) lines.push([start, words.length]);
+    return lines;
+  }
+  class Words { // the F7 words arrive one by one: a line, then two, the newest at the bottom
+    constructor() { this.shown = this.scroll = this.count = this.heard = 0; this.rows = this.lines = []; } // [first, end] of all that was heard, and of the last three lines as far as they are written; the oldest one leaves
+    advance(dt, words, width) { // the words that were heard so far, and how wide a line of them is
+      if (words.length !== this.heard) { this.heard = words.length; this.rows = wrapWords(words, width, K.CAPTION_W); }
+      this.shown = min(this.heard, this.shown + max(9 * dt, (this.heard - this.shown) * (1 - exp(-dt / 0.18))));
+      const count = ceil(this.shown), lines = this.rows.filter(([first]) => first < count).map(([first, end]) => [first, min(end, count)]);
+      if (lines.length > 2 && lines.at(-1)[0] >= this.count) this.scroll = K.CAPTION_LINE; // a new line: everything slides up
+      this.scroll *= exp(-dt / 0.07);
+      if (this.scroll < 0.05) this.scroll = 0;
+      this.count = count; this.lines = lines.slice(-3);
+    }
+  }
+
+  return {K, COLS, SHAPES, OPEN, WATER, FIRE, SILK, RIPPLE, clamp, seg, mix, smooth, ease, snap, near, toward, list, lcg, entering, leaving, geometry, outline,
+    vessel, rowsAt, edgeAt, voiceCells, pool, dotField, flameColours, field, Voice, Spring, wrapWords, Words};
+})();
+
+
+// ---- where a leaf stands on the page: the most it is enlarged, the width in design px that must always fit, and the
+// line of its bottom edge in CSS px. The styles set the size of the canvas.
+const LEAF_VIEWS = {dictate:{ZOOM:1.5, FIT:326, BOTTOM:105}, live:{ZOOM:1.5, FIT:786, BOTTOM:105}, // each fits at Size 1.5x
+  hero:{ZOOM:1.15, FIT:216, BOTTOM:53}, look:{ZOOM:1.3, FIT:156, BOTTOM:63}};
+const LEAF_SHOW = {dictate:[['listen', 5], ['work', 1.2], ['done', 1.2]], live:[['listen', 8.6], ['work', 1.1], ['done', 1.2]]}; // seconds
+const LEAF_GAP = 0.5;
 const LEAF_SIZE = {'1x':1, '1.3x':1.3, '1.5x':1.5};
-const LEAF_TIME = {ENTER:0.62, LISTEN:3, WORK:1.2, DONE:1.2, EXIT:0.5, GAP:0.5};
-const LEAF_GRAIN_PLAIN = 0.4;
-const LEAF_FONT = '500 13px "Instrument Sans", system-ui, sans-serif';
+const LEAF_FONT = '500 13px "Instrument Sans", system-ui, sans-serif', LEAF_CAPTION_FONT = LEAF_FONT.replace('13px', '15px');
 const LEAF_WORDS = {listen:'Listening', work:'Transcribing', done:'Done',
-  ready:'Ready', starting:'Starting', waiting:'Waiting', off:'Off', check:'Checking'};
+  ready:'Ready', starting:'Starting', waiting:'Waiting', off:'Off', check:'Checking'}; // the second row is for Home only
+const LEAF_STEMS = {work:'work', starting:'work', done:'done'}; // for every other word it stands as when Odicto listens
+const LEAF_REST = 3; // seconds until a voice that hears nothing has come to rest
+const LEAF_SPOKEN = ("Let's meet on Thursday at four. I will bring the plan, the numbers and a first sketch of the new page, " +
+  'and we can decide the rest there.').split(' ');
+// Nine seconds of real speech as the recorder hears it: five bands, the highest first, a new value every 64 ms, 0 to z.
+const LEAF_SPEECH = [
+  'kpqgl8ghtq6feaqohpebxispmmq0de900000mzzs09qan6dpn8dac3rk0000mpeth4kinepjbmcpqb0tomfzra0ah0000nm6hhltqpdput90cadoomlqpia530000kk0tkpum0jvqc0600',
+  '0buqkcerzw7fvcvvn5hoq9kn79q3iqi20000mllq0ar9legntaavyue10000pqfwm6piukrlcvizxb0owzclsh6120000yx45hkequk79ts8yvhpv79xspoe40000tq0nnjro0gsn70900',
+  '08zzombvzzj5zmzze0armacz02zb9zze0004l96s04zkph7uzi0zzw900000wyqzsotpzrox5zszzm0kzz32yrf00000gzzb0jubtzb02mzqzvbrz04zzzyr30001zz0focfo4bzym7700',
+  '0fzzro8wurt0xxur909zzqczb0xv9yvi000iznlzm0xwzv4zwj0wyyq00000mwwvzyzxzsmw4vyoqp0esu90zzt60000suwu0qv5wrb00zzuxt9jwc0uxzxs0000cyt0zzxzzj4zzyo100',
+  '0ayzvu0zzzz8zzzze0hzzwazm0zzewtl000nzwenh0zzzy0zzu0zxut00000rzzzzzzzzxny4zzzxw0czxf0yvw40000yzzy0ry6zyf00yzzzyczyn0zyyuu0000kzz6zxzzzs5zwwq000'];
+const LEAF_LOUD = 11.518; // a loud word after a pause, in its second round: here a picture that does not move is taken
 const LEAF_KEYS = {HUD_WAVEFORM:'wave', HUD_TEXTURE:'tex', HUD_EDGE:'edge', HUD_SHAPE:'shape', HUD_SIZE:'size'};
-const LEAF = {ready:false, still:false, raf:0, opt:{wave:'reach', tex:'veins', edge:'rim', shape:'leaf', size:'1x'},
-  canvas:null, ctx:null, dpr:0, sc:1, inst:null, t0:0, last:0, cycle:-1, pattern:null, hero:null, pal:THEME_FOREST};
+const LEAF = {ready:false, still:false, raf:0, last:0, until:0, awake:0, voice:0, spent:0, cost:0, opt:{wave:'water', tex:'veins', edge:'rim', shape:'leaf', size:'1x'}, pal:THEME_FOREST,
+  main:null, hero:null, stages:[], scratch:document.createElement('canvas'), soft:document.createElement('canvas'), dots:document.createElement('canvas'), grains:new Map()};
 
-function leafBez(x1, y1, x2, y2) {
-  return function (t) {
-    if (t <= 0) return 0;
-    if (t >= 1) return 1;
-    var lo = 0, hi = 1, u = t;
-    for (var i = 0; i < 24; i++) {
-      u = (lo + hi) / 2;
-      var x = 3 * (1 - u) * (1 - u) * u * x1 + 3 * (1 - u) * u * u * x2 + u * u * u;
-      if (x < t) lo = u; else hi = u;
-    }
-    return 3 * (1 - u) * (1 - u) * u * y1 + 3 * (1 - u) * u * u * y2 + u * u * u;
-  };
-}
-const LEAF_E = leafBez(0.2, 0, 0, 1), LEAF_A = leafBez(0.3, 0, 1, 1);
-function leafClamp(v, a, b) { return Math.max(a === undefined ? 0 : a, Math.min(b === undefined ? 1 : b, v)); }
-function leafSeg(t, a, d) { return leafClamp((t - a) / d); }
-function leafSmooth(x) { return x * x * (3 - 2 * x); }
+// ---- on the canvas, in the order of app/hud_leaf.py
 function leafRgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
-function leafRgbaOpen(c) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ','; }
-function leafSnap(v) { return Math.round(v * LEAF.sc) / LEAF.sc; }
-function leafRng(seed) { return function () { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; }; }
-function leafNoise(t) { var x = Math.sin(t * 12.9898) * 43758.5453; return x - Math.floor(x); }
-function leafRound(p, x, y, w, h, r) {
-  r = Math.min(r, w / 2, h / 2);
-  p.moveTo(x + r, y); p.arcTo(x + w, y, x + w, y + h, r); p.arcTo(x + w, y + h, x, y + h, r);
-  p.arcTo(x, y + h, x, y, r); p.arcTo(x, y, x + w, y, r); p.closePath();
+function leafFade(ctx, x0, y0, x1, y1, stops) { // a gradient from [where, colour, alpha]
+  const g = ctx.createLinearGradient(x0, y0, x1, y1);
+  stops.forEach(([at, c, a]) => g.addColorStop(at, leafRgba(c, a)));
+  return g;
 }
-
-// ---- simulated voice
-const LEAF_SEEDS = [0, 1, 2, 3, 4].map(function (i) { return i * 23.7 + 5; });
-function leafSn(t, s) { return 0.5 + 0.25 * Math.sin(t * 2.1 + s) + 0.15 * Math.sin(t * 5.3 + s * 1.7) + 0.1 * Math.sin(t * 11.7 + s * 0.3); }
-function leafEnv(t) {
-  var c = ((t % 4.2) + 4.2) % 4.2;
-  if (c > 3.3) return 0.02 * leafNoise(t);
-  var syl = Math.sin(Math.PI * ((c * 4.3) % 1)), w = (Math.floor(c * 1.6) % 3 === 2) ? 0.35 : 1;
-  return leafClamp(Math.pow(Math.max(0, syl), 0.8) * w * (0.75 + 0.25 * Math.sin(t * 1.3)) + (leafNoise(t * 7.1) - 0.5) * 0.08);
+function leafTextWidth(font, text) { const q = LEAF.scratch.getContext('2d'); q.font = font; return q.measureText(text).width; }
+function leafPath(geo) {
+  const path = new Path2D();
+  HUD.outline(geo).forEach((points) => { points.forEach(([x, y], i) => i ? path.lineTo(x, y) : path.moveTo(x, y)); path.closePath(); });
+  return path;
 }
-function leafBands(inst, t) {
-  if (inst.state !== 'listen') return [0, 0, 0, 0, 0];
-  var tt = t + inst.phase, e = leafEnv(tt);
-  return LEAF_SEEDS.map(function (s) { return leafClamp(e * (0.25 + 0.95 * leafSn(tt, s))); });
-}
-function leafInst(phase) {
-  var hist = [];
-  for (var i = 0; i < LEAF_K.ROWS; i++) { var row = []; for (var j = 0; j < LEAF_K.HIST; j++) row.push(0); hist.push(row); }
-  return {state:'listen', enterAt:0, exitAt:null, stateAt:0, rows:[0, 0, 0, 0, 0], level:0, hist:hist, histT:0, tw:null, droop:0.06, phase:phase || 0};
-}
-function leafLabelWidth(ctx, inst) {
-  ctx.font = LEAF_FONT;
-  return ctx.measureText(LEAF_WORDS[inst.state]).width + (inst.state === 'listen' ? 17 : 0);
-}
-function leafTweenW(inst, now) { var t = inst.tw; return t.from + (t.to - t.from) * LEAF_E(leafSeg(now, t.at, 0.32)); }
-function leafStep(inst, now, dt) {
-  var b = leafBands(inst, now), avg = b.reduce(function (a, v) { return a + v; }, 0) / LEAF_K.ROWS;
-  if (LEAF.still) {
-    inst.rows = b; inst.level = avg;
-    for (var j = 0; j < LEAF_K.HIST; j++) { var bb = leafBands(inst, now - j * 0.045); for (var i = 0; i < LEAF_K.ROWS; i++) inst.hist[i][j] = bb[i]; }
-  } else {
-    var f = function (v, g, u, d) { return v + (g - v) * (1 - Math.exp(-dt / (g > v ? u : d))); };
-    inst.rows = inst.rows.map(function (v, i) { return f(v, b[i], 0.03, 0.16); });
-    inst.level = f(inst.level, avg, 0.03, 0.2);
-    inst.histT += dt;
-    if (inst.histT > 0.045) { inst.histT = 0; inst.hist = inst.hist.map(function (h, i) { return [inst.rows[i]].concat(h.slice(0, -1)); }); }
-  }
-  var w = leafLabelWidth(LEAF.ctx, inst);
-  if (!inst.tw || LEAF.still) inst.tw = {from:w, to:w, at:now};
-  else if (Math.abs(w - inst.tw.to) > 0.5) inst.tw = {from:leafTweenW(inst, now), to:w, at:now};
-}
-
-// ---- material
-function leafGrain(ctx) {
-  if (!LEAF.pattern) {
-    var c = document.createElement('canvas'); c.width = c.height = 128;
-    var g = c.getContext('2d'), id = g.createImageData(128, 128), r = leafRng(3);
-    for (var i = 0; i < id.data.length; i += 4) {
-      var v = r(), lite = v > 0.5;
-      id.data[i] = lite ? 215 : 0; id.data[i + 1] = lite ? 245 : 0; id.data[i + 2] = lite ? 225 : 0;
-      id.data[i + 3] = Math.floor(Math.abs(v - 0.5) * 2 * 16);
+function leafGrain(ctx, ratio) { // noise with a cell as large as on the screen itself, however much the preview enlarges the leaf
+  if (!LEAF.grains.has(ratio)) {
+    const base = document.createElement('canvas'), tile = document.createElement('canvas'), q = base.getContext('2d'), noise = q.createImageData(128, 128), r = HUD.lcg(3);
+    for (let i = 0; i < noise.data.length; i += 4) {
+      const v = r();
+      noise.data.set([...(v > 0.5 ? [215, 245, 225] : [0, 0, 0]), Math.floor(Math.abs(v - 0.5) * 32)], i);
     }
-    g.putImageData(id, 0, 0);
-    LEAF.pattern = ctx.createPattern(c, 'repeat');
+    base.width = base.height = 128; q.putImageData(noise, 0, 0);
+    tile.width = tile.height = Math.max(1, Math.round(128 * ratio));
+    const t = tile.getContext('2d'); t.imageSmoothingEnabled = false; t.drawImage(base, 0, 0, tile.width, tile.height);
+    LEAF.grains.set(ratio, ctx.createPattern(tile, 'repeat'));
   }
-  return LEAF.pattern;
+  return LEAF.grains.get(ratio);
 }
-// The outline: a round label end on the right; on the left a bud that opens into a drooping leaf tip.
-function leafPath(p, x, y, w, h, tipF, droop) {
-  p.beginPath();
-  var r = Math.min(h / 2, w / 2);
-  if (LEAF.opt.shape === 'capsule') { leafRound(p, x, y, w, h, r); return; }
-  var Ee = r + Math.max(0, Math.min(LEAF_K.TIP, w * 0.4) - r) * tipF, ty = y + h * (0.5 + droop * tipF), k = 0.5523, rr = 4 * tipF;
-  var L = function (a, b) { return [a[0] + (b[0] - a[0]) * tipF, a[1] + (b[1] - a[1]) * tipF]; };
-  var b1 = L([x + Ee - Ee * k, y + h], [x + Ee * 0.62, y + h]), b0 = L([x, ty + (y + h - ty) * k], [x + Ee * 0.3, ty + (y + h - ty) * 0.5]);
-  var t0 = L([x, ty - (ty - y) * k], [x + Ee * 0.3, ty - (ty - y) * 0.5]), t1 = L([x + Ee - Ee * k, y], [x + Ee * 0.62, y]);
-  p.moveTo(x + Ee, y); p.lineTo(x + w - r, y); p.arcTo(x + w, y, x + w, y + r, r); p.lineTo(x + w, y + h - r); p.arcTo(x + w, y + h, x + w - r, y + h, r); p.lineTo(x + Ee, y + h);
-  p.bezierCurveTo(b1[0], b1[1], b0[0], b0[1], x + rr, ty + rr * 0.45);
-  if (rr > 0) p.quadraticCurveTo(x - rr * 0.35, ty, x + rr, ty - rr * 0.45);
-  p.bezierCurveTo(t0[0], t0[1], t1[0], t1[1], x + Ee, y); p.closePath();
-}
-// The five veins: level near the stem, then they bend together into the tip.
-function leafRowY(i, d, geo) {
-  var base = (i - (LEAF_K.ROWS - 1) / 2) * LEAF_K.ROW_PITCH, s = leafSmooth(leafClamp((d - 24) / (LEAF_K.VOICE_W - 26)));
-  var tipY = LEAF.opt.shape !== 'capsule' ? geo.droop * geo.h * geo.tipF : 0;
-  return base * (1 - 0.62 * s) + tipY * s;
-}
-function leafOuterY(sgn, d, geo) {
-  var s = leafSmooth(leafClamp((d - 10) / (LEAF_K.VOICE_W - 12)));
-  var tipY = LEAF.opt.shape !== 'capsule' ? geo.droop * geo.h * geo.tipF : 0;
-  return sgn * 12.5 * (1 - 0.8 * s) + tipY * s;
-}
-function leafVeins(ctx, geo) {
-  if (LEAF.opt.tex !== 'veins') return;
-  var dmax = LEAF_K.VOICE_W - 2, n = 24, i, s, d0, d1;
-  ctx.lineCap = 'round';
-  for (i = 0; i < LEAF_K.ROWS; i++) {
-    var mid = i === (LEAF_K.ROWS - 1) / 2;
-    for (s = 0; s < n; s++) {
-      d0 = 3 + s * (dmax - 3) / n; d1 = 3 + (s + 1) * (dmax - 3) / n;
-      ctx.strokeStyle = leafRgbaOpen(LEAF.pal.vein) + ((mid ? 0.2 : 0.12) * (1 - 0.7 * d0 / dmax)) + ')';
-      ctx.lineWidth = mid ? 0.9 : 0.6; ctx.beginPath();
-      ctx.moveTo(geo.stemX - d0, geo.cy + leafRowY(i, d0, geo)); ctx.lineTo(geo.stemX - d1, geo.cy + leafRowY(i, d1, geo)); ctx.stroke();
-    }
+function leafVeins(ctx, geo) { // five veins that bend into the tip, one along each edge, and a few across
+  const end = HUD.K.VOICE_W - 2, first = Math.max(3, HUD.vessel(geo.shape, geo.openH).first), ds = HUD.list(25, (s) => first + s * (end - first) / 24);
+  const pen = (alpha, fall, width) => {
+    ctx.strokeStyle = leafFade(ctx, geo.stemX, 0, geo.stemX - end, 0, [[0, LEAF.pal.vein, alpha], [1, LEAF.pal.vein, alpha * (1 - fall)]]); ctx.lineWidth = width;
+  };
+  const line = (y) => { ctx.beginPath(); ds.forEach((d) => ctx.lineTo(geo.stemX - d, geo.cy + y(d))); ctx.stroke(); };
+  const row = (i, d) => { const [pitch, middle] = HUD.rowsAt(d, geo); return (i - 2) * pitch + middle; };
+  ctx.lineCap = ctx.lineJoin = 'round';
+  for (let i = 0; i < HUD.K.ROWS; i++) { pen(i === 2 ? 0.2 : 0.12, 0.7, i === 2 ? 0.9 : 0.6); line((d) => row(i, d)); }
+  pen(0.07, 0.6, 0.5);
+  [-1, 1].forEach((side) => line((d) => HUD.edgeAt(side, d, geo)));
+  const r = HUD.lcg(9);
+  ctx.beginPath();
+  for (let m = 0; m < 30; m++) {
+    const i = Math.floor(r() * 4), d = first + 2 + r() * (end - first - 11), far = d + 2 + r() * 4;
+    ctx.moveTo(geo.stemX - d, geo.cy + row(i, d)); ctx.lineTo(geo.stemX - far, geo.cy + row(i + 1, far));
   }
-  [-1, 1].forEach(function (sg) {
-    for (var q = 0; q < n; q++) {
-      var a0 = 3 + q * (dmax - 3) / n, a1 = 3 + (q + 1) * (dmax - 3) / n;
-      ctx.strokeStyle = leafRgbaOpen(LEAF.pal.vein) + (0.07 * (1 - 0.6 * a0 / dmax)) + ')'; ctx.lineWidth = 0.5; ctx.beginPath();
-      ctx.moveTo(geo.stemX - a0, geo.cy + leafOuterY(sg, a0, geo)); ctx.lineTo(geo.stemX - a1, geo.cy + leafOuterY(sg, a1, geo)); ctx.stroke();
-    }
-  });
-  var r = leafRng(9);
-  for (var m = 0; m < 30; m++) {
-    var row = Math.floor(r() * (LEAF_K.ROWS - 1)), d = 5 + r() * (dmax - 14), dd = d + 2 + r() * 4;
-    ctx.strokeStyle = leafRgbaOpen(LEAF.pal.vein) + (0.07 * (1 - 0.6 * d / dmax)) + ')'; ctx.lineWidth = 0.5; ctx.beginPath();
-    ctx.moveTo(geo.stemX - d, geo.cy + leafRowY(row, d, geo)); ctx.lineTo(geo.stemX - dd, geo.cy + leafRowY(row + 1, dd, geo)); ctx.stroke();
-  }
-}
-function leafShadow(ctx, geo, a) {
-  [[16, 5, 0.5], [3, 1, 0.32]].forEach(function (s) {
-    ctx.save(); ctx.translate(-4000, 0); leafPath(ctx, geo.left, geo.top, geo.w, geo.h, geo.tipF, geo.droop);
-    ctx.shadowColor = 'rgba(0,0,0,' + (s[2] * a) + ')'; ctx.shadowBlur = s[0] * LEAF.sc; ctx.shadowOffsetX = 4000 * LEAF.sc; ctx.shadowOffsetY = s[1] * LEAF.sc;
-    ctx.fillStyle = '#000'; ctx.fill(); ctx.restore();
-  });
-}
-function leafSurface(ctx, inst, geo, col) {
-  var left = geo.left, top = geo.top, w = geo.w, h = geo.h, stemX = geo.stemX, cy = geo.cy, X = left - 1, Y = top - 1, W = w + 2, H = h + 2;
-  ctx.save(); leafPath(ctx, left, top, w, h, geo.tipF, geo.droop); ctx.clip();
-  var g = ctx.createLinearGradient(0, top, 0, top + h);
-  g.addColorStop(0, leafRgba(LEAF.pal.surface_top, 0.89)); g.addColorStop(1, leafRgba(LEAF.pal.surface_bottom, 0.94)); ctx.fillStyle = g; ctx.fillRect(X, Y, W, H);
-  g = ctx.createLinearGradient(left, 0, stemX, 0); // the tip is cooler and darker
-  g.addColorStop(0, leafRgba(LEAF.pal.cool, 0.42)); g.addColorStop(1, leafRgba(LEAF.pal.cool, 0)); ctx.fillStyle = g; ctx.fillRect(X, Y, stemX - X, H);
-  var pc = stemX - 16, pool = ctx.createRadialGradient(pc, cy, 0, pc, cy, 52); // soft light on the voice side
-  pool.addColorStop(0, leafRgba(col, 0.08 + (LEAF.still ? 0 : 0.07 * inst.level))); pool.addColorStop(1, leafRgba(col, 0));
-  ctx.fillStyle = pool; ctx.fillRect(X, Y, W, H);
-  leafVeins(ctx, geo);
-  var fade = ctx.globalAlpha; ctx.globalAlpha = fade * (LEAF.opt.tex === 'plain' ? LEAF_GRAIN_PLAIN : 1); // Plain keeps a faint grain, as the HUD draws it
-  ctx.fillStyle = leafGrain(ctx); ctx.fillRect(X, Y, W, H); ctx.globalAlpha = fade;
-  g = ctx.createLinearGradient(0, top, 0, top + h);
-  g.addColorStop(0, leafRgba(LEAF.pal.sheen, 0.085)); g.addColorStop(0.38, leafRgba(LEAF.pal.sheen, 0)); g.addColorStop(0.7, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,0.2)');
-  ctx.fillStyle = g; ctx.fillRect(X, Y, W, H); ctx.restore(); // waxy sheen above, shade below
-  var ra = LEAF.opt.edge === 'rim' ? 0.18 : 0.07;
-  g = ctx.createLinearGradient(0, top, 0, top + h);
-  g.addColorStop(0, leafRgba(LEAF.pal.rim, ra)); g.addColorStop(0.55, leafRgba(LEAF.pal.rim, ra * 0.3)); g.addColorStop(1, leafRgba(LEAF.pal.rim, ra * 0.12));
-  ctx.strokeStyle = g; ctx.lineWidth = 1; leafPath(ctx, left + 0.5, top + 0.5, w - 1, h - 1, geo.tipF, geo.droop); ctx.stroke();
-}
-
-// ---- content
-function leafVoice(ctx, inst, now, geo, t) {
-  var k = inst.state, col = LEAF.pal.jade, rm = LEAF.still, maxpx = Math.floor((LEAF_K.VOICE_W - LEAF_K.STEM_GAP - 6) / LEAF_K.PITCH);
-  var sweepOn = !rm && inst.exitAt === null && t < 1.1, sweep = leafSeg(t, 0.6, 0.42) * (maxpx + 4) - 2; // sap fills the veins once as the leaf opens
-  for (var i = 0; i < LEAF_K.ROWS; i++) for (var j = 0; j < maxpx; j++) {
-    var x = leafSnap(geo.stemX - LEAF_K.STEM_GAP - (j + 1) * LEAF_K.PITCH + (LEAF_K.PITCH - LEAF_K.PIX)), d = geo.stemX - x - LEAF_K.PIX / 2;
-    var y = leafSnap(geo.cy + leafRowY(i, d, geo) - LEAF_K.PIX / 2), fall = 1 - 0.62 * (j / maxpx), a = 0;
-    if (k === 'listen' || k === 'done') {
-      if (LEAF.opt.wave === 'reach') a = leafClamp(inst.rows[i] * maxpx - j) * fall;
-      else a = leafClamp(inst.hist[i][j] * 1.6) * fall;
-      if (k === 'listen' && a < 0.02 && j === 0) a = rm ? 0.32 : 0.26 + 0.1 * Math.sin(now * 2.2 + i * 0.9);
-    } else if (k === 'ready' || k === 'waiting' || k === 'check') {
-      a = j === 0 ? 0.32 : 0;   // at rest
-    } else if (k === 'work' || k === 'starting') {
-      if (rm) a = j < 2 ? 0.3 : 0;
-      else { var ph = ((now * 1.1 + i * 0.23 + j * 0.055) % 1), kk = (1 - ph) * maxpx; a = Math.max(0, 1 - Math.abs(j - kk) / 1.4) * 0.6 * fall; }
-    }
-    if (sweepOn && sweep > -2) a = Math.max(a, 0.6 * Math.exp(-((sweep - j) * (sweep - j)) / 2) * fall);
-    if (a > 0.01) { ctx.fillStyle = leafRgba(col, a); ctx.fillRect(x, y, LEAF_K.PIX, LEAF_K.PIX); }
-  }
-}
-function leafLabel(ctx, inst, now, geo, content) {
-  var k = inst.state, col = LEAF.pal.jade, x = leafSnap(geo.stemX + LEAF_K.TEXT_GAP - (1 - content) * 4), base = leafSnap(geo.cy + 4.5);
-  ctx.textBaseline = 'alphabetic'; ctx.font = LEAF_FONT;
-  var word = LEAF_WORDS[k]; ctx.fillStyle = leafRgba(LEAF_C.ink, k === 'done' ? 0.92 : 0.78); ctx.fillText(word, x, base);
-  var ww = ctx.measureText(word).width;
-  if ((k === 'work' || k === 'starting') && !LEAF.still) { // a light passes over the word
-    var span = ww + 50, p = ((now * 0.6) % 1.5) / 1.5 * span - 25 + x, g = ctx.createLinearGradient(p - 18, 0, p + 18, 0);
-    g.addColorStop(0, leafRgba(col, 0)); g.addColorStop(0.5, leafRgba(LEAF.pal.glint, 1)); g.addColorStop(1, leafRgba(col, 0));
-    ctx.fillStyle = g; ctx.fillText(word, x, base);
-  }
-  if (k === 'listen') {
-    var dx = leafSnap(x + ww + 5), stp = LEAF.still ? 3 : Math.floor(now * 4) % 4;
-    for (var d = 0; d < 3; d++) { ctx.fillStyle = leafRgba(col, d < stp ? 0.8 : 0.22); ctx.fillRect(leafSnap(dx + d * 4), base - 2, 2, 2); }
-  }
-}
-function leafStem(ctx, inst, now, x, cy, grow, col) {
-  var k = inst.state, since = now - inst.stateAt, morph = LEAF_E(leafSeg(since, 0, 0.28)), rm = LEAF.still;
-  var glyph = k === 'done', full = LEAF_K.STEM_H * grow, wd = LEAF_K.STEM_W + (1 - grow) * 2.5, hh = Math.max(2.5, full * (glyph ? (1 - morph * 0.62) : 1)), top = cy - hh / 2;
-  var halo = (k === 'listen' && !rm) ? 0.5 + 0.5 * inst.level : 0.6;
-  for (var i = 2; i >= 1; i--) {
-    var g = i * 1.6; ctx.fillStyle = leafRgba(col, 0.12 * halo * (1 - i / 3));
-    ctx.beginPath(); leafRound(ctx, x - wd / 2 - g, top - g, wd + 2 * g, hh + 2 * g, (wd + 2 * g) / 2); ctx.fill();
-  }
-  if (k === 'work' || k === 'starting') {
-    ctx.fillStyle = leafRgba(col, 0.45); ctx.beginPath(); leafRound(ctx, x - wd / 2, top, wd, hh, wd / 2); ctx.fill();
-    var p = rm ? 0.5 : 0.5 + 0.5 * Math.sin(now * Math.PI * 1.4), by = top + 3 + (hh - 10) * p;
-    ctx.fillStyle = leafRgba(LEAF.pal.bead, 0.95); ctx.beginPath(); leafRound(ctx, x - wd / 2, by, wd, 5, wd / 2); ctx.fill();
-    return;
-  }
-  ctx.fillStyle = leafRgba(col, glyph ? 0.95 * (1 - morph) : 0.94); ctx.beginPath(); leafRound(ctx, x - wd / 2, top, wd, hh, wd / 2); ctx.fill();
-  if (!glyph) { ctx.fillStyle = leafRgba(LEAF.pal.stem_hi, 0.5); ctx.fillRect(x - 0.5, top + 3, 1, Math.max(0, hh - 6)); return; }
-  ctx.strokeStyle = leafRgba(col, 0.98); ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-  var dr = rm ? 1 : LEAF_E(leafSeg(since, 0.08, 0.3)); // the check mark draws itself
-  var p0 = [x - 4.5, cy + 0.5], p1 = [x - 1.2, cy + 4], l1 = Math.hypot(3.3, 3.5), l2 = Math.hypot(6.2, 8.5), run = dr * (l1 + l2);
-  ctx.beginPath(); ctx.moveTo(p0[0], p0[1]);
-  if (run <= l1) { var q = run / l1; ctx.lineTo(p0[0] + 3.3 * q, p0[1] + 3.5 * q); }
-  else { ctx.lineTo(p1[0], p1[1]); var q2 = (run - l1) / l2; ctx.lineTo(p1[0] + 6.2 * q2, p1[1] - 8.5 * q2); }
   ctx.stroke();
 }
-function leafSeed(ctx, inst, now, x, cy) {
-  if (inst.state !== 'done' || LEAF.still) return;
-  var p = leafSeg(now - inst.stateAt, 0.32, 1.0);
-  if (p <= 0 || p >= 1) return; // done: the leaf lets a seed go
-  var y = cy - 6 - LEAF_E(p) * 22, sx = x + Math.sin(p * 6) * 1.5, a = (1 - p * p) * Math.min(1, p * 8), g = ctx.createRadialGradient(sx, y, 0, sx, y, 6);
-  g.addColorStop(0, leafRgba(LEAF.pal.jade, 0.45 * a)); g.addColorStop(1, leafRgba(LEAF.pal.jade, 0));
-  ctx.fillStyle = g; ctx.fillRect(sx - 6, y - 6, 12, 12);
-  ctx.fillStyle = leafRgbaOpen(LEAF.pal.glint) + a + ')'; ctx.beginPath(); ctx.arc(sx, y, 1.3, 0, Math.PI * 2); ctx.fill();
+function leafShadow(ctx, body, strength, sc) { // the body itself is drawn far outside of the canvas, so only its shadow is seen
+  [[16, 5, 0.5], [3, 1, 0.32]].forEach(([blur, down, alpha]) => {
+    ctx.save(); ctx.translate(-4000, 0);
+    ctx.shadowColor = leafRgba([0, 0, 0], alpha * strength); ctx.shadowBlur = blur * sc; ctx.shadowOffsetX = 4000 * sc; ctx.shadowOffsetY = down * sc;
+    ctx.fill(body); ctx.restore();
+  });
 }
-function leafDraw(ctx, inst, now, cx, bottom) {
-  var col = LEAF.pal.jade, t = (now - inst.enterAt) / LEAF_TIME.ENTER, A = LEAF_A, E = LEAF_E, seg = leafSeg;
-  var rise = E(seg(t, 0, 0.22)), grow = E(seg(t, 0.14, 0.2)), openH = E(seg(t, 0.26, 0.26)), openR = E(seg(t, 0.3, 0.34)), openL = E(seg(t, 0.32, 0.4));
-  var tipF = E(seg(t, 0.5, 0.32)), content = E(seg(t, 0.42, 0.3)), fade = 1;
-  if (inst.exitAt !== null) {
-    var e = now - inst.exitAt;
-    if (e > LEAF_TIME.EXIT) return;
-    content = Math.min(content, 1 - A(seg(e, 0, 0.1))); tipF = Math.min(tipF, 1 - A(seg(e, 0.02, 0.12)));
-    openL = Math.min(openL, 1 - A(seg(e, 0.06, 0.18))); openR = Math.min(openR, 1 - A(seg(e, 0.06, 0.18)));
-    openH = Math.min(openH, 1 - A(seg(e, 0.14, 0.14))); grow = Math.min(grow, 1 - A(seg(e, 0.22, 0.1)));
-    rise = Math.min(rise, 1 - A(seg(e, 0.26, 0.14))); fade = 1 - seg(e, 0.3, 0.1);
+function leafSurface(ctx, body, geo, look, level) {
+  const { pal } = LEAF, { left, top, h, stemX, cy } = geo, box = [left - 1, top - 1, geo.w + 2, h + 2], down = (stops) => leafFade(ctx, 0, top, 0, top + h, stops);
+  const wash = (style) => { ctx.fillStyle = style; ctx.fillRect(...box); };
+  ctx.save(); ctx.clip(body);
+  wash(down([[0, pal.surface_top, 0.89], [1, pal.surface_bottom, 0.94]]));
+  wash(leafFade(ctx, left, 0, stemX, 0, [[0, pal.cool, 0.42], [1, pal.cool, 0]])); // the tip is cooler and darker
+  const pool = ctx.createRadialGradient(stemX - 16, cy, 0, stemX - 16, cy, 52); // soft light on the voice side
+  pool.addColorStop(0, leafRgba(pal.jade, 0.08 + 0.07 * HUD.clamp(level))); pool.addColorStop(1, leafRgba(pal.jade, 0));
+  wash(pool);
+  if (look.tex === 'veins') leafVeins(ctx, geo);
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha *= look.tex === 'veins' ? 1 : HUD.K.PLAIN_GRAIN; // Plain keeps a faint grain
+  ctx.fillStyle = leafGrain(ctx, (window.devicePixelRatio || 1) * LEAF_SIZE[look.size]); ctx.fillRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.restore();
+  wash(down([[0, pal.sheen, 0.085], [0.38, pal.sheen, 0], [0.7, [0, 0, 0], 0], [1, [0, 0, 0], 0.2]])); // sheen above, shade below
+  const rim = look.edge === 'rim' ? 0.18 : 0.07;
+  ctx.strokeStyle = down([[0, pal.rim, rim], [0.55, pal.rim, rim * 0.3], [1, pal.rim, rim * 0.12]]); ctx.lineWidth = 2; ctx.stroke(body); // the clip keeps its inner half
+  ctx.restore();
+}
+function leafPicture(c, w, h, fill) { // a small picture: fill gets its bytes, red green blue alpha, row by row
+  const q = c.getContext('2d');
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } // a canvas that keeps its size is cheaper
+  const image = q.createImageData(w, h);
+  fill(image.data); q.putImageData(image, 0, 0);
+  return c;
+}
+function leafBrush(ctx, geo, sc) { // what a voice draws with
+  const pixels = (draw) => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); draw(); ctx.restore(); }; // in whole pixels of the screen
+  return {
+    soft(cols, rows, cell, rgb, alpha) {
+      const c = leafPicture(LEAF.soft, cols, rows, (px) => alpha.forEach((a, i) => { // column 0 is at the stem, on the right
+        const k = 4 * (i - 2 * (i % cols) + cols - 1);
+        [px[k], px[k + 1], px[k + 2]] = rgb[i]; px[k + 3] = 255 * a;
+      }));
+      ctx.drawImage(c, geo.stemX - cols * cell, geo.cy - rows * cell / 2, cols * cell, rows * cell);
+    },
+    dots(radius, dots) { // a dot is where it is and not on the next whole pixel, so a slow one glides; where dots lie on each other their light adds up
+      if (!dots.length) return;
+      const { floor, min, max } = Math, r = radius * sc, reach = Math.ceil(r + 0.5), xs = dots.map((p) => (geo.stemX - p[0]) * sc - 0.5), ys = dots.map((p) => (geo.cy + p[1]) * sc - 0.5);
+      const left = floor(min(...xs)) - reach, top = floor(min(...ys)) - reach, side = (from, to) => 64 * Math.ceil((floor(to) + reach + 1 - from) / 64); // in steps, so it seldom changes
+      const w = side(left, max(...xs)), h = side(top, max(...ys)), light = new Float32Array(4 * w * h);
+      const around = (n, each) => { // every pixel that this dot may touch
+        const x = floor(xs[n]), y = floor(ys[n]);
+        for (let j = y + 1 - reach; j <= y + reach; j++) for (let i = x + 1 - reach; i <= x + reach; i++) each(4 * ((j - top) * w + i - left), i, j);
+      };
+      dots.forEach(([, , rgb, alpha], n) => around(n, (k, i, j) => {
+        const a = alpha * HUD.clamp(r + 0.5 - Math.hypot(i - xs[n], j - ys[n]));
+        light[k] += a * rgb[0]; light[k + 1] += a * rgb[1]; light[k + 2] += a * rgb[2]; light[k + 3] += a;
+      }));
+      const c = leafPicture(LEAF.dots, w, h, (px) => dots.forEach((dot, n) => around(n, (k) => {
+        const a = light[k + 3] || 1;
+        px[k] = light[k] / a; px[k + 1] = light[k + 1] / a; px[k + 2] = light[k + 2] / a; px[k + 3] = 255 * light[k + 3];
+      })));
+      pixels(() => ctx.drawImage(c, left, top));
+    },
+    squares(col, squares) {
+      const here = ctx.globalAlpha;
+      pixels(() => { ctx.fillStyle = leafRgba(col, 1); squares.forEach(([x, y, size, alpha]) => { ctx.globalAlpha = here * alpha; ctx.fillRect(x, y, size, size); }); });
+    },
+    thread(d, y, width, alpha, rgb) {
+      ctx.strokeStyle = leafFade(ctx, geo.stemX - d[0], 0, geo.stemX - d.at(-1), 0, [[0, rgb, alpha], [0.75, rgb, 0.7 * alpha], [1, rgb, 0.12 * alpha]]);
+      ctx.lineWidth = width; ctx.lineCap = ctx.lineJoin = 'round';
+      ctx.beginPath(); d.forEach((v, i) => ctx.lineTo(geo.stemX - v, geo.cy + y[i])); ctx.stroke();
+    }};
+}
+function leafShimmer(ctx, text, x, base, wide, now, reach) { // a band of light runs over the text while Odicto works
+  const at = x - 7 - reach + ((now * 0.6) % 1.5) / 1.5 * (wide + 14 + 2 * reach), { jade, glint } = LEAF.pal;
+  ctx.fillStyle = leafFade(ctx, at - reach, 0, at + reach, 0, [[0, jade, 0], [0.5, glint, 1], [1, jade, 0]]); ctx.fillText(text, x, base);
+}
+function leafLabel(ctx, leaf, x, cy, sc) {
+  const word = LEAF_WORDS[leaf.state], base = HUD.snap(cy + 4.5, sc);
+  ctx.font = LEAF_FONT; ctx.fillStyle = leafRgba(HUD.K.INK, leaf.state === 'done' ? 0.92 : 0.78); ctx.fillText(word, x, base);
+  const wide = ctx.measureText(word).width;
+  if (leaf.stem === 'work' && !LEAF.still) leafShimmer(ctx, word, x, base, wide, leaf.now, 18);
+  if (leaf.state === 'listen') HUD.list(3, (i) => {
+    ctx.fillStyle = leafRgba(LEAF.pal.jade, i < Math.floor(leaf.now * 4) % 4 ? 0.8 : 0.22); ctx.fillRect(HUD.snap(x + wide + 5 + i * 4, sc), base - 2, 2, 2);
+  });
+}
+function leafCaption(ctx, leaf, x, cy, sc) { // the F7 words: the newest row stays at its height above the leaf's bottom edge
+  const { K, snap } = HUD, { words, height } = leaf, here = ctx.globalAlpha, working = leaf.state === 'work';
+  const below = words.scroll + Math.max(0, height.goal - height.x), slide = Math.min(1, below / K.CAPTION_LINE); // how far the rows still are under their place
+  ctx.font = LEAF_CAPTION_FONT;
+  const base = (row) => snap(cy + (height.x - K.LEAF_H) / 2 + row * K.CAPTION_LINE + below + K.CAPTION_BASE, sc);
+  ctx.fillStyle = 'rgb(178,181,181)';
+  if (!words.lines.length) ctx.fillText('Speak, then tap ' + keyLabel((el('LIVE_HOTKEY') || {}).value || 'f7') + ' to insert', x, base(0));
+  words.lines.forEach(([first, end], n) => {
+    const row = n + 1 - words.lines.length, strength = [1, 0.7 + 0.3 * slide, 0.7 * slide][-row], part = row === 0 ? words.shown % 1 : 0;
+    const text = LEAF_SPOKEN.slice(first, part ? end - 1 : end).join(' ');
+    ctx.globalAlpha = here * strength * (working ? 0.8 : 1); ctx.fillStyle = leafRgba(K.INK, 1); ctx.fillText(text, x, base(row));
+    if (part) { // the word that arrives is written behind a soft, lit edge that moves right. It ends where the whole line will end
+      const word = LEAF_SPOKEN[end - 1], wide = ctx.measureText(word).width;
+      const from = x + ctx.measureText(LEAF_SPOKEN.slice(first, end).join(' ')).width - wide, edge = from + part * (wide + 18);
+      ctx.fillStyle = leafFade(ctx, edge - 18, 0, edge, 0, [[0, K.INK, 1], [0.5, LEAF.pal.jade, 0.784], [1, LEAF.pal.jade, 0]]); ctx.fillText(word, from, base(row));
+    } else if (working) { ctx.globalAlpha = here * strength; leafShimmer(ctx, text, x, base(row), K.CAPTION_W, leaf.now, 70); }
+  });
+  ctx.globalAlpha = here;
+}
+function leafStem(ctx, leaf, geo, grow) {
+  const { K, ease, seg } = HUD, { stem, now } = leaf, { jade, bead, stem_hi } = LEAF.pal, x = geo.stemX, cy = geo.cy, since = now - leaf.stateAt;
+  const done = stem === 'done', morph = done ? ease(seg(since, 0, 0.28)) : 0, wide = K.STEM_W + (1 - grow) * 2.5;
+  const high = Math.max(2.5, (geo.openH * HUD.SHAPES[geo.shape].waist - K.LEAF_H + K.STEM_H) * grow * (1 - 0.62 * morph)), top = cy - high / 2;
+  const bar = (colour, alpha, y, h, more) => { ctx.fillStyle = leafRgba(colour, alpha); ctx.beginPath(); ctx.roundRect(x - wide / 2 - more, y - more, wide + 2 * more, h + 2 * more, wide / 2 + more); ctx.fill(); };
+  const halo = stem === 'listen' ? 0.5 + 0.5 * HUD.clamp(leaf.voice.level) : 0.6;
+  bar(jade, 0.04 * halo, top, high, 3.2); bar(jade, 0.08 * halo, top, high, 1.6);
+  if (stem === 'work') { bar(jade, 0.45, top, high, 0); bar(bead, 0.95, top + 3 + (high - 10) * (0.5 + 0.5 * Math.sin(now * Math.PI * 1.4)), 5, 0); return; }
+  bar(jade, done ? 0.95 * (1 - morph) : 0.94, top, high, 0);
+  if (!done) { ctx.fillStyle = leafRgba(stem_hi, 0.5); ctx.fillRect(x - 0.5, top + 3, 1, Math.max(0, high - 6)); return; }
+  const l1 = Math.hypot(3.3, 3.5), l2 = Math.hypot(6.2, 8.5), run = ease(seg(since, 0.08, 0.3)) * (l1 + l2), a = Math.min(1, run / l1), b = Math.max(0, (run - l1) / l2); // the check mark draws itself
+  ctx.strokeStyle = leafRgba(jade, 0.98); ctx.lineWidth = 2.2; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - 4.5, cy + 0.5); ctx.lineTo(x - 4.5 + 3.3 * a, cy + 0.5 + 3.5 * a);
+  if (b) ctx.lineTo(x - 1.2 + 6.2 * b, cy + 4 - 8.5 * b);
+  ctx.stroke();
+  const p = seg(since, 0.32, 1); // and the leaf lets a seed go
+  if (p <= 0 || p >= 1) return;
+  const y = cy - 6 - ease(p) * 22, sx = x + Math.sin(p * 6) * 1.5, light = (1 - p * p) * Math.min(1, p * 8), g = ctx.createRadialGradient(sx, y, 0, sx, y, 6);
+  g.addColorStop(0, leafRgba(jade, 0.45 * light)); g.addColorStop(1, leafRgba(jade, 0)); ctx.fillStyle = g; ctx.fillRect(sx - 6, y - 6, 12, 12);
+  ctx.fillStyle = leafRgba(LEAF.pal.glint, light); ctx.beginPath(); ctx.arc(sx, y, 1.3, 0, 2 * Math.PI); ctx.fill();
+}
+function leafVoice(work) { const began = performance.now(); work(); LEAF.voice += performance.now() - began; } // the voice's part of the time
+function leafDraw(ctx, leaf, cx, bottom, sc) { // sc: pixels of the screen for one design px
+  const f = leaf.frame(cx, bottom), o = f.opening, geo = HUD.geometry(f, leaf.look.shape, sc), body = leafPath(geo);
+  if (!o.fade) return;
+  ctx.save(); ctx.globalAlpha = o.fade;
+  if (o.openH > 0.02) { leafShadow(ctx, body, o.openH, sc); leafSurface(ctx, body, geo, leaf.look, leaf.voice.level); }
+  if (o.content > 0.001) {
+    ctx.save(); ctx.clip(body); ctx.globalAlpha *= o.content;
+    leafVoice(() => leaf.field.paint(leafBrush(ctx, geo, sc), f, geo, LEAF.pal, LEAF.pal.jade, sc));
+    const x = HUD.snap(geo.stemX + HUD.K.TEXT_GAP - (1 - o.content) * 4, sc), words = 2 * leaf.share - 1; // one text at a time: below 0 the label, above it the words
+    ctx.globalAlpha *= Math.abs(words);
+    if (words > 0) leafCaption(ctx, leaf, x, geo.cy, sc); else if (!leaf.look.bare) leafLabel(ctx, leaf, x, geo.cy, sc);
+    ctx.restore();
   }
-  var R = LEAF_K.TEXT_GAP + leafTweenW(inst, now) + LEAF_K.RIGHT_INSET, L = LEAF_K.VOICE_W, stemX = leafSnap(cx - (R - L) / 2), bot = bottom + (1 - rise) * 12;
-  var cy = bot - LEAF_K.H / 2, h = 5 + (LEAF_K.H - 5) * openH, left = stemX - 2.5 - (L - 2.5) * openL, right = stemX + 2.5 + (R - 2.5) * openR;
-  var w = right - left, top = cy - h / 2, geo = {left:left, top:top, w:w, h:h, stemX:stemX, cy:cy, tipF:tipF, droop:inst.droop};
-  ctx.save(); ctx.globalAlpha = fade;
-  if (openH > 0.02) { leafShadow(ctx, geo, openH); leafSurface(ctx, inst, geo, col); }
-  ctx.save();
-  if (openH > 0.02) { leafPath(ctx, left, top, w, h, tipF, inst.droop); ctx.clip(); }
-  if (content > 0.001) { ctx.globalAlpha = fade * content; leafVoice(ctx, inst, now, geo, t); leafLabel(ctx, inst, now, geo, content); }
-  ctx.restore(); ctx.globalAlpha = fade;
-  leafStem(ctx, inst, now, stemX, cy, grow, col); leafSeed(ctx, inst, now, stemX, cy);
+  leafStem(ctx, leaf, geo, o.grow);
   ctx.restore();
 }
 
-// ---- loop and controls
+// ---- in time
+class Leaf { // one pill, as app/indicator.py runs it. It has a clock of its own, so it can play to any moment unseen
+  constructor(look, live, heard, state) {
+    Object.assign(this, {look, live, heard, now:0, state, stateAt:0, leftAt:null, share:live ? 1 : 0});
+    this.voice = new HUD.Voice(); this.field = HUD.field(look.wave, look.shape); this.words = new HUD.Words();
+    this.width = new HUD.Spring(this.room()); this.height = new HUD.Spring(HUD.K.LEAF_H);
+  }
+  room() { // for the text
+    if (this.look.bare) return 14;
+    if (this.live && this.state !== 'done') return HUD.K.CAPTION_W;
+    return leafTextWidth(LEAF_FONT, LEAF_WORDS[this.state]) + (this.state === 'listen' ? HUD.K.DOTS_W : 0);
+  }
+  to(state) { if (state !== this.state) { this.state = state; this.stateAt = this.now; } }
+  get stem() { return LEAF_STEMS[this.state] || 'listen'; }
+  step(dt) {
+    const { K } = HUD, listens = this.state === 'listen', words = this.live && this.state !== 'done', heard = Math.floor(this.heard / 0.064);
+    this.now += dt;
+    if (listens) this.heard += dt;
+    this.voice.advance(dt, LEAF_SPEECH.map((band) => listens ? parseInt(band[heard % band.length], 36) / 35 : 0));
+    if (this.leftAt === null) { // a leaf that leaves shows what it had
+      if (words) this.words.advance(dt, LEAF_SPOKEN.slice(0, 3 * Math.floor(this.now / 0.9)), (line) => leafTextWidth(LEAF_CAPTION_FONT, line)); // the service sends a few at a time
+      this.share = HUD.toward(this.share, words ? 1 : 0, dt / 0.14);
+      this.width.goal = this.room(); this.height.goal = K.LEAF_H + (words && this.words.lines.length > 1 ? K.CAPTION_LINE : 0);
+    }
+    this.width.advance(dt); this.height.advance(dt);
+    leafVoice(() => this.field.advance(dt, this.frame(0, 0)));
+  }
+  frame(cx, bottom) {
+    const { now, leftAt } = this;
+    return {cx, bottom, labelW:this.width.x, height:this.height.x, stem:this.stem, now, sinceEnter:now, voice:this.voice,
+      opening:leftAt === null ? HUD.entering(now) : HUD.leaving(now - leftAt, HUD.entering(leftAt))};
+  }
+}
+class LeafStage { // one canvas with a leaf on it: the preview, the Home hero, or the picture of a choice
+  constructor(canvas, look, view, moves) { Object.assign(this, {canvas, look, view, moves, ctx:canvas.getContext('2d'), leaf:null, unseen:0, painted:false, near:true}); }
+  begin(at) { // a new leaf. One that will not move first plays to a loud word, unseen
+    const still = LEAF.still || this.view === 'look', state = this.view === 'hero' ? HERO_LEAF : 'listen', from = this.leaf ? this.leaf.heard : 0;
+    this.unseen = still ? (this.view === 'live' ? 6.9 : state === 'listen' ? 1.3 : LEAF_REST) : (this.view === 'hero' ? 0.7 : 0);
+    this.leaf = new Leaf(this.look, this.view === 'live', still ? LEAF_LOUD - this.unseen : from, state);
+    this.leaf.now = still ? 0 : at; this.painted = false;
+  }
+  fit() { // gives the canvas the pixels that the screen has for it; false while it is not on the screen
+    const { canvas } = this, dpr = window.devicePixelRatio || 1, w = Math.round(canvas.clientWidth * dpr), h = Math.round(canvas.clientHeight * dpr);
+    if (w && (w !== canvas.width || h !== canvas.height)) { canvas.width = w; canvas.height = h; this.painted = false; }
+    return w > 0;
+  }
+  play(dt) { // and the preview goes round: it listens, works, is done, leaves, and comes again
+    const show = LEAF_SHOW[this.view] || [], leaf = this.leaf;
+    let t = leaf.now, now = show.findIndex(([, lasts]) => { if (t < lasts) return true; t -= lasts; return false; });
+    if (now >= 0) leaf.to(show[now][0]);
+    else if (show.length) {
+      if (leaf.leftAt === null) leaf.leftAt = leaf.now;
+      if (t >= HUD.K.LEAVE_S + LEAF_GAP) this.begin(0);
+    }
+    this.leaf.step(dt);
+  }
+  paint() {
+    const { canvas, ctx } = this, v = LEAF_VIEWS[this.view], dpr = window.devicePixelRatio || 1;
+    const sc = dpr * LEAF_SIZE[this.look.size] * Math.min(v.ZOOM, (canvas.width / dpr - 4) / v.FIT); // the size scales the leaf; its middle and its bottom stay
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, canvas.width, canvas.height); ctx.setTransform(sc, 0, 0, sc, 0, 0);
+    leafDraw(ctx, this.leaf, canvas.width / 2 / sc, v.BOTTOM * dpr / sc, sc);
+    this.painted = true;
+  }
+  tick(dt) { // one frame of the page; true while it wants another one
+    if (!this.fit()) { if (LEAF_SHOW[this.view]) this.leaf = null; return false; } // it opens again when it is back
+    if (!this.near) return false; // scrolled away: it goes on from here
+    if (!this.leaf) this.begin(0);
+    if (this.unseen > 0) {
+      do { this.leaf.step(1 / 60); this.unseen -= 1 / 60; } while (this.unseen > 0 && performance.now() < LEAF.until);
+      if (this.unseen > 0) return true;
+    }
+    const moves = !LEAF.still && this.moves(this.leaf), began = performance.now();
+    LEAF.voice = 0;
+    if (moves) this.play(dt);
+    if (moves || !this.painted) this.paint();
+    LEAF.spent += 13 * (performance.now() - began - LEAF.voice) + 2 * LEAF.voice; // all that the browser does for a picture, as measured in Chrome: 13 times this script for the leaf, twice for its voice
+    return moves;
+  }
+}
 function leafIsStill() { // the page's Reduced level only shortens transitions (the --t-* times); Off is its still mode
   var media = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   return !!media || document.documentElement.getAttribute('data-motion') === 'off';
 }
-function leafSize() {
-  var dpr = window.devicePixelRatio || 1, c = LEAF.canvas;
-  if (dpr === LEAF.dpr) return;
-  LEAF.dpr = dpr;
-  c.width = Math.round(LEAF_VIEW.W * LEAF_VIEW.ZOOM * dpr); c.height = Math.round(LEAF_VIEW.H * LEAF_VIEW.ZOOM * dpr);
-  c.style.width = (LEAF_VIEW.W * LEAF_VIEW.ZOOM) + 'px'; // the height follows the width, so a narrow page scales the leaf, never squashes it
-  LEAF.pattern = null;
-}
-function leafHeroSize() {
-  var dpr = window.devicePixelRatio || 1, h = LEAF.hero, c = h.canvas;
-  if (dpr === h.dpr) return;
-  h.dpr = dpr;
-  c.width = Math.round(LEAF_HERO.W * LEAF_HERO.ZOOM * dpr); c.height = Math.round(LEAF_HERO.H * LEAF_HERO.ZOOM * dpr);
-  c.style.width = (LEAF_HERO.W * LEAF_HERO.ZOOM) + 'px';
-}
-function leafScale() { return LEAF.dpr * LEAF_VIEW.ZOOM * (LEAF_SIZE[LEAF.opt.size] || 1); } // device px per design px
-function leafPaint(now) {
-  var ctx = LEAF.ctx, size = LEAF_SIZE[LEAF.opt.size] || 1;
-  LEAF.sc = leafScale();
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, LEAF.canvas.width, LEAF.canvas.height);
-  ctx.setTransform(LEAF.sc, 0, 0, LEAF.sc, 0, 0); // the size scales the drawing; the bottom and the centre stay
-  leafDraw(ctx, LEAF.inst, now, LEAF_VIEW.W / 2 / size, LEAF_VIEW.BOTTOM / size);
-}
-function leafHeroPaint(now) { // the same painter, on the hero canvas; the hero ignores the Size choice
-  var h = LEAF.hero, ctx = h.ctx;
-  LEAF.sc = h.dpr * LEAF_HERO.ZOOM;
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
-  ctx.clearRect(0, 0, h.canvas.width, h.canvas.height);
-  ctx.setTransform(LEAF.sc, 0, 0, LEAF.sc, 0, 0);
-  leafDraw(ctx, h.inst, now, LEAF_HERO.W / 2, LEAF_HERO.BOTTOM);
-}
-function leafHeroStill() {
-  var now = 1.1;
-  LEAF.hero.inst.tw = null;   // the leaf takes the width of its word at once
-  leafHeroSize(); leafStep(LEAF.hero.inst, now, 0); leafHeroPaint(now);
-}
-function leafPaintStill() { // one Listening frame, fully open, with a fixed voice
-  var now = 1.1, inst = leafInst(0);
-  inst.enterAt = now - 10; inst.stateAt = now - 10; LEAF.inst = inst;
-  leafSize(); LEAF.sc = leafScale();
-  leafStep(inst, now, 0); leafPaint(now);
-}
-function leafTimeline(now) {
-  var T = LEAF_TIME, cyc = T.ENTER + T.LISTEN + T.WORK + T.DONE + T.EXIT + T.GAP, rel = now - LEAF.t0, n = Math.floor(rel / cyc), c = rel - n * cyc, start = LEAF.t0 + n * cyc;
-  var workAt = T.ENTER + T.LISTEN, doneAt = workAt + T.WORK, exitAt = doneAt + T.DONE;
-  if (n !== LEAF.cycle) { LEAF.cycle = n; LEAF.inst = leafInst(n * 1.7); LEAF.inst.enterAt = start; LEAF.inst.stateAt = start; }
-  var inst = LEAF.inst, state = c < workAt ? 'listen' : (c < doneAt ? 'work' : 'done');
-  if (state !== inst.state) { inst.state = state; inst.stateAt = start + (state === 'work' ? workAt : doneAt); }
-  inst.exitAt = c >= exitAt ? start + exitAt : null;
-}
-function leafShouldRun() {
-  return LEAF.ready && CURRENT_VIEW === 'appearance' && !document.hidden && !LEAF.still;
-}
-function heroShouldRun() {
-  return LEAF.ready && LEAF.hero && CURRENT_VIEW === 'overview' && !document.hidden && !LEAF.still && !!HERO_LEAF_MOVES[HERO_LEAF];
-}
-function leafFrame() {
+function leafFrame(now) { // it ends by itself when no leaf on the screen moves
+  const since = now - LEAF.last, wait = HUD.clamp(3 * LEAF.cost, 12, 95); // 60 pictures a second, or fewer, down to 10, so that the browser gives them no more than a third of one processor core
   LEAF.raf = 0;
-  var onPreview = leafShouldRun(), onHero = heroShouldRun();
-  if (!onPreview && !onHero) return;
-  var now = performance.now() / 1000, dt = Math.min(0.05, Math.max(0, now - LEAF.last));
-  LEAF.last = now;
-  if (onPreview) { leafSize(); leafTimeline(now); leafStep(LEAF.inst, now, dt); leafPaint(now); }
-  if (onHero) { leafHeroSize(); leafStep(LEAF.hero.inst, now, dt); leafHeroPaint(now); }
-  LEAF.raf = requestAnimationFrame(leafFrame);
+  if (since < wait) { leafRun(); return; }
+  LEAF.last = now; LEAF.until = performance.now() + 6; LEAF.spent = 0; // until: this frame may spend 6 ms on what is not seen yet
+  const more = LEAF.stages.filter((stage) => stage.tick(Math.min(since, Math.max(50, 1.5 * wait)) / 1000)); // real time, but a stall is lost time and not a jump
+  LEAF.cost += (LEAF.spent - LEAF.cost) * Math.min(since, 100) / 2000; // over the last two seconds
+  if (more.length) leafRun();
 }
-function leafPreviewSync() { // the loop runs only while a leaf is on screen, the page is visible and motion is allowed
+function leafRun() { if (LEAF.ready && !LEAF.raf) LEAF.raf = requestAnimationFrame(leafFrame); }
+function leafWake() { LEAF.awake = performance.now() + 60000; leafRun(); } // somebody is here
+function leafIsAwake() { return performance.now() < LEAF.awake; }
+function leafPreviewSync() { // something changed: every leaf on the screen is drawn again
   if (!LEAF.ready) return;
-  LEAF.still = leafIsStill();
-  var onPreview = CURRENT_VIEW === 'appearance' && !document.hidden;
-  var onHero = !!LEAF.hero && CURRENT_VIEW === 'overview' && !document.hidden;
-  var heroStill = onHero && (LEAF.still || !HERO_LEAF_MOVES[HERO_LEAF]);
-  if (heroStill) leafHeroStill();
-  if (!(onPreview || (onHero && !heroStill)) || LEAF.still) {
-    if (LEAF.raf) { cancelAnimationFrame(LEAF.raf); LEAF.raf = 0; }
-    if (onPreview) leafPaintStill();
-    return;
-  }
-  if (!LEAF.raf) {
-    LEAF.t0 = LEAF.last = performance.now() / 1000; LEAF.cycle = -1;
-    LEAF.raf = requestAnimationFrame(leafFrame);
-  }
+  const still = leafIsStill(), turned = still !== LEAF.still;
+  LEAF.still = still;
+  LEAF.stages.forEach((stage) => { stage.painted = false; if (turned) stage.leaf = null; });
+  leafWake();
 }
 function leafSetOption(key, value) {
-  var hid = el(key);
-  if (hid) hid.value = value;
-  LEAF.opt[LEAF_KEYS[key]] = value;
-  var seg = document.querySelector('.hud-seg[data-hud-key="' + key + '"]'), btns = seg ? seg.querySelectorAll('button') : [];
-  for (var i = 0; i < btns.length; i++) {
-    var on = btns[i].getAttribute('data-value') === value;
-    btns[i].classList.toggle('selected', on);
-    btns[i].setAttribute('aria-pressed', on ? 'true' : 'false');
-    if (on) seg.style.setProperty('--i', String(i));
-  }
-  if (LEAF.ready && LEAF.still && CURRENT_VIEW === 'appearance') leafPaintStill();
+  const name = LEAF_KEYS[key], opens = {wave:HUD.K.ENTER_S, shape:0.26 * HUD.K.ENTER_S}[name]; // a new voice comes out of the stem of the open leaf, a new shape opens from its stem
+  LEAF.opt[name] = value;
+  if (opens) LEAF.stages.forEach((stage) => { if (stage === LEAF.main) stage.begin(opens); else if (!Object.hasOwn(stage.look, name)) stage.leaf = null; }); // and the pictures of the other choice show it too
+  leafPreviewSync();
 }
+function initLeafPreview() {
+  const canvas = el('leaf_preview'), hero = el('hero_leaf');
+  if (!canvas || !canvas.getContext) return;
+  const stage = (c, own, view, moves) => { const s = new LeafStage(c, Object.assign(Object.create(LEAF.opt), own), view, moves); LEAF.stages.push(s); return s; };
+  const loud = (leaf) => leaf.now > HUD.K.ENTER_S && leaf.voice.level > 0.5; // here a leaf may stop: there is something to see
+  LEAF.main = stage(canvas, {}, 'dictate', (leaf) => leafIsAwake() || !loud(leaf)); // it rests a minute after the last sign of a person
+  if (hero && hero.getContext) LEAF.hero = stage(hero, {size:'1x'}, 'hero', (leaf) => leaf.now - leaf.stateAt < LEAF_REST || (HERO_LEAF_MOVES[leaf.state] && leafIsAwake())); // Home's moves after a change, and while Odicto is busy and somebody is here
+  document.querySelectorAll('.looks').forEach((box) => { // the voices and the shapes: radios, each with a picture that plays while it is pointed at
+    const key = box.getAttribute('data-hud-key');
+    box.querySelectorAll('.look').forEach((label) => {
+      const input = label.querySelector('input');
+      let going = false;
+      if (input.checked) LEAF.opt[LEAF_KEYS[key]] = input.value;
+      stage(label.querySelector('canvas'), {[LEAF_KEYS[key]]:input.value, size:'1x', bare:true}, 'look', (leaf) => {
+        if (leafIsAwake() && (label.matches(':hover') || input.matches(':focus-visible'))) going = true;
+        else if (loud(leaf)) going = false;
+        return going;
+      });
+    });
+    box.addEventListener('change', (e) => leafSetOption(key, e.target.value));
+  });
+  document.querySelectorAll('.hud-seg').forEach((seg) => {
+    const key = seg.getAttribute('data-hud-key'), field = el(key), buttons = [...seg.querySelectorAll('button')];
+    LEAF.opt[LEAF_KEYS[key]] = field.value;
+    seg.addEventListener('click', (e) => {
+      const button = e.target.closest('button');
+      if (!button || button.getAttribute('data-value') === field.value) return;
+      field.value = button.getAttribute('data-value');
+      buttons.forEach((b, i) => { b.classList.toggle('selected', b === button); b.setAttribute('aria-pressed', String(b === button)); if (b === button) seg.style.setProperty('--i', i); });
+      leafSetOption(key, field.value); markDirty();
+    });
+  });
+  const views = el('leaf_view'); // the preview shows one of two things: a dictation, or F7 with its live words
+  views.addEventListener('click', (e) => {
+    const button = e.target.closest('button');
+    if (!button || button.getAttribute('data-view-name') === LEAF.main.view) return;
+    LEAF.main.view = button.getAttribute('data-view-name');
+    views.querySelectorAll('button').forEach((b, i) => { b.setAttribute('aria-pressed', String(b === button)); if (b === button) views.style.setProperty('--i', i); });
+    LEAF.main.begin(0); leafPreviewSync();
+  });
+  if (window.IntersectionObserver) { // what is not in the window, nor close to it, stands still
+    const watch = new IntersectionObserver((news) => { news.forEach((n) => { LEAF.stages.find((s) => s.canvas === n.target).near = n.isIntersecting; }); leafRun(); }, {rootMargin:'200px'});
+    LEAF.stages.forEach((s) => watch.observe(s.canvas));
+  }
+  ['pointermove', 'pointerdown', 'keydown', 'scroll'].forEach((type) => window.addEventListener(type, leafWake, {passive:true, capture:true}));
+  window.addEventListener('resize', leafPreviewSync); // also when the pixel ratio of the screen changes
+  if (window.matchMedia) {
+    var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    if (mq.addEventListener) mq.addEventListener('change', leafPreviewSync);
+  }
+  if (window.MutationObserver) new MutationObserver(leafPreviewSync).observe(document.documentElement, {attributes:true, attributeFilter:['data-motion']});
+  var go = function () { LEAF.ready = true; leafPreviewSync(); };
+  var fontReady = document.fonts && document.fonts.load ? document.fonts.load(LEAF_FONT) : Promise.resolve();
+  Promise.race([fontReady, new Promise(function (r) { setTimeout(r, 2500); })]).catch(function () {}).then(go);
+}
+
 function initThemePicker() { // swatches and the custom colour set THEME_COLOR, this page and the preview at once
   var box = el('theme_swatches'), hid = el('THEME_COLOR'), pick = el('theme_custom'), label = el('theme_name');
   if (!box || !hid || !pick) return;
@@ -5401,7 +6054,7 @@ function initThemePicker() { // swatches and the custom colour set THEME_COLOR, 
       custom.style.setProperty('--sh', themeNum(hk[0], 2)); custom.style.setProperty('--sk', themeNum(hk[1], 3));
     }
     label.textContent = isPreset ? theme.charAt(0).toUpperCase() + theme.slice(1) : theme.toUpperCase();
-    if (LEAF.ready && LEAF.still && CURRENT_VIEW === 'appearance') leafPaintStill();
+    leafPreviewSync();
     markDirty();
   }
   roving();
@@ -5425,41 +6078,6 @@ function initThemePicker() { // swatches and the custom colour set THEME_COLOR, 
     else choose(next.getAttribute('data-theme'));
   });
   pick.addEventListener('input', function () { var theme = themeParse(pick.value); if (theme) choose(theme); });
-}
-function initLeafPreview() {
-  LEAF.canvas = el('leaf_preview');
-  if (!LEAF.canvas || !LEAF.canvas.getContext) return;
-  LEAF.ctx = LEAF.canvas.getContext('2d');
-  var heroCanvas = el('hero_leaf');
-  if (heroCanvas && heroCanvas.getContext) {
-    var heroInst = leafInst(0);
-    heroInst.enterAt = -1000; heroInst.stateAt = -1000; // long open
-    heroInst.state = HERO_LEAF;
-    LEAF.hero = {canvas:heroCanvas, ctx:heroCanvas.getContext('2d'), dpr:0, inst:heroInst};
-  }
-  var segs = document.querySelectorAll('.hud-seg');
-  for (var i = 0; i < segs.length; i++) {
-    (function (seg) {
-      var key = seg.getAttribute('data-hud-key'), hid = el(key);
-      if (hid && hid.value) LEAF.opt[LEAF_KEYS[key]] = hid.value;
-      seg.addEventListener('click', function (e) {
-        var btn = e.target.closest ? e.target.closest('button[data-value]') : null;
-        if (!btn || btn.getAttribute('data-value') === (el(key) || {}).value) return;
-        leafSetOption(key, btn.getAttribute('data-value'));
-        markDirty();
-      });
-    })(segs[i]);
-  }
-  document.addEventListener('visibilitychange', leafPreviewSync);
-  window.addEventListener('resize', leafPreviewSync); // a still frame follows a new device pixel ratio
-  if (window.matchMedia) {
-    var mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-    if (mq.addEventListener) mq.addEventListener('change', leafPreviewSync);
-  }
-  if (window.MutationObserver) new MutationObserver(leafPreviewSync).observe(document.documentElement, {attributes:true, attributeFilter:['data-motion']});
-  var go = function () { LEAF.ready = true; leafPreviewSync(); };
-  var fontReady = document.fonts && document.fonts.load ? document.fonts.load(LEAF_FONT) : Promise.resolve();
-  Promise.race([fontReady, new Promise(function (r) { setTimeout(r, 2500); })]).catch(function () {}).then(go);
 }
 
 // ------------------------------------------------------------ personal vocabulary (Speech page)

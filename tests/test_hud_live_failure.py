@@ -1,8 +1,9 @@
-"""F7 live captions fail: the leaf says "Captions off"; the caption card says why and that the
-text still arrives, naming the speech service the pipeline really uses. No pixels compared."""
+"""F7 live captions fail: the leaf says why and that the text still arrives, naming the speech
+service the pipeline really uses. No pixels compared."""
 
 from __future__ import annotations
 
+import itertools
 import os
 import unittest
 from unittest.mock import patch
@@ -16,7 +17,7 @@ import hud_leaf as hl
 from app_state import AppState
 from config import Config
 from indicator import GuiState, LIVE_FAILURE_LABELS, live_failure_message, status_label
-from tests.test_hud_motion import _close, _hud
+from tests.test_hud_motion import _close, _hud, _read
 
 KEY = "live_key_rejected"
 FAILED = "live_unavailable"
@@ -34,7 +35,7 @@ def _live(status, preview="", provider="whisper"):
 
 
 def _drawn(hud):
-    """The strings the card paints, and the card's rect."""
+    """The strings painted where the F7 words go, and the rect of their two rows."""
     seen = []
 
     class Spy(QPainter):
@@ -43,8 +44,8 @@ def _drawn(hud):
                 seen.append(args[1])
             return super().drawText(*args)
 
-    rect = QRectF(16, 16, hud._card_width(), hl.CARD_H)
-    image = QImage(int(rect.width()) + 32, hl.CARD_H + 32, QImage.Format.Format_ARGB32_Premultiplied)
+    rect = QRectF(16, 16, hl.CAPTION_W, 2 * hl.CAPTION_LINE)
+    image = QImage(int(rect.width()) + 32, int(rect.height()) + 32, QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(0)
     painter = Spy(image)
     hud._paint_caption(painter, rect, 1.0)
@@ -94,8 +95,8 @@ class TestLiveFailureText(unittest.TestCase):
                     self.assertEqual(Config.live_key_rejected_stt_provider(), used, effective)
 
 
-class TestLiveFailureCard(unittest.TestCase):
-    def test_the_card_shows_the_message_when_it_has_no_captions(self):
+class TestLiveFailureOnTheLeaf(unittest.TestCase):
+    def test_the_leaf_shows_the_whole_message_in_two_even_lines(self):
         for status in (KEY, FAILED):
             for effective in SERVICE:
                 with self.subTest(status=status, provider=effective):
@@ -107,26 +108,68 @@ class TestLiveFailureCard(unittest.TestCase):
                             expected = live_failure_message(
                                 status, Config.live_key_rejected_stt_provider())
                         self.assertEqual(" ".join(seen), expected)
-                        self.assertLessEqual(len(seen), 2)
-                        for line in seen:
-                            self.assertLessEqual(hud._fm_caption.horizontalAdvance(line),
-                                                 rect.width() - 36, line)
+                        self.assertEqual(len(seen), 2)
+                        widths = [hud._fm_caption.horizontalAdvance(line) for line in seen]
+                        self.assertLessEqual(max(widths), rect.width(), seen)
+                        self.assertGreater(min(widths), 0.6 * max(widths), f"a stray last word: {seen}")
+                        hud._sync_geometry()
+                        self.assertEqual(hud._pill_h, hl.CAPTION_H)   # the leaf has room for both
                     finally:
                         _close(hud)
 
-    def test_captions_that_arrived_stay_and_hide_the_message(self):
-        _, hud = _live(KEY, preview="hello there this is live")
+    def test_the_message_replaces_captions_that_arrived(self):
+        """Old words would stand there as if they were still being heard."""
+        app, hud = _live(None, preview="hello there this is live")
         try:
             for _ in range(80):
                 hud._advance_caption(0.016)
+            self.assertEqual(_drawn(hud)[0], ["hello there this is live"])
+            app.last_status = KEY
+            hud._advance_caption(0.016)
             seen, _ = _drawn(hud)
-            self.assertTrue(seen)
-            self.assertNotIn("rejected", " ".join(seen))
+            self.assertIn("rejected", " ".join(seen))
+            self.assertNotIn("hello", " ".join(seen))
             self.assertEqual(hud._label_for(GuiState.RECORDING, False), "Captions off")
         finally:
             _close(hud)
 
-    def test_without_a_failure_the_card_asks_for_speech(self):
+    def test_after_the_second_tap_the_captions_that_arrived_come_back(self):
+        """The text is being made: the message about tapping F7 has done its work."""
+        app, hud = _live(FAILED, preview="hello there this is live")
+        try:
+            hud._advance_caption(0.016)
+            self.assertIn("failed", " ".join(_drawn(hud)[0]))
+            app.state, app.live_active, app.last_status = AppState.PROCESSING, False, "finalizing"
+            hud._sync_from_app()
+            for _ in range(80):
+                hud._advance_caption(0.016)
+            self.assertEqual(" ".join(hud._cap_lines), "hello there this is live")
+        finally:
+            _close(hud)
+
+    def test_the_reason_stays_until_the_label_takes_its_place(self):
+        """After the second tap it fades. It must not turn into "Speak, then tap" on the way."""
+        clock = [1000.0]
+        with patch("indicator.time.monotonic", lambda: clock[0]):
+            app, hud = _live(FAILED)
+
+            def read(frames):
+                for _ in range(frames):
+                    clock[0] += 1 / 60
+                    hud._on_tick()
+                    yield " ".join(_read(hud))
+
+            try:
+                reason = live_failure_message(FAILED, "whisper")
+                self.assertEqual(list(read(90))[-1], reason)
+                app.state, app.live_active, app.last_status = AppState.PROCESSING, False, "finalizing"
+                hud._sync_from_app()
+                seen = [text for text in read(40) if text]
+                self.assertEqual([text for text, _ in itertools.groupby(seen)], [reason, status_label(GuiState.PROCESSING, False, "finalizing")])
+            finally:
+                _close(hud)
+
+    def test_without_a_failure_the_leaf_asks_for_speech(self):
         _, hud = _live(None)
         try:
             self.assertEqual(_drawn(hud)[0], ["Speak, then tap F7 to insert"])

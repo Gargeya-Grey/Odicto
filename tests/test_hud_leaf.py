@@ -18,11 +18,13 @@ from unittest.mock import MagicMock
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPointF, QRectF
+import numpy as np
+from PySide6.QtCore import QPointF
 from PySide6.QtGui import QColor, QFontMetricsF, QImage, QPainter
 from PySide6.QtWidgets import QApplication
 
 import hud_leaf as hl
+from hud_voices import field_for
 from indicator import (
     ERROR_STATUS_LABELS,
     SUCCESS_NOTICE_LABELS,
@@ -36,7 +38,8 @@ from indicator import (
 
 ROOT = Path(__file__).resolve().parent.parent
 FIELDS = ("rise", "grow", "open_h", "open_l", "open_r", "tip", "content", "fade")
-DPRS = (1.0, 1.25, 1.5, 2.0)
+DPRS = (1.0, 1.25, 1.5, 1.75, 2.0)
+SIZES = tuple(hl.HUD_SIZE_SCALE)
 
 
 def setUpModule() -> None:
@@ -49,10 +52,10 @@ def _font():
 
 
 def _frame(stem=hl.Stem.LISTEN, ai=False, label="Listening", opening=hl.OPEN, label_w=90.0,
-           droop=hl.DROOP, voice=None, cx=170.0, bottom=72.0, since=5.0):
+           droop=hl.DROOP, voice=None, cx=170.0, bottom=72.0, since=5.0, height=hl.LEAF_H, caption=0.0, field=None):
     return hl.LeafFrame(cx=cx, bottom=bottom, label_w=label_w, opening=opening, stem=stem, ai=ai,
                         label=label, since_state=since, since_enter=5.0, now=3.3,
-                        voice=voice or hl.VoiceEnvelope(), droop=droop)
+                        voice=voice or hl.VoiceEnvelope(), droop=droop, height=height, caption=caption, field=field)
 
 
 class TestTimeline(unittest.TestCase):
@@ -143,7 +146,7 @@ class TestVoiceEnvelope(unittest.TestCase):
 
 class TestStyleAndMaps(unittest.TestCase):
     def test_style_rejects_unknown_values(self):
-        self.assertEqual(hl.HudStyle(), hl.HudStyle("reach", "veins", "rim", "leaf"))
+        self.assertEqual(hl.HudStyle(), hl.HudStyle("water", "veins", "rim", "leaf"))
         for field in hl.HUD_STYLE_CHOICES:
             with self.assertRaises(ValueError, msg=field):
                 hl.HudStyle(**{field: "nope"})
@@ -192,8 +195,8 @@ class TestGeometry(unittest.TestCase):
         self.assertEqual(geo.tip, 1.0)
 
     def test_capsule_is_symmetric(self):
-        geo = hl.leaf_geometry(_frame())
-        path = hl.leaf_path(geo, "capsule")
+        geo = hl.leaf_geometry(_frame(), "capsule")
+        path = hl.leaf_path(geo)
         mid = geo.left + geo.w / 2
         b = path.boundingRect()
         self.assertAlmostEqual(b.left() + b.width() / 2, mid, delta=0.01)
@@ -204,7 +207,7 @@ class TestGeometry(unittest.TestCase):
     def test_open_leaf_bounds_match_geometry(self):
         for droop in (hl.DROOP, hl.DROOP_ERROR):
             geo = hl.leaf_geometry(_frame(droop=droop))
-            b = hl.leaf_path(geo, "leaf").boundingRect()
+            b = hl.leaf_path(geo).boundingRect()
             self.assertAlmostEqual(b.left(), geo.left, delta=0.5)
             self.assertAlmostEqual(b.top(), geo.top, delta=0.5)
             self.assertAlmostEqual(b.right(), geo.left + geo.w, delta=0.5)
@@ -213,7 +216,7 @@ class TestGeometry(unittest.TestCase):
     def test_tip_droops_below_the_centre_line(self):
         for droop in (hl.DROOP, hl.DROOP_ERROR):
             geo = hl.leaf_geometry(_frame(droop=droop))
-            path = hl.leaf_path(geo, "leaf")
+            path = hl.leaf_path(geo)
             pts = [path.pointAtPercent(i / 4000.0) for i in range(4001)]
             min_x = min(p.x() for p in pts)
             tip = [p.y() for p in pts if p.x() <= min_x + 0.05]
@@ -222,36 +225,89 @@ class TestGeometry(unittest.TestCase):
     def test_bud_is_a_capsule_end(self):
         geo = hl.leaf_geometry(_frame(opening=hl.Opening(1, 1, 1, 1, 1, 0.0, 1, 1)))
         self.assertEqual(geo.tip, 0.0)
-        bud = hl.leaf_path(geo, "leaf").boundingRect()
+        bud = hl.leaf_path(geo).boundingRect()
         self.assertAlmostEqual(bud.width(), geo.w, delta=0.5)
+
+    def test_a_taller_leaf_grows_upward_from_the_same_bottom_edge(self):
+        low, tall = (hl.leaf_geometry(_frame(height=h)) for h in (hl.LEAF_H, hl.CAPTION_H))
+        self.assertEqual(low.top + low.h, tall.top + tall.h)
+        self.assertEqual(low.top - tall.top, hl.CAPTION_LINE)
+        self.assertEqual((low.left, low.w, low.stem_x), (tall.left, tall.w, tall.stem_x))
+        for shape in hl.HUD_STYLE_CHOICES["shape"]:     # and fills its box, whatever its shape
+            tall = hl.leaf_geometry(_frame(height=hl.CAPTION_H), shape)
+            box = hl.leaf_path(tall).boundingRect()
+            self.assertAlmostEqual(box.top(), tall.top, delta=0.5)
+            self.assertAlmostEqual(box.bottom(), tall.top + tall.h, delta=0.5)
 
     def test_unknown_shape_is_rejected(self):
         with self.assertRaises(ValueError):
-            hl.leaf_path(hl.leaf_geometry(_frame()), "sharp")
+            hl.leaf_geometry(_frame(), "sharp")
+
+
+def _cell_geometries():
+    """Every shape: both droops, one line, two lines and on the way, and one that starts off the grid."""
+    for shape in hl.SHAPES:
+        for droop, height in itertools.product((hl.DROOP, hl.DROOP_ERROR), (hl.LEAF_H, 43.7, hl.CAPTION_H)):
+            yield hl.leaf_geometry(_frame(droop=droop, height=height, cx=170.37, bottom=71.6), shape)
 
 
 class TestPixelGrid(unittest.TestCase):
-    def test_voice_cells_sit_on_whole_device_pixels(self):
-        geos = [hl.leaf_geometry(_frame(droop=d)) for d in (hl.DROOP, hl.DROOP_ERROR)]
-        geos.append(hl.LeafGeometry(40.3, 20.7, 250.9, 36.0, 124.37, 38.71, 1.0, hl.DROOP))
-        for dpr, geo in itertools.product(DPRS, geos):
-            cells = hl.voice_cells(geo, dpr)
-            self.assertEqual(len(cells), hl.ROWS * hl._MAX_COLS)
-            dev = []
+    def test_voice_cells_sit_on_whole_device_pixels_at_every_size(self):
+        for size, dpr, geo in itertools.product(SIZES, DPRS, _cell_geometries()):
+            style = hl.HudStyle(size=size, shape=geo.shape)
+            cells = hl.voice_cells(geo, hl.pixel_ratio(dpr, style))
+            # design px -> widget px (x scale) -> device px (x dpr)
+            edges = np.array([(r.left(), r.top(), r.right(), r.bottom()) for _, _, r in cells]) * style.scale * dpr
+            dev = np.round(edges).astype(int)
+            at = (size, dpr, geo.shape, geo.open_h)
+            self.assertLess(np.abs(edges - dev).max(), 1e-6, at)
+            self.assertEqual(len(np.unique(dev[:, 2:] - dev[:, :2])), 1, at)       # squares of one size
+            taken = np.zeros((dev[:, 3].max() + 1, dev[:, 2].max() + 1), int)
+            for x0, y0, x1, y1 in dev:
+                taken[y0:y1 + 1, x0:x1 + 1] += 1                                   # with one free pixel after it
+            self.assertEqual(taken.max(), 1, at)
+
+    def test_every_shape_has_five_rows_of_cells_and_none_outside(self):
+        for geo in _cell_geometries():
+            cells = hl.voice_cells(geo, 2.0)
+            self.assertGreaterEqual(len(cells), hl.ROWS * 19, geo.shape)
+            self.assertEqual({(i, j) for i, j, _ in cells} - set(itertools.product(range(hl.ROWS), range(hl._MAX_COLS))), set())
+            path = hl.leaf_path(geo)
             for _, _, r in cells:
-                x0, y0, w, h = r.x() * dpr, r.y() * dpr, r.width() * dpr, r.height() * dpr
-                for v in (x0, y0, w, h):
-                    self.assertAlmostEqual(v, round(v), delta=1e-6, msg=f"dpr {dpr}")
-                dev.append((round(x0), round(y0), round(x0 + w), round(y0 + h)))
-            self.assertEqual(len({(c[2] - c[0], c[3] - c[1]) for c in dev}), 1)
-            for a, b in itertools.combinations(dev, 2):
-                apart = (a[2] + 1 <= b[0] or b[2] + 1 <= a[0] or a[3] + 1 <= b[1] or b[3] + 1 <= a[1])
-                self.assertTrue(apart, f"dpr {dpr}: {a} and {b} are closer than 1 device px")
+                self.assertTrue(path.contains(r.adjusted(0.1, 0.1, -0.1, -0.1)), (geo.shape, geo.open_h, r))
+
+    def test_the_pixel_rows_show_silence_and_a_quiet_voice_in_every_shape(self):
+        """Where a shape keeps the voice away from the stem, the voice starts there: nothing of it is hidden."""
+        def light(shape, waveform, seconds, loud):
+            style, voice = hl.HudStyle(waveform, shape=shape), hl.VoiceEnvelope()
+            for _ in range(round(seconds * 50)):
+                voice.advance(0.02, [loud] * hl.ROWS)
+            frame = _frame(voice=voice)
+            img = QImage(340, 100, QImage.Format.Format_ARGB32_Premultiplied)
+            img.fill(0)
+            p = QPainter(img)
+            hl.LeafPainter(_font())._paint_voice(p, frame, hl.leaf_geometry(frame, shape), style, style.palette.jade, 1.0)
+            p.end()
+            return int(np.frombuffer(img.constBits(), np.uint8).reshape(100, -1, 4)[..., 3].sum())
+
+        for waveform in ("reach", "stream"):
+            for seconds, loud in ((0.02, 0.0), (0.1, 0.12), (0.1, 0.3)):
+                want = light("leaf", waveform, seconds, loud)
+                self.assertGreater(want, 0)
+                for shape in hl.SHAPES:
+                    self.assertEqual(light(shape, waveform, seconds, loud), want, (shape, waveform, loud))
 
     def test_top_row_is_row_zero(self):
         cells = hl.voice_cells(hl.leaf_geometry(_frame()), 2.0)
         ys = {i: r.y() for i, j, r in cells if j == 0}
         self.assertEqual(sorted(ys, key=ys.get), list(range(hl.ROWS)))
+
+    def test_the_rows_spread_with_a_taller_leaf(self):
+        def spread(height):   # a fine device grid: each row is snapped to it
+            rows = [r.y() for i, j, r in hl.voice_cells(hl.leaf_geometry(_frame(height=height)), 8.0) if j == 0]
+            return max(rows) - min(rows)
+
+        self.assertAlmostEqual(spread(hl.CAPTION_H) / spread(hl.LEAF_H), hl.CAPTION_H / hl.LEAF_H, delta=0.05)
 
     def test_small_glyph_rects_have_whole_edges(self):
         for dpr in DPRS:
@@ -286,9 +342,6 @@ class TestPixelGrid(unittest.TestCase):
             self.assertEqual(texture == "veins", q.drawPath.called, texture)
 
 
-SIZES = tuple(hl.HUD_SIZE_SCALE)
-
-
 class TestSize(unittest.TestCase):
     """HUD_SIZE: every geometry number stays in design pixels and the painter scales it."""
 
@@ -303,25 +356,6 @@ class TestSize(unittest.TestCase):
         for size, dpr in itertools.product(SIZES, DPRS):
             self.assertEqual(hl.pixel_ratio(dpr, hl.HudStyle(size=size)),
                              dpr * hl.HUD_SIZE_SCALE[size])
-
-    def test_voice_cells_land_on_whole_device_pixels_at_every_size_and_ratio(self):
-        geos = [hl.leaf_geometry(_frame(droop=d)) for d in (hl.DROOP, hl.DROOP_ERROR)]
-        geos.append(hl.LeafGeometry(40.3, 20.7, 250.9, 36.0, 124.37, 38.71, 1.0, hl.DROOP))
-        for size, dpr, geo in itertools.product(SIZES[1:], DPRS, geos):
-            style = hl.HudStyle(size=size)
-            ratio = hl.pixel_ratio(dpr, style)
-            dev = []
-            for _, _, r in hl.voice_cells(geo, ratio):
-                # design px -> widget px (x scale) -> device px (x dpr)
-                x0, y0 = r.x() * style.scale * dpr, r.y() * style.scale * dpr
-                w, h = r.width() * style.scale * dpr, r.height() * style.scale * dpr
-                for v in (x0, y0, w, h):
-                    self.assertAlmostEqual(v, round(v), delta=1e-6, msg=f"{size} dpr {dpr}")
-                dev.append((round(x0), round(y0), round(x0 + w), round(y0 + h)))
-            self.assertEqual(len({(c[2] - c[0], c[3] - c[1]) for c in dev}), 1)
-            for a, b in itertools.combinations(dev, 2):
-                apart = (a[2] + 1 <= b[0] or b[2] + 1 <= a[0] or a[3] + 1 <= b[1] or b[3] + 1 <= a[1])
-                self.assertTrue(apart, f"{size} dpr {dpr}: {a} and {b} touch or overlap")
 
     def _recorded(self, size, dpr, painter=None):
         """Paint a settled frame; return what the painter drew: (scale, ratio, point, image)."""
@@ -405,24 +439,25 @@ class TestRender(unittest.TestCase):
         finally:
             p.end()
 
-    def test_every_stem_ai_style_and_ratio_paints(self):
-        styles = [hl.HudStyle(*c) for c in itertools.product(*hl.HUD_STYLE_CHOICES.values())]
-        self.assertEqual(len(styles), 48)
+    def test_every_stem_voice_and_shape_paints(self):
+        """With the other choices and the pixel ratios in turn: the full product would take minutes."""
         voice = hl.VoiceEnvelope()
         for _ in range(30):
             voice.advance(0.016, [0.9, 0.6, 0.4, 0.8, 0.3])
-        for dpr in DPRS:
-            for stem, ai, style in itertools.product(hl.Stem, (False, True), styles):
-                label = "Listening"
-                lw = hl.label_width(self.metrics, label, ai, stem)
-                frame = _frame(stem, ai, label, label_w=lw, voice=voice,
-                               droop=hl.DROOP_ERROR if stem is hl.Stem.ERROR else hl.DROOP)
-                img = self._image(dpr, w=520, h=160)
-                self._paint(img, frame, style)
-                geo = hl.leaf_geometry(frame)
-                px = img.pixelColor(round(geo.stem_x * style.scale * dpr),
-                                    round(geo.cy * style.scale * dpr))
-                self.assertGreater(px.alpha(), 0, (dpr, stem, ai, style))
+        choices = hl.HUD_STYLE_CHOICES
+        turn = itertools.cycle(itertools.product(choices["texture"], choices["edge"], choices["size"], DPRS))
+        for shape, waveform, ai, stem in itertools.product(choices["shape"], choices["waveform"], (False, True), hl.Stem):
+            texture, edge, size, dpr = next(turn)
+            style = hl.HudStyle(waveform, texture, edge, shape, size)
+            frame = _frame(stem, ai, voice=voice, label_w=hl.label_width(self.metrics, "Listening", ai, stem),
+                           droop=hl.DROOP_ERROR if stem is hl.Stem.ERROR else hl.DROOP, field=field_for(style))
+            if frame.field is not None:
+                frame.field.advance(0.05, _frame(voice=voice))
+            img = self._image(dpr, w=520, h=160)
+            self._paint(img, frame, style)
+            geo = hl.leaf_geometry(frame, shape)
+            px = img.pixelColor(round(geo.stem_x * style.scale * dpr), round(geo.cy * style.scale * dpr))
+            self.assertGreater(px.alpha(), 0, (stem, ai, style, dpr))
 
     def test_animating_frames_paint_and_leave_no_residue(self):
         style = hl.HudStyle()
@@ -446,19 +481,32 @@ class TestRender(unittest.TestCase):
         self.assertEqual(p.opacity(), 0.5)
         p.end()
 
-    def test_caption_card_paints_inside_its_rect(self):
-        geo = hl.leaf_geometry(_frame())
-        for dpr in DPRS:
-            img = self._image(dpr, 460, 170)
-            rect = hl.card_rect(geo, 1.0, dpr)
-            self.assertGreaterEqual(rect.width(), hl.CARD_MIN_W)
-            self.assertEqual(rect.height(), hl.CARD_H)
-            p = QPainter(img)
-            self.painter.paint_card(p, rect, hl.HudStyle(), 1.0)
-            self.painter.paint_card(p, rect, hl.HudStyle("reach", "veins", "soft", "leaf"), 0.5)
+    def test_the_label_gives_the_text_side_to_the_f7_words(self):
+        """caption 0: the label at full strength. From the half on it is not drawn at all."""
+        drawn = []
+
+        class Spy(QPainter):
+            def drawText(self, *args):
+                drawn.append(round(self.opacity(), 3))
+                return super().drawText(*args)
+
+        for caption, opacity in ((0.0, 1.0), (0.25, 0.5), (0.5, None), (1.0, None)):
+            drawn.clear()
+            img = self._image(1.0)
+            p = Spy(img)
+            self.painter.paint(p, _frame(caption=caption), hl.HudStyle())
             p.end()
-            c = rect.center()
-            self.assertGreater(img.pixelColor(round(c.x() * dpr), round(c.y() * dpr)).alpha(), 0)
+            self.assertEqual(drawn[:1], [] if opacity is None else [opacity], caption)
+
+    def test_a_taller_leaf_paints_its_surface_and_a_longer_stem(self):
+        for dpr, style in itertools.product(DPRS, (hl.HudStyle(), hl.HudStyle(texture="plain", shape="capsule"))):
+            img = self._image(dpr, 340, 120)
+            frame = _frame(height=hl.CAPTION_H, caption=1.0, bottom=92.0)
+            self._paint(img, frame, style)
+            geo = hl.leaf_geometry(frame)
+            for y in (geo.top + 4.0, geo.cy, geo.top + geo.h - 4.0):   # the stem reaches both ends
+                px = img.pixelColor(int(geo.stem_x * dpr), int(y * dpr))
+                self.assertGreater(px.green(), 150, (dpr, y))
 
     def test_module_does_not_import_the_app(self):
         code = ("import sys; sys.path.insert(0, 'app'); import hud_leaf; "

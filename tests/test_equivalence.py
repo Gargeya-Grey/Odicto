@@ -168,24 +168,28 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # an effort that no service knows, which the page no longer shows.
 # 2026-12-22, second review (v1.15.0): the recorder stores the key left of 1 of this keyboard, and what a late list puts in
 # a field is no edit. Every state changed by the same 46 script lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '9f440259366993f74bff2a89841314f984c87f193c4e0fe80944cf4fd784ea7b',
- 'admin_unavailable': '574b787ab73354fa687b0665ee794ce99a2616abf35a84a4451dc1d3572d26a1',
- 'fresh_empty_env': '78d43bb4e5c32f9315ca489ebb2e9d07271c62f719b760390b8d651df4d0a5c4',
- 'history_and_custom': 'e24b34ca8f1c8a7f216c5b6064e803378897030e1f304b4f193a7f65522dcc34',
- 'hotkey_short': '7f0a216aac7a9136e82f9fb763ab08661e9a514a81ca177c1c659b02dcf8a7ef',
- 'msg_err': 'bc049c016442e96105b44a644b379e73c41365413d261860ca8e1fc06e3f2ab0',
- 'msg_neutral': '75771569cdbec089750d71d67261e70b26352a28fbe8166c484ae4faff8589bd',
- 'msg_ok': '890401cbb5c5d0379db2caf62d9af2ef29409b39e56c339768e0fa651d509b97',
- 'polish_enabled': 'ac6ca157c0867971d9582748b82a7aac9e98cfee5fc13b994e76a51e85dadb2b',
- 'prompt_from_file': 'eaafcd374d68fc55ad6e0297a66a126e11988b8bb944ebda1d1de9b1aeb8b469',
- 'prompt_from_inline_env': '4a1812262c0cc7be4ec9ac2931784ad9f0e17c0ff907757a3f9a0ab8348e605b',
- 'provider_gemini': 'd538b1030622175c8938271805085835a81d281eef663cff1006886b8f88f467',
- 'provider_groq': 'c91641ffd0fe43fa75e0702a5dc3c66da7b27144fbe3bc785b80a0cb88bcad0b',
- 'provider_meta': '71098e22385c90755175fa51ea50c2c6ba660521f7e3bc020ba1961ff598b652',
- 'provider_none': '78d43bb4e5c32f9315ca489ebb2e9d07271c62f719b760390b8d651df4d0a5c4',
- 'provider_ollama': '72d1997a29f67bb82cbe48bba85b3ed47b80d65ffff6acef8dd0f5e867d1afc3',
- 'provider_openrouter': '167b2c0fd3b0295537d5055efdbc2afd6755078eb7bd992518c959c8f2a36043',
- 'stt_gemini': '3ea28d1ede1642e4e58fd66c5b4222b9255b35e5e31c10c08137a4efacf3c534'}
+# 2026-12-22, living voices and shapes of the pill: Voice and Shape are radios with a picture each, the preview is a port of the
+# new painter with a switch between a dictation and F7, and the form leaves an unchecked radio out. The focus never goes under
+# the stage or the save bar, and forced colours show choices, switches and the focus. The page before it gave every recorded
+# hash; every state changed by the same 1498 lines (440 out, 1058 in) only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'ff7a1fb2c9ce8211d50a89316bdd127de3e7d5597f4b73d74a2b2a5630ffa09c',
+ 'admin_unavailable': '6e26da12e9c57ea90abe32f47663923ae717b642f0de3756f51bb43150571d0d',
+ 'fresh_empty_env': 'fd35516b15435d6454a1ed979afe718d211187ffc444306d213382927990ad67',
+ 'history_and_custom': 'bcd22ad926429735a7cb920401910d17ab56fb6e797526ef2e1dc5fc7e2b5e27',
+ 'hotkey_short': 'a119a60896aefcadcbe17b1d55c7578bd4f0ab72ac88fc6f17edd0821f41a7c9',
+ 'msg_err': '6dc7e7b3f5fa1f21493ee29dff07ea7636d1639d97525672beb47fa5cc403426',
+ 'msg_neutral': '1bec64d589cac575b96599249b55b689120ed31a5f68c09db92c27ee9b46340f',
+ 'msg_ok': '6fc3e17c49240bf9bd1b3d5e31b33298bf19b298b35b814a6e92fa2c0f49816c',
+ 'polish_enabled': '49328130e9820d1d99245f35ef7b02797ce3ce205ba3fb7f9773fbae6a4154de',
+ 'prompt_from_file': '379254404d5f3299ebed44e0461d4bc5a95e10c0153e0909ef77f6b813c8baa2',
+ 'prompt_from_inline_env': '903d467498d00f285ec94808656e02badac1daa7de982126afdce1d85449a18f',
+ 'provider_gemini': '3237790a3fb3c2e3aa89f36a1ed48b8f00577f1eac3a22830688c989966e580c',
+ 'provider_groq': 'bec6d30261bda9f0f326496e3a69b40feee6b4c2425368214deff6db62ac15ea',
+ 'provider_meta': 'a75bd907e349c538868d893830ec022586ace84162442914970d25f316c1f4ed',
+ 'provider_none': 'fd35516b15435d6454a1ed979afe718d211187ffc444306d213382927990ad67',
+ 'provider_ollama': 'ece5e8a3db323a95e103811f602063467b03239fb442f4fb34e45726d105b68b',
+ 'provider_openrouter': '2e4d7ff871e78f49e167f7f0c530d7b601e4c9be0395ff89ef2b31074dd29077',
+ 'stt_gemini': '0513b01fb2bc7c7b3d99b3de60f47e2513106e8acf77974c4b8028a9f01d6018'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

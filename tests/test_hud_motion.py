@@ -13,8 +13,11 @@ from __future__ import annotations
 import contextlib
 import dataclasses
 import io
+import itertools
 import math
 import os
+import random
+import re
 import time
 import unittest
 from unittest.mock import MagicMock, patch
@@ -30,10 +33,7 @@ from config import Config
 from indicator import (
     GuiState,
     _BLEED,
-    _CAPTION_PAD,
-    _COMPACT_H,
     _DT_MAX,
-    _LIVE_H,
     _STEM_SETTLE_S,
     cubic_bezier,
 )
@@ -71,6 +71,22 @@ def _close(hud) -> None:
     hud._tick.stop()
     hud._hide_timer.stop()
     hud.close()
+
+
+def _read(hud) -> list[str]:
+    """What is written on the pill now: every string the widget paints, each one once."""
+    from PySide6.QtGui import QPainter
+
+    seen: dict[str, None] = {}
+
+    class Reader(QPainter):
+        def drawText(self, *args):
+            seen.update(dict.fromkeys(a for a in args if isinstance(a, str)))
+            return super().drawText(*args)
+
+    with patch("indicator.QPainter", Reader):
+        hud.grab()
+    return list(seen)
 
 
 def _settle(hud) -> None:
@@ -143,21 +159,21 @@ class TestLeafWidth(unittest.TestCase):
         finally:
             _close(hud)
 
-    def test_the_window_covers_the_leaf_the_card_and_the_shadow(self):
+    def test_the_window_covers_the_leaf_and_the_shadow(self):
         app, hud = _hud(state=AppState.PROCESSING, use_llm=True)
         try:
             hud._sync_from_app()
             self.assertEqual(hud._canvas_w % 4, 0)
             self.assertEqual(hud._canvas_h % 4, 0)
             self.assertGreaterEqual(hud._canvas_w, hl.leaf_width(hud._label_target) + 2 * _BLEED)
-            self.assertGreaterEqual(hud._canvas_h, _COMPACT_H + 2 * _BLEED)
+            self.assertGreaterEqual(hud._canvas_h, hl.LEAF_H + 2 * _BLEED)
             self.assertEqual(_BLEED, 32)  # the painter's shadow reaches 28 px; 12 px of rise
             app.state = AppState.RECORDING
             app.live_active = True
             hud._sync_from_app()
-            self.assertGreaterEqual(hud._canvas_w, hl.CARD_MIN_W + 2 * _BLEED)
-            self.assertGreaterEqual(hud._canvas_h, _LIVE_H + 2 * _BLEED)
-            self.assertEqual(_LIVE_H, 100)  # leaf 36 + gap 6 + card 58
+            self.assertGreaterEqual(hud._canvas_w, hl.leaf_width(hl.CAPTION_W) + 2 * _BLEED)
+            self.assertGreaterEqual(hud._canvas_h, hl.CAPTION_H + 2 * _BLEED)
+            self.assertEqual(hl.CAPTION_H, 56)  # leaf 36 + one more line of 20
         finally:
             _close(hud)
 
@@ -432,37 +448,59 @@ class TestHudDeliverySync(unittest.TestCase):
 
 
 class TestLiveCaption(unittest.TestCase):
-    """F7 captions: wrapped, revealed smoothly, never wider than the card."""
+    """F7 captions: wrapped, revealed smoothly, never wider than their room on the leaf."""
 
     def _live(self, preview=""):
         app, hud = _hud(state=AppState.RECORDING, live_active=True, live_preview=preview)
         hud._sync_from_app()
         return app, hud
 
-    def _card_image(self, hud):
-        """The caption painted alone into a card-sized image: (image, card rect)."""
+    def _words_image(self, hud, **kwargs):
+        """The words painted alone: (image, the rect of their two rows, the strings drawn)."""
         from PySide6.QtCore import QRectF
         from PySide6.QtGui import QImage, QPainter
 
-        rect = QRectF(16, 16, hud._card_width(), hl.CARD_H)
-        image = QImage(int(rect.width()) + 32, hl.CARD_H + 32,
+        drawn = []
+
+        class Spy(QPainter):
+            def drawText(self, *args):
+                if len(args) == 2 and isinstance(args[1], str):
+                    drawn.append(args[1])
+                return super().drawText(*args)
+
+        rect = QRectF(16, 16, hl.CAPTION_W, 2 * hl.CAPTION_LINE)
+        image = QImage(int(rect.width()) + 32, int(rect.height()) + 32,
                        QImage.Format.Format_ARGB32_Premultiplied)
         image.fill(0)
-        painter = QPainter(image)
-        hud._paint_caption(painter, rect, 1.0)
+        painter = Spy(image)
+        hud._paint_caption(painter, rect, 1.0, **kwargs)
         painter.end()
-        return image, rect
+        return image, rect, drawn
 
     def test_wrap_words_breaks_greedily_and_keeps_long_words_whole(self):
         from indicator import wrap_words
-        self.assertEqual(wrap_words([], 4, 100), [])
-        self.assertEqual(wrap_words([30, 30, 30], 5, 100), [(0, 3)])  # 30+5+30+5+30 = 100 fits
-        self.assertEqual(wrap_words([30, 30, 31], 5, 100), [(0, 2), (2, 3)])
-        self.assertEqual(wrap_words([20, 300, 20], 5, 100), [(0, 1), (1, 2), (2, 3)])
-        lines = wrap_words([17] * 40, 4, 120)
-        self.assertEqual([i for a, b in lines for i in range(a, b)], list(range(40)))
-        for a, b in lines:
-            self.assertLessEqual(17 * (b - a) + 4 * (b - a - 1), 120)
+
+        def lines(text, room):
+            return wrap_words(text, len, room)
+        self.assertEqual(lines([], 100), [])
+        self.assertEqual(lines([" aaa", " bbb", " cc"], 10), [(0, 3)])   # "aaa bbb cc" fits: a line starts without its space
+        self.assertEqual(lines([" aaa", " bbb", " ccc"], 10), [(0, 2), (2, 3)])
+        self.assertEqual(lines([" aaa", "bbb", "cccc"], 10), [(0, 3)])   # no space between them
+        self.assertEqual(lines([" aa", " bbbbbbbbbbbbbbb", " cc"], 10), [(0, 1), (1, 2), (2, 3)])
+        words = [" word"] * 40
+        for end in range(41):   # and more words leave the lines before them as they are
+            whole = lines(words, 26)
+            self.assertEqual(lines(words[:end], 26), [(a, min(b, end)) for a, b in whole if a < end])
+
+    def test_a_line_is_as_wide_as_it_is_drawn_not_as_the_sum_of_its_words(self):
+        """Between two Hindi words Qt takes the space of another font than for a space alone."""
+        from indicator import wrap_words
+
+        def width(text):   # a space is 3, and 5 between two words
+            return 10 * len(text.replace(" ", "")) + 3 * text.count(" ") + 2 * len(re.findall(r"(?<=\S) (?=\S)", text))
+        for a, b in wrap_words([" ab"] * 30, width, 118):
+            self.assertLessEqual(width(" ".join(["ab"] * (b - a))), 118)
+        self.assertEqual(wrap_words([" ab"] * 5, width, 118), [(0, 4), (4, 5)])   # 4 * 20 + 3 * 5 = 95; a fifth makes 120, added up it was 112
 
     def test_words_are_revealed_a_little_at_a_time_and_never_lag_behind(self):
         from indicator import _CAPTION_WORDS_PER_S
@@ -502,7 +540,7 @@ class TestLiveCaption(unittest.TestCase):
         finally:
             _close(hud)
 
-    def test_lines_fit_the_card_and_a_new_line_slides_up(self):
+    def test_lines_fit_the_leaf_and_a_new_line_slides_up(self):
         from indicator import _CAPTION_LINE, _CAPTION_LINES
         from PySide6.QtGui import QFontMetrics
         text = " ".join(f"word{i}" for i in range(60))
@@ -516,21 +554,26 @@ class TestLiveCaption(unittest.TestCase):
                 self.assertLessEqual(len(hud._cap_lines), _CAPTION_LINES + 1)
                 metrics = QFontMetrics(hud._font_caption)
                 for line in hud._cap_lines:
-                    self.assertLessEqual(metrics.horizontalAdvance(line),
-                                         hud._card_width() - 2 * _CAPTION_PAD, line)
+                    self.assertLessEqual(metrics.horizontalAdvance(line), hl.CAPTION_W, line)
             self.assertTrue(slid, "no line ever slid up")
             self.assertEqual(hud._cap_scroll, 0.0, "the slide did not settle")
             self.assertTrue(hud._cap_lines[-1].endswith("word59"))
         finally:
             _close(hud)
 
-    def test_the_caption_room_is_the_cards_inner_width(self):
-        _, hud = self._live("hello")
-        try:
-            self.assertEqual(hud._card_width(), 420.0)   # a short label: the card keeps its minimum
-            self.assertEqual(hud._caption_room(), 420.0 - 2 * _CAPTION_PAD - 4)
-        finally:
-            _close(hud)
+    def test_the_words_have_the_room_right_of_the_stem_from_the_first_word_on(self):
+        """The leaf opens at its full length at once, so arriving words never move sideways."""
+        for preview in ("", "hello", " ".join(["hello"] * 40)):
+            _, hud = self._live(preview)
+            try:
+                self._settle_caption(hud, 200)
+                self.assertEqual(hud._layout_target()[0], hl.CAPTION_W, preview)
+                _settle(hud)
+                geo = hl.leaf_geometry(hud._leaf_frame(time.monotonic()))
+                words_end = geo.stem_x + hl.TEXT_GAP + hl.CAPTION_W
+                self.assertAlmostEqual(geo.left + geo.w - words_end, hl.RIGHT_INSET, places=6)
+            finally:
+                _close(hud)
 
     def _settle_caption(self, hud, frames=1500):
         for _ in range(frames):
@@ -538,12 +581,10 @@ class TestLiveCaption(unittest.TestCase):
 
     def test_a_long_text_slides_only_when_a_real_line_begins(self):
         """Past 80 words a window that slid would re-flow the lines and fake new ones."""
-        from indicator import wrap_words
         words = [f"w{i % 7}{'x' * (i % 5)}" for i in range(220)]
         _, hud = self._live(" ".join(words))
         try:
-            widths = [hud._word_width(w) for w in words]
-            real_starts = {a for a, _ in wrap_words(widths, hud._word_width(" "), hud._caption_room())}
+            real_starts = {a for a, _ in self._lines_of(hud, words)}
             seen, slides, previous = [], 0, 0.0
             for _ in range(1500):
                 hud._advance_caption(0.016)
@@ -560,7 +601,7 @@ class TestLiveCaption(unittest.TestCase):
         finally:
             _close(hud)
 
-    def test_a_word_wider_than_the_card_shows_its_end_and_stays_inside(self):
+    def test_a_word_wider_than_the_leaf_shows_its_end_and_stays_inside(self):
         long_word = "a" * 20 + "".join(chr(ord("b") + i % 20) for i in range(160)) + "END"
         for revealed in (True, False):  # fully shown, then mid fade-in
             with self.subTest(revealed=revealed):
@@ -572,9 +613,8 @@ class TestLiveCaption(unittest.TestCase):
                         hud._advance_caption(0.0)
                         hud._cap_shown = 3.5
                         hud._advance_caption(0.0)
-                    image, rect = self._card_image(hud)
-                    low = rect.left() + _CAPTION_PAD - 2
-                    high = rect.right() - _CAPTION_PAD + 2
+                    image, rect, _ = self._words_image(hud)
+                    low, high = rect.left() - 2, rect.right() + 2
                     columns = [x for x in range(image.width())
                                if any(image.pixelColor(x, y).alpha() for y in range(image.height()))]
                     self.assertTrue(columns, "nothing was painted")
@@ -606,8 +646,7 @@ class TestLiveCaption(unittest.TestCase):
 
     def _lines_of(self, hud, words):
         from indicator import wrap_words
-        return wrap_words([hud._word_width(w) for w in words], hud._word_width(" "),
-                          hud._caption_room())
+        return wrap_words([" " + word for word in words], hud._text_width, hl.CAPTION_W)
 
     def test_only_the_two_lines_that_are_read_count_as_visible(self):
         """The third line is only leaving. A change on it must not rewind the caption, and a
@@ -669,32 +708,119 @@ class TestLiveCaption(unittest.TestCase):
         finally:
             _close(hud)
 
-    def test_an_oversized_word_shows_its_end_on_either_row(self):
-        """What reaches the painter, not the stored line."""
-        from PySide6.QtCore import QRectF
-        from PySide6.QtGui import QImage, QPainter
+    def _heard(self, hud, *previews):
+        """The strings on the words' two rows after each preview has been written."""
+        for preview in previews:
+            hud.app.live_preview = preview
+            self._settle_caption(hud, 200)
+            yield self._words_image(hud)[2]
 
-        drawn = []
-
-        class Spy(QPainter):
-            def drawText(self, *args):
-                if len(args) == 2 and isinstance(args[1], str):
-                    drawn.append(args[1])
-                return super().drawText(*args)
-
-        long_word = "".join(chr(ord("a") + i % 26) for i in range(200)) + "THE_END"
-        _, hud = self._live(f"before {long_word} following")
+    def test_every_word_that_was_heard_is_on_the_leaf_as_it_was_said(self):
+        """Nothing is shortened. A line is as wide as its text, not as the sum of rounded words."""
+        said = "way plan with captions we or be pill this new some them than which us"
+        pick = random.Random(4)
+        texts = [said] + [" ".join(pick.choices(said.split(), k=14)) for _ in range(60)]
+        _, hud = self._live("")
         try:
-            self._settle_caption(hud, 600)
-            image = QImage(int(hud._card_width()) + 32, hl.CARD_H + 32,
-                           QImage.Format.Format_ARGB32_Premultiplied)
-            image.fill(0)
-            painter = Spy(image)
-            hud._paint_caption(painter, QRectF(16, 16, hud._card_width(), hl.CARD_H), 1.0)
-            painter.end()
-            self.assertEqual(hud._cap_lines[-2][-7:], "THE_END")  # the oversized word is the older row
-            self.assertTrue(any(text.endswith("THE_END") for text in drawn), drawn)
-            self.assertTrue(any(text.endswith("following") for text in drawn), drawn)
+            lines = list(self._heard(hud, *texts))
+            self.assertEqual([" ".join(drawn) for drawn in lines], texts)
+            self.assertIn(2, {len(drawn) for drawn in lines})
+        finally:
+            _close(hud)
+
+    def test_no_line_is_wider_than_its_room_in_any_language(self):
+        """Not one letter may be cut at the end of the leaf. And a word arrives in its place: it does not move when it is whole."""
+        said = {"Hindi": "\u0938\u0941\u092c\u0939 \u0926\u0938 \u092c\u091c\u0947 \u0924\u0915 \u0915\u093e\u092e \u092a\u0942\u0930\u093e \u0915\u0930 \u0926\u0942\u0901\u0917\u093e \u0905\u0917\u0930 \u0906\u092a \u0939\u092e \u0915\u094b \u0939\u0948 \u0928",
+                "Bengali": "\u0986\u09ae\u09bf \u0986\u099c \u09ac\u09be\u09a1\u09bc\u09bf\u09a4\u09c7 \u0986\u099b\u09bf \u098f\u09ac\u0982 \u0995\u09be\u09b2 \u09a8\u09be \u0993 \u09b8\u09c7 \u0995\u09bf",
+                "Hindi with English": "\u0906\u091c meeting \u0939\u0948 \u0914\u0930 call \u092e\u0947\u0902 plan \u0915\u094b check \u0915\u0930 \u0926\u094b we go",
+                "Tamil": "\u0ba8\u0bbe\u0ba9\u0bcd \u0b87\u0ba9\u0bcd\u0bb1\u0bc1 \u0bb5\u0bc0\u0b9f\u0bcd\u0b9f\u0bbf\u0bb2\u0bcd \u0b89\u0bb3\u0bcd\u0bb3\u0bc7\u0ba9\u0bcd \u0b8e\u0ba9\u0bcd",
+                "Arabic": "\u0645\u0631\u062d\u0628\u0627 \u0643\u064a\u0641 \u062d\u0627\u0644\u0643 \u0627\u0644\u064a\u0648\u0645 \u0641\u064a \u0645\u0646",
+                "Korean": "\uc624\ub298 \ub0a0\uc528\uac00 \uc815\ub9d0 \uc88b \uac19\uc774 \uac08\uae4c\uc694 \uc774 \uadf8"}
+        pick, (app, hud) = random.Random(7), self._live("")
+        width = hud._fm_caption.horizontalAdvance
+        try:
+            for language, words in said.items():
+                with self.subTest(language=language):
+                    widest = 0.0
+                    for _ in range(12):
+                        app.live_preview = ""
+                        hud._advance_caption(0.016)
+                        app.live_preview = " ".join(pick.choices(words.split(), k=40))
+                        for _ in range(60):
+                            hud._advance_caption(0.05)
+                            lines, word = list(hud._cap_lines), hud._cap_fading
+                            if word:    # in Korean a line may break inside a word too
+                                lines[-1] = next(line for line in (lines[-1] + space + word for space in (" ", "")) if line.strip() in app.live_preview).strip()
+                                self.assertAlmostEqual(hud._cap_fading_x + width(word), width(lines[-1]))
+                            widest = max(widest, *map(width, lines))
+                    self.assertLessEqual(widest, hl.CAPTION_W + 0.01)
+                    self.assertGreater(widest, hl.CAPTION_W - 60)   # the lines are full
+        finally:
+            _close(hud)
+
+    def test_a_word_wider_than_the_leaf_goes_on_in_the_next_line(self):
+        """Also on a computer that has no font for Thai: it draws boxes, which have another width."""
+        _, hud = self._live("")
+        try:
+            for part in ("abcdefghij", "\u0e01\u0e33\u0e25\u0e31\u0e07"):   # letters, and Thai, which has marks above a letter
+                with self.subTest(part=part):
+                    word = part * math.ceil(1.4 * hl.CAPTION_W / hud._text_width(part))   # it needs a line and a half
+                    [drawn] = self._heard(hud, word + " ends here")
+                    self.assertEqual("".join(drawn), word + " ends here")
+                    self.assertEqual(len(drawn), 2)
+        finally:
+            _close(hud)
+
+    def test_a_language_without_spaces_is_written_on_and_gets_its_second_line(self):
+        text = "\u4eca\u5929\u7684\u5929\u6c14\u5f88\u597d\u6211\u4eec\u4e00\u8d77\u53bb\u516c\u56ed" * 3   # forty-two characters, about 630 px
+        app, hud = self._live(text[:5])
+        try:
+            self._settle_caption(hud, 200)
+            for heard in range(6, len(text) + 1, 2):
+                before = "".join(self._words_image(hud)[2])
+                app.live_preview = text[:heard]
+                hud._advance_caption(0.016)
+                now = "".join(self._words_image(hud)[2])
+                self.assertEqual(now[:len(before)], before, "the words that were there went away")
+                self._settle_caption(hud, 200)
+            drawn = self._words_image(hud)[2]
+            self.assertEqual("".join(drawn), text)
+            self.assertEqual(len(drawn), 2)
+        finally:
+            _close(hud)
+
+    def test_a_line_breaks_between_characters_where_a_writer_would_break_it(self):
+        """Without spaces every character is a word: a changed one keeps those before it, and no line starts with a stop."""
+        app, hud = self._live("\u4eca\u5929\u7684\u5929\u6c14")
+        try:
+            self._settle_caption(hud, 200)
+            app.live_preview = "\u4eca\u5929\u7684\u7530\u6c14"
+            hud._advance_caption(0.016)
+            self.assertEqual("".join(self._words_image(hud)[2])[:3], "\u4eca\u5929\u7684")
+            full = int(hl.CAPTION_W // hud._text_width("\u4eca"))
+            [drawn] = self._heard(hud, "\u4eca" * full + "\u3002\u5929")
+            self.assertEqual(drawn, ["\u4eca" * (full - 1), "\u4eca\u3002\u5929"])
+        finally:
+            _close(hud)
+
+    def test_a_word_that_gets_longer_keeps_the_part_that_is_written(self):
+        """A service often sends the start of a word first, or a full stop after it."""
+        def right_end(hud):
+            image, _, _ = self._words_image(hud)
+            return max(x for x in range(image.width())
+                       if any(image.pixelColor(x, y).alpha() > 200 for y in range(image.height())))
+
+        app, hud = self._live("we meet on Thu")
+        try:
+            self._settle_caption(hud, 200)
+            end = right_end(hud)
+            for text in ("we meet on Thursday", "we meet on Thursday."):
+                app.live_preview = text
+                hud._advance_caption(0.016)
+                self.assertGreaterEqual(right_end(hud), end - 1, "the word was written from its first letter again")
+                self._settle_caption(hud, 200)
+                self.assertGreater(right_end(hud), end)
+                end = right_end(hud)
         finally:
             _close(hud)
 
@@ -708,6 +834,12 @@ class TestLiveCaption(unittest.TestCase):
             self.assertGreater(hud._cap_shown, 105.0, "the caption started over when the head slid")
             self._settle_caption(hud, 200)
             self.assertTrue(hud._cap_lines[-1].endswith("word121"))
+            signs = "".join(chr(0x4e00 + i) for i in range(120))   # and in a language without spaces
+            app.live_preview = signs[:110]
+            self._settle_caption(hud)
+            app.live_preview = signs[10:]
+            hud._advance_caption(0.016)
+            self.assertGreater(hud._cap_shown, 99.0, "the caption started over when the head slid")
         finally:
             _close(hud)
 
@@ -735,11 +867,12 @@ class TestLiveCaption(unittest.TestCase):
         finally:
             _close(hud)
 
-    def test_a_card_with_captions_paints_text_inside_the_card(self):
+    def test_two_lines_paint_inside_their_two_rows(self):
         _, hud = self._live("Hello, this is a longer live caption that needs two rows to be read well.")
         try:
             self._settle_caption(hud, 200)
-            image, rect = self._card_image(hud)
+            self.assertEqual(len(hud._cap_lines), 2)
+            image, rect, _ = self._words_image(hud)
             lit = [(x, y) for x in range(image.width()) for y in range(image.height())
                    if image.pixelColor(x, y).alpha() > 0]
             self.assertGreater(len(lit), 50, "nothing was painted")
@@ -748,103 +881,213 @@ class TestLiveCaption(unittest.TestCase):
         finally:
             _close(hud)
 
-    def test_with_no_words_yet_the_card_asks_for_speech(self):
-        drawn = []
-        from PySide6.QtGui import QPainter
-
-        class Spy(QPainter):
-            def drawText(self, *args):
-                if len(args) == 2 and isinstance(args[1], str):
-                    drawn.append(args[1])
-                return super().drawText(*args)
-
-        from PySide6.QtCore import QRectF
-        from PySide6.QtGui import QImage
+    def test_with_no_words_yet_the_leaf_asks_for_speech(self):
         _, hud = self._live("")
         try:
-            image = QImage(500, 100, QImage.Format.Format_ARGB32_Premultiplied)
-            image.fill(0)
-            painter = Spy(image)
-            hud._paint_caption(painter, QRectF(16, 16, hud._card_width(), hl.CARD_H), 1.0)
-            painter.end()
-            self.assertEqual(drawn, ["Speak, then tap F7 to insert"])
+            self.assertEqual(self._words_image(hud)[2], ["Speak, then tap F7 to insert"])
         finally:
             _close(hud)
 
 
 class TestLiveLayout(unittest.TestCase):
-    """The card sits above the leaf; the leaf stays where it is."""
+    """F7 opens the same leaf long; its bottom edge stays and a second line grows it upward."""
 
-    def test_the_card_is_above_the_leaf_and_the_leaf_does_not_move(self):
-        app, hud = _hud(state=AppState.RECORDING)
+    TWO_LINES = "so the plan for next week is to ship the new pill first and then look at the live captions"
+
+    def _clocked(self, **attrs):
+        """A settled widget on a clock the test moves: (app, hud, run(seconds) -> frames)."""
+        clock = [1000.0]
+        fake = patch("indicator.time.monotonic", lambda: clock[0])
+        fake.start()
+        self.addCleanup(fake.stop)
+        app, hud = _hud(**attrs)
+        self.addCleanup(_close, hud)
+        hud._tick.stop()
+
+        def run(seconds):
+            for _ in range(round(seconds * 60)):
+                clock[0] += 1 / 60
+                hud._on_tick()
+                yield hud._leaf_frame(clock[0])
+
+        hud._sync_from_app()
+        list(run(1.0))
+        return app, hud, run
+
+    def test_the_leaf_opens_long_and_its_bottom_edge_never_moves(self):
+        app, hud, run = self._clocked(state=AppState.RECORDING)
+
+        def bottom(frame):
+            return hud.y() + frame.bottom
+
+        compact_w, compact_h = hud._canvas_w, hud._canvas_h
+        still = bottom(hud._leaf_frame(1001.0))
+        self.assertEqual(hud._pill_h, hl.LEAF_H)
+        app.live_active = True
+        app.live_preview = "so the plan"
+        hud._sync_from_app()
+        for frame in run(1.0):
+            self.assertEqual(bottom(frame), still)
+        self.assertEqual((frame.label_w, frame.height), (hl.CAPTION_W, hl.LEAF_H))   # one line: as low as before
+        self.assertGreater(hud._canvas_w, compact_w)
+
+        app.live_preview = self.TWO_LINES
+        heights = []
+        for frame in run(4.0):
+            self.assertEqual(bottom(frame), still)
+            heights.append(frame.height)
+        self.assertEqual(heights, sorted(heights))                                   # it only grows
+        self.assertEqual(frame.height, hl.CAPTION_H)
+        self.assertEqual(hud._canvas_h, compact_h)                                   # the window kept its height
+        geo = hl.leaf_geometry(frame)
+        self.assertGreaterEqual(geo.top, 28.0)                                       # room for the shadow
+        self.assertAlmostEqual(geo.left + geo.w / 2.0, hud._canvas_w / 2.0, delta=1.0)
+
+        app.state = AppState.PROCESSING
+        app.live_active, app.live_preview = False, ""
+        app.paste_delivered, app.last_status = True, "success"
+        hud._sync_from_app()
+        for frame in run(1.5):
+            self.assertEqual(bottom(frame), still)
+        self.assertEqual(frame.height, hl.LEAF_H)
+        self.assertLessEqual(hud._canvas_w, compact_w)                               # and the window shrank again
+
+    def test_the_line_on_screen_never_jumps_when_a_second_one_comes(self):
+        """It rides up with the leaf's top edge, a few pixels a frame."""
+        from PySide6.QtGui import QImage, QPainter
+
+        app, hud, run = self._clocked(state=AppState.RECORDING, live_active=True, live_preview="")
+        words = self.TWO_LINES.split()
+        app.live_preview = " ".join(words[:9])
+        list(run(2.0))
+        self.assertEqual(hud._cap_lines, [" ".join(words[:9])])
+        app.live_preview = self.TWO_LINES
+        seen = []
+
+        class Spy(QPainter):
+            def drawText(self, *args):
+                if len(args) == 2 and isinstance(args[1], str) and args[1].startswith("so the plan"):
+                    seen.append(args[0].y())
+                return super().drawText(*args)
+
+        for frame in run(1.5):
+            image = QImage(hud._canvas_w, hud._canvas_h, QImage.Format.Format_ARGB32_Premultiplied)
+            p = Spy(image)
+            hud._paint_words(p, frame)
+            p.end()
+        self.assertEqual(len(hud._cap_lines), 2)
+        self.assertEqual(seen, sorted(seen, reverse=True), "the line went down")
+        self.assertEqual(seen[0] - seen[-1], hl.CAPTION_LINE)
+        self.assertLessEqual(max(a - b for a, b in zip(seen, seen[1:])), 4.0, "the line jumped")
+
+    def test_the_words_and_the_label_are_never_on_the_leaf_together(self):
+        app, hud, run = self._clocked(state=AppState.RECORDING, live_active=True, live_preview="hello there")
+        list(run(1.0))
+        shown = []
+
+        def look(seconds):
+            for _ in run(seconds):
+                with patch.object(hud._painter, "_paint_label") as label, \
+                        patch.object(hud, "_paint_caption") as words:
+                    hud.grab()
+                self.assertFalse(label.called and words.called, hud._cap_share)
+                shown.append("label" if label.called else "words" if words.called else "")
+
+        look(0.2)
+        self.assertEqual(set(shown), {"words"})
+        app.state, app.live_active, app.live_preview = AppState.PROCESSING, False, ""
+        app.paste_delivered, app.last_status = True, "success"
+        hud._sync_from_app()
+        look(0.5)
+        self.assertEqual([k for k, prev in zip(shown, [""] + shown) if k and k != prev], ["words", "label"])
+        self.assertEqual(hud._cap_share, 0.0)
+
+    def test_the_words_that_were_there_fade_and_nothing_takes_their_place(self):
+        """Done, or Esc: the app forgets the words at once, and the leaf shows them until they are gone."""
+        for how, after in (("done", ["Done"]), ("cancelled", [])):
+            with self.subTest(how=how):
+                app, hud, run = self._clocked(state=AppState.RECORDING, live_active=True, live_preview=self.TWO_LINES)
+                list(run(3.0))
+                words = _read(hud)
+                self.assertEqual(" ".join(words), self.TWO_LINES)
+                app.state = AppState.PROCESSING if how == "done" else AppState.IDLE
+                app.live_active, app.live_preview = False, ""
+                app.paste_delivered, app.last_status = how == "done", "success" if how == "done" else None
+                hud._sync_from_app()
+                seen = [text for _ in run(0.6) if (text := _read(hud))]
+                self.assertGreater(seen.count(words), 3, "the words were gone at once")
+                self.assertEqual([text for text, _ in itertools.groupby(seen)], [words] + ([after] if after else []))
+
+    def test_the_words_never_leave_the_leaf(self):
+        """While the leaf grows for a second line, and while it shrinks to Done."""
+        from PySide6.QtCore import Qt
+        from PySide6.QtGui import QImage, QPainter
+
+        def ink(hud, draw):
+            image = QImage(hud._canvas_w, hud._canvas_h, QImage.Format.Format_ARGB32_Premultiplied)
+            image.fill(0)
+            p = QPainter(image)
+            p.setRenderHint(QPainter.RenderHint.Antialiasing)
+            draw(p)
+            p.end()
+            return np.frombuffer(image.constBits(), np.uint8).reshape(hud._canvas_h, -1, 4)[..., 3].copy()
+
+        for how in ("a second line", "done"):
+            with self.subTest(how=how):
+                app, hud, run = self._clocked(state=AppState.RECORDING, live_active=True,
+                                              live_preview="so the plan for next week is to ship")
+                if how == "done":
+                    app.live_preview = self.TWO_LINES
+                list(run(3.0))
+                if how == "done":
+                    app.state, app.live_active, app.live_preview = AppState.PROCESSING, False, ""
+                    app.paste_delivered, app.last_status = True, "success"
+                    hud._sync_from_app()
+                app.live_preview, looked = "" if how == "done" else self.TWO_LINES, 0
+                for frame in run(0.5):
+                    if frame.caption > 0.5:
+                        geo = hl.leaf_geometry(frame)
+                        leaf = ink(hud, lambda p: p.fillPath(hl.leaf_path(geo), Qt.GlobalColor.white))
+                        words = ink(hud, lambda p: hud._paint_words(p, frame))
+                        self.assertGreater(int(words.max()), 0)
+                        self.assertEqual(int(words[leaf == 0].max()), 0, "ink outside of the leaf")
+                        looked += 1
+                self.assertGreater(looked, 3)
+
+    def test_after_the_second_tap_a_light_runs_over_the_words(self):
+        """While Odicto works they are not a still picture; while you speak they stand still to be read."""
+        app, hud, run = self._clocked(state=AppState.RECORDING, live_active=True, live_preview=self.TWO_LINES)
+        list(run(3.0))
+
+        def pictures():
+            images = [TestLiveCaption._words_image(self, hud, now=frame.now)[0] for frame in run(0.5)]
+            return {bytes(image.constBits()) for image in images}
+
+        self.assertEqual(len(pictures()), 1)
+        app.state, app.live_active, app.last_status = AppState.PROCESSING, False, "finalizing"
+        hud._sync_from_app()
+        list(run(0.5))
+        self.assertGreater(len(pictures()), 10)
+
+    def test_a_frame_with_captions_paints_the_words_on_the_leaf(self):
+        app, hud = _hud(state=AppState.RECORDING, live_active=True, live_preview=self.TWO_LINES)
         try:
             hud._sync_from_app()
-            _settle(hud)
-            frame = hud._leaf_frame(time.monotonic())
-            leaf_bottom_compact = hud.y() + frame.bottom
-            window_h_compact = hud._canvas_h
-            self.assertEqual(hud._pill_h, _COMPACT_H)
-
-            app.live_active = True
-            app.live_preview = "so the plan for next week is to ship the new pill first"
-            hud._sync_from_app()
-            self.assertEqual(hud._pill_h, _LIVE_H)
-            _settle(hud)
-            frame = hud._leaf_frame(time.monotonic())
-            self.assertGreater(hud._canvas_h, window_h_compact)   # the window grew upward
-            self.assertEqual(hud.y() + frame.bottom, leaf_bottom_compact)  # the leaf did not move
-            geo = hl.leaf_geometry(frame)
-            rect = hl.card_rect(geo, 1.0, 1.0)
-            self.assertLess(rect.bottom(), geo.top)                       # above the leaf
-            self.assertEqual(geo.top - rect.bottom(), hl.CARD_GAP)
-            self.assertAlmostEqual(rect.center().x(), hud._canvas_w / 2.0, delta=1.0)  # centred
-            self.assertGreaterEqual(rect.top(), 28.0)                     # room for the card's shadow
-            self.assertLessEqual(rect.right() + 28.0, hud._canvas_w)
-
-            app.live_active = False
-            app.live_preview = ""
-            hud._sync_from_app()
-            self.assertEqual(hud._pill_h, _COMPACT_H)
-            _settle(hud)
-            hud._on_tick()   # the window shrinks once the card has gone
-            self.assertEqual(hud._canvas_h, window_h_compact)
-            frame = hud._leaf_frame(time.monotonic())
-            self.assertEqual(hud.y() + frame.bottom, leaf_bottom_compact)
-        finally:
-            _close(hud)
-
-    def test_the_card_fades_in_with_the_height_spring(self):
-        app, hud = _hud(state=AppState.RECORDING)
-        try:
-            hud._sync_from_app()
-            _settle(hud)
-            now = time.monotonic()
-            self.assertEqual(hud._card_progress(now), 0.0)
-            app.live_active = True
-            hud._sync_from_app()
-            values = [hud._card_progress(now + i * 0.016) for i in range(60)]
-            self.assertEqual(values, sorted(values))
-            self.assertLess(values[1], 1.0)
-            self.assertEqual(values[-1], 1.0)
-        finally:
-            _close(hud)
-
-    def test_a_frame_with_captions_paints_the_card_and_its_words(self):
-        app, hud = _hud(state=AppState.RECORDING, live_active=True,
-                        live_preview="Hello, this is a longer live caption that needs two rows.")
-        try:
-            hud._sync_from_app()
-            _settle(hud)
             for _ in range(200):
                 hud._advance_caption(0.016)
+            hud._sync_geometry()
+            _settle(hud)
             image = hud.grab().toImage()
-            rect = hl.card_rect(hl.leaf_geometry(hud._leaf_frame(time.monotonic())), 1.0, 1.0)
-            inside = [(x, y) for x in range(int(rect.left()) + 4, int(rect.right()) - 4)
-                      for y in range(int(rect.top()) + 4, int(rect.bottom()) - 4)]
+            geo = hl.leaf_geometry(hud._leaf_frame(time.monotonic()))
+            self.assertEqual(geo.h, hl.CAPTION_H)
+            inside = [(x, y) for x in range(int(geo.stem_x) + 8, int(geo.left + geo.w) - 28)
+                      for y in range(int(geo.top) + 4, int(geo.top + geo.h) - 4)]
             solid = sum(1 for x, y in inside if image.pixelColor(x, y).alpha() > 200)
-            self.assertGreater(solid, 0.9 * len(inside), "the card surface is missing")
-            bright = sum(1 for x, y in inside if image.pixelColor(x, y).red() > 150)
-            self.assertGreater(bright, 40, "no caption text on the card")
+            self.assertGreater(solid, 0.9 * len(inside), "the leaf's surface is missing")
+            for top in (geo.top, geo.cy):   # the older line, then the newest
+                bright = sum(1 for x, y in inside if top <= y < top + geo.h / 2
+                             and image.pixelColor(x, y).red() > 130)
+                self.assertGreater(bright, 40, "a line of the caption is missing")
         finally:
             _close(hud)
 
@@ -947,9 +1190,8 @@ class TestHudSize(unittest.TestCase):
                     hud._sync_from_app()
                     _settle(hud)
                     hud._fit_canvas(shrink=True)
-                    inner_h = (_LIVE_H if live else _COMPACT_H) * scale
-                    inner_w = max(hl.leaf_width(hud._label_target),
-                                  hl.CARD_MIN_W if live else 0) * scale
+                    inner_h = (hl.CAPTION_H if live else hl.LEAF_H) * scale
+                    inner_w = hl.leaf_width(hl.CAPTION_W if live else hud._label_target) * scale
                     self.assertGreaterEqual(hud._bleed, 28 * scale, "the shadow reaches 28 design px")
                     self.assertGreaterEqual(hud._canvas_w, inner_w + 2 * hud._bleed, (size, live))
                     self.assertGreaterEqual(hud._canvas_h, inner_h + 2 * hud._bleed, (size, live))
@@ -1000,51 +1242,55 @@ class TestHudSize(unittest.TestCase):
             finally:
                 _close(hud)
 
-    def test_the_card_and_the_leaf_paint_inside_the_window_at_every_size(self):
+    def test_the_f7_leaf_paints_inside_the_window_at_every_size_and_shape(self):
         from PySide6.QtGui import QImage
-        for size in hl.HUD_SIZE_SCALE:
-            app, hud = self._sized(size, state=AppState.RECORDING, live_active=True,
-                                   live_preview="Hello, this is a live caption long enough to need two rows.")
+        for size, shape in itertools.product(hl.HUD_SIZE_SCALE, hl.SHAPES):
+            with patch.object(Config, "HUD_SHAPE", shape):
+                app, hud = self._sized(size, state=AppState.RECORDING, live_active=True,
+                                       live_preview="Hello, this is a live caption long enough to need two rows.")
             try:
                 hud._sync_from_app()
-                _settle(hud)
-                hud._fit_canvas(shrink=True)
                 for _ in range(120):
                     hud._advance_caption(0.016)
-                image = hud.grab().toImage()
+                hud._sync_geometry()
+                _settle(hud)
+                self.assertEqual(hud._pill_h, hl.CAPTION_H)
+                hud._fit_canvas(shrink=True)
+                image = hud.grab().toImage().convertToFormat(QImage.Format.Format_ARGB32_Premultiplied)
                 self.assertEqual((image.width(), image.height()), (hud.width(), hud.height()))
-                lit = [(x, y) for x in range(0, image.width(), 2) for y in range(0, image.height(), 2)
-                       if image.pixelColor(x, y).alpha() > 0]
-                self.assertTrue(lit, size)
+                alpha = np.frombuffer(image.constBits(), np.uint8).reshape(image.height(), -1, 4)[..., 3]
+                self.assertTrue(alpha.any(), (size, shape))
                 # the shadow fades out before the window edge (a cut shadow shows a hard line)
-                for x, y in lit:
-                    self.assertTrue(2 <= x < image.width() - 2 and 2 <= y < image.height() - 2,
-                                    (size, x, y))
+                inside = np.zeros_like(alpha, bool)
+                inside[2:-2, 2:-2] = True
+                self.assertEqual(np.argwhere((alpha > 0) & ~inside).tolist(), [], (size, shape))
             finally:
                 _close(hud)
 
     def test_the_caption_scales_with_the_leaf(self):
-        from PySide6.QtCore import QRectF
+        """The prompt sits in the leaf's row, right of the stem, at every size."""
         from PySide6.QtGui import QImage, QPainter
         for size, scale in hl.HUD_SIZE_SCALE.items():
             _, hud = self._sized(size, state=AppState.RECORDING, live_active=True)
             try:
                 hud._sync_from_app()
-                rect = QRectF(10, 10, hud._card_width(), hl.CARD_H)
-                image = QImage(int((rect.width() + 20) * scale) + 4, int((hl.CARD_H + 20) * scale) + 4,
-                               QImage.Format.Format_ARGB32_Premultiplied)
+                _settle(hud)
+                hud._cap_share = 1.0
+                frame = hud._leaf_frame(time.monotonic())
+                image = QImage(hud._canvas_w, hud._canvas_h, QImage.Format.Format_ARGB32_Premultiplied)
                 image.fill(0)
                 p = QPainter(image)
-                hud._paint_caption(p, rect, 1.0)
+                hud._paint_words(p, frame)
                 p.end()
                 lit = [(x, y) for x in range(image.width()) for y in range(image.height())
                        if image.pixelColor(x, y).alpha() > 0]
                 self.assertTrue(lit, size)
-                # the prompt text sits inside the card, scaled with it
-                self.assertGreaterEqual(min(y for _, y in lit), rect.top() * scale - 1)
-                self.assertLessEqual(max(y for _, y in lit), rect.bottom() * scale + 1)
-                self.assertGreaterEqual(min(x for x, _ in lit), (rect.left() + 18) * scale - 2)
-                self.assertLessEqual(max(x for x, _ in lit), rect.right() * scale)
+                geo = hl.leaf_geometry(frame)
+                self.assertGreaterEqual(min(y for _, y in lit), geo.top * scale)
+                self.assertLessEqual(max(y for _, y in lit), (geo.top + geo.h) * scale)
+                start = min(x for x, _ in lit)
+                self.assertAlmostEqual(start, (geo.stem_x + hl.TEXT_GAP) * scale, delta=3 * scale)
+                self.assertLessEqual(max(x for x, _ in lit), (geo.left + geo.w - hl.RIGHT_INSET) * scale)
             finally:
                 _close(hud)
 
@@ -1072,7 +1318,7 @@ class TestLeafStyle(unittest.TestCase):
     def test_hud_shape_capsule_reaches_the_painter(self):
         seen = []
         with patch("indicator.LeafPainter", self._spy(seen)), \
-                patch.object(Config, "HUD_WAVEFORM", "reach"), \
+                patch.object(Config, "HUD_WAVEFORM", "water"), \
                 patch.object(Config, "HUD_TEXTURE", "veins"), \
                 patch.object(Config, "HUD_EDGE", "rim"), \
                 patch.object(Config, "HUD_SHAPE", "capsule"):
@@ -1103,7 +1349,7 @@ class TestLeafStyle(unittest.TestCase):
         seen = []
         out = io.StringIO()
         with patch("indicator.LeafPainter", self._spy(seen)), \
-                patch.object(Config, "HUD_WAVEFORM", "reach"), \
+                patch.object(Config, "HUD_WAVEFORM", "water"), \
                 patch.object(Config, "HUD_TEXTURE", "veins"), \
                 patch.object(Config, "HUD_EDGE", "rim"), \
                 patch.object(Config, "HUD_SHAPE", "hexagon"), contextlib.redirect_stdout(out):
@@ -1210,11 +1456,12 @@ class TestVoice(unittest.TestCase):
             _close(hud)
 
     def test_out_of_range_bands_are_clamped(self):
-        _, hud, _ = self._recording([7.0, -3.0, 0.0, 0.0, 0.0])
+        _, hud, _ = self._recording([7.0, -3.0, 0.0, math.nan, 0.0])
         try:
             hud._advance_voice(1.0)
             self.assertLessEqual(max(hud._voice.rows), 1.0)
             self.assertGreaterEqual(min(hud._voice.rows), 0.0)
+            self.assertEqual(hud._voice.rows[1], 0.0, "a band that is not a number was loud")
         finally:
             _close(hud)
 

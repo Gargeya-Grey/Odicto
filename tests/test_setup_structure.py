@@ -208,6 +208,11 @@ def css_block(selector: str) -> str:
     return match.group(1)
 
 
+def css_px(selector: str, name: str) -> list:
+    """The pixels that one declaration of that rule names."""
+    return [int(n) for n in re.findall(r"(\d+)px", re.search(r"(?<![\w-])%s: ([^;]+);" % name, css_block(selector)).group(1))]
+
+
 class TestSubtitlesView(unittest.TestCase):
     SUB = view("subtitles")
 
@@ -335,6 +340,29 @@ class TestAppearanceView(unittest.TestCase):
         zone = self.APP[self.APP.index('class="pill-zone"'):]
         self.assertIn("h_appearance_style", zone)
 
+    def test_the_keyboard_never_goes_to_a_control_under_the_stage_or_the_save_bar(self):
+        """Both float over the page, so the browser scrolls what takes the focus clear of them, with its ring. That counts for
+        every element: a list of tags missed one. In a text box the browser shows the line that is written, not the box."""
+        ring = 4
+        top, _, below = css_px(".leaf-stage", "padding")
+        stage = int(re.search(r"\.leaf-sticky \{ position: sticky; top: (\d+)px", TEMPLATE).group(1)) + top + css_px(".leaf-stage canvas", "height")[0] + below
+        self.assertGreaterEqual(css_px(".pill-zone section *", "scroll-margin-top")[0], stage + ring)
+        bar = css_px(".savebar", "bottom")[0] + 2 * css_px(".savebar-inner", "padding")[0] + css_px("\n.btn", "height")[0]
+        self.assertGreaterEqual(css_px(".main *", "scroll-margin-bottom")[0], bar + ring)
+        self.assertGreaterEqual(css_px("html:has(.main textarea:focus)", "scroll-padding-bottom")[0], bar + ring)
+
+    def test_forced_colours_draw_lines_for_choices_switches_and_the_focus(self):
+        """Windows High Contrast paints over backgrounds and drops shadows, which are all that marks these three elsewhere."""
+        page, block = TEMPLATE[:TEMPLATE.index("</style>")].split("@media (forced-colors: active)")
+        marks = re.search(r"\n(.*?)\{ outline: 2px solid Highlight;", block, re.S).group(1)
+        for mark in (".nav-pill", ".seg-knob", ".look > input:checked + .look-face::after", '[aria-checked="true"]'):
+            self.assertIn(mark, marks)
+        self.assertRegex(block, r"\.switch input:checked \+ \.switch-track \.switch-thumb \{ background: Highlight;")
+        glows = re.findall(r":focus-visible \+ (\.[\w-]+) \{ box-shadow", page)  # an unseen input whose neighbour shows the focus
+        self.assertIn(".switch-track", glows)
+        ringed = re.search(r":focus-visible, input:focus-visible \+ :is\((.*?)\) \{ outline: 2px solid CanvasText !important;", block).group(1)
+        self.assertEqual(set(ringed.split(", ")), set(glows))
+
     def test_the_swatches_are_a_radiogroup_with_one_tab_stop(self):
         group = re.search(r'<div class="swatch-set" id="theme_swatches" role="radiogroup" aria-labelledby="t_theme">(.*?)</span>\s*</div>', self.APP, re.S).group(1)
         radios = re.findall(r'<button type="button" class="swatch[^"]*" role="radio"[^>]*>', group)
@@ -380,7 +408,7 @@ var document = { activeElement: null, documentElement: { style: { setProperty: f
 var THEME_PRESETS = { forest: 1, ocean: 1, plum: 1, ember: 1, graphite: 1 };
 function themeParse(v) { return THEME_PRESETS[v] ? v : (/^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : null); }
 function themeHueK() { return [165, 1]; } function themeNum(v) { return v; } function themePalette() { return {}; }
-var LEAF = { ready: false }; var CURRENT_VIEW = 'appearance'; var dirty = 0; function markDirty() { dirty++; } function leafPaintStill() {}
+var LEAF = { ready: false }; var CURRENT_VIEW = 'appearance'; var dirty = 0; function markDirty() { dirty++; } function leafPreviewSync() {}
 """
 
     def run_keys(self, steps: str):

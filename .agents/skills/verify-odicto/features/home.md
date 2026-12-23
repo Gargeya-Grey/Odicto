@@ -7,7 +7,8 @@ Home says whether Odicto runs, what is wrong in plain words, and has the button 
 - `home-states` the hero shows ready, starting, waiting (microphone, shortcut, permission), stopped, or
   stopped by itself with the time, with at most one main button and a quiet Restart while Odicto runs.
 - `home-notices` one row per notice below the hero, with a button to the page that fixes it.
-- `home-leaf` the leaf shows the state: off is still and dim; only Starting, Listening and Transcribing move.
+- `home-leaf` the leaf shows the state; off is dim. It moves for 3 s after a change. While Odicto starts, listens or
+  transcribes it goes on, until a minute after the last pointer, key or scroll on the page.
 - `home-errors` an error message stays until it is closed (× or Esc).
 
 ## Driving it (agent alone)

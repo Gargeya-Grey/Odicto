@@ -57,10 +57,8 @@ class Palette:
     surface_bottom: Rgb  # leaf body gradient, bottom
     cool: Rgb            # the darker, cooler tip
     vein: Rgb
-    sheen: Rgb           # the light along the top of the body and the card
+    sheen: Rgb           # the light along the top of the body
     rim: Rgb             # the 1 px edge light
-    card_top: Rgb        # caption card gradient
-    card_bottom: Rgb
     glint: Rgb           # the label shimmer and the seed core
     stem_hi: Rgb         # the stem's centre line
     bead: Rgb            # the Transcribing bead
@@ -79,15 +77,13 @@ FOREST = Palette(
     vein=(205, 245, 222),
     sheen=(225, 255, 238),
     rim=(215, 250, 230),
-    card_top=(24, 58, 42),
-    card_bottom=(10, 32, 23),
     glint=(240, 255, 248),
     stem_hi=(244, 255, 250),
     bead=(238, 255, 248),
 )
 
 _THEMED = ("jade", "surface_top", "surface_bottom", "cool", "vein", "sheen", "rim",
-           "card_top", "card_bottom", "glint", "stem_hi", "bead")
+           "glint", "stem_hi", "bead")
 
 
 # --------------------------------------------------------------------------- colour maths
