@@ -157,7 +157,7 @@ svg.i {
 .nav-label { flex: 1; }
 .nav-dot { display: none; flex: none; width: 8px; height: 8px; border-radius: 50%; }
 .nav-dot.warn { display: block; box-shadow: inset 0 0 0 2px var(--warn); }
-#updates_dot { display: block; background: var(--moon); }
+.nav-dot.news, #updates_dot { display: block; background: var(--moon); }
 
 .run-card {
   justify-self: end; display: inline-flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 14px;
@@ -219,7 +219,7 @@ h1:focus { outline: none; }
   transform: translateY(var(--drop)); box-shadow: 0 0 0 var(--low), 0 0 transparent;
 }
 /* A chosen key stays down. */
-:is(.pick-card, .tongue, .provider-card, #sub_engines .choice):is([aria-checked="true"], [aria-pressed="true"]) {
+:is(.pick-card, .tongue, .provider-card, #sub_engines .choice):is([aria-checked="true"], [aria-pressed="true"], :has(> :checked)) {
   --top: var(--chosen); --top-hi: var(--chosen); transform: translateY(var(--drop)); box-shadow: 0 0 0 var(--low), 0 0 transparent;
 }
 .btn {
@@ -428,11 +428,10 @@ input[readonly] { color: var(--muted); }
   font: 600 0.82em/1 var(--font); letter-spacing: -0.02em; box-shadow: 0 0.075em 0 var(--lit-edge), 0 0.3em 0.9em -0.2em var(--glow);
 }
 .hero-sub { margin: 12px auto 0; max-width: 46ch; font-size: 1.125rem; color: var(--muted); }
-.hero-note { margin: 10px auto 0; max-width: 46ch; color: var(--muted); }
 .hero-side { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 26px; }
 
 /* the keyboard: a picture of the keys to press */
-.stage { position: relative; max-width: 900px; margin: 26px auto 0; perspective: 1500px; }
+.stage { position: relative; max-width: 900px; margin: -22px auto 0; perspective: 1500px; }
 .board { display: grid; gap: 7px; margin: -44px -90px 0; padding: 60px 90px 40px; transform: rotateX(24deg); transform-origin: 50% 100%; }
 .brow { display: flex; gap: 7px; }
 .cap {
@@ -491,13 +490,16 @@ input[readonly] { color: var(--muted); }
 
 /* the setup as a letter: press a word to change it */
 .letter, .more { max-width: var(--col); margin: 76px auto 0; }
+.app[data-first] :is(.paper, .letter, .more) { display: none; }
 :is(.letter, .more) h2 { font-size: 1.375rem; font-weight: 600; letter-spacing: -0.02em; }
 :is(.letter, .more) h2 + p { margin-top: 4px; color: var(--muted); }
 .letter-text { margin-top: 20px; font-size: clamp(1.25rem, 1rem + 1vw, 1.625rem); line-height: 2.25; font-weight: 500; letter-spacing: -0.018em; text-wrap: wrap; }
 .word {
-  display: inline-flex; align-items: center; min-height: 1.72em; padding: 0 0.55em; margin: 0 0.1em; border-radius: 0.5em;
+  display: inline-flex; align-items: center; min-height: 1.72em; padding: 0 0.55em; border-radius: 0.5em;
   color: var(--accent); font-weight: 600; line-height: 1.2; vertical-align: baseline;
 }
+.keep { white-space: nowrap; }  /* a word and the sign after it */
+.word { max-width: 100%; white-space: normal; }
 .word.warn { color: var(--warn); }
 .recipes { margin-top: 18px; }
 .recipe { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 20px; align-items: center; padding: 13px 0; }
@@ -521,9 +523,15 @@ input[readonly] { color: var(--muted); }
   .sheet[open] { transform: none; }
   @starting-style { .sheet[open] { transform: translateY(14px) scale(0.985); } }
 }
+.sheet-close {
+  position: sticky; top: -14px; z-index: 2; float: right; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px -14px 0 12px;
+  border-radius: 50%; background-color: var(--surface); color: var(--muted); transition: background-color var(--t-med) ease, color var(--t-med) ease;
+}
 .sheet h1 { font-size: 1.625rem; line-height: 1.2; font-weight: 600; letter-spacing: -0.025em; }
 .sheet h1 + p { margin-top: 8px; color: var(--muted); }
 .sheet .note { margin-top: 14px; }
+.sheet .sheet-find { margin-top: 22px; }
+.sheet .sub-bar { margin-top: 28px; }
 .sheet .field-label { margin-top: 20px; }
 .sheet-err { margin-top: 16px; color: var(--danger); font-weight: 500; }
 .sheet-err:empty { display: none; }
@@ -531,16 +539,21 @@ input[readonly] { color: var(--muted); }
 .sheet-foot .sheet-step { margin-right: auto; align-self: center; color: var(--faint); font-size: 0.9375rem; }
 .sheet .group { box-shadow: none; }
 .pick { display: grid; gap: 12px; margin-top: 22px; }
-.pick-card { display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; gap: 2px 14px; padding: 16px 20px; border-radius: 18px; }
+.pick-card { cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) 28px; align-items: center; gap: 2px 14px; padding: 16px 20px; border-radius: 18px; }
+.pick-card:has(:focus-visible) { outline: 2.5px solid var(--accent); outline-offset: 3px; }
 .pick-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 1.0625rem; font-weight: 600; }
+.pick-name.keycaps { gap: 8px; }
+.pick-name kbd { min-width: 46px; min-height: 40px; font-size: 1.0625rem; }
+.pick-card:has(:checked) kbd { background: var(--lit); color: var(--on-lit); box-shadow: 0 3px 0 var(--lit-edge); }
+.pick-name.keycaps ~ .pick-text { margin-top: 10px; }
 .pick-text { grid-column: 1; font-size: 0.9375rem; color: var(--muted); }
 .best { font-size: 0.8125rem; font-weight: 600; color: var(--accent); }
 .pick-tick { grid-area: 1 / 2 / span 2 / auto; }
 .pick-tick, .choice-mark, .pc-radio {
   display: grid; place-items: center; flex: none; width: 26px; height: 26px; border-radius: 50%; background: color-mix(in oklab, var(--text) 9%, transparent);
 }
-:is([aria-checked="true"], [aria-pressed="true"]) > :is(.pick-tick, .choice-mark), [aria-checked="true"] .pc-radio { background: var(--lit); }
-:is([aria-checked="true"], [aria-pressed="true"]) > :is(.pick-tick, .choice-mark)::after, [aria-checked="true"] .pc-radio::after {
+[aria-checked="true"] :is(.choice-mark, .pc-radio), :checked ~ .pick-tick { background: var(--lit); }
+[aria-checked="true"] :is(.choice-mark, .pc-radio)::after, :checked ~ .pick-tick::after {
   content: ''; width: 11px; height: 6px; margin-top: -3px; border: solid var(--on-lit); border-width: 0 0 2.2px 2.2px; transform: rotate(-45deg);
 }
 .tongues { display: flex; flex-wrap: wrap; align-content: start; gap: 10px 8px; min-height: 180px; max-height: min(320px, 40dvh); margin-top: 16px; padding: 4px 4px 8px; overflow: auto; }
@@ -746,7 +759,6 @@ input[readonly] { color: var(--muted); }
 .dropzone-title { font-size: 1.1875rem; font-weight: 600; letter-spacing: -0.01em; color: var(--text); }
 .dropzone-hint { font-size: 0.9375rem; }
 .dropzone-formats { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 12px; margin-top: 2px; font-size: 0.875rem; color: var(--faint); }
-.tile { display: grid; place-items: center; flex: none; color: var(--accent); }
 .sub-file-foot, .sub-studio-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .sub-vocab-pill { position: relative; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 13px; border-radius: var(--r-pill); background: var(--tint); font-size: 0.875rem; font-weight: 600; }
 #sub_engines { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 16px 16px 20px; }
@@ -864,7 +876,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   }
   .btn.tertiary:hover:not(:disabled, [aria-disabled="true"]) { color: var(--text); }
   .btn.danger:hover:not(:disabled, [aria-disabled="true"]) { color: var(--danger); }
-  :is(.nav-item, .run-card, .back):hover { color: var(--text); background-color: var(--hover); transition-duration: 0ms; }
+  :is(.nav-item, .run-card, .back, .sheet-close):hover { color: var(--text); background-color: var(--hover); transition-duration: 0ms; }
   .nav-item[aria-current]:hover { background-color: var(--tint); }
   :is(.reveal-btn, .toast-close, .model-chip button, .vocab-chip button, .sub-search-clear, .swatch:not(.selected), .sub-skip-btn, .cue-copy, .sub-eng-action, .cselect-option:not(.selected)):hover {
     color: var(--text); background-color: var(--hover); transition-duration: 0ms;
@@ -910,6 +922,8 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   .cue-list li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .cue-idx { display: none; }
   .cue-copy { opacity: 1; justify-self: start; }
+  .stage { margin-inline: -16px; overflow-x: clip; }  /* the board keeps its size and moves until the lit keys are in sight */
+  .board { width: 940px; translate: var(--camera, 0px) 0; }
   .letter, .more { margin-top: 56px; }
   .recipe { grid-template-columns: minmax(0, 1fr); gap: 8px; padding: 14px 0; }
   .paper:has(#try_dictation:not([hidden])) { padding: 20px 20px 14px; border-radius: 24px; }
@@ -927,6 +941,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   #view-speech .choice-text + .chip { margin-left: 42px; }
   .dialog-actions .btn, .sheet-foot .btn { flex: 1 1 100%; }
   .sheet-foot { flex-direction: column-reverse; }
+  .sheet-foot .sheet-step { margin: 0; }
   .prompt-overlay { padding: 16px; }
   .dialog-panel { padding: 24px 20px 22px; }
 }
@@ -941,7 +956,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   .nav-item[aria-current], .rowbtn, .pick-tick, .choice-mark, .pc-radio, input, textarea, kbd { border: 1px solid CanvasText; }
   .switch-thumb, .seg-knob, .run-mark, .dot { forced-color-adjust: none; background: CanvasText; }
   .switch input:checked + .switch-track { border: 3px solid Highlight; }
-  :is([aria-checked="true"], [aria-pressed="true"]):is(.pick-card, .tongue, .provider-card, .choice), .swatch.selected { outline: 3px solid Highlight; }
+  :is([aria-checked="true"], [aria-pressed="true"], :has(> :checked)):is(.pick-card, .tongue, .provider-card, .choice), .swatch.selected { outline: 3px solid Highlight; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
@@ -951,31 +966,28 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
 <body>
 <a class="skip-link" href="#main_content" id="skip_link">Skip to the page</a>
 <svg hidden>
-  <symbol id="i-overview" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20a1 1 0 0 0 1 1h4v-6h4v6h4a1 1 0 0 0 1-1V9.5"/></symbol>
   <symbol id="i-connections" viewBox="0 0 24 24"><path d="M2.6 17.4A2 2 0 0 0 2 18.8V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.2a2 2 0 0 0 1.4-.6l.8-.8a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r="1"/></symbol>
   <symbol id="i-ai" viewBox="0 0 24 24"><path d="M9.9 15.5A2 2 0 0 0 8.5 14l-6.1-1.6a.5.5 0 0 1 0-1L8.5 10A2 2 0 0 0 9.9 8.5l1.6-6.1a.5.5 0 0 1 1 0L14 8.5a2 2 0 0 0 1.5 1.4l6.1 1.6a.5.5 0 0 1 0 1L15.5 14a2 2 0 0 0-1.4 1.5l-1.6 6.1a.5.5 0 0 1-1 0z"/></symbol>
   <symbol id="i-speech" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><path d="M12 18v4"/></symbol>
   <symbol id="i-polish" viewBox="0 0 24 24"><path d="m4 20 4-1 12-12-3-3L5 16z"/></symbol>
-  <symbol id="i-subtitles" viewBox="0 0 24 24"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8.5h8M8 12h5"/></symbol>
   <symbol id="i-controls" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2.5"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M18 13h.01M10 13h4M8 16h8"/></symbol>
   <symbol id="i-appearance" viewBox="0 0 24 24"><path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.5 19 2c1 2 2 4.2 2 8 0 5.5-4.8 10-10 10Z"/><path d="M2 21c0-3 1.9-5.6 5.3-7"/></symbol>
   <symbol id="i-prompt" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8M8 17h5"/></symbol>
   <symbol id="i-updates" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
   <symbol id="i-system" viewBox="0 0 24 24"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></symbol>
-  <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></symbol>
   <symbol id="i-next" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
   <symbol id="i-back" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
-  <symbol id="i-out" viewBox="0 0 24 24"><path d="M7 17 17 7M8 7h9v9"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
 </svg>
-<div class="app" data-place="home">
+<div class="app" data-place="home" data-fresh="__NOTHING_CHOSEN__">
   <header class="bar">
     <div class="brand">
       <svg class="brand-mark" viewBox="18 18 72 72" fill="none" stroke="var(--logo-stem)" stroke-width="7" stroke-linecap="round" aria-hidden="true"><line x1="26.00" y1="69.00" x2="26.00" y2="39.00"/><line x1="32.71" y1="65.88" x2="43.29" y2="42.12"/><line x1="41.83" y1="61.36" x2="58.17" y2="46.64"/><line x1="52.49" y1="57.09" x2="71.51" y2="50.91"/><line x1="65.00" y1="54.00" x2="83.00" y2="54.00"/></svg>
       <span class="brand-word">odicto<span class="brand-dot">.</span></span>
     </div>
     <nav class="tabs" aria-label="Pages">
-      <button type="button" class="nav-item" data-view="overview" aria-current="true"><span class="nav-label">Home</span></button>
+      <button type="button" class="nav-item" data-view="overview" aria-current="page"><span class="nav-label">Home</span></button>
       <button type="button" class="nav-item" data-view="subtitles"><span class="nav-label">Subtitles</span></button>
       <button type="button" class="nav-item" data-view="settings"><span class="nav-label">Settings</span><span class="nav-dot" id="nav_dot_settings"></span></button>
     </nav>
@@ -1048,7 +1060,6 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 <pre class="permission-command"><code id="permission_command"></code></pre>
               </details>
             </div>
-            <p class="hero-note" id="no_such_key" hidden><span id="no_such_key_text"></span> <button type="button" class="inline-link" onclick="openSheet('keys')">Choose other keys</button></p>
             <div class="stage" id="stage" aria-hidden="true"><div class="board" id="board"></div></div>
             <div class="paper">
               <div id="try_dictation" hidden>
@@ -1070,12 +1081,12 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <h2 id="h_letter">How Odicto works for you</h2>
             <p>Press a word to change it.</p>
             <div class="letter-text">
-              <p><span id="say_press"></span> <span class="keep"><button type="button" class="word" id="word_keys" onclick="openSheet('keys')"></button>,</span> write what I say.
-              I speak <span class="keep"><button type="button" class="word" id="word_languages" onclick="openSheet('languages')"></button>.</span>
-              Listen <span class="keep"><button type="button" class="word" id="word_listen" onclick="openSheet('listen')"></button>.</span>
-              <span id="say_ai"></span> <span class="keep"><button type="button" class="word" id="word_ai" onclick="openSheet('ai')"></button>.</span>
-              <span id="sign_in_start"__SIGN_IN_HIDDEN__>Start Odicto <span class="keep"><button type="button" class="word" id="word_autostart" onclick="toggleSignInStart()"></button>.</span></span>
-              Its colour is <span class="keep"><button type="button" class="word" id="word_colour" onclick="showView('appearance')"></button>.</span></p>
+              <p><span id="say_press"></span> <span class="keep"><button type="button" class="word" id="word_keys" aria-labelledby="say_press word_keys" onclick="openSheet('keys')"></button>,</span> write what I say.
+              <span id="say_speak">I speak</span> <span class="keep"><button type="button" class="word" id="word_languages" aria-labelledby="say_speak word_languages" onclick="openSheet('languages')"></button>.</span>
+              <span id="say_listen">Listen</span> <span class="keep"><button type="button" class="word" id="word_listen" aria-labelledby="say_listen word_listen" onclick="openSheet('listen')"></button>.</span>
+              <span id="say_ai"></span> <span class="keep"><button type="button" class="word" id="word_ai" aria-labelledby="say_ai word_ai" onclick="openSheet('ai')"></button>.</span>
+              <span__SIGN_IN_HIDDEN__><span id="say_start">Start Odicto</span> <span class="keep"><button type="button" class="word" id="word_autostart" aria-labelledby="say_start word_autostart" onclick="toggleSignInStart()"></button>.</span></span>
+              <span id="say_colour">Its colour is</span> <span class="keep"><button type="button" class="word" id="word_colour" aria-labelledby="say_colour word_colour" onclick="showView('appearance')"></button>.</span></p>
             </div>
           </section>
 
@@ -1109,8 +1120,8 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <li><button type="button" class="rowbtn meter" data-goto="controls"><svg class="i" aria-hidden="true"><use href="#i-controls"/></svg><span class="meter-main"><span class="meter-label">Shortcuts</span><span class="meter-value" id="meter_controls_value"></span><span class="meter-sub" id="meter_controls_sub"></span></span><span class="dot" id="meter_controls_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
             <li><button type="button" class="rowbtn meter" data-goto="appearance"><svg class="i" aria-hidden="true"><use href="#i-appearance"/></svg><span class="meter-main"><span class="meter-label">Appearance</span><span class="meter-value" id="meter_appearance_value"></span><span class="meter-sub" id="meter_appearance_sub"></span></span><span class="dot" id="meter_appearance_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
             <li><button type="button" class="rowbtn meter" data-goto="prompt"><svg class="i" aria-hidden="true"><use href="#i-prompt"/></svg><span class="meter-main"><span class="meter-label">AI prompt</span><span class="meter-value" id="meter_prompt_value"></span><span class="meter-sub" id="meter_prompt_sub"></span></span><span class="dot" id="meter_prompt_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li__UPDATES_HIDDEN__><button type="button" class="rowbtn meter" data-goto="updates"><svg class="i" aria-hidden="true"><use href="#i-updates"/></svg><span class="meter-main"><span class="meter-label">Updates</span><span class="meter-value" id="meter_updates_value"></span><span class="meter-sub" id="meter_updates_sub"></span></span><span class="dot" id="meter_updates_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
-            <li><button type="button" class="rowbtn meter" data-goto="system"><svg class="i" aria-hidden="true"><use href="#i-system"/></svg><span class="meter-main"><span class="meter-label">System</span><span class="meter-value" id="meter_system_value"></span><span class="meter-sub" id="meter_system_sub"></span></span><span class="dot" id="meter_system_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li__UPDATES_HIDDEN__><button type="button" class="rowbtn meter" data-goto="updates"><svg class="i" aria-hidden="true"><use href="#i-updates"/></svg><span class="meter-main"><span class="meter-label">Updates</span><span class="meter-value" id="meter_updates_value">Version __APP_VERSION__</span><span class="meter-sub" id="meter_updates_sub"></span></span><span class="dot" id="meter_updates_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
+            <li><button type="button" class="rowbtn meter" data-goto="system"><svg class="i" aria-hidden="true"><use href="#i-system"/></svg><span class="meter-main"><span class="meter-label">System</span><span class="meter-value" id="meter_system_value">Start with the computer, start from the beginning</span><span class="meter-sub" id="meter_system_sub"></span></span><span class="dot" id="meter_system_dot"></span><svg class="i" aria-hidden="true"><use href="#i-next"/></svg></button></li>
           </ul>
           <p class="sect-foot">Odicto v__APP_VERSION__. <a href="https://github.com/Gargeya-Grey/Odicto/releases" target="_blank" rel="noopener noreferrer">What's new in Odicto</a>. Your settings stay in the file <code>.env</code> on this computer.</p>
         </section>
@@ -1317,7 +1328,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                     </div>
                   </div>
                   <div class="test-row">
-                    <button type="button" id="pull_button" class="btn secondary small" onclick="startPull()">Download local model</button>
+                    <button type="button" id="pull_button" class="btn small" onclick="startPull()">Download local model</button>
                     <span class="note">Pulls the model chosen above with Ollama.</span>
                   </div>
                   <div id="pull_status" class="pull-status" hidden></div>
@@ -1325,7 +1336,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
 
                 <div class="row block" id="test_area">
                   <div class="test-row">
-                    <button type="button" id="test_button" class="btn secondary" onclick="testConnection()" aria-describedby="test_hint">Test connection</button>
+                    <button type="button" id="test_button" class="btn" onclick="testConnection()" aria-describedby="test_hint">Test connection</button>
                     <span class="note" id="test_hint" hidden>Add a key to test</span>
                     <span id="test_tag" class="result-tag" role="status" aria-live="polite"></span>
                   </div>
@@ -1384,7 +1395,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 <div class="row-text"><h3>Polish shortcut</h3><p>Change it on the Shortcuts page.</p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_polish_pointer"></span>
-                  <button type="button" class="btn secondary small" onclick="showView('controls')">Open Shortcuts</button>
+                  <button type="button" class="btn small" onclick="showView('controls')">Open Shortcuts</button>
                 </div>
               </li>
               <li class="row block">
@@ -1429,7 +1440,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                         __AUDIO_INPUT_DEVICE_EXTRA__
                       </select>
                     </div>
-                    <button type="button" class="btn secondary small" id="mic_refresh_btn" onclick="loadAudioDevices()" aria-label="Refresh the microphone list">Refresh</button>
+                    <button type="button" class="btn small" id="mic_refresh_btn" onclick="loadAudioDevices()" aria-label="Refresh the microphone list">Refresh</button>
                   </div>
                 </div>
                 <p class="note" id="mic_live_status" aria-live="polite">Pick a specific microphone so newly plugged cameras or headsets never hijack dictation.</p>
@@ -1644,7 +1655,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   <p class="row-sub">Address: <code id="sub_consent_origin"></code></p>
                 </div>
                 <div class="row-ctl">
-                  <button type="button" class="btn secondary small" onclick="subConsentNo()">Not now</button>
+                  <button type="button" class="btn small" onclick="subConsentNo()">Not now</button>
                   <button type="button" class="btn primary small" id="sub_consent_yes" onclick="subConsentYes()">Send the audio</button>
                 </div>
               </li>
@@ -1669,8 +1680,8 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   </div>
                   <div class="row-ctl">
                     <span class="sub-prog-nums"><span class="sub-pct" id="sub_pct" hidden></span><span id="sub_elapsed" hidden></span></span>
-                    <button type="button" class="btn secondary small" id="sub_cancel" onclick="subCancel()">Cancel</button>
-                    <button type="button" class="btn secondary small" id="sub_retry" onclick="subReset()" hidden>Choose another file</button>
+                    <button type="button" class="btn small" id="sub_cancel" onclick="subCancel()">Cancel</button>
+                    <button type="button" class="btn small" id="sub_retry" onclick="subReset()" hidden>Choose another file</button>
                   </div>
                 </div>
                 <div class="sub-bar" id="sub_bar" role="progressbar" aria-labelledby="sub_stage" aria-valuemin="0" aria-valuemax="100"><span class="sub-bar-fill" id="sub_bar_fill"></span></div>
@@ -1695,9 +1706,9 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   <div class="row-text"><h3>Download</h3><p id="sub_download_note">SRT works in most video editors and players. VTT is for web video.</p></div>
                   <div class="sub-downloads">
                     <button type="button" class="btn primary small" data-sub-format="srt">SRT</button>
-                    <button type="button" class="btn secondary small" data-sub-format="vtt">VTT</button>
-                    <button type="button" class="btn secondary small" data-sub-format="txt">Text</button>
-                    <button type="button" class="btn secondary small" data-sub-format="timed" id="sub_dl_timed">Timed</button>
+                    <button type="button" class="btn small" data-sub-format="vtt">VTT</button>
+                    <button type="button" class="btn small" data-sub-format="txt">Text</button>
+                    <button type="button" class="btn small" data-sub-format="timed" id="sub_dl_timed">Timed</button>
                     <span class="sub-export-sep" aria-hidden="true"></span>
                     <button type="button" class="btn tertiary small" id="sub_copy" onclick="subCopy()">Copy text</button>
                     <button type="button" class="btn tertiary small" id="sub_copy_timed" onclick="subCopyFormat('timed')">Copy timed</button>
@@ -1750,7 +1761,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   </div>
                   <div class="sub-replace-bar" id="sub_replace_bar" hidden>
                     <input type="text" id="sub_replace_input" placeholder="Replace matching text with…" data-nodirty="true" autocomplete="off" spellcheck="false">
-                    <button type="button" class="btn secondary small" onclick="subApplyReplace()">Replace all</button>
+                    <button type="button" class="btn small" onclick="subApplyReplace()">Replace all</button>
                   </div>
                 </div>
                 <p class="sub-made" id="sub_made"></p>
@@ -1872,7 +1883,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_hotkey"></span>
                   <input type="text" name="HOTKEY" id="HOTKEY" value="__HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_HOTKEY" aria-label="Change Dictate shortcut">Change</button>
+                  <button type="button" class="btn small" data-record-for="HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_HOTKEY" aria-label="Change Dictate shortcut">Change</button>
                 </div>
               </li>
               <li class="row row-keys">
@@ -1880,7 +1891,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_ai"></span>
                   <input type="text" name="AI_HOTKEY" id="AI_HOTKEY" value="__AI_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="AI_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_AI_HOTKEY" aria-label="Change Ask AI shortcut">Change</button>
+                  <button type="button" class="btn small" data-record-for="AI_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_AI_HOTKEY" aria-label="Change Ask AI shortcut">Change</button>
                 </div>
               </li>
               <li class="row row-keys">
@@ -1888,7 +1899,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_live"></span>
                   <input type="text" name="LIVE_HOTKEY" id="LIVE_HOTKEY" value="__LIVE_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="LIVE_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_LIVE_HOTKEY" aria-label="Change Live shortcut">Change</button>
+                  <button type="button" class="btn small" data-record-for="LIVE_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_LIVE_HOTKEY" aria-label="Change Live shortcut">Change</button>
                 </div>
               </li>
             </ul>
@@ -1904,7 +1915,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_polish"></span>
                   <input type="text" name="POLISH_HOTKEY" id="POLISH_HOTKEY" value="__POLISH_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="POLISH_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_POLISH_HOTKEY" aria-label="Change Polish shortcut">Change</button>
+                  <button type="button" class="btn small" data-record-for="POLISH_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_POLISH_HOTKEY" aria-label="Change Polish shortcut">Change</button>
                   <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('POLISH_HOTKEY').value = ''; setShortcutReason('POLISH_HOTKEY', ''); updateKeycaps(); markDirty();" aria-label="Disable Polish shortcut">Disable</button>
                 </div>
               </li>
@@ -1913,7 +1924,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_recover"></span>
                   <input type="text" name="RECOVER_HOTKEY" id="RECOVER_HOTKEY" value="__RECOVER_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="RECOVER_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_RECOVER_HOTKEY" aria-label="Change Bring back speech shortcut">Change</button>
+                  <button type="button" class="btn small" data-record-for="RECOVER_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_RECOVER_HOTKEY" aria-label="Change Bring back speech shortcut">Change</button>
                   <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('RECOVER_HOTKEY').value = ''; setShortcutReason('RECOVER_HOTKEY', ''); updateKeycaps(); markDirty();" aria-label="Disable Bring back speech shortcut">Disable</button>
                 </div>
               </li>
@@ -2121,7 +2132,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   <textarea name="SYSTEM_PROMPT" id="SYSTEM_PROMPT" rows="12" spellcheck="false" aria-labelledby="prompt_label">__SYSTEM_PROMPT__</textarea>
                 </div>
                 <div class="prompt-toolbar">
-                  <button type="button" class="btn secondary small" id="prompt_expand" onclick="togglePromptExpand()">Expand editor</button>
+                  <button type="button" class="btn small" id="prompt_expand" onclick="togglePromptExpand()">Expand editor</button>
                   <button type="button" class="btn tertiary small" onclick="restoreDefaultPrompt()">Restore default</button>
                 </div>
               </div>
@@ -2140,7 +2151,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <ul class="group">
               <li class="row row-update">
                 <div class="row-text"><h3>Odicto __APP_VERSION__</h3><p id="update_status" role="status">Installed version</p><p id="update_note" hidden></p></div>
-                <div class="row-ctl"><button type="button" class="btn secondary small" id="check_updates">Check for updates</button></div>
+                <div class="row-ctl"><button type="button" class="btn small" id="check_updates">Check for updates</button></div>
               </li>
             </ul>
           </section>
@@ -2151,6 +2162,18 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <h1 id="h_system">System</h1>
             <p>How Odicto runs on this computer.</p>
           </header>
+
+          <section class="sect" id="sign_in_start"__SIGN_IN_HIDDEN__ aria-labelledby="h_sign_in">
+            <div class="sect-label"><h2 id="h_sign_in">Start</h2></div>
+            <ul class="group">
+              <li class="row">
+                <div class="row-text"><h3 id="t_sign_in">Start Odicto when I sign in</h3><p>Odicto is then ready after every restart of this computer.</p></div>
+                <div class="row-ctl">
+                  <label class="switch" id="sign_in_switch"><input type="checkbox" id="sign_in_toggle" data-nodirty="true" aria-labelledby="t_sign_in" onchange="setSignInStart(this)"__SIGN_IN_CHECKED__><span class="switch-track"><span class="switch-thumb"></span></span></label>
+                </div>
+              </li>
+            </ul>
+          </section>
 
           <section class="sect" id="admin_section"__ADMIN_HIDDEN__ aria-labelledby="h_admin">
             <div class="sect-label"><h2 id="h_admin">Administrator windows</h2></div>
@@ -2170,7 +2193,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <ul class="group">
               <li class="row">
                 <div class="row-text"><h3>Odicto __APP_VERSION__</h3><p>Release notes and downloads are on GitHub.</p></div>
-                <div class="row-ctl"><a class="btn secondary small" href="https://github.com/Gargeya-Grey/Odicto/releases" target="_blank" rel="noopener noreferrer">What's new</a></div>
+                <div class="row-ctl"><a class="btn small" href="https://github.com/Gargeya-Grey/Odicto/releases" target="_blank" rel="noopener noreferrer">What's new</a></div>
               </li>
               <li class="row">
                 <div class="row-text"><h3>This setup page</h3><p>Runs only while this tab is open. Close the tab when you are done; Odicto keeps running.</p></div>
@@ -2202,7 +2225,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
           <div class="prompt-overlay-panel" role="dialog" aria-modal="true" aria-labelledby="prompt_overlay_title">
             <div class="prompt-overlay-head">
               <span id="prompt_overlay_title">AI prompt</span>
-              <button type="button" class="btn secondary small" id="prompt_overlay_close" onclick="togglePromptExpand()">Close</button>
+              <button type="button" class="btn small" id="prompt_overlay_close" onclick="togglePromptExpand()">Close</button>
             </div>
             <div id="prompt_overlay_body"></div>
           </div>
@@ -2213,6 +2236,52 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   </main>
   </div>
 </div>
+
+<dialog class="sheet" id="sheet" aria-labelledby="sheet_title">
+  <form id="sheet_form" novalidate>
+    <button type="button" class="sheet-close" id="sheet_close" aria-label="Close" onclick="el('sheet').close()"><svg class="i" aria-hidden="true"><use href="#i-close"/></svg></button>
+    <h1 id="sheet_title" tabindex="-1" autofocus></h1>
+    <p id="sheet_lede"></p>
+
+    <div class="pick" id="sheet_pick" data-step="keys listen ai" role="radiogroup" aria-labelledby="sheet_title"></div>
+
+    <div data-step="keys">
+      <span class="field-label" id="sheet_style_label">When I finish speaking, I</span>
+      <div class="segmented" id="sheet_style" role="group" aria-labelledby="sheet_style_label">
+        <span class="seg-knob" aria-hidden="true"></span>
+        <button type="button" data-twice="true" onclick="chooseStyle(true)">press them again</button>
+        <button type="button" data-twice="false" onclick="chooseStyle(false)">let them go</button>
+      </div>
+      <p class="note">None of these? <button type="button" class="inline-link" onclick="otherKeys()">Choose any other keys</button></p>
+    </div>
+
+    <div data-step="languages">
+      <input type="search" id="sheet_find" class="sheet-find" placeholder="Find a language" aria-label="Find a language" autocomplete="off" spellcheck="false">
+      <div class="tongues" id="sheet_tongues" role="group" aria-labelledby="sheet_title"></div>
+      <p class="note" role="status" id="sheet_no_tongue"></p>
+    </div>
+
+    <div data-step="download">
+      <div class="sub-bar busy" id="sheet_bar" role="progressbar" aria-labelledby="sheet_title"><span class="sub-bar-fill"></span></div>
+      <p class="note" id="sheet_download_text"></p>
+    </div>
+
+    <ol class="steps" data-step="account">
+      <li>Open this page and sign in. An account is free.<br><a class="btn small" id="sheet_key_page" target="_blank" rel="noopener noreferrer"></a></li>
+      <li>Press “Create API key” there, then copy the key.</li>
+      <li><label for="sheet_key">Paste the key here.</label>
+        <div class="key-input"><input type="password" id="sheet_key" autocomplete="off" spellcheck="false" aria-describedby="sheet_key_note sheet_err"><button type="button" class="reveal-btn" data-reveal="sheet_key" aria-label="Show key">Show</button></div>
+        <p class="note" id="sheet_key_note"></p></li>
+    </ol>
+
+    <p class="sheet-err" id="sheet_err" role="alert"></p>
+    <div class="sheet-foot">
+      <span class="sheet-step" id="sheet_step"></span>
+      <button type="button" class="btn tertiary" id="sheet_back" onclick="sheetBack()">Back</button>
+      <button type="submit" class="btn primary" id="sheet_yes"></button>
+    </div>
+  </form>
+</dialog>
 
 <div class="toast-region" id="toast_region" role="status" aria-live="polite">__SERVER_STATUS__</div>
 <div id="reset_overlay" class="prompt-overlay" hidden>
@@ -2228,7 +2297,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
       </ul>
     </div>
     <div class="dialog-actions">
-      <button type="button" class="btn secondary" id="reset_cancel">Keep my settings</button>
+      <button type="button" class="btn" id="reset_cancel">Keep my settings</button>
       <button type="button" class="btn danger" id="reset_confirm">Reset everything</button>
     </div>
   </div>
@@ -2347,6 +2416,8 @@ function initScheme() {
 }
 
 // ------------------------------------------------------------------ views
+// Three pages have a tab. Every other view is one of the settings, with the list of them at its side.
+var PLACES = { overview: 'home', subtitles: 'subtitles', settings: 'settings' };
 var CURRENT_VIEW = 'overview';
 function viewTitle(name) {
   var label = document.querySelector('.nav-item[data-view="' + name + '"] .nav-label');
@@ -2355,7 +2426,7 @@ function viewTitle(name) {
 // Moving to a page moves the reader's place with it: the heading takes focus, so a screen reader hears where it is
 // and the next Tab starts inside the page. The first load stays quiet.
 function focusViewHeading(name) {
-  var h = document.querySelector('#view-' + name + ' .page-head h1');
+  var h = document.querySelector('#view-' + name + ' h1');
   if (!h) return;
   h.setAttribute('tabindex', '-1');
   h.focus({ preventScroll: true });
@@ -2365,9 +2436,9 @@ function showView(name, quiet) {
   var view = el('view-' + name);
   if (!view || view.hidden) name = 'overview';
   CURRENT_VIEW = name;
+  var place = PLACES[name] || 'setting';
   document.title = viewTitle(name);
-  var runCard = el('run_card');
-  if (runCard) runCard.toggleAttribute('data-on-home', name === 'overview');
+  document.querySelector('.app').setAttribute('data-place', place);
   if (name === "polish") refreshPolishModels();
   if (name === "subtitles") loadSubEngines();
   if (name === "speech") { loadLocalModels(); loadAudioDevices(); }
@@ -2377,30 +2448,16 @@ function showView(name, quiet) {
   }
   var items = document.querySelectorAll('.nav-item');
   for (var j = 0; j < items.length; j++) {
-    var isCurrent = items[j].getAttribute('data-view') === name;
-    if (isCurrent) items[j].setAttribute('aria-current', 'true');
+    var at = items[j].getAttribute('data-view');
+    if (at === name) items[j].setAttribute('aria-current', 'page');
+    else if (at === 'settings' && place === 'setting') items[j].setAttribute('aria-current', 'true');
     else items[j].removeAttribute('aria-current');
   }
-  moveNavPill();
   if (name === 'prompt') setTimeout(syncPromptPanelHeight, 0);
   leafPreviewSync();
   try { history.replaceState(null, '', '#' + name); } catch (e) {}
   window.scrollTo({ top: 0, behavior: 'auto' });
   if (!quiet) focusViewHeading(name);
-}
-function moveNavPill(instant) {
-  var pill = document.querySelector('.nav-pill');
-  var active = document.querySelector('.nav-item[aria-current="true"]');
-  if (!pill || !active) return;
-  // First paint and layout changes snap; only a click slides the pill.
-  if (instant) pill.style.transition = 'none';
-  pill.style.height = active.offsetHeight + 'px';
-  pill.style.width = active.offsetWidth + 'px';
-  pill.style.transform = 'translate(' + active.offsetLeft + 'px,' + active.offsetTop + 'px)';
-  if (instant) { void pill.offsetWidth; pill.style.transition = ''; }
-  if (active.scrollIntoView && window.innerWidth <= 980) {
-    active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }
 }
 function initNav() {
   var items = document.querySelectorAll('.nav-item');
@@ -2423,9 +2480,6 @@ function initNav() {
     e.preventDefault();
     focusViewHeading(CURRENT_VIEW);
   });
-  moveNavPill(true);
-  // The page font changes item widths when it arrives.
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveNavPill(true); });
   window.addEventListener('hashchange', function () {
     var name = (location.hash || '').replace('#', '');
     if (name && name !== CURRENT_VIEW && el('view-' + name)) showView(name);
@@ -2868,8 +2922,6 @@ function polishModelSummary() {
   var chip = el('polish_provider_label');
   chip.textContent = names[provider] || provider;
   chip.className = 'chip ' + (none ? 'warn' : 'muted');
-  var navDot = el('nav_dot_polish');
-  if (navDot) navDot.className = 'nav-dot' + (none ? ' warn' : '');
   var value = el('POLISH_MODEL').value.trim();
   var aiModel = el(provider.toUpperCase() + '_MODEL');
   var fallback = (aiModel && aiModel.value.trim()) || MODEL_DEFAULTS[provider] || '';
@@ -3149,11 +3201,12 @@ function initTranscribeMode() {
 }
 
 // --------------------------------------------------- languages you speak
-var LANGUAGE_WORDS = __LANGUAGE_WORDS_JSON__;
+var LANGUAGE_CODES = Object.assign(Object.create(null), __LANGUAGE_CODES_JSON__);   // each accepted word, with its language
+var LANGUAGE_NAMES = __LANGUAGE_NAMES_JSON__;
 // The typed words that are no language. The app leaves them out, so the page points at them.
 function unknownLanguages() {
-  return el('GEMINI_TRANSCRIBE_LANGUAGE').value.split(/[,;]/).map(function (word) { return word.trim(); }).filter(function (word) {
-    return word && LANGUAGE_WORDS.indexOf(word.toLowerCase()) < 0 && !/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(word);
+  return languageWords().filter(function (word) {
+    return !LANGUAGE_CODES[word.toLowerCase()] && !/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(word);
   });
 }
 function showUnknownLanguages() {
@@ -3254,12 +3307,6 @@ function setHotkeyToggle(on) {
     gears[i].classList.toggle('selected', selected);
     gears[i].setAttribute('aria-pressed', selected ? 'true' : 'false');
   }
-  var style = el('howto_style');
-  if (style) style.textContent = on ? 'Long ride: tap, speak, tap again' : 'Short ride: hold while you talk';
-  var dictate = el('howto_dictate');
-  if (dictate) dictate.innerHTML = on
-    ? '<strong>Tap, speak, then tap again.</strong> Odicto types your words where the cursor is.'
-    : '<strong>Hold while you speak, then let go.</strong> Odicto types your words where the cursor is.';
   updateMeters();
 }
 function initGearbox() {
@@ -3336,51 +3383,34 @@ function rememberModel(provider, model){
   refreshAllCustomSelects();
 }
 
-// ----------------------------------------------------------- overview UI
+// ------------------------------------------- the rows of the Settings page
 function setMeter(meter, value, sub, tone) {
-  var valueEl = el('meter_' + meter + '_value');
-  var subEl = el('meter_' + meter + '_sub');
-  var dotEl = el('meter_' + meter + '_dot');
-  var navDot = el('nav_dot_' + meter);
-  if (valueEl && valueEl.textContent !== value) {
-    valueEl.textContent = value;
-    valueEl.classList.remove('swapping');
-    void valueEl.offsetWidth;
-    valueEl.classList.add('swapping');
-  }
-  if (subEl && subEl.textContent !== sub) {
-    subEl.textContent = sub;
-    subEl.classList.remove('swapping');
-    void subEl.offsetWidth;
-    subEl.classList.add('swapping');
-  }
+  setStatusText('meter_' + meter + '_value', value);
+  setStatusText('meter_' + meter + '_sub', sub);
+  var dotEl = el('meter_' + meter + '_dot'), navDot = el('nav_dot_' + meter);
   if (dotEl) dotEl.className = 'dot' + (tone ? ' ' + tone : '');
   if (navDot) navDot.className = 'nav-dot' + (tone === 'warn' ? ' warn' : '');
 }
+// The tab says that one of the settings needs the person, or that a new version waits.
+function syncSettingsDot() {
+  var warn = document.querySelector('#settings_nav .nav-dot.warn');
+  el('nav_dot_settings').className = 'nav-dot' + (warn ? ' warn' : el('updates_dot').hidden ? '' : ' news');
+}
 function updateMeters() {
   var savedKeys = Object.keys(KEY_LABELS).filter(function (id) { return !!(el(id) || {}).value; });
-  setMeter('keys', savedKeys.length + ' of ' + Object.keys(KEY_LABELS).length + ' keys',
-    savedKeys.length ? savedKeys.map(function (id) { return KEY_LABELS[id]; }).join(', ') : 'Local dictation needs none',
-    savedKeys.length ? 'ok' : '');
+  setMeter('keys', savedKeys.length ? listWords(savedKeys.map(function (id) { return KEY_LABELS[id]; })) : 'No keys',
+    savedKeys.length ? '' : 'speech on this computer needs none', savedKeys.length ? 'ok' : '');
 
-  var hidden = el('LLM_PROVIDER');
-  var provider = hidden ? (hidden.value || 'none') : 'none';
-  var modelId = '';
-  if (provider !== 'none') {
-    var mid = el(provider.toUpperCase() + '_MODEL');
-    modelId = mid ? mid.value : '';
-    if (!modelId) modelId = MODEL_DEFAULTS[provider] || '';
-  }
+  var provider = el('LLM_PROVIDER').value || 'none';
   if (provider === 'none') {
-    setMeter('ai', 'Off', 'raw dictation only', '');
+    setMeter('ai', 'Off', 'Odicto writes only what you say', '');
   } else if (providerKeySaved(provider) || provider === 'ollama') {
-    setMeter('ai', PROVIDER_LABELS[provider] || provider, modelId, 'ok');
+    setMeter('ai', PROVIDER_LABELS[provider] || provider, (el(provider.toUpperCase() + '_MODEL') || {}).value || MODEL_DEFAULTS[provider] || '', 'ok');
   } else {
     setMeter('ai', PROVIDER_LABELS[provider] || provider, 'needs a key', 'warn');
   }
 
-  var sttSel = el('STT_PROVIDER');
-  var stt = sttSel ? sttSel.value : 'whisper';
+  var stt = el('STT_PROVIDER').value;
   var mode = (el('GEMINI_TRANSCRIBE_MODE') || {}).value;
   var sttLabels = {
     whisper: 'Whisper on this computer',
@@ -3398,20 +3428,27 @@ function updateMeters() {
   }
   else if (stt === 'groq') sttModel = (el('GROQ_STT_MODEL') || {}).value || '';
   else if (stt === 'openrouter') sttModel = (el('OPENROUTER_STT_MODEL') || {}).value || '';
-  else if (stt === 'cohere') sttModel = 'On this computer';
+  else if (stt === 'cohere') sttModel = 'on this computer';
   else if (stt === 'auto' && !providerKeySaved('gemini')) sttModel = 'Whisper until a Gemini key is saved';
-  else sttModel = mode === 'smart' ? 'Smart transcription' : 'Word for word';
+  else sttModel = mode === 'smart' ? 'smart transcription' : 'word for word';
   var missing = sttMissing(stt).toLowerCase();
   setMeter('speech', sttLabels[stt] || stt, missing || sttModel, missing ? 'warn' : 'ok');
 
-  var toggle = (el('HOTKEY_TOGGLE') || {}).value || 'true';
-  setMeter('controls', keyLabel((el('HOTKEY') || {}).value || ''), toggle.toLowerCase() === 'false' ? 'Short ride' : 'Long ride', 'ok');
+  var polish = keyLabel((el('POLISH_HOTKEY') || {}).value || '');
+  if (polish && provider !== 'none') setMeter('polish', polish, 'corrects the text you select', 'ok');
+  else setMeter('polish', 'Off', polish ? 'needs the AI' : '', '');
+  setMeter('controls', keyLabel((el('HOTKEY') || {}).value || ''), pressTwice() ? 'press, speak, press again' : 'hold while you speak', 'ok');
+  setMeter('appearance', themeWords(el('THEME_COLOR').value).replace(/^./, function (c) { return c.toUpperCase(); }), '', 'ok');
 
   var srcEl = el('prompt_status');
   var own = !!srcEl && srcEl.getAttribute('data-own') === 'true';
-  setMeter('prompt', own ? 'Your prompt' : 'Built-in prompt', own ? 'Saved on this computer' : 'Not changed', own ? 'ok' : 'info');
+  setMeter('prompt', own ? 'Your own text' : 'The built-in text', '', own ? 'ok' : 'info');
   updateProviderCards();
+  syncSettingsDot();
+  renderLetter();
+  showRecipes();
 }
+function pressTwice() { return ((el('HOTKEY_TOGGLE') || {}).value || 'true').toLowerCase() !== 'false'; }
 var IS_MAC = typeof navigator !== 'undefined' && /mac/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''));
 var KEY_NAMES = { ctrl: 'Ctrl', control: 'Ctrl', shift: 'Shift', alt: IS_MAC ? 'Option' : 'Alt', option: 'Option', cmd: IS_MAC ? 'Cmd' : 'Win', command: IS_MAC ? 'Cmd' : 'Win', windows: 'Win', win: 'Win', grave: '`', space: 'Space', esc: 'Esc', enter: 'Enter', tab: 'Tab', page_up: 'PgUp', page_down: 'PgDn', caps_lock: 'Caps', plus: '+', scroll_lock: 'Scroll Lock', num_lock: 'Num Lock', print_screen: 'Print Screen', up: '↑', down: '↓', left: '←', right: '→' };
 (function() {
@@ -3502,22 +3539,28 @@ function updateKeycaps() {
     var live = document.querySelectorAll('[data-live-key="' + pair[0] + '"]');
     for (var i = 0; i < live.length; i++) live[i].textContent = chord ? keyLabel(chord) : 'Not set';
   });
-  // How to use: a card for a disabled shortcut is hidden.
-  [['howto_polish_card', 'POLISH_HOTKEY'], ['howto_recover_card', 'RECOVER_HOTKEY']].forEach(function (pair) {
-    var card = el(pair[0]);
-    if (card) card.hidden = !((el(pair[1]) || {}).value || '').trim();
-  });
-  var shown = 0;
   [['cancel', 'CANCEL'], ['keep', 'KEEP'], ['reset', 'RESET']].forEach(function (pair) {
     var row = el('keycaps_row_' + pair[0]);
     var csv = row ? (row.getAttribute('data-chords') || '') : '';
     renderChordList('keycaps_row_' + pair[0], csv);
     renderChordList('keycaps_' + pair[0], csv);
-    var also = el('also_' + pair[0]);
-    if (also) { also.hidden = !csv.trim(); if (csv.trim()) shown += 1; }
   });
-  var alsoBox = el('howto_also');
-  if (alsoBox) alsoBox.hidden = shown === 0;
+}
+
+// Home shows only what works now: a shortcut that is off, or that needs the AI while the AI is off, is not there.
+function showRecipes() {
+  var ai = el('LLM_PROVIDER').value !== 'none', live = el('LIVE_STT_PROVIDER').value;
+  var captions = live === 'auto' ? engineInUse() : live;
+  function works(id, needed) { return Boolean(needed && el(id).value.trim()); }
+  function shown(name) { return Boolean((el('keycaps_row_' + name).getAttribute('data-chords') || '').trim()); }
+  el('howto_live_card').hidden = !works('LIVE_HOTKEY', (captions === 'gemini' || captions === 'cohere') && !sttMissing(captions));
+  el('howto_ai_card').hidden = !works('AI_HOTKEY', ai);
+  el('howto_polish_card').hidden = !works('POLISH_HOTKEY', ai);
+  el('howto_recover_card').hidden = !works('RECOVER_HOTKEY', true);
+  el('also_cancel').hidden = !shown('cancel');
+  el('also_keep').hidden = !(ai && shown('keep'));
+  el('also_reset').hidden = !(ai && shown('reset'));
+  el('howto_ai_off').hidden = ai;
 }
 
 // ------------------------------------------------------------- dirty flag
@@ -3613,30 +3656,39 @@ var SAVE_REFUSED = {
   403: 'Nothing was saved, because Setup was started again after this page opened. Copy what you typed, reload the page, then save again.',
   413: 'Nothing was saved, because the text is too long. Shorten the AI prompt, your editing notes or the vocabulary, then press Save again.'
 };
+async function postSave(values) {
+  var sent = {};   // without ``answer``: none came
+  try {
+    var response = await fetch('/save', {
+      method: 'POST',
+      body: new URLSearchParams(values),
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }
+    });
+    sent.status = response.status;
+    sent.answer = await response.json();
+  } catch (e) {}
+  return sent;
+}
+function saveProblem(sent) {
+  return sent.answer ? sent.answer.message : SAVE_REFUSED[sent.status]
+    || 'Setup did not answer, so your changes may not be saved. Press Save again, or open Setup again.';
+}
+function reloadSaved(answer) {
+  DIRTY = false;
+  try { sessionStorage.setItem('odicto_saved', JSON.stringify({ kind: answer.kind, message: answer.message })); } catch (e) {}
+  history.replaceState(null, '', '/#' + CURRENT_VIEW);
+  location.reload();
+}
 async function saveSettings() {
   if (hotkeyRecorder) stopHotkeyRecording(true);  // before the form is read
   if (SAVING || !DIRTY) return;
   SHORTCUT_IDS.forEach(function (id) { setShortcutReason(id, ''); });
   var form = el('setupForm'), save = el('save_button'), place = document.activeElement;
-  var body = new URLSearchParams(changedFields()), status, answer;
+  var values = changedFields();
   SAVING = form.inert = save.disabled = true;  // a good Save ends with a reload, which drops what is typed until then
   save.innerHTML = '<span class="spinner"></span> Saving';
-  try {
-    var response = await fetch('/save', {
-      method: 'POST',
-      body: body,
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }
-    });
-    status = response.status;
-    answer = await response.json();
-  } catch (e) {}
-  if (answer && answer.saved) {
-    DIRTY = false;
-    try { sessionStorage.setItem('odicto_saved', JSON.stringify({ kind: answer.kind, message: answer.message })); } catch (e) {}
-    history.replaceState(null, '', '/#' + CURRENT_VIEW);
-    location.reload();
-    return;
-  }
+  var sent = await postSave(values), answer = sent.answer;
+  if (answer && answer.saved) { reloadSaved(answer); return; }
   SAVING = form.inert = save.disabled = false;
   save.textContent = 'Save';
   var reasons = answer ? answer.shortcuts : {}, ids = Object.keys(reasons);
@@ -3647,8 +3699,7 @@ async function saveSettings() {
   } else if (document.activeElement === document.body) {
     place.focus();
   }
-  toast('err', answer ? answer.message : SAVE_REFUSED[status]
-    || 'Setup did not answer, so your changes may not be saved. Press Save again, or open Setup again.');
+  toast('err', saveProblem(sent));
 }
 // What the last Save answered, said once on the reloaded page.
 function showSavedMessage() {
@@ -3800,7 +3851,7 @@ var CODE_TO_APP_KEY = {
 // What each key types alone on this computer's keyboard. Safari and Firefox do not tell.
 var KEYS_HERE = null;
 function learnTheKeyboard() {
-  try { navigator.keyboard.getLayoutMap().then(function (map) { KEYS_HERE = map; }, function () {}); } catch (e) {}
+  try { return navigator.keyboard.getLayoutMap().then(function (map) { KEYS_HERE = map; }, function () {}); } catch (e) {}
 }
 // A sign or a letter that every system finds by itself, whichever keyboard is in use.
 var FOUND_AS_IT_IS = /^(?:[!-~\u00a1-\u00ff]|\p{Script=Latin})$/u;
@@ -3858,15 +3909,14 @@ function eventModifiers(e) {
   if (e.metaKey) mods.push('cmd');
   return mods;
 }
-function syncAiHotkeyPrimary(newHotkey) {
-  var aiInput = el('AI_HOTKEY');
-  if (!aiInput || !aiInput.value) return;
-  var dictParts = (newHotkey || '').split('+').map(function(s) { return s.trim().toLowerCase(); }).filter(Boolean);
-  var aiParts = (aiInput.value || '').split('+').map(function(s) { return s.trim().toLowerCase(); }).filter(Boolean);
-  if (dictParts.length < 2 || aiParts.length < 2) return;
+// Dictate and Ask AI end with the same key. ``ask`` keeps what else is held, as long as the two stay different.
+function askKeysFor(dictate, ask) {
+  function parts(chord) { return (chord || '').split('+').map(function(s) { return s.trim().toLowerCase(); }).filter(Boolean); }
+  var dictParts = parts(dictate), aiParts = parts(ask);
+  if (dictParts.length < 2 || aiParts.length < 2) return ask;
   var newPrimary = dictParts[dictParts.length - 1];
   var dictMods = dictParts.slice(0, -1);
-  var aiMods = aiParts.slice(0, -1);
+  var aiMods = aiParts.slice(0, -1).filter(function(m) { return m !== newPrimary; });
   var sameSet = dictMods.length === aiMods.length && dictMods.every(function(m) { return aiMods.indexOf(m) !== -1; });
   if (sameSet) {
     if (aiMods.indexOf('shift') === -1) aiMods.push('shift');
@@ -3874,10 +3924,13 @@ function syncAiHotkeyPrimary(newHotkey) {
     else if (aiMods.indexOf('ctrl') === -1) aiMods.unshift('ctrl');
     else aiMods = aiMods.filter(function(m) { return m !== 'shift'; });
   }
-  var synced = aiMods.concat([newPrimary]).join('+');
-  if (synced !== aiInput.value) {
-    aiInput.value = synced;
-  }
+  return aiMods.concat([newPrimary]).join('+');
+}
+function syncAiHotkeyPrimary(newHotkey) {
+  var aiInput = el('AI_HOTKEY');
+  if (!aiInput || !aiInput.value) return;
+  var synced = askKeysFor(newHotkey, aiInput.value);
+  if (synced !== aiInput.value) aiInput.value = synced;
 }
 function announceHotkey(text) {
   var live = el('hotkey_live');
@@ -4240,11 +4293,12 @@ var STATUS_FAILS = 0;
 var SETUP_PERMISSION = null;
 // Title, what to do, and the page whose button does it.
 var STARTUP_WAIT_MESSAGES = {
-  mic: ['Waiting for a microphone', 'Check that your microphone is connected and selected.', 'speech'],
-  speech: ['Waiting for the speech model', 'Check your connection. Odicto will try again.'],
-  'speech-download': ['Downloading the speech model', 'You can keep this page open while Odicto prepares local dictation.'],
-  hotkeys: ['A shortcut does not work', 'Choose another shortcut. Odicto keeps trying.', 'controls']
+  mic: ['Odicto finds no microphone.', 'Connect one, or choose another.', 'speech'],
+  speech: ['Odicto cannot listen yet.', 'Check your internet connection. Odicto tries again by itself.'],
+  'speech-download': ['Odicto learns to listen.', 'It downloads what it needs, once. You can keep this page open.'],
+  hotkeys: ['These keys do not work.', 'Choose other keys. Odicto keeps trying.', 'controls']
 };
+var WAIT_BUTTONS = { speech: 'Choose a microphone', controls: 'Choose other keys' };
 var VIEW_BUTTON_NAMES = { controls: 'Shortcuts', speech: 'Speech', ai: 'AI', connections: 'Connections', updates: 'Updates' };
 var HERO_VIEW = '';   // the page the hero's button opens, when it does not start Odicto
 var RESTARTING = false;
@@ -4257,7 +4311,7 @@ function setStatusText(id, text) {
 function setupActionLabel() {
   if (SETUP_PERMISSION && SETUP_PERMISSION.code === 'macos_accessibility_unavailable') return 'Check again';
   if (SETUP_PERMISSION) return 'Open ' + SETUP_PERMISSION.label;
-  return HERO_VIEW ? 'Open ' + VIEW_BUTTON_NAMES[HERO_VIEW] : 'Start Odicto';
+  return HERO_VIEW ? WAIT_BUTTONS[HERO_VIEW] : 'Start Odicto';
 }
 function crashedAt(seconds) {
   var at = new Date(seconds * 1000);
@@ -4280,7 +4334,7 @@ function renderNotices(notices) {
     words.appendChild(mk('p', '', notice.message));
     row.appendChild(words);
     if (VIEW_BUTTON_NAMES[notice.view]) {
-      var open = mk('button', 'btn secondary small', 'Open ' + VIEW_BUTTON_NAMES[notice.view]);
+      var open = mk('button', 'btn small', 'Open ' + VIEW_BUTTON_NAMES[notice.view]);
       open.type = 'button';
       open.addEventListener('click', function () { showView(notice.view); });
       row.appendChild(open);
@@ -4307,63 +4361,82 @@ function setHeroLeaf(state) {
   LEAF.hero.inst.stateAt = performance.now() / 1000;
   leafPreviewSync();
 }
+// The title is words, and keys where a part is a list.
+function setHeroTitle(parts) {
+  var title = el('hero_title'), key = JSON.stringify(parts);
+  if (title.getAttribute('data-key') === key) return;   // the same title again is not read out again
+  title.setAttribute('data-key', key);
+  title.textContent = '';
+  parts.forEach(function (part) {
+    if (typeof part === 'string') { title.appendChild(document.createTextNode(part)); return; }
+    part.forEach(function (name, i) {
+      if (i) title.appendChild(document.createTextNode(' '));
+      title.appendChild(makeKeycap(name));
+    });
+  });
+}
+function chordKeys(chord) {
+  return (chord || '').split('+').map(function (part) { return part.trim(); }).filter(Boolean);
+}
+var LAST_HEARD = 0;   // when Odicto last listened or wrote
 function renderStatus(s) {
-  var tone = 'stopped', title = 'Odicto is installed', sub = 'Start it to get ready for your first dictation.', chip = 'Stopped';
+  var tone = 'stopped', title = ['Odicto is off.'], sub = 'Start it, then talk in any app.', view = '';
   var permission = s.permission || null;
-  if (s.mac_permissions_ready) {
-    title = 'Ready to start Odicto';
-    sub = 'Allow microphone access if macOS asks.';
-  }
-  var view = '';
-  if (s.crashed_at) { title = crashedAt(s.crashed_at) + '.'; sub = 'Start it again.'; }
+  if (s.mac_permissions_ready) { title = ['Ready to start.']; sub = 'Allow the microphone if macOS asks.'; }
+  if (s.crashed_at) { title = [crashedAt(s.crashed_at) + '.']; sub = 'Start it again.'; }
   if (RESTARTING) {
     // The old Odicto ends before the new one runs: that is no stop to start from.
-    tone = 'starting'; title = 'Odicto is restarting'; sub = 'This takes a moment.'; chip = 'Restarting';
+    tone = 'starting'; title = ['Odicto is restarting.']; sub = 'This takes a moment.';
     permission = null;
   } else if (s.running && s.ready) {
-    tone = 'ready'; title = 'Odicto is ready'; chip = 'Ready';
-    sub = s.microphone ? ('Listening on ' + s.microphone) : 'Waiting for your shortcut.';
-    if (s.state && s.state !== 'IDLE') { chip = s.state.charAt(0) + s.state.slice(1).toLowerCase(); }
+    // The saved shortcut: an edit that waits for Save does not work yet.
+    var twice = String(FORM_BASELINE.HOTKEY_TOGGLE).toLowerCase() !== 'false';
+    tone = 'ready'; title = [twice ? 'Press ' : 'Hold ', chordKeys(FORM_BASELINE.HOTKEY), ' and speak.'];
+    sub = (twice ? 'Press them again when you are done.' : 'Let go when you are done.') + ' Your words appear where your cursor is.';
+    if (s.state && s.state !== 'IDLE') LAST_HEARD = Date.now();
+    if (noGraveKey(FORM_BASELINE.HOTKEY)) {
+      title = ['Choose your keys.']; view = 'controls';
+      sub = 'Odicto waits for ' + keyLabel(FORM_BASELINE.HOTKEY) + ', and your keyboard has no ` key of its own.';
+    }
   } else if (s.running) {
-    tone = 'starting'; title = 'Odicto is starting'; sub = 'Loading speech and the microphone.'; chip = 'Starting';
+    tone = 'starting'; title = ['Odicto is starting.']; sub = 'It gets the microphone ready.';
     var wait = STARTUP_WAIT_MESSAGES[s.waiting_for];
     if (wait) {
-      title = wait[0]; sub = wait[1]; view = wait[2] || ''; chip = 'Waiting';
+      title = [wait[0]]; sub = wait[1]; view = wait[2] || '';
       if (s.waiting_detail) sub = s.waiting_detail + ' Odicto keeps trying.';
     }
   }
   if (permission) {
-    title = 'Allow ' + permission.label;
-    if (permission.code === 'windows_microphone') title = 'Check your microphone';
-    if (permission.code === 'macos_accessibility_unavailable') title = 'Could not check Accessibility';
+    title = ['Allow ' + permission.label + '.'];
+    if (permission.code === 'windows_microphone') title = ['Check your microphone.'];
+    if (permission.code === 'macos_accessibility_unavailable') title = ['Could not check Accessibility.'];
     sub = permission.message;
   }
-  if (s.admin && s.running) sub += ' Admin windows on.';
+  if (FIRST_MINUTE) {
+    title = ['Talk instead of typing.']; sub = 'Two questions, then you can start.';
+    permission = null; view = '';
+  }
+  el('hero').setAttribute('data-tone', tone);
   var card = el('run_card');
-  if (card) card.setAttribute('data-tone', tone);
-  var hero = el('hero');
-  if (hero) hero.setAttribute('data-tone', tone);
-  var runWords = tone === 'ready' ? 'Running' : (tone === 'starting' ? 'Starting' : 'Not running');
-  var runSub = tone === 'ready' ? (s.microphone || 'Ready') : (tone === 'starting' ? title : 'Open Home');
+  card.setAttribute('data-tone', tone);
+  var runWords = tone === 'ready' ? 'On' : (tone === 'starting' ? 'Starting' : 'Off');
   setStatusText('run_title', runWords);
-  setStatusText('run_sub', runSub);
-  // The collapsed rail hides both lines, so the card says them in its tooltip. The live region tells a screen reader a change.
-  if (card) card.title = runWords + ' \u00b7 ' + runSub;
+  setStatusText('run_sub', tone === 'ready' ? s.microphone || '' : '');
+  card.title = 'Odicto is ' + runWords.toLowerCase() + (tone === 'ready' && s.microphone ? ' and listens on ' + s.microphone : '');
   setStatusText('run_live', 'Odicto: ' + runWords.toLowerCase());
   // Save starts Odicto when it is stopped, so the bar must not say it restarts it.
   setStatusText('dirty_sub', tone === 'stopped' ? '\u00b7 Save starts Odicto' : '\u00b7 Save restarts Odicto');
-  setStatusText('hero_title', title);
+  setHeroTitle(title);
   setStatusText('hero_sub', sub);
+  setStatusText('hero_foot', tone !== 'ready' || FIRST_MINUTE ? '' : 'Odicto is on' + (s.microphone ? ' and listens on ' + s.microphone : '')
+    + '. You can close this page.' + (s.admin ? ' It also works in admin windows.' : ''));
   var permissionChanged = (SETUP_PERMISSION && SETUP_PERMISSION.code) !== (permission && permission.code);
   if (tone === 'ready' || permissionChanged) setStatusText('setup_result', '');
   var accessibilityConfirmed = s.mac_permissions_ready || (permission
     && (permission.code === 'macos_input_monitoring' || permission.code === 'macos_microphone'));
-  setStatusText('permission_confirmation', accessibilityConfirmed ? 'Accessibility allowed.' : '');
+  setStatusText('permission_confirmation', accessibilityConfirmed && !FIRST_MINUTE ? 'Accessibility allowed.' : '');
   var macKeyboardPermission = Boolean(permission
     && (permission.code === 'macos_accessibility' || permission.code === 'macos_input_monitoring'));
-  var permissionLayout = Boolean(s.mac_permissions_ready || (permission && permission.code.startsWith('macos_')));
-  var permissionLayoutChanged = hero.hasAttribute('data-permission') !== permissionLayout;
-  hero.toggleAttribute('data-permission', permissionLayout);
   el('permission_guide').hidden = !macKeyboardPermission;
   setStatusText('permission_pane', macKeyboardPermission ? permission.label : '');
   setStatusText('permission_program', macKeyboardPermission ? permission.program : '');
@@ -4375,22 +4448,15 @@ function renderStatus(s) {
   setStatusText('permission_command', reopen || '');
   SETUP_PERMISSION = permission;
   HERO_VIEW = permission ? '' : view;
-  if (permissionLayoutChanged) leafPreviewSync();
-  var chipEl = el('hero_chip');
-  if (chipEl) {
-    setStatusText('hero_chip', chip);
-    chipEl.className = 'chip' + (tone === 'ready' ? '' : (tone === 'starting' ? ' warn' : ' muted'));
-    chipEl.hidden = tone === 'stopped' || Boolean(permission);
-  }
   var startBtn = el('start_button');
-  if (startBtn) {
-    startBtn.hidden = !permission && !view && tone !== 'stopped';
-    if (!startBtn.disabled) setStatusText('start_button', setupActionLabel());
-  }
-  el('restart_button').hidden = !s.running && !RESTARTING;
+  startBtn.hidden = FIRST_MINUTE || (!permission && !view && tone !== 'stopped');
+  if (!startBtn.disabled) setStatusText('start_button', setupActionLabel());
+  el('first_minute').hidden = !FIRST_MINUTE;
+  el('restart_button').hidden = FIRST_MINUTE || (!s.running && !RESTARTING);
   if (s.graphics_card) el('WHISPER_DEVICE_CUDA').hidden = false;
-  var field = el('try_dictation');
-  if (field) field.hidden = tone !== 'ready';
+  el('try_dictation').hidden = tone !== 'ready' || FIRST_MINUTE;
+  el('stage').hidden = macKeyboardPermission || !boardKnown();
+  lightBoard(tone === 'ready' && !view && !FIRST_MINUTE ? FORM_BASELINE.HOTKEY : '');
   renderNotices(s.running && s.crashed_at
     ? [{ message: crashedAt(s.crashed_at) + ' and started again.' }].concat(s.notices || []) : s.notices);
   setHeroLeaf(heroLeafState(s, tone));
@@ -4418,12 +4484,15 @@ function pollStatus() {
     STATUS_BUSY = false;
     clearTimeout(STATUS_TIMER);
     if (STATUS_AGAIN) { STATUS_AGAIN = false; pollStatus(); return; }
-    STATUS_TIMER = setTimeout(pollStatus, document.hidden ? 60000 : 4000);
+    // While a person tries it, the leaf on this page moves with the voice.
+    var trying = document.activeElement === el('dictation_sample');
+    STATUS_TIMER = setTimeout(pollStatus, document.hidden ? 60000 : (trying ? 600 : 4000));
   });
 }
 async function startOdicto() {
   var btn = el('start_button');
   var permission = SETUP_PERMISSION;
+  if (HERO_VIEW === 'controls') { openSheet('keys'); return; }
   if (HERO_VIEW) { showView(HERO_VIEW); return; }
   if (permission && permission.code === 'macos_accessibility_unavailable') { pollStatus(); return; }
   btn.disabled = true;
@@ -4487,8 +4556,11 @@ async function setSignInStart(box) {
   SIGN_IN_BUSY = false;
   el('sign_in_switch').className = 'switch';
   box.checked = answer.enabled;
+  renderLetter();
   toast(answer.ok ? 'ok' : 'err', answer.message);
 }
+
+function toggleSignInStart() { el('sign_in_toggle').click(); }  // the word in the letter turns the switch of the page System
 
 // ------------------------------------------------------------- admin mode
 async function setAdminMode(box) {
@@ -4545,33 +4617,571 @@ function initLifecycle() {
     if (!document.hidden) pollStatus();
   });
   window.addEventListener('focus', pollStatus);
-  renderDictationFlow();
 }
-// "Click the box → press [Ctrl][Win] → speak → press it again", from the saved shortcut and style.
-function renderDictationFlow() {
-  var hint = el('dictation_hint');
-  if (!hint) return;
-  var chord = hint.getAttribute('data-chord') || '';
-  var hold = hint.getAttribute('data-toggle') === 'false';
-  var steps = hold
-    ? [['Click the box'], ['Hold ', chord], ['Speak'], ['Release ', chord]]
-    : [['Click the box'], ['Press ', chord], ['Speak'], ['Press ', chord, ' again']];
-  hint.textContent = '';
-  steps.forEach(function (step, i) {
-    var li = document.createElement('li');
-    var n = document.createElement('span');
-    n.className = 'flow-n';
-    n.textContent = String(i + 1);
-    li.appendChild(n);
-    li.appendChild(document.createTextNode(step[0]));
-    if (step.length > 1) {
-      var caps = document.createElement('span');
-      caps.className = 'keycaps';
-      (step[1] || '').split('+').map(function (p) { return p.trim(); }).filter(Boolean).forEach(function (part) { caps.appendChild(makeKeycap(part)); });
-      li.appendChild(caps);
-      if (step[2]) li.appendChild(document.createTextNode(step[2]));
+// ----------------------------------------------------- Home: the keyboard
+// A picture of this computer's keyboard. The keys of the Dictate shortcut are lit, so that nobody has to look for them.
+var MODIFIER_PLACES = { ctrl: 'Control', control: 'Control', shift: 'Shift', alt: 'Alt', option: 'Alt', cmd: 'Meta', command: 'Meta',
+  windows: 'Meta', win: 'Meta' };
+var BOARD_LIT = '';   // the shortcut that is lit now
+function boardPlace(part) {   // where a modifier sits: the left one, unless the shortcut names the right one
+  var side = /^(?:left|right) /.exec(part), name = MODIFIER_PLACES[part.replace(/^(?:left|right) /, '')];
+  return name ? name + (side && side[0] === 'right ' ? 'Right' : 'Left') : '';
+}
+function keyAt(place) {   // what a key types alone, by the name that a shortcut has for it
+  var found = codeToPhysicalKey(place);
+  return found === '`' ? 'grave' : found === '+' ? 'plus' : found;
+}
+// The key beside the left Shift. The browser names a sign for it on an American keyboard too, which does not have it.
+function extraKeyHere() {
+  var sign = KEYS_HERE && KEYS_HERE.get('IntlBackslash'), twice = false;
+  if (!sign || sign === '§') return false;
+  KEYS_HERE.forEach(function (other, place) { if (place !== 'IntlBackslash' && other === sign) twice = true; });
+  return !twice;
+}
+// Safari and Firefox do not tell the layout. Then the picture shows only where people use the American one.
+function boardKnown() { return Boolean(KEYS_HERE) || /^(en|hi|bn|ta|te|mr|gu|kn|ml|pa|ur|zh|ko)\b/i.test(navigator.language || ''); }
+// Six rows of 15 key widths: [place, width, the sign of an American keyboard].
+function boardRows() {
+  function each(prefix, signs) { return signs.split(' ').map(function (sign) { return [prefix + sign, 1, sign]; }); }
+  function mod(name, side, width) { return [MODIFIER_PLACES[name] + side, width, keyName(name)]; }
+  return [
+    [['Escape', 1.4, 'Esc']].concat(each('', 'F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12'), [['Delete', 1.6, 'Del']]),
+    [['Backquote', 1, '`']].concat(each('Digit', '1 2 3 4 5 6 7 8 9 0'), [['Minus', 1, '-'], ['Equal', 1, '='], ['Backspace', 2, 'Backspace']]),
+    [['Tab', 1.5, 'Tab']].concat(each('Key', 'Q W E R T Y U I O P'), [['BracketLeft', 1, '['], ['BracketRight', 1, ']'], ['Backslash', 1.5, '\\']]),
+    [['CapsLock', 1.8, 'Caps']].concat(each('Key', 'A S D F G H J K L'), [['Semicolon', 1, ';'], ['Quote', 1, "'"], ['Enter', 2.2, 'Enter']]),
+    (extraKeyHere() ? [mod('shift', 'Left', 1.3), ['IntlBackslash', 1, '\\']] : [mod('shift', 'Left', 2.3)])
+      .concat(each('Key', 'Z X C V B N M'), [['Comma', 1, ','], ['Period', 1, '.'], ['Slash', 1, '/'], mod('shift', 'Right', 2.7)]),
+    IS_MAC
+      ? [['Fn', 1, 'Fn'], mod('ctrl', 'Left', 1.1), mod('alt', 'Left', 1.2), mod('cmd', 'Left', 1.3), ['Space', 5.4, ''],
+        mod('cmd', 'Right', 1.3), mod('alt', 'Right', 1.2), ['ArrowLeft', 0.8, '←'], ['ArrowDown', 0.9, '↓'], ['ArrowRight', 0.8, '→']]
+      : [mod('ctrl', 'Left', 1.5), mod('cmd', 'Left', 1.25), mod('alt', 'Left', 1.25), ['Space', 6.5, ''],
+        mod('alt', 'Right', 1.25), ['ContextMenu', 1.25, ''], mod('ctrl', 'Right', 2)]
+  ];
+}
+function drawBoard() {
+  var board = el('board'), lit = BOARD_LIT;
+  board.textContent = '';
+  boardRows().forEach(function (keys, i) {
+    var row = mk('div', i ? 'brow' : 'brow f');
+    keys.forEach(function (key) {
+      var here = KEYS_HERE && KEYS_HERE.get(key[0]);
+      var cap = mk('div', key[2].length > 1 && !/^F\d/.test(key[2]) ? 'cap mod' : 'cap', here ? keyName(here) : key[2]);
+      cap.setAttribute('data-place', key[0]);
+      cap.style.setProperty('--w', key[1]);
+      row.appendChild(cap);
+    });
+    board.appendChild(row);
+  });
+  BOARD_LIT = '';
+  lightBoard(lit);
+}
+function lightBoard(chord) {
+  if (chord === BOARD_LIT) return;
+  BOARD_LIT = chord;
+  var parts = chordKeys(chord);
+  [].forEach.call(el('board').querySelectorAll('.cap'), function (cap) {
+    var place = cap.getAttribute('data-place');
+    cap.classList.toggle('lit', parts.some(function (part) { return boardPlace(part) ? boardPlace(part) === place : keyAt(place) === part; }));
+  });
+  placeHalos();
+}
+// Light falls round the lit keys. In a narrow window the board is wider than the page, so it moves until they are in sight.
+function placeHalos() {
+  var stage = el('stage'), board = el('board'), lit = [].slice.call(board.querySelectorAll('.lit'));
+  [].forEach.call(stage.querySelectorAll('.halo'), function (halo) { halo.remove(); });
+  board.style.setProperty('--camera', '0px');
+  if (!lit.length || !stage.offsetWidth) return;
+  var frame = stage.getBoundingClientRect(), row = board.lastElementChild;
+  function middle(cap) { var box = cap.getBoundingClientRect(); return [box.left + box.width / 2 - frame.left, box.top + box.height / 2 - frame.top]; }
+  if (row.offsetWidth > frame.width) {
+    var at = lit.reduce(function (sum, cap) { return sum + middle(cap)[0]; }, 0) / lit.length;
+    var camera = Math.max(frame.width - row.offsetWidth - 16, Math.min(16, frame.width / 2 - at));
+    board.style.setProperty('--camera', Math.round(camera) + 'px');
+  }
+  lit.forEach(function (cap) {
+    var point = middle(cap), halo = mk('div', 'halo');
+    halo.style.left = Math.round(point[0]) + 'px';
+    halo.style.top = Math.round(point[1]) + 'px';
+    stage.insertBefore(halo, board);
+  });
+}
+// A key that is pressed on the desk goes down in the picture too.
+function pressOnBoard(e) {
+  var caps = el('board').querySelectorAll('.cap'), all = e.type === 'blur' || (e.type === 'keyup' && e.key === 'Meta');
+  if (CURRENT_VIEW !== 'overview' && e.type === 'keydown') return;
+  for (var i = 0; i < caps.length; i++) {
+    if (all) caps[i].classList.remove('down');
+    else if (caps[i].getAttribute('data-place') === e.code) caps[i].classList.toggle('down', e.type === 'keydown');
+  }
+}
+// On many keyboards ` is no key of its own: it needs Shift, or there is none.
+function noGraveKey(chord) {
+  if (!KEYS_HERE || chordKeys(chord).indexOf('grave') < 0) return false;
+  var found = false;
+  KEYS_HERE.forEach(function (sign) { if (sign === '`') found = true; });
+  return !found;
+}
+
+// -------------------------------------------- Home: the setup as a letter
+function listWords(words) {
+  return words.length < 2 ? words.join('') : words.slice(0, -1).join(', ') + ' and ' + words[words.length - 1];
+}
+var THEME_WORDS = { forest: 'forest green', ocean: 'ocean blue', plum: 'plum', ember: 'ember orange', graphite: 'graphite grey' };
+function themeWords(value) { return THEME_WORDS[value] || 'my own colour'; }
+var ENGINE_WORDS = { gemini: 'with Google Gemini', groq: 'with Groq', openrouter: 'with OpenRouter' };
+// What listens now: a choice that cannot run gives way to Whisper on this computer (Config.effective_stt_provider).
+function engineInUse() {
+  var chosen = el('STT_PROVIDER').value;
+  if (chosen === 'auto') return providerKeySaved('gemini') ? 'gemini' : 'whisper';
+  return sttMissing(chosen) ? 'whisper' : chosen;
+}
+function hearsOnlyEnglish() { return engineInUse() === 'whisper' && /\.en$/.test(el('WHISPER_MODEL_SIZE').value); }
+function languageWords() {
+  return el('GEMINI_TRANSCRIBE_LANGUAGE').value.split(/[,;]/).map(function (word) { return word.trim(); }).filter(Boolean);
+}
+function languageCode(word) {   // the rule of spoken_languages.code_of
+  var small = word.toLowerCase(), shape = /^([a-z]{2,3})((?:-[a-z0-9]{2,8})*)$/.exec(small);
+  return LANGUAGE_CODES[small] || (shape && LANGUAGE_CODES[shape[1]]) || '';
+}
+function languageNames() {
+  return languageWords().map(function (word) { return LANGUAGE_NAMES[languageCode(word)] || ''; })
+    .filter(function (name, i, all) { return name && all.indexOf(name) === i; });
+}
+function saidLanguages() {
+  var names = languageNames();
+  if (names.length > 3) return names.slice(0, 2).join(', ') + ' and ' + (names.length - 2) + ' more';
+  return listWords(names) || (hearsOnlyEnglish() ? 'English' : 'any language');
+}
+function renderLetter() {
+  var dictate = chordKeys(el('HOTKEY').value), ask = chordKeys(el('AI_HOTKEY').value), provider = el('LLM_PROVIDER').value || 'none';
+  var say = 'The AI', answer = 'is on', connected = providerKeySaved(provider) || provider === 'ollama';
+  if (provider === 'none') answer = 'is off';
+  else if (!connected) answer = 'is not connected yet';
+  else if (ask.length) {
+    var more = ask.filter(function (part) { return dictate.indexOf(part) < 0; });
+    say = more.join() === 'shift' && ask.length === dictate.length + 1 ? 'When I also hold Shift,' : 'When I press ' + ask.map(keyName).join(' + ') + ',';
+    answer = 'the AI answers me';
+  }
+  setStatusText('say_press', pressTwice() ? 'When I press' : 'While I hold');
+  setStatusText('word_keys', dictate.map(keyName).join(' + ') || 'my keys');
+  setStatusText('word_languages', saidLanguages());
+  setStatusText('word_listen', ENGINE_WORDS[engineInUse()] || 'on this computer');
+  setStatusText('say_ai', say);
+  setStatusText('word_ai', answer);
+  el('word_ai').classList.toggle('warn', provider !== 'none' && !connected);
+  setStatusText('word_autostart', el('sign_in_toggle').checked ? 'when I turn on the computer' : 'only when I open it');
+  setStatusText('word_colour', themeWords(el('THEME_COLOR').value));
+}
+
+// -------------------------------------------------- Home: the first minute
+// Nothing about speech is chosen yet (the page says so in data-fresh), and the person has not skipped the questions.
+var FIRST_MINUTE = false;
+var SKIPPED = 'odicto.first-minute.skipped';
+function setFirstMinute(on) {
+  FIRST_MINUTE = on;
+  document.querySelector('.app').toggleAttribute('data-first', on);
+}
+function skipFirstMinute() {
+  try { localStorage.setItem(SKIPPED, '1'); } catch (e) {}
+  setFirstMinute(false);
+  pollStatus();
+  focusViewHeading('overview');
+}
+function initHome() {
+  var skipped = false, fresh = document.querySelector('.app').getAttribute('data-fresh') === 'true';
+  try { skipped = localStorage.getItem(SKIPPED) === '1'; } catch (e) {}
+  setFirstMinute(fresh && !skipped);
+  drawBoard();
+  var learned = learnTheKeyboard();
+  if (learned) learned.then(function () { drawBoard(); pollStatus(); });
+  document.addEventListener('keydown', pressOnBoard);
+  document.addEventListener('keyup', pressOnBoard);
+  window.addEventListener('blur', pressOnBoard);
+  var sample = el('dictation_sample');
+  sample.addEventListener('focus', pollStatus);
+  // Odicto puts its words in like a paste. A paste right after it has listened is the first text of the person's own voice.
+  sample.addEventListener('input', function (e) {
+    if (e.inputType === 'insertFromPaste' && Date.now() - LAST_HEARD < 20000) el('try_done').hidden = false;
+  });
+}
+
+// ------------------------------------------------------------------ sheet
+// The sheet asks one question at a time, in plain words. It never changes the form behind it: the last answer saves them
+// all, and closing the sheet leaves everything as it was.
+// While it is open: the steps so far, and by step what is chosen, what it answered and why it is asked.
+var SHEET = null;
+var IS_WINDOWS = !IS_MAC && /win/i.test(navigator.platform || '');
+function sameKeys(one, other) {
+  function places(chord) { return chordKeys(chord).map(function (part) { return boardPlace(part) || part; }).sort().join(); }
+  return places(one) === places(other);
+}
+function keySets() {
+  var beside = KEYS_HERE && KEYS_HERE.get('IntlBackslash') === '`' ? 'beside the left Shift key' : 'at the top left, beside 1';
+  var grave = { keys: 'ctrl+grave', text: 'The ` key is ' + beside + '.' };
+  var space = { keys: 'ctrl+space', text: 'Ctrl and the long key at the bottom.' };
+  var sets = IS_MAC
+    ? [grave, { keys: 'ctrl+alt', text: 'Two keys at the bottom left.' }, { keys: 'alt+space', text: 'Option and the long key at the bottom.' }]
+    : IS_WINDOWS ? [{ keys: 'ctrl+cmd', text: 'Two keys at the bottom left. Win is the key with the Windows sign.' }, grave, space] : [grave, space];
+  return sets.filter(function (set) { return !noGraveKey(set.keys); });
+}
+// Whether an engine knows these languages.
+function hears(engine, size, codes) {
+  if (engine === 'whisper') return !/\.en$/.test(size) || codes.every(function (code) { return code === 'en'; });
+  var own = engineModel(engine);
+  return !own || !own.languages || codes.every(function (code) { return own.languages.indexOf(code) >= 0; });
+}
+function sheetCodes() {
+  var codes = SHEET.words.map(languageCode).filter(Boolean);
+  return codes.length || !hearsOnlyEnglish() ? codes : ['en'];
+}
+// What "On this computer" is for these languages: what runs here now when that is good, else the best that can run here.
+function listenHere(codes) {
+  var size = el('WHISPER_MODEL_SIZE').value, own = engineModel('cohere');
+  if (engineInUse() === 'whisper' && !/^(tiny|base)/.test(size) && hears('whisper', size, codes)) return { engine: 'whisper', size: size, bytes: 0 };
+  if (own && own.available && codes.length && hears('cohere', '', codes)) return { engine: 'cohere', bytes: own.downloaded ? 0 : own.approx_bytes };
+  size = el('WHISPER_DEVICE_CUDA').hidden ? 'small' : 'large-v3-turbo';
+  var model = (LM.data ? LM.data.models : []).filter(function (row) { return row.id === size; })[0];
+  return { engine: 'whisper', size: size, bytes: model && !model.downloaded ? model.approx_bytes : 0 };
+}
+function listenCards(codes) {
+  var here = listenHere(codes), best = here.engine === 'cohere' ? 'here' : codes.length > 1 ? 'gemini' : 'groq';
+  var weak = here.engine === 'whisper' && codes.filter(function (code) { return code !== 'en'; }).map(function (code) { return LANGUAGE_NAMES[code]; });
+  function account(provider) { return providerKeySaved(provider) ? '' : ' Free account.'; }
+  var cards = [
+    { value: 'here', name: 'On this computer', text: 'Private and free. Your voice stays here.'
+      + (here.bytes ? ' One download of ' + fmtBytes(here.bytes) + '.' : '')
+      + (weak && weak.length ? ' It hears ' + listWords(weak) + ' less well than the online services.' : '') },
+    { value: 'gemini', name: 'Google Gemini, online', text: 'Best when you mix languages in one sentence.' + account('gemini')
+      + ' On the free plan, Google may use your voice to improve its products.' },
+    { value: 'groq', name: 'Groq, online', text: 'The quickest.' + account('groq') + ' Your voice goes to Groq.' }
+  ];
+  if (engineInUse() === 'openrouter') cards.push({ value: 'openrouter', name: 'OpenRouter, online', text: 'What you use now. Your voice goes to OpenRouter.' });
+  cards.forEach(function (card) { card.best = card.value === best; });
+  return cards;
+}
+function serviceWords(provider) { return provider === 'gemini' ? 'Google' : PROVIDER_LABELS[provider]; }
+var SHEET_STEPS = {
+  keys: {
+    title: 'Which keys start Odicto?', lede: 'Press them in any app, then speak.', yes: 'Use these keys',
+    draw: function () {
+      var now = el('HOTKEY').value, sets = keySets();
+      if (!noGraveKey(now) && !sets.some(function (set) { return sameKeys(set.keys, now); })) sets.unshift({ keys: now, text: 'What you use now.' });
+      var same = sets.filter(function (set) { return sameKeys(set.keys, now); })[0];
+      drawCards(sets.map(function (set) { return { value: set.keys, keys: set.keys, text: set.text }; }), (same || sets[0]).keys);
+      drawStyle();
+    },
+    take: function () {
+      var set = { HOTKEY_TOGGLE: String(SHEET.twice) };
+      if (!sameKeys(chosen(), el('HOTKEY').value)) {
+        set.HOTKEY = chosen();
+        set.AI_HOTKEY = askKeysFor(chosen(), el('AI_HOTKEY').value);
+      }
+      return { set: set };
     }
-    hint.appendChild(li);
+  },
+  languages: {
+    title: 'Which languages do you speak?', lede: 'Choose every language that you use with Odicto.',
+    yes: function () { return SHEET.first ? 'Next' : 'Use these'; },
+    draw: function () { drawLanguages(); },
+    take: async function () {
+      if (!SHEET.words.length && SHEET.first) return { say: 'Choose at least one language.', at: 'sheet_find' };
+      await SHEET.models;
+      var set = { GEMINI_TRANSCRIBE_LANGUAGE: SHEET.words.join(', ') };
+      if (SHEET.first) return { set: set, next: 'listen' };
+      var unknown = SHEET.words.map(languageCode).filter(function (code) {
+        return code && !hears(engineInUse(), el('WHISPER_MODEL_SIZE').value, [code]);
+      });
+      if (!unknown.length) return { set: set };
+      return { set: set, next: 'listen', why: 'What listens now does not know '
+        + listWords(unknown.map(function (code) { return LANGUAGE_NAMES[code]; })) + '. Choose again.' };
+    }
+  },
+  listen: {
+    title: 'Where should Odicto listen?', lede: 'You can change this at any time.',
+    yes: function () {
+      if (chosen() !== 'here') return providerKeySaved(chosen()) ? 'Use this' : 'Next';
+      return listenHere(sheetCodes()).bytes ? 'Download and use it' : 'Use this';
+    },
+    draw: function () {
+      var cards = listenCards(sheetCodes()), now = engineInUse();
+      var best = cards.filter(function (card) { return card.best; })[0].value;
+      drawCards(cards, SHEET.path.length > 1 ? best : ENGINE_WORDS[now] ? now : 'here');
+    },
+    take: async function () {
+      if (chosen() !== 'here') {
+        SHEET.service = chosen();
+        return { set: { STT_PROVIDER: SHEET.service }, next: providerKeySaved(SHEET.service) ? '' : 'account' };
+      }
+      await SHEET.models;
+      var here = listenHere(sheetCodes()), set = { STT_PROVIDER: here.engine };
+      if (here.engine === 'whisper') set.WHISPER_MODEL_SIZE = here.size;
+      return { set: set, next: here.engine === 'cohere' && here.bytes ? 'download' : '' };
+    }
+  },
+  download: {
+    title: 'Odicto learns to listen', lede: 'It downloads once. Keep this window open until it is done.', yes: 'Try again',
+    enter: startDownload,
+    draw: drawDownload,
+    take: function () {
+      if (engineModel('cohere').downloaded) return {};
+      startDownload();
+      return { wait: true };
+    },
+    leave: lmCancel
+  },
+  account: {
+    title: function () { return 'Connect ' + PROVIDER_LABELS[SHEET.service]; }, lede: 'You do this once.', yes: 'Use this key',
+    enter: function () { el('sheet_key').value = ''; },
+    draw: function () {
+      var page = el('sheet_key_page'), key = el(PROVIDER_KEY_IDS[SHEET.service]);
+      page.href = key.closest('.row').querySelector('.key-get').href;  // the link of the page Connections
+      page.textContent = 'Open ' + (SHEET.service === 'gemini' ? 'Google AI Studio' : PROVIDER_LABELS[SHEET.service]);
+      setStatusText('sheet_key_note', 'Odicto keeps the key on this computer and sends it only to ' + serviceWords(SHEET.service) + '.');
+    },
+    take: async function () {
+      var key = el('sheet_key').value.trim(), id = PROVIDER_KEY_IDS[SHEET.service], set = {}, reply;
+      if (!key) return { say: 'Paste the key first.', at: 'sheet_key' };
+      set[id] = key;
+      try { reply = await postJson('/test', Object.assign({ LLM_PROVIDER: SHEET.service }, set)); } catch (e) { return { say: NO_ANSWER }; }
+      return reply.ok ? { set: set } : { say: keyProblem(reply.message || '', serviceWords(SHEET.service)), at: 'sheet_key' };
+    }
+  },
+  ai: {
+    title: 'Should an AI help you?', lede: 'It answers your questions and corrects your text, in any app.',
+    yes: function () { return aiNeedsKey(chosen()) ? 'Next' : 'Use this'; },
+    draw: function () {
+      var now = el('LLM_PROVIDER').value || 'none', services = ['gemini', 'groq'];
+      if (now !== 'none' && services.indexOf(now) < 0) services.push(now);
+      var cards = services.map(function (service) {
+        return { value: service, name: PROVIDER_LABELS[service], text: service === 'ollama' ? 'It runs on this computer.'
+          : (providerKeySaved(service) ? '' : 'Free account. ') + 'Your question and the text that you selected go to ' + serviceWords(service) + '.' };
+      });
+      cards.push({ value: 'none', name: 'No AI', text: 'Odicto writes only what you say.' });
+      drawCards(cards, now !== 'none' ? now : providerKeySaved('groq') && !providerKeySaved('gemini') ? 'groq' : 'gemini');
+    },
+    take: function () {
+      SHEET.service = chosen();
+      return { set: { LLM_PROVIDER: SHEET.service }, next: aiNeedsKey(SHEET.service) ? 'account' : '' };
+    }
+  }
+};
+function aiNeedsKey(service) { return Boolean(PROVIDER_KEY_IDS[service]) && !providerKeySaved(service); }
+// What a service said about the key, in plain words.
+function keyProblem(text, service) {
+  if (/\b(400|401|403)\b|api.?key|unauthori[sz]ed|permission/i.test(text)) return 'This key does not work. Copy the whole key and paste it again.';
+  if (/\b429\b|quota|rate limit/i.test(text)) return service + ' says that this account has reached its limit. Try again later, or go back and choose another service.';
+  if (/connect|time[d ]*out|network|resolve|getaddrinfo|unreachable/i.test(text)) return 'Odicto could not reach ' + service + '. Check your internet connection, then try again.';
+  return text ? service + ' did not accept the key. It said: ' + text.slice(0, 200) : NO_ANSWER;
+}
+function chosen() { return SHEET.choices[sheetStep()]; }
+function drawCards(cards, first) {
+  var box = el('sheet_pick'), focused = box.contains(document.activeElement);
+  if (!chosen()) SHEET.choices[sheetStep()] = first;
+  box.textContent = '';
+  cards.forEach(function (card) {
+    var label = mk('label', 'pick-card'), radio = mk('input', 'visually-hidden'), name = mk('span', 'pick-name', card.name);
+    radio.type = 'radio';
+    radio.name = 'pick';
+    radio.value = card.value;
+    radio.checked = card.value === chosen();
+    if (card.keys) { name.className += ' keycaps'; chordKeys(card.keys).forEach(function (part) { name.appendChild(makeKeycap(part)); }); }
+    if (card.best) name.appendChild(mk('span', 'best', 'Best for you'));
+    [radio, name, mk('span', 'pick-text', card.text), mk('span', 'pick-tick')].forEach(function (part) { label.appendChild(part); });
+    box.appendChild(label);
+    if (focused && radio.checked) radio.focus();
+  });
+}
+function drawStyle() {
+  el('sheet_style').style.setProperty('--i', SHEET.twice ? 0 : 1);
+  [].forEach.call(el('sheet_style').querySelectorAll('button'), function (button) {
+    button.setAttribute('aria-pressed', String((button.getAttribute('data-twice') === 'true') === SHEET.twice));
+  });
+}
+function chooseStyle(twice) { SHEET.twice = twice; drawStyle(); }
+function otherKeys() {
+  var change = document.querySelector('[data-record-for="HOTKEY"]');
+  el('sheet').close();
+  showView('controls');
+  change.focus();
+  recordHotkey(change);
+}
+
+// The languages: the chosen ones first, then those of the browser, then the ones with the most speakers, then all by name.
+// The order stays while the sheet is open.
+var MOST_SPOKEN = ['en', 'zh', 'hi', 'es', 'fr', 'ar', 'bn', 'pt', 'ru', 'ur', 'id', 'de', 'ja'];
+function drawLanguages() {
+  var list = el('sheet_tongues'), words = {}, codes = SHEET.words.concat(navigator.languages || [], MOST_SPOKEN).map(languageCode);
+  Object.keys(LANGUAGE_CODES).forEach(function (word) { words[LANGUAGE_CODES[word]] = (words[LANGUAGE_CODES[word]] || '') + ' ' + word; });
+  codes = codes.concat(Object.keys(LANGUAGE_NAMES).sort(function (a, b) { return LANGUAGE_NAMES[a] < LANGUAGE_NAMES[b] ? -1 : 1; }))
+    .filter(function (code, i, all) { return code && all.indexOf(code) === i; });
+  list.textContent = '';
+  function add(name, code, on) {
+    var button = mk('button', 'tongue', name), own = '';
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(on));
+    if (code) button.setAttribute('data-code', code);
+    try { own = new Intl.DisplayNames([code], { type: 'language' }).of(code); } catch (e) {}
+    button.setAttribute('data-words', ((words[code] || name) + ' ' + own).toLowerCase());
+    list.appendChild(button);
+  }
+  SHEET.words.filter(function (word) { return !languageCode(word); }).forEach(function (word) { add(word, '', true); });
+  codes.forEach(function (code) { add(LANGUAGE_NAMES[code], code, SHEET.words.some(function (word) { return languageCode(word) === code; })); });
+  el('sheet_find').value = '';
+  findLanguage();
+}
+function toggleLanguage(button) {
+  var code = button.getAttribute('data-code'), name = button.textContent, on = button.getAttribute('aria-pressed') !== 'true';
+  SHEET.words = SHEET.words.filter(function (word) { return code ? languageCode(word) !== code : word !== name; });
+  if (on) SHEET.words.push(name);
+  button.setAttribute('aria-pressed', String(on));
+  sheetSay('');
+}
+function findLanguage() {
+  var text = el('sheet_find').value.trim().toLowerCase(), found = 0;
+  [].forEach.call(el('sheet_tongues').children, function (button) {
+    button.hidden = button.getAttribute('data-words').indexOf(text) < 0;
+    if (!button.hidden) found += 1;
+  });
+  setStatusText('sheet_no_tongue', found ? '' : 'No language has this name.');
+}
+
+// The download of the speech that runs here. The answers are saved by themselves when it is complete.
+function startDownload() {
+  var own = engineModel('cohere'), job = LM.data.job || {}, asked = SHEET;
+  asked.problem = '';
+  asked.starting = true;
+  function answered(problem) {
+    asked.starting = false;
+    asked.problem = problem;
+    loadLocalModels();
+    if (SHEET === asked) drawDownload();
+  }
+  drawDownload();
+  if (job.state === 'downloading' && job.model === own.id) { answered(''); return; }
+  postJson('/local-models/download', { model: own.id })
+    .then(function (reply) { answered(reply.ok ? '' : reply.message || 'The download could not start.'); })
+    .catch(function () { answered(NO_ANSWER); });
+}
+function drawDownload() {
+  var own = engineModel('cohere'), job = LM.data.job || {}, mine = job.model === own.id;
+  var problem = SHEET.problem || (!SHEET.starting && mine && job.state === 'error' ? 'The download did not finish. Check your internet connection, then try again.' : '');
+  el('sheet_bar').hidden = Boolean(problem);
+  el('sheet_yes').hidden = !problem;
+  setStatusText('sheet_download_text', problem ? '' : mine && job.bytes ? fmtBytes(job.bytes) + ' of about ' + fmtBytes(job.total) + '.' : 'About ' + fmtBytes(own.approx_bytes) + '.');
+  sheetSay(problem);
+  if (own.downloaded && !SHEET.starting && !SHEET.complete) {
+    SHEET.complete = true;
+    // Odicto listened with something else until now. Only a start changes that, so the engine is sent even when it was chosen before.
+    if (FORM_BASELINE.STT_PROVIDER === 'cohere') FORM_BASELINE.STT_PROVIDER = '';
+    sheetYes();
+  }
+}
+// What this computer has was asked again: the step in sight may say something else now.
+function sheetModels() {
+  if (SHEET && !SHEET.busy && (sheetStep() === 'listen' || sheetStep() === 'download')) { SHEET_STEPS[sheetStep()].draw(); sheetButtons(); }
+}
+
+function sheetStep() { return SHEET.path[SHEET.path.length - 1]; }
+function sheetSay(text) { setStatusText('sheet_err', text); el('sheet_key').setAttribute('aria-invalid', String(Boolean(text))); }
+function sheetButtons() {
+  var step = SHEET_STEPS[sheetStep()], yes = el('sheet_yes');
+  yes.setAttribute('aria-disabled', String(Boolean(SHEET.busy)));
+  yes.textContent = SHEET.busy || (typeof step.yes === 'function' ? step.yes() : step.yes);
+  if (SHEET.busy) yes.insertBefore(mk('span', 'spinner'), yes.firstChild);
+  if (sheetStep() !== 'download') yes.hidden = false;
+  el('sheet_back').hidden = SHEET.path.length < 2;
+}
+function drawSheet() {
+  var name = sheetStep(), step = SHEET_STEPS[name], questions = SHEET.path.length;
+  [].forEach.call(document.querySelectorAll('#sheet [data-step]'), function (part) {
+    part.hidden = part.getAttribute('data-step').split(' ').indexOf(name) < 0;
+  });
+  setStatusText('sheet_title', typeof step.title === 'function' ? step.title() : step.title);
+  setStatusText('sheet_lede', SHEET.why[name] || step.lede);
+  setStatusText('sheet_step', !SHEET.first ? '' : questions < 3 ? 'Question ' + questions + ' of 2' : 'Last step');
+  sheetSay('');
+  step.draw();
+  sheetButtons();
+  el('sheet').scrollTop = 0;
+  el('sheet_title').focus();
+}
+function openSheet(step, first) {
+  SHEET = { path: [step], choices: {}, answers: {}, why: {}, words: languageWords(), first: Boolean(first), twice: pressTwice(), models: loadLocalModels() };
+  if (first && !SHEET.words.length) SHEET.words = [LANGUAGE_NAMES[languageCode(navigator.language || '')]].filter(Boolean);
+  el('sheet').showModal();
+  drawSheet();
+}
+function beginFirstMinute() { openSheet('languages', true); }
+function sheetBack() {
+  if (SHEET.busy) return;
+  var left = SHEET.path.pop();
+  if (SHEET_STEPS[left].leave) SHEET_STEPS[left].leave();
+  delete SHEET.choices[left];
+  drawSheet();
+}
+async function sheetYes() {
+  var asked = SHEET, name = sheetStep(), answer;
+  if (asked.busy) return;
+  sheetSay('');
+  asked.busy = name === 'account' ? 'Checking' : 'One moment';
+  sheetButtons();
+  answer = await SHEET_STEPS[name].take();
+  if (SHEET !== asked) return;   // closed meanwhile
+  asked.busy = '';
+  sheetButtons();
+  if (answer.wait) return;
+  if (answer.say) { sheetSay(answer.say); if (answer.at) el(answer.at).focus(); return; }
+  asked.answers[name] = answer.set || {};
+  if (!answer.next) { saveSheet(); return; }
+  asked.why[answer.next] = answer.why;
+  asked.path.push(answer.next);
+  drawSheet();
+  if (SHEET_STEPS[answer.next].enter) SHEET_STEPS[answer.next].enter();
+}
+async function saveSheet() {
+  var asked = SHEET, values = changedFields();   // a good Save loads the page again, so the edits behind the sheet go with it
+  asked.path.forEach(function (step) {
+    var set = asked.answers[step] || {};
+    Object.keys(set).forEach(function (name) {
+      if (set[name] === FORM_BASELINE[name]) delete values[name];
+      else values[name] = set[name];
+    });
+  });
+  if (!Object.keys(values).length) { el('sheet').close(); return; }
+  SAVING = true;
+  asked.busy = 'Saving';
+  sheetButtons();
+  var sent = await postSave(values);
+  SAVING = false;
+  if (sent.answer && sent.answer.saved) { reloadSaved(sent.answer); return; }
+  asked.busy = '';
+  el('sheet_yes').hidden = false;
+  sheetButtons();
+  var reasons = sent.answer ? sent.answer.shortcuts : {}, refused = Object.keys(reasons)[0];
+  sheetSay(refused ? reasons[refused] : saveProblem(sent));
+}
+function initSheet() {
+  var sheet = el('sheet');
+  el('sheet_form').addEventListener('submit', function (e) { e.preventDefault(); sheetYes(); });
+  el('sheet_pick').addEventListener('change', function (e) { SHEET.choices[sheetStep()] = e.target.value; sheetSay(''); sheetButtons(); });
+  el('sheet_tongues').addEventListener('click', function (e) { if (e.target.closest('.tongue')) toggleLanguage(e.target.closest('.tongue')); });
+  el('sheet_find').addEventListener('input', findLanguage);
+  // Enter takes the first language that is found, and the field is free for the next one.
+  el('sheet_find').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter') return;
+    e.preventDefault();
+    var first = el('sheet_find').value.trim() && el('sheet_tongues').querySelector('.tongue:not([hidden])');
+    if (!first) return;
+    if (first.getAttribute('aria-pressed') !== 'true') toggleLanguage(first);
+    el('sheet_find').value = '';
+    findLanguage();
+  });
+  sheet.addEventListener('cancel', function (e) { if (SAVING) e.preventDefault(); });
+  sheet.addEventListener('close', function () {
+    var step = SHEET && SHEET_STEPS[sheetStep()];
+    if (step && step.leave && !SHEET.complete) step.leave();
+    SHEET = null;
+    el('sheet_key').value = '';
   });
 }
 
@@ -5891,7 +6501,7 @@ function subFailJob(s) {
   for (var i = 0; canRerun && i < SUB.engines.length; i++) {
     (function (other) {
       if (!other.ready || (engine && other.id === engine.id)) return;
-      var b = mk('button', 'btn secondary small', 'Use ' + other.label);
+      var b = mk('button', 'btn small', 'Use ' + other.label);
       b.type = 'button';
       b.addEventListener('click', function () { subRerun(other.id); });
       group.appendChild(subFailRow('Run again with ' + other.label, other.privacy + ' Starts from the beginning.', b));
@@ -5900,7 +6510,7 @@ function subFailJob(s) {
   if (kept) {
     var box = mk('div', 'row-ctl sub-downloads');
     [['srt', 'SRT'], ['vtt', 'VTT'], ['txt', 'Text']].forEach(function (f) {
-      var b = mk('button', 'btn secondary small', f[1]);
+      var b = mk('button', 'btn small', f[1]);
       b.type = 'button';
       b.addEventListener('click', function () { subDownload(f[0], s.partial_files); });
       box.appendChild(b);
@@ -5908,7 +6518,7 @@ function subFailJob(s) {
     group.appendChild(subFailRow('Download what finished', s.partial_cues.length + (s.partial_cues.length === 1 ? ' line' : ' lines') + ' from the parts that were done.', box));
   }
   if (keptText) {
-    var textBtn = mk('button', 'btn secondary small', 'Text');
+    var textBtn = mk('button', 'btn small', 'Text');
     textBtn.type = 'button';
     textBtn.addEventListener('click', function () { subDownload('txt', s.partial_files); });
     group.appendChild(subFailRow('Download what finished', 'The text from the parts that were done. This engine returned no timings, so there is no SRT or VTT.', textBtn));
@@ -6762,7 +7372,7 @@ function loadAudioDevices() {
 
 function loadLocalModels() {
   clearTimeout(LM.timer);
-  postJson('/local-models').then(function (reply) {
+  return postJson('/local-models').then(function (reply) {
     if (!reply.ok) { el('lm_list').textContent = ''; el('lm_list').appendChild(mk('li', 'row', 'The local models could not be loaded.')); return; }
     var before = (LM.data || {}).job || {};
     LM.data = reply;
@@ -6840,11 +7450,11 @@ function lmRow(m, job) {
   }
   if (!m.available) { /* no actions */ }
   else if (downloading) {
-    var cancel = mk('button', 'btn secondary small', 'Cancel');
+    var cancel = mk('button', 'btn small', 'Cancel');
     cancel.type = 'button'; cancel.setAttribute('aria-label', 'Cancel the download of ' + m.label);
     cancel.addEventListener('click', lmCancel); ctl.appendChild(cancel);
   } else if (confirming) {
-    var keep = mk('button', 'btn secondary small', 'Keep');
+    var keep = mk('button', 'btn small', 'Keep');
     keep.type = 'button'; keep.setAttribute('aria-label', 'Keep ' + m.label);
     keep.addEventListener('click', function () { LM.confirm = ''; drawModels(); });
     var del = mk('button', 'btn danger small', 'Delete');
@@ -6857,7 +7467,7 @@ function lmRow(m, job) {
     d1.addEventListener('click', function () { LM.confirm = m.id; drawModels(); });
     ctl.appendChild(d1);
   } else {
-    var get = mk('button', 'btn secondary small', m.bytes_on_disk ? 'Resume' : 'Download');
+    var get = mk('button', 'btn small', m.bytes_on_disk ? 'Resume' : 'Download');
     get.type = 'button';
     get.setAttribute('aria-label', (m.bytes_on_disk ? 'Resume downloading ' : 'Download ') + m.label + ', ' + (m.bytes_on_disk ? 'about ' : '') + fmtBytes(m.approx_bytes));
     get.disabled = job.state === 'downloading';
@@ -6880,7 +7490,7 @@ function renderEngineModel() {
   list.appendChild(lmRow(own, LM.data.job || {}));
   el('stt_engine_model_note').hidden = own.downloaded;
 }
-function drawModels() { renderLocalModels(); renderEngineModel(); syncSttProvider(); }
+function drawModels() { renderLocalModels(); renderEngineModel(); syncSttProvider(); sheetModels(); }
 function lmDownload(m) {
   postJson('/local-models/download', { model: m.id }).then(function (reply) {
     if (!reply.ok) toast('err', reply.message || 'The download could not start.');
@@ -6926,12 +7536,13 @@ initServerToasts();
 showSavedMessage();
 // Esc closes the newest error, unless it is for an open menu, dialog, recorder or cue editor.
 document.addEventListener('keydown', function (e) {
-  if (e.key !== 'Escape' || resetDialogOpen() || promptOverlayOpen()
+  if (e.key !== 'Escape' || SHEET || resetDialogOpen() || promptOverlayOpen()
       || document.querySelector('.cselect.open, .btn.recording, .cue-edit')) return;
   closeNewestError();
 }, true);
 initAdminToggle();
 initResetDialog();
+initSheet();
 initSubtitles();
 var updateClicked = false;
 var UPDATE = { state: '', version: '', busy: false, restarting: false };
@@ -6940,6 +7551,7 @@ var UPDATE_STEPS = { check: 'Checking for updates', download: 'Downloading', ins
 var UPDATE_WAIT_MS = 180000;
 function sayUpdate(words, note) {
   el('update_status').textContent = words;
+  setStatusText('meter_updates_value', words);
   el('update_note').textContent = note || '';
   el('update_note').hidden = !note;
 }
@@ -6950,6 +7562,7 @@ function showUpdateState(state, version) {
   UPDATE.version = version || '';
   var offered = state === 'available' || state === 'ready';
   el('updates_dot').hidden = !offered;
+  syncSettingsDot();
   el('check_updates').disabled = false;
   el('check_updates').textContent = offered ? updateOffer(version) : (state === 'blocked' ? 'Try again' : 'Check for updates');
 }
@@ -7072,6 +7685,7 @@ async function autoCheckUpdates() {
 autoCheckUpdates();
 initLifecycle();
 initVocabulary();
+initHome();
 updateKeycaps();
 pollStatus();
 ['meta','openrouter','gemini','ollama'].forEach(function(p){
@@ -7094,9 +7708,9 @@ document.addEventListener('keydown', function(e) {
     togglePromptExpand();
   }
 });
-window.addEventListener('resize', function() { moveNavPill(true); syncPromptPanelHeight(); for (var i = 0; i < CUSTOM_SELECTS.length; i++) { if (CUSTOM_SELECTS[i].wrap.classList.contains('open')) placeCustomMenu(CUSTOM_SELECTS[i]); } });
-if (document.fonts && document.fonts.ready) document.fonts.ready.then(moveNavPill);
-setTimeout(function() { moveNavPill(); syncPromptPanelHeight(); updateMeters(); if (!DIRTY) snapshotForm(); }, 0);
+window.addEventListener('resize', function() { placeHalos(); syncPromptPanelHeight(); for (var i = 0; i < CUSTOM_SELECTS.length; i++) { if (CUSTOM_SELECTS[i].wrap.classList.contains('open')) placeCustomMenu(CUSTOM_SELECTS[i]); } });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(placeHalos);
+setTimeout(function() { syncPromptPanelHeight(); updateMeters(); if (!DIRTY) snapshotForm(); }, 0);
 </script>
 </body>
 </html>

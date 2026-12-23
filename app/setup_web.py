@@ -1013,6 +1013,10 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     replacements = {
         "__APP_VERSION__": html.escape(app_version()),
+        # Home begins with its two questions as long as nothing about speech is chosen.
+        "__NOTHING_CHOSEN__": "true" if not (meta_key or or_key or gemini_key or current.get("GROQ_API_KEY")) and all(
+            env_or(name) == ENV_DEFAULTS[name] for name in ("STT_PROVIDER", "WHISPER_MODEL_SIZE", "GEMINI_TRANSCRIBE_LANGUAGE")
+        ) else "false",
         "__UPDATES_HIDDEN__": "" if managed_home else " hidden",
         "__SIGN_IN_HIDDEN__": "" if managed_home else " hidden",
         "__SIGN_IN_CHECKED__": " checked" if managed_home and managed_autostart.is_on(Path(managed_home)) else "",
@@ -1071,7 +1075,8 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__TRANSCRIBE_SMART_CHECKED__": 'checked' if transcribe_mode == 'smart' else '',
         "__TRANSCRIBE_MODE__": html.escape(transcribe_mode),
         "__TRANSCRIBE_LANG__": html.escape(transcribe_lang),
-        "__LANGUAGE_WORDS_JSON__": json.dumps(sorted(spoken_languages.CODES)),
+        "__LANGUAGE_CODES_JSON__": json.dumps(spoken_languages.CODES, sort_keys=True),
+        "__LANGUAGE_NAMES_JSON__": json.dumps(spoken_languages.NAMES),
         "__TRANSCRIBE_VOCAB__": html.escape(transcribe_vocab),
         "__WHISPER_MODEL_OPTIONS__": _whisper_model_options(whisper),
         "__WHISPER_DEVICE__": html.escape(whisper_device),
