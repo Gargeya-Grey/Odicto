@@ -250,7 +250,7 @@ class _Server(unittest.TestCase):
         self.server.odicto_bye_at = None
         self.server.odicto_clients = {}
         self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
         self.thread.start()
         self.addCleanup(self._close)
 

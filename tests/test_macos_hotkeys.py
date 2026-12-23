@@ -117,7 +117,7 @@ class TestLiveHotkeyModifiers(unittest.TestCase):
                 server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)
                 server.odicto_token = "tok-live"
                 port = server.server_address[1]
-                thread = threading.Thread(target=server.serve_forever, daemon=True)
+                thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
                 thread.start()
                 try:
                     body = urllib.parse.urlencode({

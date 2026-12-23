@@ -364,7 +364,9 @@ A question is a native `<dialog>` with a title that asks, choices as cards, and 
   easily lost.
 - An answer that cannot work leads on. A person who chooses Hindi while an English model listens is asked where Odicto should
   listen, with the reason. A choice that needs a download shows the download, and saves by itself when it is complete.
-- The step "Connect Groq" leads a person through the page of the service in three steps, and tries the key before it saves it.
+- The step "Connect Groq" is the same for every service. It leads a person through the page of the service in three steps, and
+  tries the key before it saves it. A service without a page for keys, or without a free account, does not promise one.
+- An answer that works today stays the marked answer, also when another one would be recommended to a new person.
 - **The first minute**: on a new install Home says "Talk instead of typing." and asks two questions, which languages the person
   speaks and where Odicto listens. It recommends what fits the languages. A last step comes only when the answer needs a
   download or an account. After **Skip** nothing asks again. After the last answer Odicto starts, and the caret waits in the
@@ -953,13 +955,14 @@ The words are part of the design. Odicto talks like a calm friend who knows comp
 - **Say what to do next**, and let the button have the same words. "Connect one, or choose another." with **Choose a
   microphone**.
 - **An error says what happened, why, and what helps.** "This key does not work. Copy the whole key and paste it again."
-  A technical answer that Odicto does not know is shown as it came, after "Groq answered with an error:".
+  The status that a service answers decides the sentence (no answer, a wrong key, no credit, a limit, a problem there).
+  Its own words only add to it, after "Groq answered:".
 - **A message says only what the code knows.** A lost answer proves nothing, so the page says "Setup did not answer. Reload the
   page to see whether this changed."
 - **Say what it costs and where it goes**, before the press: "Free account. Your voice goes to Groq." "One download of 722 MB."
 - **Never scare.** Say what will happen, not what could go wrong.
 - **One name per thing.** Ask AI is the shortcut, AI its page, AI prompt its instructions. A key is Saved or No key. The two ways
-  to dictate are "Press, speak, press again" (Long ride) and "Hold while you speak" (Short ride).
+  to dictate are "Press, speak, press again" and "Hold while you speak".
 - **The pill says one to three words**, with a middle dot before a short reason: `Listening`, `Transcribing`, `Done`,
   `No speech`, `AI timed out · raw text`, `Mic gap · check text`.
 - **A hint under a name is a small fragment** in lower case: *Water*, "drops that jump with every syllable".

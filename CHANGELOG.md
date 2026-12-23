@@ -18,6 +18,8 @@ section as the release notes and refuses a version that has no section.
 
 Nothing changes in how you dictate. Your settings, your shortcuts and your pill stay as they are.
 
+Coming from a version before 1.16.0? There is also a new pill that moves like water when you speak. Open **Appearance**, choose **Water** under **Voice**, and press Save.
+
 ## [1.16.0] - 2026-12-22
 
 - **Your voice now stirs water.** Instead of bars, the pill holds 280 tiny drops of water. Every syllable throws them up, and when you stop they settle.

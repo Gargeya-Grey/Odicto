@@ -1175,7 +1175,10 @@ cloud providers, API keys), public API (new Setup routes), delete (model files).
 - **A stopped download leaves nothing behind.** The hub cannot go on with a part (2.4): each try writes a new part file,
   and a killed process leaves its own for ever. Three stops of a 145 MB model left 97, 191, then 337 MB.
   `FasterWhisperFamily.delete_parts` deletes the parts of this model, except one that another process loads now (the
-  hub holds a lock per file). After: 97 MB at most, and nothing beside the finished model.
+  hub holds a lock per file). A model of two files (Cohere) also left its complete first file, 152 MB that no row named.
+  So a stop deletes all of the unfinished model (`delete_unfinished`). A failure deletes only the parts: the complete files
+  save the next try their download, and the row says how much they take and offers Delete. Measured with Cohere's real
+  model: stopped, 0 bytes; killed, 153.6 MB that the row names; then Delete, 0 bytes.
 - **Honest memory text.** The Subtitles worker is a process: it loads a model while a file runs and returns
   all memory when it exits. Dictation frees a small model on the processor after 10 idle minutes and keeps
   any other model while Odicto runs. Each row says which applies to it. No fake "Unload" button.
@@ -2032,6 +2035,17 @@ rejected.
 - **The page looks at the keyboard.** On many keyboards (German, French, Swedish) the sign `` ` `` has no key of its own, so
   the built-in shortcut cannot be pressed while Home said "Ready". Where the browser tells the layout, Home now says so
   and offers other keys. Rejected: another built-in shortcut, because nobody's keys may change with an update.
+
+- **An answer counts in an older window.** `/status` carries a stamp of the settings. A question sends only what its page does
+  not have as saved. When the stamp has moved, another window saved, and the question sends every answer. Rejected: a reload
+  by itself, because the person may have typed something.
+- **What runs has one owner and an end.** Each wait of the page (a download, an update, a start, Ollama) has a limit, and
+  says what to do when it is over. The server looks for the exit of a child process itself, not only when a page asks.
+- **The status of a service decides the sentence of a key test** (`provider_health.connection_problem`). The words in the
+  answer decided before, so a missing connection or missing credit was told as a wrong key. A test now asks real servers
+  through the real libraries of each service.
+- **A new OpenRouter key is asked about itself** (`GET /key`) when no model is chosen. A chat with the standard model fails for
+  an account without credit, although its key is right.
 
 ### The look
 

@@ -593,6 +593,8 @@ input[readonly] { color: var(--muted); }
   border-radius: 50%; background: var(--tint); color: var(--accent); font-weight: 600;
 }
 .steps .btn, .steps .key-input { margin-top: 10px; }
+.steps > li[hidden] ~ li:last-child { padding-left: 0; }   /* one step alone needs no number */
+.steps > li[hidden] ~ li:last-child::before { content: none; }
 
 /* =========================================== connections, AI and polish */
 .key-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }

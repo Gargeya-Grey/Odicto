@@ -114,9 +114,10 @@ GATE = {
     # Plus 83 portable checks for v1.16.0: the six shapes, the living voices and their port on the page, the F7 words
     # on the leaf, the pace of the frames, the pictures of the voices and shapes in Appearance, and the preview's picture
     # beside the HUD's: 3211.
-    # Plus 84 portable checks for v1.17.0 (134 new, 50 of the old look gone): the whole page in Node, with its questions, the
-    # letter on Home, Subtitles, the keyboard focus after every press, and the contrast of the new colours: 3295.
-    "floor": 3295,
+    # Plus 124 portable checks for v1.17.0 (174 new, 50 of the old look gone): the whole page in Node, with its questions, the
+    # letter on Home, Subtitles, the keyboard focus after every press, the contrast of the new colours, a key test against
+    # real servers, and the end of every download and wait: 3335.
+    "floor": 3335,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.
@@ -347,9 +348,9 @@ def main() -> int:
     places = _user_install_places()
     before = _fingerprint(places)
     # Capture thread stacks once, shortly before the parent deadline (tools/ci_platform_smoke.py
-    # gives the gate 600 s). A dump reads every thread's frames while they run, and on Windows it
+    # gives the gate 1200 s). A dump reads every thread's frames while they run, and on Windows it
     # crashed the run once (access violation) when an earlier, repeating dump met a normal run.
-    faulthandler.dump_traceback_later(540, repeat=False)
+    faulthandler.dump_traceback_later(1140, repeat=False)
     try:
         with _elevation_probe_boundary(), _microphone_consent_boundary(), _source_migration_boundary():
             result = runner.run(suite)

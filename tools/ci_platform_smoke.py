@@ -221,8 +221,9 @@ def installed(root: Path, evidence: Path, sha: str) -> int:
         for name in names:
             (root / name).rename(preserved / name)
         try:
+            # The Windows runner took 325 s (v1.14.0), 402 s (v1.15.0) and 557 s (v1.16.0). The job itself has 40 minutes.
             text = run([sys.executable, "tools/run_tests.py"], cwd=root,
-                       output=evidence / "tests.txt", timeout=600)
+                       output=evidence / "tests.txt", timeout=1200)
         finally:
             for name in names:
                 (preserved / name).rename(root / name)

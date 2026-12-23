@@ -10,7 +10,7 @@ question to change one thing.
 - `ask-download` an answer that needs Cohere shows its download with the size and the time left, and saves by itself when
   it is complete. (A Whisper model downloads at the start of Odicto, and Home says so.)
 - `ask-account` "Connect Groq" (or Gemini, OpenRouter) leads through the page of the service in three steps, tries the key,
-  and saves it only when it works.
+  and saves it only when it works. A service without a page for keys (Meta) shows only the step to paste the key.
 - `ask-word` the words of the letter open one question each: keys, languages, where Odicto listens, AI. The word for the
   start at sign-in switches it at once, and the word for the colour opens Appearance.
 - `ask-close` × and Esc close a question and save nothing. They stop a download that it started.
