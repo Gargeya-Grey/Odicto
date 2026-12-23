@@ -82,6 +82,8 @@ class ModelJobs:
         ok = False
         try:
             ok = child.proc.poll() == 0 and family is not None and family.inspect(model).downloaded
+            if not ok and family is not None:
+                family.delete_parts(model)
         except Exception:
             ok = False
         with self._lock:

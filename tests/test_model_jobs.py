@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import os
+import subprocess
 import sys
 import time
 import unittest
@@ -28,8 +30,6 @@ def _launcher(code: str):
     procs = []
 
     def launch(model_id):
-        import subprocess
-
         proc = subprocess.Popen([sys.executable, "-c", code, model_id], stdin=subprocess.PIPE)
         procs.append(proc)
         return proc
@@ -110,6 +110,27 @@ class TestModelJobs(unittest.TestCase):
         self.assertEqual(jobs.status()["error"], "")
         self.assertEqual(jobs.start(self.one), "started", "the slot is free again")
 
+    def test_a_download_that_was_stopped_or_failed_leaves_no_part_behind(self):
+        """The hub library cannot go on with a part, so it is only lost space. The model is given back after that."""
+        for code, end in ((SLEEP, lambda jobs: jobs.cancel()), (FAIL, lambda jobs: None)):
+            with self.subTest(code):
+                jobs, held = self.jobs(code), []
+                with mock.patch.object(self.family, "delete_parts",
+                                       lambda model: held.append(jobs.leases.holder(mj._lease_key(model)))):
+                    jobs.start(self.one)
+                    end(jobs)
+                    self.assertTrue(_wait(lambda: held and jobs.leases.holder(mj._lease_key(self.one)) == ""))
+                self.assertEqual(len(held), 1)
+                self.assertTrue(held[0], "nobody else could take the model at that moment")
+                jobs.cancel()
+
+    def test_a_complete_download_has_no_parts_to_delete(self):
+        jobs = self.jobs(OK)
+        self.family.complete.add("fake-1")
+        jobs.start(self.one)
+        self.assertTrue(_wait(lambda: jobs.status()["state"] == "idle"))
+        self.assertEqual(self.family.parts_deleted, [])
+
     def test_a_process_that_will_not_start_is_reported_and_the_slot_stays_free(self):
         jobs = mj.ModelJobs(mock.Mock(side_effect=OSError("no process")))
         self.assertEqual(jobs.start(self.one), "failed")
@@ -164,6 +185,25 @@ class TestDownloadChild(unittest.TestCase):
     def test_it_downloads_the_named_model_through_its_family(self):
         self.assertEqual(local_models._download_main(["download", "fake-1"]), 0)
         self.assertEqual(self.family.fetched, ["fake-1"])
+
+    def test_it_starts_without_the_part_of_a_download_that_was_killed(self):
+        with mock.patch.object(self.family, "download",
+                               lambda *_: self.assertEqual(self.family.parts_deleted, ["fake-1"])):
+            self.assertEqual(local_models._download_main(["download", "fake-1"]), 0)
+
+    def test_the_library_writes_a_large_file_piece_by_piece(self):
+        """Its faster way writes a large file only when it has all of it, and the page would show no progress. The
+        library reads the choice once, when it is loaded, so this asks a new process."""
+        code = ("import sys; import local_models as lm; from types import SimpleNamespace as N\n"
+                "def load(*_):\n"
+                "    from huggingface_hub import constants; print(constants.HF_HUB_DISABLE_XET)\n"
+                "lm.get_model = lambda _: N(family='x'); lm.family_of = lambda _: N(delete_parts=lambda _: None, download=load)\n"
+                "sys.exit(lm._download_main(['download', 'any']))")
+        env = {name: value for name, value in os.environ.items() if name != "HF_HUB_DISABLE_XET"}
+        done = subprocess.Popen([sys.executable, "-c", code], cwd=str(Path(mj.CHILD).parent), env=env,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with done:
+            self.assertEqual(done.stdout.read().strip(), b"True")
 
     def test_bad_arguments_and_unknown_models_are_refused(self):
         with redirect_stderr(io.StringIO()):

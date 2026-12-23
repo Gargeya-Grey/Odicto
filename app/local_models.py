@@ -204,6 +204,20 @@ class FasterWhisperFamily:
         download_model(model.spec)
         on_progress(self.inspect(model).bytes_on_disk)
 
+    def delete_parts(self, model: LocalModel) -> None:
+        """Delete what a stopped download left behind. The hub library starts again from nothing, so a part is only
+        lost space, and it would count as progress of the next download. The part of a download that another process
+        runs now stays: the library holds one lock per file while it loads."""
+        from filelock import FileLock
+
+        folder = self._repo_folder(model.spec)
+        for part in (folder / "blobs").glob("*.incomplete") if folder else ():
+            try:
+                with FileLock(folder.parent / ".locks" / folder.name / (part.name.split(".")[0] + ".lock"), timeout=0):
+                    part.unlink()
+            except OSError:  # filelock.Timeout is one too
+                pass
+
     def delete(self, model: LocalModel) -> None:
         """Delete this model's repository from the hub cache, and nothing else.
 
@@ -524,6 +538,9 @@ def inventory(env: dict) -> List[ModelState]:
 
 def _download_main(argv: List[str]) -> int:
     """``python local_models.py download <id>``: fetch one model. Exits when its stdin closes."""
+    # The hub library's faster way writes a large file only when it has all of it, so the page could not say how far it
+    # is. This way takes as long (145 MB: 9 s both) and writes piece by piece. Read when the library is loaded.
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     if len(argv) != 2 or argv[0] != "download":
         sys.stderr.write("usage: local_models.py download <model id>\n")
         return 2
@@ -542,6 +559,7 @@ def _download_main(argv: List[str]) -> int:
 
     threading.Thread(target=watch_parent, daemon=True, name="odicto-model-parent").start()
     try:
+        family.delete_parts(model)
         family.download(model, lambda _bytes: None, threading.Event())
     except Exception as error:
         sys.stderr.write("model download failed: %s\n" % type(error).__name__)

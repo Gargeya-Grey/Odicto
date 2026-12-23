@@ -2095,7 +2095,8 @@ class _Handler(BaseHTTPRequestHandler):
                     "approx_bytes": r.model.approx_bytes, "bytes_on_disk": r.bytes_on_disk,
                     "downloaded": r.downloaded, "available": r.family_available, "reason": r.family_reason,
                     "used_by_dictation": r.used_by_dictation, "memory_note": r.memory_note,
-                    "delete_warning": r.delete_warning, "engine": r.engine} for r in rows]}, no_store=True)
+                    "delete_warning": r.delete_warning, "engine": r.engine, "languages": r.languages} for r in rows]},
+                    no_store=True)
             return
         if self.path == "/local-models/cancel":
             self._send_json({"ok": jobs.cancel(), "job": jobs.status()}, no_store=True)
@@ -2393,10 +2394,7 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             result = test_provider(provider, api_key, model, api_base)
         ok = result == "ok"
-        if not ok and any(s in result.lower() for s in ("401", "unauthorized", "403", "forbidden")):
-            result = result + " — check the key is valid and was pasted without extra quotes around it."
-        message = "Connected successfully." if ok else f"Test failed: {result}"
-        self._send_json({"ok": ok, "message": message})
+        self._send_json({"ok": ok, "message": "Connected successfully." if ok else result})
 
     def _handle_save(self, form: dict) -> None:
         updates = {}

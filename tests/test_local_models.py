@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -68,7 +69,7 @@ class TestRegistryRows(unittest.TestCase):
 
     def test_every_family_has_the_methods_the_pipeline_calls(self):
         for family in lm.FAMILIES.values():
-            for name in ("available", "inspect", "download", "delete", "used_by_dictation", "delete_warning",
+            for name in ("available", "inspect", "download", "delete_parts", "delete", "used_by_dictation", "delete_warning",
                          "memory_note", "languages", "transcribe"):
                 self.assertTrue(callable(getattr(family, name, None)), (family, name))
             self.assertTrue(getattr(family, "label", ""))
@@ -120,6 +121,40 @@ class TestFasterWhisperFamily(unittest.TestCase):
         state = FW.inspect(self.tiny)
         self.assertFalse(state.downloaded)
         self.assertEqual(state.bytes_on_disk, 500, "a part-way download shows its progress")
+
+    def _part(self) -> Path:
+        blobs = Path(self.cache) / "models--Systran--faster-whisper-tiny" / "blobs"
+        blobs.mkdir(parents=True)
+        (blobs / "complete").write_bytes(b"y" * 20)
+        part = blobs / "aaa.1234abcd.incomplete"
+        part.write_bytes(b"x" * 500)
+        return part
+
+    def test_the_part_of_a_stopped_download_goes_and_a_complete_file_stays(self):
+        part = self._part()
+        FW.delete_parts(self.tiny)
+        self.assertEqual([file.name for file in part.parent.iterdir()], ["complete"])
+
+    def test_the_part_of_a_download_that_still_runs_stays(self):
+        """Dictation may load the same model at this moment. The hub library holds one lock per file while it loads."""
+        part = self._part()
+        lock = Path(self.cache) / ".locks" / part.parent.parent.name / "aaa.lock"
+        lock.parent.mkdir(parents=True)
+        other = subprocess.Popen(
+            [sys.executable, "-c", "import sys; from filelock import FileLock; lock = FileLock(sys.argv[1]); "
+                                   "lock.acquire(); print('held', flush=True); sys.stdin.read()", str(lock)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with other:
+            self.assertEqual(other.stdout.readline().strip(), b"held")
+            FW.delete_parts(self.tiny)
+            self.assertTrue(part.exists())
+            other.stdin.close()
+        FW.delete_parts(self.tiny)
+        self.assertFalse(part.exists())
+
+    def test_a_model_that_was_never_loaded_has_no_parts(self):
+        FW.delete_parts(self.tiny)
+        lm.FAMILIES["cohere-onnx"].delete_parts(lm.get_model("cohere-nano"))
 
     @needs_symlinks
     def test_a_spec_that_is_a_repository_id_is_found_where_its_repository_lives(self):

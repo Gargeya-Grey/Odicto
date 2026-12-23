@@ -188,6 +188,15 @@ class TestLocalModelsRoute(SpeechModelRouteTests):
         self.assertGreaterEqual(reply["bytes_on_disk"], 5_000_000)
         self.assertGreaterEqual(reply["downloaded"], 1)
 
+    def test_each_model_says_which_languages_it_knows(self):
+        """The first minute asks for the languages and then says where Odicto listens best. ``null`` is any language."""
+        rows = {row["id"]: row["languages"] for row in self.post("/local-models")[1]["models"]}
+        self.assertIn("hi", rows["tiny"])
+        self.assertEqual(rows["tiny.en"], ["en"])
+        self.assertIsNone(rows["fake-1"])
+        self.assertIn("de", rows["cohere-nano"])
+        self.assertNotIn("hi", rows["cohere-nano"])
+
     def test_the_list_names_the_engine_that_waits_for_a_model(self):
         _, reply = self.post("/local-models")
         self.assertEqual({m["id"] for m in reply["models"] if m["engine"]}, {"cohere-nano"})

@@ -61,6 +61,7 @@
   --hover: color-mix(in oklab, var(--text) 6%, transparent);
   --row-hover: color-mix(in oklab, var(--text) 5%, var(--surface));
   --chosen: color-mix(in oklab, var(--accent) 13%, var(--surface));
+  --ring: color-mix(in oklab, var(--accent) 66%, var(--field));  /* round the field in use */
   --off: light-dark(color-mix(in oklab, var(--text) 46%, var(--surface)), color-mix(in oklab, var(--text) 26%, var(--surface)));
   --knob: light-dark(var(--surface), var(--text));
   --shadow: 0 30px 60px -32px var(--shade);
@@ -253,7 +254,11 @@ textarea { display: block; padding: 14px 16px 14px 27px; line-height: 1.5; resiz
 #SYSTEM_PROMPT { min-height: 260px; }
 ::placeholder { color: var(--faint); opacity: 1; }
 :is(input[type="text"], input[type="number"], input[type="password"], input[type="search"], textarea):focus {
-  outline: 2.5px solid var(--accent); outline-offset: 0; background-size: 0 0;
+  outline: 2px solid var(--ring); outline-offset: 0; background-size: 0 0;
+}
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none; width: 20px; height: 20px; margin-right: -2px; cursor: pointer; background: var(--muted);
+  clip-path: polygon(24% 16%, 50% 42%, 76% 16%, 84% 24%, 58% 50%, 84% 76%, 76% 84%, 50% 58%, 24% 84%, 16% 76%, 42% 50%, 16% 24%);
 }
 input[readonly] { color: var(--muted); }
 .key-input { position: relative; display: flex; align-items: center; }
@@ -573,7 +578,12 @@ input[readonly] { color: var(--muted); }
 [aria-checked="true"] :is(.choice-mark, .pc-radio)::after, :checked ~ .pick-tick::after {
   content: ''; width: 11px; height: 6px; margin-top: -3px; border: solid var(--on-lit); border-width: 0 0 2.2px 2.2px; transform: rotate(-45deg);
 }
-.tongues { display: flex; flex-wrap: wrap; align-content: start; gap: 10px 8px; min-height: 180px; max-height: min(320px, 40dvh); margin-top: 16px; padding: 4px 4px 8px; overflow: auto; }
+/* Its last row is cut and fades, so that everyone sees that there are more. */
+.tongues {
+  display: flex; flex-wrap: wrap; align-content: start; gap: 10px 8px; min-height: 180px; max-height: 302px; margin-top: 16px; padding: 4px 4px 30px;
+  overflow: auto; scroll-padding-bottom: 40px; mask-image: linear-gradient(to top, transparent 2px, #000 34px);
+}
+@media (max-height: 740px) { .tongues { max-height: 194px; } }
 .tongue { --drop: 2px; min-height: 44px; padding: 0 17px; border-radius: 13px; font-weight: 500; }
 .tongue[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
 .steps { display: grid; gap: 18px; margin-top: 22px; counter-reset: step; list-style: none; }
@@ -749,7 +759,7 @@ input[readonly] { color: var(--muted); }
 }
 .toast-region {
   position: fixed; top: calc(var(--bar-h) - 8px); right: 20px; z-index: 95; display: flex; flex-direction: column; gap: 10px;
-  width: min(400px, calc(100vw - 40px)); pointer-events: none;
+  width: min(340px, calc(100vw - 40px)); pointer-events: none;
 }
 .toast-region .status {
   display: flex; gap: 12px; padding: 16px 18px; border-radius: 18px; pointer-events: auto; background: var(--float); color: var(--text);
@@ -1664,7 +1674,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <div class="sect-label"><h2 id="h_local_models">Local models</h2><span class="sect-note" id="lm_total"></span></div>
             <details class="disclosure" id="lm_details">
               <summary class="disclosure-head">
-                <span class="disclosure-text"><span class="disclosure-title">Manage downloaded models<span id="lm_count"></span></span><span class="disclosure-sub">Download, resume or delete a model. Subtitles can use any downloaded one.</span></span>
+                <span class="disclosure-text"><span class="disclosure-title">Manage downloaded models<span id="lm_count"></span></span><span class="disclosure-sub">Download or delete a model. Subtitles can use any downloaded one.</span></span>
                 <svg class="i disclosure-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
               </summary>
               <div class="disclosure-body">
@@ -2310,7 +2320,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
     </div>
 
     <div data-step="download">
-      <div class="sub-bar busy" id="sheet_bar" role="progressbar" aria-labelledby="sheet_title"><span class="sub-bar-fill"></span></div>
+      <div class="sub-bar" id="sheet_bar" role="progressbar" aria-labelledby="sheet_title" aria-describedby="sheet_download_text"><span class="sub-bar-fill"></span></div>
       <p class="note" id="sheet_download_text"></p>
     </div>
 
@@ -3753,7 +3763,7 @@ function showSavedMessage() {
   try {
     var saved = JSON.parse(sessionStorage.getItem('odicto_saved'));
     sessionStorage.removeItem('odicto_saved');
-    if (saved) toast(saved.kind, saved.message);
+    if (saved && saved.message) toast(saved.kind, saved.message);
   } catch (e) {}
 }
 
@@ -4241,7 +4251,7 @@ async function testConnection() {
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }
     });
     var ct = resp.headers.get('content-type') || '';
-    if(!ct.includes('application/json')){ throw new Error('The setup page server sent an unexpected answer (HTTP ' + resp.status + '). Reopen setup and retry.'); }
+    if (!ct.includes('application/json')) throw new Error();
     var data = await resp.json();
     if (data.ok) {
       setTestTag('ok', 'Connected');
@@ -4251,20 +4261,14 @@ async function testConnection() {
     } else {
       setTestTag('err', 'Failed');
       setStatus('err', '');
-      el('status').textContent = data.message;
+      el('status').textContent = serviceProblem(data.message || '', provider);
       var tag = el('test_tag');
       if (tag) { tag.classList.remove('shake'); void tag.offsetWidth; tag.classList.add('shake'); }
     }
   } catch (e) {
-    var msg = (e && e.message) ? e.message : String(e);
-    if (e && e.name === 'AbortError') {
-      msg = 'The test timed out after 30 seconds. Check your network and key, then try again.';
-    } else if (/Failed to fetch|NetworkError/i.test(msg)) {
-      msg = 'The setup page server is not reachable. Run setup again and retry.';
-    }
     setTestTag('err', 'Failed');
     setStatus('err', '');
-    el('status').textContent = msg;
+    el('status').textContent = e && e.name === 'AbortError' ? serviceProblem('timed out', provider) : NO_ANSWER;
   } finally {
     clearTimeout(timer);
     btn.removeAttribute('data-busy');
@@ -4427,6 +4431,7 @@ function chordKeys(chord) {
   return (chord || '').split('+').map(function (part) { return part.trim(); }).filter(Boolean);
 }
 var LAST_HEARD = 0;   // when Odicto last listened or wrote
+var FIRST_WORDS = false;   // right after the first minute, until the person goes to anything on the page
 function renderStatus(s) {
   var tone = 'stopped', title = ['Odicto is off.'], sub = 'Start it, then talk in any app.', view = '';
   var permission = s.permission || null;
@@ -4503,6 +4508,7 @@ function renderStatus(s) {
   el('restart_button').hidden = FIRST_MINUTE || (!s.running && !RESTARTING);
   if (s.graphics_card) el('WHISPER_DEVICE_CUDA').hidden = false;
   el('try_dictation').hidden = tone !== 'ready' || FIRST_MINUTE;
+  if (FIRST_WORDS && tone === 'ready' && !view) el('dictation_sample').focus();
   el('stage').hidden = macKeyboardPermission || !boardKnown();
   lightBoard(tone === 'ready' && !view && !FIRST_MINUTE ? FORM_BASELINE.HOTKEY : '');
   renderNotices(s.running && s.crashed_at
@@ -4854,8 +4860,11 @@ function initHome() {
   document.addEventListener('keydown', pressOnBoard);
   document.addEventListener('keyup', pressOnBoard);
   window.addEventListener('blur', pressOnBoard);
-  var sample = el('dictation_sample');
-  sample.addEventListener('focus', pollStatus);
+  try { FIRST_WORDS = Boolean(sessionStorage.getItem('odicto_first_words')); sessionStorage.removeItem('odicto_first_words'); } catch (e) {}
+  document.addEventListener('focusin', function () { FIRST_WORDS = false; }, { once: true });
+  var sample = el('dictation_sample'), hint = sample.placeholder;
+  sample.addEventListener('focus', function () { sample.placeholder = hint.replace('Click here, press', 'Press'); pollStatus(); });
+  sample.addEventListener('blur', function () { sample.placeholder = hint; });
   // Odicto puts its words in like a paste. A paste right after it has listened is the first text of the person's own voice.
   sample.addEventListener('input', function (e) {
     if (e.inputType !== 'insertFromPaste' || Date.now() - LAST_HEARD >= 20000) return;
@@ -4883,11 +4892,11 @@ function keySets() {
     : IS_WINDOWS ? [{ keys: 'ctrl+cmd', text: 'Two keys at the bottom left. Win is the key with the Windows sign.' }, grave, space] : [grave, space];
   return sets.filter(function (set) { return !noGraveKey(set.keys); });
 }
-// Whether an engine knows these languages.
+// Whether an engine knows these languages. ``languages`` of a model is null when it knows any.
 function hears(engine, size, codes) {
   if (engine === 'whisper') return !/\.en$/.test(size) || codes.every(function (code) { return code === 'en'; });
   var own = engineModel(engine);
-  return !own || !own.languages || codes.every(function (code) { return own.languages.indexOf(code) >= 0; });
+  return !own || own.languages === null || codes.every(function (code) { return own.languages.indexOf(code) >= 0; });
 }
 function sheetCodes() {
   var codes = SHEET.words.map(languageCode).filter(Boolean);
@@ -4983,6 +4992,7 @@ var SHEET_STEPS = {
     draw: drawDownload,
     take: function () {
       if (engineModel('cohere').downloaded) return {};
+      el('sheet_title').focus();   // the pressed button goes
       startDownload();
       return { wait: true };
     },
@@ -5002,7 +5012,7 @@ var SHEET_STEPS = {
       if (!key) return { say: 'Paste the key first.', at: 'sheet_key' };
       set[id] = key;
       try { reply = await postJson('/test', Object.assign({ LLM_PROVIDER: SHEET.service }, set)); } catch (e) { return { say: NO_ANSWER }; }
-      return reply.ok ? { set: set } : { say: keyProblem(reply.message || '', serviceWords(SHEET.service)), at: 'sheet_key' };
+      return reply.ok ? { set: set } : { say: serviceProblem(reply.message || '', SHEET.service), at: 'sheet_key' };
     }
   },
   ai: {
@@ -5025,12 +5035,17 @@ var SHEET_STEPS = {
   }
 };
 function aiNeedsKey(service) { return Boolean(PROVIDER_KEY_IDS[service]) && !providerKeySaved(service); }
-// What a service said about the key, in plain words.
-function keyProblem(text, service) {
-  if (/\b(400|401|403)\b|api.?key|unauthori[sz]ed|permission/i.test(text)) return 'This key does not work. Copy the whole key and paste it again.';
-  if (/\b429\b|quota|rate limit/i.test(text)) return service + ' says that this account has reached its limit. Try again later, or go back and choose another service.';
-  if (/connect|time[d ]*out|network|resolve|getaddrinfo|unreachable/i.test(text)) return 'Odicto could not reach ' + service + '. Check your internet connection, then try again.';
-  return text ? service + ' did not accept the key. It said: ' + text.slice(0, 200) : NO_ANSWER;
+// Why a service did not take the test request, in plain words. An answer that is not known here is shown as it came.
+function serviceProblem(text, provider) {
+  var service = serviceWords(provider);
+  if (/connection error|connect(ion)? (refused|reset|timeout)|timed out|\[(errno|winerror) -?\d+\]/i.test(text)) {
+    return provider === 'ollama' ? 'Ollama does not answer. Open it on this computer, then try again.'
+      : 'Odicto could not reach ' + service + '. Check your internet connection, then try again.';
+  }
+  if (/\b429\b|quota|rate limit/i.test(text)) return service + ' says that this account has reached its limit. Try again later, or choose another service.';
+  if (/\b(401|403)\b|api.?key|unauthori[sz]ed/i.test(text)) return 'This key does not work. Copy the whole key and paste it again.';
+  if (/\b5\d\d\b|overloaded/i.test(text)) return service + ' has a problem at the moment. Try again in a few minutes.';
+  return text ? service + ' answered with an error: ' + text.slice(0, 200) : NO_ANSWER;
 }
 function chosen() { return SHEET.choices[sheetStep()]; }
 function drawCards(cards, first) {
@@ -5080,7 +5095,7 @@ function drawLanguages() {
     button.setAttribute('aria-pressed', String(on));
     if (code) button.setAttribute('data-code', code);
     try { own = new Intl.DisplayNames([code], { type: 'language' }).of(code); } catch (e) {}
-    button.setAttribute('data-words', ((words[code] || name) + ' ' + own).toLowerCase());
+    button.setAttribute('data-words', (' ' + (words[code] || name) + ' ' + own).toLowerCase());
     list.appendChild(button);
   }
   SHEET.words.filter(function (word) { return !languageCode(word); }).forEach(function (word) { add(word, '', true); });
@@ -5096,12 +5111,13 @@ function toggleLanguage(button) {
   sheetSay('');
 }
 function findLanguage() {
-  var text = el('sheet_find').value.trim().toLowerCase(), found = 0;
-  [].forEach.call(el('sheet_tongues').children, function (button) {
-    button.hidden = button.getAttribute('data-words').indexOf(text) < 0;
-    if (!button.hidden) found += 1;
-  });
-  setStatusText('sheet_no_tongue', found ? '' : 'No language has this name.');
+  var text = el('sheet_find').value.trim().toLowerCase(), all = [].slice.call(el('sheet_tongues').children);
+  function having(part) { return all.filter(function (button) { return button.getAttribute('data-words').indexOf(part) >= 0; }); }
+  // A name that begins so counts first: "hin" is Hindi, not Chinese.
+  var found = having(' ' + text);
+  if (!found.length) found = having(text);
+  all.forEach(function (button) { button.hidden = found.indexOf(button) < 0; });
+  setStatusText('sheet_no_tongue', found.length ? '' : 'No language has this name.');
 }
 
 // The download of the speech that runs here. The answers are saved by themselves when it is complete.
@@ -5126,7 +5142,8 @@ function drawDownload() {
   var problem = SHEET.problem || (!SHEET.starting && mine && job.state === 'error' ? 'The download did not finish. Check your internet connection, then try again.' : '');
   el('sheet_bar').hidden = Boolean(problem);
   el('sheet_yes').hidden = !problem;
-  setStatusText('sheet_download_text', problem ? '' : mine && job.bytes ? fmtBytes(job.bytes) + ' of about ' + fmtBytes(job.total) + '.' : 'About ' + fmtBytes(own.approx_bytes) + '.');
+  fillBar(el('sheet_bar'), mine && job.bytes ? job.bytes / job.total : null);
+  setStatusText('sheet_download_text', problem ? '' : mine && job.bytes ? fmtBytes(job.bytes) + ' of about ' + fmtBytes(job.total) + '.' + timeLeft(job) : 'About ' + fmtBytes(own.approx_bytes) + '.');
   sheetSay(problem);
   if (own.downloaded && !SHEET.starting && !SHEET.complete) {
     SHEET.complete = true;
@@ -5134,6 +5151,14 @@ function drawDownload() {
     if (FORM_BASELINE.STT_PROVIDER === 'cohere') FORM_BASELINE.STT_PROVIDER = '';
     sheetYes();
   }
+}
+// How long a download still takes, from how fast it was since the first look.
+function timeLeft(job) {
+  var now = Date.now(), since = SHEET.since;
+  if (!since || job.bytes < since.bytes) since = SHEET.since = { at: now, bytes: job.bytes };
+  if (now - since.at < 3000 || job.bytes === since.bytes) return '';
+  var minutes = (job.total - job.bytes) / (job.bytes - since.bytes) * (now - since.at) / 60000;
+  return minutes > 1 ? ' About ' + Math.ceil(minutes) + ' minutes left.' : ' Less than a minute left.';
 }
 // What this computer has was asked again: the step in sight may say something else now.
 function sheetModels() {
@@ -5213,7 +5238,14 @@ async function saveSheet() {
   sheetButtons();
   var sent = await postSave(values);
   SAVING = false;
-  if (sent.answer && sent.answer.saved) { reloadSaved(sent.answer); return; }
+  if (sent.answer && sent.answer.saved) {
+    if (asked.first && sent.answer.kind === 'ok') {   // Home itself says it, and the field there waits for the first words
+      try { sessionStorage.setItem('odicto_first_words', '1'); } catch (e) {}
+      sent.answer.message = '';
+    }
+    reloadSaved(sent.answer);
+    return;
+  }
   asked.busy = '';
   el('sheet_yes').hidden = false;
   sheetButtons();
@@ -6013,6 +6045,14 @@ function subClock(ms) {
   var m = t % 60; var h = Math.floor(t / 60);
   return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(s).padStart(2, '0') + '.' + tenths;
 }
+// A bar with a share from 0 to 1. Without a share it only moves.
+function fillBar(bar, share) {
+  var known = typeof share === 'number' && !isNaN(share), part = known ? Math.max(0, Math.min(1, share)) : 0;
+  bar.classList.toggle('busy', !known);
+  bar.firstElementChild.style.transform = known ? 'scaleX(' + part + ')' : '';
+  if (known) bar.setAttribute('aria-valuenow', String(Math.round(part * 100)));
+  else bar.removeAttribute('aria-valuenow');
+}
 function fmtBytes(n) {
   n = Math.max(0, Number(n) || 0);
   if (n === 0) return '0 MB';
@@ -6406,21 +6446,12 @@ function subShow(stage, progress, tone, detail) {
   setStatusText('sub_stage', stage);
   if (detail !== undefined) el('sub_detail').textContent = detail;
   el('sub_dot').className = 'dot' + (tone ? ' ' + tone : '');
-  var bar = el('sub_bar');
-  bar.hidden = tone === 'err';
-  var busy = progress === null;
-  bar.classList.toggle('busy', busy);
+  el('sub_bar').hidden = tone === 'err';
+  fillBar(el('sub_bar'), progress);
   var pct = el('sub_pct');
-  if (busy) {
-    bar.removeAttribute('aria-valuenow');
-    el('sub_bar_fill').style.transform = '';
-    if (pct) pct.hidden = true;
-  } else {
-    var p = Math.max(0, Math.min(1, progress));
-    var whole = Math.round(p * 100);
-    bar.setAttribute('aria-valuenow', String(whole));
-    el('sub_bar_fill').style.transform = 'scaleX(' + p + ')';
-    if (pct) { pct.hidden = tone === 'err'; pct.textContent = whole + '%'; }
+  if (pct) {
+    pct.hidden = progress === null || tone === 'err';
+    if (progress !== null) pct.textContent = el('sub_bar').getAttribute('aria-valuenow') + '%';
   }
   var steps = el('sub_steps');
   if (steps) {
@@ -7500,14 +7531,13 @@ function lmRow(m, job) {
   text.appendChild(mk('p', '', m.available ? size + (m.note ? m.note + ' ' : '') + m.memory_note : (m.reason || 'Not available on this computer.')));
   var downloading = job.state === 'downloading' && job.model === m.id;
   if (downloading) {
-    // The hub writes a large file to disk only once it has it all, so bytes on disk lag the real
-    // download. The bar sweeps (no false percentage) and the figure says what is saved so far.
-    var bar = mk('div', 'sub-bar busy');
+    var bar = mk('div', 'sub-bar');
     bar.setAttribute('role', 'progressbar');
     bar.setAttribute('aria-label', 'Downloading ' + m.label);
     bar.appendChild(mk('span', 'sub-bar-fill'));
+    fillBar(bar, job.bytes / job.total);
     text.appendChild(bar);
-    text.appendChild(mk('p', 'row-sub', 'Downloading. ' + fmtBytes(job.bytes) + ' saved so far, of about ' + fmtBytes(job.total) + '.'));
+    text.appendChild(mk('p', 'row-sub', fmtBytes(job.bytes) + ' of about ' + fmtBytes(job.total) + '.'));
   }
   if (job.state === 'error' && job.model === m.id) text.appendChild(mk('p', 'row-sub', 'The download did not finish. Check the internet connection, then try again.'));
   var confirming = LM.confirm === m.id;
@@ -7518,7 +7548,7 @@ function lmRow(m, job) {
   if (m.available) {
     var state = mk('span', 'lm-state');
     state.appendChild(mk('span', 'dot' + (m.downloaded ? ' ok' : (downloading ? ' info' : ''))));
-    state.appendChild(document.createTextNode(m.downloaded ? 'Downloaded' : (downloading ? 'Downloading' : (m.bytes_on_disk ? 'Partly downloaded' : 'Not downloaded'))));
+    state.appendChild(document.createTextNode(m.downloaded ? 'Downloaded' : (downloading ? 'Downloading' : 'Not downloaded')));
     ctl.appendChild(state);
   }
   if (!m.available) { /* no actions */ }
@@ -7540,9 +7570,9 @@ function lmRow(m, job) {
     d1.addEventListener('click', function () { LM.confirm = m.id; drawModels(); });
     ctl.appendChild(d1);
   } else {
-    var get = mk('button', 'btn small', m.bytes_on_disk ? 'Resume' : 'Download');
+    var get = mk('button', 'btn small', 'Download');
     get.type = 'button';
-    get.setAttribute('aria-label', (m.bytes_on_disk ? 'Resume downloading ' : 'Download ') + m.label + ', ' + (m.bytes_on_disk ? 'about ' : '') + fmtBytes(m.approx_bytes));
+    get.setAttribute('aria-label', 'Download ' + m.label + ', ' + fmtBytes(m.approx_bytes));
     get.disabled = job.state === 'downloading';
     get.addEventListener('click', function () { lmDownload(m); });
     ctl.appendChild(get);
