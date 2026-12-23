@@ -24,6 +24,7 @@
   --sky: light-dark(oklch(0.905 calc(0.055 * var(--k)) var(--h)), oklch(0.36 calc(0.07 * var(--k)) var(--h)));
   --surface: light-dark(oklch(0.995 calc(0.003 * var(--k)) var(--h)), oklch(0.222 calc(0.016 * var(--k)) var(--h)));
   --field: light-dark(oklch(0.950 calc(0.008 * var(--k)) var(--h)), oklch(0.270 calc(0.018 * var(--k)) var(--h)));
+  --float: light-dark(oklch(0.995 calc(0.003 * var(--k)) var(--h)), oklch(0.295 calc(0.020 * var(--k)) var(--h)));  /* what lies over the page */
 
   /* a key: its top, its top under the pointer, its lower edge */
   --raise: light-dark(oklch(0.938 calc(0.011 * var(--k)) var(--h)), oklch(0.285 calc(0.020 * var(--k)) var(--h)));
@@ -63,6 +64,7 @@
   --off: light-dark(color-mix(in oklab, var(--text) 46%, var(--surface)), color-mix(in oklab, var(--text) 26%, var(--surface)));
   --knob: light-dark(var(--surface), var(--text));
   --shadow: 0 30px 60px -32px var(--shade);
+  --shadow-float: 0 24px 60px -16px var(--shade), 0 6px 18px -8px var(--shade);
 
   /* the pill's stage stays dark on a light page, because the pill does */
   --stage: oklch(0.19 calc(0.012 * var(--k)) var(--h));
@@ -315,13 +317,14 @@ input[readonly] { color: var(--muted); }
 .cselect-trigger .chevron { position: absolute; right: 16px; top: 50%; width: 20px; height: 20px; margin-top: -10px; color: var(--accent); }
 .cselect-menu {
   position: fixed; left: 0; top: 0; z-index: 200; display: flex; flex-direction: column; padding: 6px; max-height: 320px;
-  border-radius: 18px; background: var(--surface); box-shadow: 0 24px 60px -18px var(--shade), 0 6px 18px -8px var(--shade);
+  border-radius: 18px; background: var(--float); box-shadow: var(--shadow-float);
   animation: menu-in var(--t-med) var(--ease) backwards;
 }
 .cselect-menu.drop-up { animation-name: menu-in-up; }
 @keyframes menu-in { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes menu-in-up { from { opacity: 0; transform: translateY(4px); } }
 .cselect-search { flex: none; padding-bottom: 6px; }
+.cselect-search input { background-color: var(--canvas); }
 .cselect-list { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .cselect-option {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; padding: 9px 14px;
@@ -497,8 +500,10 @@ input[readonly] { color: var(--muted); }
   margin: 12px 0 0; padding: 14px 16px; border-radius: var(--r-control); background: var(--field); font: 0.875rem/1.5 var(--mono);
   white-space: pre-wrap; overflow-wrap: anywhere;
 }
+/* What needs the person comes first. */
 .home-notices, .home-update { max-width: var(--col); margin: 24px auto 0; }
-.home-update:not([hidden]) + .hero { padding-top: 12px; }
+.home-update:not([hidden]) + .home-notices { margin-top: 12px; }
+:is(.home-notices, .home-update):not([hidden]) ~ .hero { padding-top: 40px; }
 
 /* the setup as a letter: press a word to change it */
 .letter, .more { max-width: var(--col); margin: 76px auto 0; }
@@ -669,6 +674,7 @@ input[readonly] { color: var(--muted); }
   box-shadow: var(--shadow); cursor: pointer; user-select: none; transition: background-color var(--t-med) ease;
 }
 .disclosure-text { flex: 1; min-width: 0; }
+#lm_count { white-space: nowrap; }
 .disclosure-title { display: block; font-size: 1.0625rem; font-weight: 600; }
 .disclosure-sub { display: block; margin-top: 2px; font-size: 0.9375rem; color: var(--muted); }
 .disclosure-chev { flex: none; color: var(--accent); transition: transform var(--t-med) var(--ease); }
@@ -699,8 +705,8 @@ input[readonly] { color: var(--muted); }
   transition: background-color var(--t-med) ease;
 }
 .swatch svg { width: 38px; height: 16px; overflow: visible; }
-.swatch .sw-body { fill: oklch(0.34 calc(0.055 * var(--sk)) var(--sh)); }
-.swatch .sw-stem { fill: oklch(0.86 calc(0.105 * var(--sk)) var(--sh)); }
+.swatch .sw-body { fill: oklch(0.52 calc(0.11 * var(--sk)) var(--sh)); }
+.swatch .sw-stem { fill: oklch(0.94 calc(0.05 * var(--sk)) var(--sh)); }
 .swatch.selected { background-color: var(--tint); }
 .swatch-picker { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; border: 0; opacity: 0; pointer-events: none; }
 .swatch.custom .sw-dash { fill: none; stroke: var(--faint); stroke-dasharray: 2 2; }
@@ -715,6 +721,7 @@ input[readonly] { color: var(--muted); }
 .prompt-lede { font-size: 0.9375rem; color: var(--muted); }
 .prompt-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 16px; }
 .prompt-overlay { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 32px; background: var(--scrim); animation: page-in var(--t-med) ease; }
+#prompt_overlay { z-index: 96; }  /* its Close button stays above a message */
 .prompt-overlay-panel { display: flex; flex-direction: column; width: min(1100px, 100%); height: min(860px, 100%); padding: 24px; border-radius: 30px; background: var(--surface); box-shadow: var(--shadow); }
 .prompt-overlay-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; font-size: 1.125rem; font-weight: 600; }
 #prompt_overlay_body { flex: 1; min-height: 0; display: flex; }
@@ -731,8 +738,8 @@ input[readonly] { color: var(--muted); }
   animation: rise var(--t-slow) var(--ease) backwards;
 }
 .savebar-inner {
-  display: flex; align-items: center; gap: 10px; padding: 11px 12px 13px 22px; border-radius: 22px; background: var(--surface);
-  box-shadow: 0 24px 60px -16px var(--shade), 0 6px 18px -8px var(--shade);
+  display: flex; align-items: center; gap: 10px; padding: 11px 12px 13px 22px; border-radius: 22px; background: var(--float);
+  box-shadow: var(--shadow-float);
 }
 .savebar-text { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; font-weight: 600; }
 .savebar-sub { color: var(--muted); font-weight: 400; }
@@ -745,8 +752,8 @@ input[readonly] { color: var(--muted); }
   width: min(400px, calc(100vw - 40px)); pointer-events: none;
 }
 .toast-region .status {
-  display: flex; gap: 12px; padding: 16px 18px; border-radius: 18px; pointer-events: auto; background: var(--surface); color: var(--text);
-  box-shadow: 0 24px 60px -16px var(--shade), 0 6px 18px -8px var(--shade); animation: toast-in var(--t-slow) var(--ease) backwards;
+  display: flex; gap: 12px; padding: 16px 18px; border-radius: 18px; pointer-events: auto; background: var(--float); color: var(--text);
+  box-shadow: var(--shadow-float); animation: toast-in var(--t-slow) var(--ease) backwards;
 }
 .toast-region .status::before { content: ''; width: 9px; height: 9px; margin-top: 7px; flex: none; border-radius: 50%; background: var(--moon); }
 .toast-region .status.ok::before { background: var(--accent); }
@@ -757,8 +764,8 @@ input[readonly] { color: var(--muted); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
 .offline { position: fixed; inset: auto 0 0 0; z-index: 99; display: flex; justify-content: center; padding: 20px 16px; pointer-events: none; }
 .offline-inner {
-  display: flex; align-items: center; gap: 14px; max-width: 640px; padding: 16px 20px; border-radius: 18px; background: var(--surface); pointer-events: auto;
-  box-shadow: 0 24px 60px -16px var(--shade), 0 6px 18px -8px var(--shade);
+  display: flex; align-items: center; gap: 14px; max-width: 640px; padding: 16px 20px; border-radius: 18px; background: var(--float); pointer-events: auto;
+  box-shadow: var(--shadow-float);
 }
 
 /* ============================================================ subtitles */
@@ -936,6 +943,8 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   .row-swatches .row-ctl { flex: 1 1 100%; }
   .lm-row .row-ctl { flex-wrap: wrap; }
   .rowbtn, .choice, .disclosure-head { padding: 14px 18px; }
+  .swatch-set { gap: 4px; }
+  .swatch { width: 48px; }
   .swname { min-width: 0; margin-left: 6px; text-align: left; }
   .sub-player { flex-wrap: wrap; }
   .cue-list li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
@@ -1048,6 +1057,8 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             </div>
           </div>
 
+          <ul class="group home-notices" id="home_notices" aria-label="Notices" hidden></ul>
+
           <div class="hero" id="hero" data-tone="unknown">
             <div role="status">
               <h1 id="hero_title">Checking Odicto</h1>
@@ -1094,8 +1105,6 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
               <button type="button" class="btn tertiary small" id="restart_button" onclick="restartOdicto()" hidden>Restart</button>
             </div>
           </div>
-
-          <ul class="group home-notices" id="home_notices" aria-label="Notices" hidden></ul>
 
           <section class="letter" aria-labelledby="h_letter">
             <h2 id="h_letter">How Odicto works for you</h2>
@@ -1511,9 +1520,9 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <select name="STT_PROVIDER" id="STT_PROVIDER" class="visually-hidden" tabindex="-1" aria-hidden="true" onchange="syncSttProvider()">
               <option value="whisper"__STT_WHISPER_SELECTED__>Whisper on this computer</option>
               <option value="cohere"__STT_COHERE_SELECTED__>Cohere Transcribe 2 Nano (on this computer)</option>
-              <option value="gemini"__STT_GEMINI_SELECTED__>Gemini Transcribe 1 (cloud)</option>
-              <option value="groq"__STT_GROQ_SELECTED__>Groq Whisper (cloud)</option>
-              <option value="openrouter"__STT_OPENROUTER_SELECTED__>OpenRouter (cloud)</option>
+              <option value="gemini"__STT_GEMINI_SELECTED__>Gemini Transcribe 1 (online)</option>
+              <option value="groq"__STT_GROQ_SELECTED__>Groq Whisper (online)</option>
+              <option value="openrouter"__STT_OPENROUTER_SELECTED__>OpenRouter (online)</option>
               <option value="auto"__STT_AUTO_SELECTED__>Automatic</option>
             </select>
             <p class="sect-foot">A service on the internet needs a key, see <button type="button" class="inline-link" onclick="showView('connections')">Connections</button>. When it is slow or fails, the recording also goes to the next service whose key is saved. When no service answers, Odicto keeps the recording for ten minutes, and <kbd data-live-key="RECOVER_HOTKEY">F9</kbd> brings it back.</p>
@@ -1662,7 +1671,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 <div class="lm-meter" id="lm_meter" hidden aria-hidden="true"><span class="lm-meter-fill" id="lm_meter_fill"></span></div>
                 <ul class="group" id="lm_list"><li class="row"><p class="note">Loading the local models…</p></li></ul>
                 <ul class="lead-list sect-foot">
-                  <li><strong>Models live</strong> in this computer's speech cache.</li>
+                  <li><strong>The models are kept</strong> on this computer.</li>
                   <li><strong>Deleting one</strong> frees its disk space. Odicto downloads it again when you pick it.</li>
                   <li><strong>Subtitles</strong> can use any downloaded model, and keeps it in memory only while a file is transcribing.</li>
                 </ul>
@@ -1901,11 +1910,11 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                     <span class="seg-knob" aria-hidden="true"></span>
                     <button type="button" class="gear__HOTKEY_LONG_SELECTED__" data-toggle="true" aria-pressed="__HOTKEY_LONG_ARIA__">
                       <span class="gear-name">Press, speak, press again</span>
-                      <span class="gear-hint">Long ride</span>
+                      <span class="gear-hint">Long ride · good for whole paragraphs</span>
                     </button>
                     <button type="button" class="gear__HOTKEY_SHORT_SELECTED__" data-toggle="false" aria-pressed="__HOTKEY_SHORT_ARIA__">
                       <span class="gear-name">Hold while you speak</span>
-                      <span class="gear-hint">Short ride</span>
+                      <span class="gear-hint">Short ride · good for a few words</span>
                     </button>
                   </div>
                 </div>
@@ -2254,7 +2263,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
         <!-- =========================================================== savebar -->
         <div class="savebar" id="savebar" hidden>
           <div class="savebar-inner">
-            <span class="savebar-text"><span class="dot"></span><span id="dirty_chip">Unsaved<span class="dirty-more"> changes</span></span><span class="savebar-sub" id="dirty_sub">· Save restarts Odicto</span></span>
+            <span class="savebar-text"><span class="dot"></span><span id="dirty_chip">Unsaved<span class="dirty-more"> changes</span></span><span class="savebar-sub" id="dirty_sub">Save restarts Odicto</span></span>
             <button type="button" class="btn tertiary" onclick="discardChanges()">Discard</button>
             <button type="submit" class="btn primary" id="save_button">Save</button>
           </div>
@@ -3021,16 +3030,16 @@ function restoreDefaultPrompt() {
 }
 function initModelSelects() {
   var defaultLabels = {
-    meta: 'Backend default (' + (MODEL_DEFAULTS.meta || '') + ')',
-    openrouter: 'Backend default (' + (MODEL_DEFAULTS.openrouter || '') + ')',
-    gemini: 'Backend default (' + (MODEL_DEFAULTS.gemini || '') + ')',
-    ollama: 'Backend default (' + (MODEL_DEFAULTS.ollama || '') + ')'
+    meta: 'Recommended (' + (MODEL_DEFAULTS.meta || '') + ')',
+    openrouter: 'Recommended (' + (MODEL_DEFAULTS.openrouter || '') + ')',
+    gemini: 'Recommended (' + (MODEL_DEFAULTS.gemini || '') + ')',
+    ollama: 'Recommended (' + (MODEL_DEFAULTS.ollama || '') + ')'
   };
   ['meta','openrouter','gemini','ollama'].forEach(function(p) {
     var sel = el(p + '_model_select');
     if (!sel) return;
     sel.innerHTML = '';
-    var o0 = document.createElement('option'); o0.value = ''; o0.textContent = defaultLabels[p] || 'Backend default'; sel.appendChild(o0);
+    var o0 = document.createElement('option'); o0.value = ''; o0.textContent = defaultLabels[p] || 'Recommended'; sel.appendChild(o0);
     var keep = (el(p.toUpperCase() + '_MODEL') || {}).value || '';
     modelOptionOrder(p, MODEL_CATALOGS[p] || []).forEach(function(m) {
       var free = p === 'openrouter' && openrouterIsFree(m);
@@ -3296,7 +3305,7 @@ function syncSttProvider() {
     var state = el('stt_state_' + value);
     if (state) {
       var missing = sttMissing(value);
-      state.className = missing ? 'chip warn' : '';
+      state.className = !missing ? '' : on ? 'chip warn' : 'chip muted';
       state.textContent = missing;
     }
   }
@@ -4464,7 +4473,7 @@ function renderStatus(s) {
   card.title = 'Odicto is ' + runWords.toLowerCase() + (tone === 'ready' && s.microphone ? ' and listens on ' + s.microphone : '');
   setStatusText('run_live', 'Odicto: ' + runWords.toLowerCase());
   // Save starts Odicto when it is stopped, so the bar must not say it restarts it.
-  setStatusText('dirty_sub', tone === 'stopped' ? '\u00b7 Save starts Odicto' : '\u00b7 Save restarts Odicto');
+  setStatusText('dirty_sub', tone === 'stopped' ? 'Save starts Odicto' : 'Save restarts Odicto');
   setHeroTitle(title);
   setStatusText('hero_sub', sub);
   setStatusText('hero_foot', tone !== 'ready' || FIRST_MINUTE ? '' : 'Odicto is on' + (s.microphone ? ' and listens on ' + s.microphone : '')
@@ -5865,7 +5874,7 @@ function renderVocabulary(focusIndex) {
   var n = rows.length;
   var count = el('vocab_count');
   if (count) {
-    count.textContent = n === 0 ? 'No terms yet' : n + (n === 1 ? ' term' : ' terms')
+    count.textContent = n === 0 ? 'No words yet' : n + (n === 1 ? ' word' : ' words')
       + (limited ? ' \u00b7 ' + (n - limited) + ' fit the Groq and Whisper limit' : '');
   }
   if (typeof focusIndex === 'number') {
