@@ -15,7 +15,8 @@ a reload; the address hash names the current view.
   Colour and Dictation pill rows scroll under it.
 - `shell-pill-pickers` the six voices and the six shapes (Appearance, "Dictation pill") are radio groups with a drawn
   picture of each. The picture under the pointer or the keyboard focus plays; the others stand still. The preview plays
-  speech, then Transcribing and Done, and shows the pill close up ("Dictate") or long, as F7 opens it ("Live").
+  speech, then Transcribing and Done, and shows the pill close up ("Dictate") or long, as F7 opens it ("Live"). It stands
+  still while it is scrolled away, and a minute after the last pointer, key or scroll (at a loud word; any of them starts it).
 - `shell-reset-dialog` System, "Reset…" opens an in-page dialog (never the browser's `confirm()`); it lists what the reset does.
 
 ## How to get to it (user POV)

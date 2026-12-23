@@ -42,6 +42,7 @@ class El { // an element of the page, from its markup
   matches(state) { return this.state === state; } // ':hover' or ':focus-visible'
   closest() { return this; }
 }
+let puts = 0; // how many small pictures the voices have made
 function canvas(c, wide, high) { // c.log: every call of the last picture, with the state it was made in
   let state, stack = [];
   const begin = () => { state = { globalAlpha:1, m:[1, 0, 0, 1, 0, 0] }; }, sum = (bytes) => bytes.reduce((h, v) => (h * 31 + v) | 0, 7);
@@ -52,7 +53,7 @@ function canvas(c, wide, high) { // c.log: every call of the last picture, with 
     clearRect() { c.log = []; c.pictures++; },
     measureText:(text) => ({ width:parseInt(state.font.split(' ')[1]) * 0.5 * text.length, actualBoundingBoxAscent:10 }),
     createLinearGradient:gradient, createRadialGradient:gradient, createPattern:(tile) => ({ tile:tile.width }),
-    createImageData:(w, h) => ({ data:new Uint8ClampedArray(4 * w * h) }), putImageData(image) { c.bytes = sum(image.data); },
+    createImageData:(w, h) => ({ data:new Uint8ClampedArray(4 * w * h) }), putImageData(image) { c.bytes = sum(image.data); puts++; },
     drawImage(from, ...where) { c.log.push(['drawImage', [from.bytes, ...where], { ...state }]); },
   };
   const ctx = new Proxy(own, { get:(_, k) => k === 'canvas' ? c : k in own ? own[k] : k in state ? state[k] : (...args) => { c.log.push([k, args, { ...state }]); },
@@ -61,13 +62,13 @@ function canvas(c, wide, high) { // c.log: every call of the last picture, with 
   Object.assign(c, { width:wide, height:high, clientWidth:wide, clientHeight:high, log:[], pictures:0, getContext:() => ctx });
   return c;
 }
-async function open(markup, { motion = 'full', reduced = false, dpr = 1, slow = 0 } = {}) { // the page as it is after it has loaded; slow: ms that a picture takes
-  let clock = 0, next = null, changed = 0;
-  const body = new El({ tag:'body', attrs:{}, kids:markup }), root = new El({ tag:'html', attrs:{ 'data-motion':motion }, kids:[] }), watchers = [];
+async function open(markup, { motion = 'full', reduced = false, dpr = 1, leaf = 0, voice = 0 } = {}) { // the page as it is after it has loaded; leaf: ms that a leaf takes, voice: ms for each small picture of its voice
+  let clock = 0, next = null, changed = 0; puts = 0;
+  const body = new El({ tag:'body', attrs:{}, kids:markup }), root = new El({ tag:'html', attrs:{ 'data-motion':motion }, kids:[] }), watchers = [], eyes = [];
   const pictures = () => body.querySelectorAll('canvas').reduce((n, c) => n + c.pictures, 0);
-  const performance = { now:() => clock + slow * pictures() }, requestAnimationFrame = (f) => { next = f; return 1; }, setTimeout = () => {}, markDirty = () => { changed++; };
-  const window = { devicePixelRatio:dpr, on:{}, addEventListener(type, f) { this.on[type] = f; }, matchMedia:() => ({ matches:reduced, addEventListener() {} }), MutationObserver:true };
-  const MutationObserver = class { constructor(f) { watchers.push(f); } observe() {} };
+  const performance = { now:() => clock + leaf * pictures() + voice * puts }, requestAnimationFrame = (f) => { next = f; return 1; }, setTimeout = () => {}, markDirty = () => { changed++; };
+  const window = { devicePixelRatio:dpr, on:{}, addEventListener(type, f) { this.on[type] = f; }, matchMedia:() => ({ matches:reduced, addEventListener() {} }), MutationObserver:true, IntersectionObserver:true };
+  const MutationObserver = class { constructor(f) { watchers.push(f); } observe() {} }, IntersectionObserver = class { constructor(f) { eyes.push(f); } observe() {} };
   const document = { documentElement:root, createElement:() => canvas({}, 300, 150), querySelectorAll:(q) => body.querySelectorAll(q) };
   const el = (id) => body.querySelector('#' + id);
 //SCRIPT//
@@ -77,10 +78,12 @@ async function open(markup, { motion = 'full', reduced = false, dpr = 1, slow = 
   return { body, root, window, main, hero, looks, canvases, HUD, LEAF_SPOKEN,
     get changed() { return changed; }, get idle() { return next === null; },
     motion(level) { root.attrs['data-motion'] = level; watchers.forEach((f) => f()); },
+    scroll(near, away) { eyes.forEach((f) => f([...near.map((c) => ({ target:c, isIntersecting:true })), ...away.map((c) => ({ target:c, isIntersecting:false }))])); return this; },
     run(seconds, each, hertz = 60) { // frames of the screen; it ends early when the page asks for no more
       for (let n = 0; n < Math.round(seconds * hertz) && next; n++) { const f = next; next = null; clock += 1000 / hertz; f(clock); if (each) each(clock / 1000); }
       return this;
     },
+    count(seconds) { const before = canvases.map((c) => c.pictures); this.run(seconds); return canvases.map((c, i) => c.pictures - before[i]); }, // new pictures on each canvas
     click(button, box) { box.on.click({ target:button }); return this; },
     choose(key, value) {
       const box = [...body.querySelectorAll('.looks'), ...body.querySelectorAll('.hud-seg')].find((b) => b.attrs['data-hud-key'] === key);
@@ -183,10 +186,8 @@ say(out);""", fresh=markup())
             with self.subTest(name):
                 got = run("""
 const page = await open(fresh, %s); %s
-const before = page.canvases.map((c) => c.pictures);
 page.body.querySelectorAll('.look')[3].state = ':hover';
-page.run(5);
-const out = { idle:page.idle, pictures:page.canvases.map((c, i) => c.pictures - before[i]), dictate:words(page.main) };
+const pictures = page.count(5), out = { idle:page.idle, pictures, dictate:words(page.main) };
 page.show('live').run(5);
 say({ ...out, live:words(page.main), spoken:page.LEAF_SPOKEN.join(' ') });""" % (how, begin),
                           fresh=markup())
@@ -198,9 +199,8 @@ say({ ...out, live:words(page.main), spoken:page.LEAF_SPOKEN.join(' ') });""" % 
 
     def test_only_two_leaves_move_and_a_picture_plays_while_it_is_pointed_at(self) -> None:
         got = run("""
-const page = await open(fresh), label = page.body.querySelectorAll('.look')[1], input = label.querySelector('input'), seen = [];
-const count = (seconds) => { const before = page.canvases.map((c) => c.pictures); page.run(seconds); seen.push(page.canvases.map((c, i) => c.pictures - before[i])); };
-count(2); label.state = ':hover'; count(1.4); label.state = ''; count(9); count(2); input.state = ':focus-visible'; count(2);
+const page = await open(fresh), label = page.body.querySelectorAll('.look')[1], input = label.querySelector('input'), seen = [page.count(2)];
+label.state = ':hover'; seen.push(page.count(1.4)); label.state = ''; seen.push(page.count(9), page.count(2)); input.state = ':focus-visible'; seen.push(page.count(2));
 say(seen);""", fresh=markup())
         resting, hovered, left, later, focused = got
         self.assertEqual(resting, [120, 120] + [1] * 12)
@@ -211,20 +211,61 @@ say(seen);""", fresh=markup())
         self.assertEqual(focused, [120, 120, 0, 120] + [0] * 10)
 
     def test_it_never_burdens_the_computer(self) -> None:
-        got = run("""
+        """60 pictures a second at most, and fewer when they would take more than a third of one processor core. The script
+        sees its own time only. All that Chrome does for a picture is 13 times that for the leaf, and twice for its voice."""
+        table = {"silk": ((60, 0, 0, 60), (120, 0, 0, 60), (60, 0.2, 0, 60), (60, 0.3, 0, 30), (60, 0.5, 0, 20), (60, 1, 0, 12), (60, 20, 0, 10)),
+                 "water": ((60, 0, 0.6, 60), (60, 0, 1.2, 30))}         # it makes two small pictures for every leaf
+        for look, rows in table.items():
+            got = run("""
 const out = [];
-for (const [hertz, slow] of [[60, 0], [120, 0], [60, 1], [60, 2.5], [60, 20]]) { // two leaves move, so a frame of the page draws two pictures
-  const page = await open(fresh, { slow });
+for (const [hertz, leaf, voice] of rows) { // two leaves move: Home's and the preview
+  const page = await open(fresh, { leaf, voice });
   let done = null;
-  page.run(8, (t) => { if (done === null && words(page.main).includes('Done')) done = t; }, hertz);
+  page.run(9, (t) => { if (done === null && words(page.main).includes('Done')) done = t; }, hertz);
   const before = page.hero.pictures;
-  out.push([hertz, slow, done, (page.run(3, null, hertz).hero.pictures - before) / 3]);
+  out.push([done, (page.run(3, null, hertz).hero.pictures - before) / 3]);
 }
-say(out);""", fresh=markup(HUD_WAVEFORM="silk"))
-        # No more than 60 pictures a second, and fewer when they would take more than a fifth of one processor core.
-        self.assertEqual([pace for *_, pace in got], [60, 60, 60, 30, 20], got)
-        for hertz, slow, done, _ in got:
-            self.assertAlmostEqual(done, got[0][2], delta=0.15, msg="not slower: %s Hz, %s ms" % (hertz, slow))
+say(out);""", fresh=markup(HUD_WAVEFORM=look), rows=rows)
+            for (hertz, leaf, voice, pace), (done, seen) in zip(rows, got):
+                with self.subTest(look, hertz=hertz, leaf=leaf, voice=voice):
+                    self.assertEqual(seen, pace)
+                    self.assertAlmostEqual(done, 6.2, delta=0.2, msg="coarser and not slower")
+                    self.assertLessEqual(pace * 2 * (13 * leaf + 2 * 2 * voice), 1000 / 3 if pace > 10 else 1e9)
+
+    def test_it_rests_a_minute_after_the_last_sign_of_a_person(self) -> None:
+        got = run("""
+const page = (await open(fresh)).run(30), card = page.body.querySelectorAll('.look')[4], out = [];
+const lit = (c) => c.log.filter(([call, , now]) => call === 'fillRect' && now.m[0] === 1 && !now.fillStyle.tile).length; // squares of the voice
+card.state = ':hover'; // the pointer lies on a picture
+for (const sign of ['pointermove', 'pointerdown', 'keydown', 'scroll']) {
+  let begins = null, ends;
+  page.window.on[sign]();
+  page.run(200, (t) => { begins = begins || { t, words:words(page.main) }; ends = t; }, 20);
+  out.push({ sign, begins:begins.words, lasts:ends - begins.t, idle:page.idle, words:words(page.main), lit:[page.main, page.looks[4]].map(lit) });
+}
+say(out);""", fresh=markup(HUD_WAVEFORM="reach"))
+        self.assertEqual(len(got), 4)
+        for n, seen in enumerate(got):
+            with self.subTest(seen["sign"]):
+                self.assertTrue(seen["idle"], "no frame is asked for")
+                self.assertTrue(59.9 <= seen["lasts"] < 66.0, seen)
+                self.assertEqual(seen["words"], ["Listening"])
+                self.assertTrue(all(squares > 20 for squares in seen["lit"]), "it stops where there is something to see: %s" % seen["lit"])
+                self.assertEqual(seen["begins"], ["Listening"] if n else seen["begins"], "it goes on where it was")
+
+    def test_a_leaf_that_is_scrolled_away_stands_still(self) -> None:
+        got = run("""
+const page = (await open(fresh)).run(2), out = {}, { hero, main, looks } = page;
+page.scroll([hero], [main, ...looks]); out.away = page.count(1);
+page.scroll([], [hero]).run(0.1); out.idle = page.idle;
+page.choose('HUD_TEXTURE', 'plain'); out.chosen = page.count(1); out.still = page.idle;
+page.scroll([main, looks[7]], []).run(1 / 60); out.back = words(main); out.near = page.count(1);
+say(out);""", fresh=markup())
+        self.assertEqual(got["away"], [60] + [0] * 13)
+        self.assertEqual((got["idle"], got["still"]), (True, True))
+        self.assertEqual(got["chosen"], [0] * 14)
+        self.assertEqual(got["back"], ["Listening"], "it goes on where it was")
+        self.assertEqual(got["near"], [0, 60] + [0] * 12)
 
     def test_nothing_runs_while_no_leaf_is_on_the_screen(self) -> None:
         got = run("""

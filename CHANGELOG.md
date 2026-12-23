@@ -11,7 +11,7 @@ section as the release notes and refuses a version that has no section.
 - **Six shapes for the pill.** Next to **Leaf** and **Capsule** there are now **Drop**, **Sprout**, **Split** and **Slate**. The preview plays your choice with real speech, so you see it before you save it.
 - **Read along in the pill while you speak.** With `F7`, your words used to stand in a card above the pill. Now they are in the pill itself. The newest line stays in its place, and each word is written from left to right. Languages without spaces between the words, such as Chinese and Japanese, now fill two lines as well.
 - **You choose once.** If you have saved Setup before, Odicto keeps the look you had. To see the water, choose **Water** under **Voice** and press Save.
-- **Light on your computer.** Odicto measures what its animation costs. On a slower computer it draws fewer pictures a second, so that the pill takes about a fifth of one processor core at the very most. While the pill is hidden, it draws nothing.
+- **Light on your computer.** Odicto measures what its animation costs. On a slower computer it draws fewer pictures a second, to keep the pill at about a fifth of one processor core or less. While the pill is hidden, it draws nothing. The preview in Setup rests when you scroll away from it, or leave the page alone for a minute.
 - **The preview shows what you get.** With **Texture** on **Plain**, the preview in Setup still looked textured. Now it looks like the pill on your screen.
 
 ## [1.14.0] - 2026-12-22

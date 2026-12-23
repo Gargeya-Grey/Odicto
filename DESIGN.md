@@ -125,9 +125,9 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
     edges can be slightly soft. On the web, 1 px lines and 2 px stems are whole. Blur is a bug,
     not a style.
 14. **Time, not frames.** The HUD's entry, exit and size springs are functions of real elapsed
-    time with exact end values, so they look the same at 30 or 144 fps. The voice envelope and
-    the stem's state clock advance by the frame time capped at 50 ms, so a stalled frame
-    pauses them briefly instead of making them leap. Effects driven straight by the wall clock
+    time with exact end values, so they look the same at 30 or 144 fps. The voice and
+    the stem's state clock advance by the frame time, capped just above the longest normal wait
+    (4.11), so a stalled frame pauses them briefly instead of making them leap. Effects driven straight by the wall clock
     (the idle first pixel's pulse, the Work wave, the shimmer, the bead, the dots) keep time
     with it, so after a stall they are simply where the clock says.
 15. **Leave the way you came, in reverse.** The HUD opens seed → stem → bud, then the words
@@ -929,8 +929,9 @@ The page where the look itself is chosen. Lede: "Choose how Odicto looks. This p
    - **Live**, the long F7 leaf with its words (4.10): Listening 8.6 s, Transcribing 1.1 s, Done 1.2 s.
 
    The voice is real: five bands of a spoken sentence, one value every 64 ms, as the recorder gives them. The canvases run
-   only while they are on the screen (`requestAnimationFrame`, `dt` capped at 50 ms), and never burden the computer: 60
-   pictures a second, or 30, or 20, by the rule of 4.11.
+   with `requestAnimationFrame`, at 60 pictures a second or fewer (4.11), and **rest when nobody looks**: a leaf that is
+   scrolled more than 200 px out of the window stands still and goes on from there when it comes back. A minute after the
+   last pointer, key or scroll every leaf stops at its next loud word, so there is always something to see.
    With motion Off (or system reduced-motion) every leaf is one still picture, taken at a loud word.
 2. **Colour** (section "Colour", note "Recolours this page and the pill"): the row "Theme colour", **swatches**.
 3. **Dictation pill** (section "Dictation pill", note "Applies when you save"): rows, each a `row block` with title, one-line description and its control. Voice and Shape come first: they change the most.
@@ -1291,8 +1292,8 @@ number in this section.
 - **Crisp over smooth where it matters.** What stands still or steps is crisp: the pixel rows, the dots of Ripple, the AI
   glyph and the label dots are drawn *without* antialiasing, on whole device pixels. What glides is smooth: a drop, a
   spark or a thread moves less than a pixel in a frame, and on whole pixels it would jump. So are body, shadow and glow.
-- **It is a guest on the computer.** It never takes more than a fifth of one processor core, on any computer (4.11), and
-  nothing at all while it is hidden.
+- **It is a guest on the computer.** Its frames take at most a fifth of one processor core, on a slow computer too (4.11),
+  and nothing at all while it is hidden.
 - **Length follows the words.** The pill's width follows its label (voice room + label +
   insets), and when the label changes the width *springs* to the new size. In normal use it
   does not jump, and a spring that starts from rest does not overshoot (the exact snap rule
@@ -1653,8 +1654,12 @@ say, how loud it is and what Odicto does with it are in one place, and the eye h
 - **Pace.** While something moves: a frame every **16 ms**. A finished frame that only stands (a standing error): **250 ms**. Hidden:
   no frames at all, 0 % of the processor.
 - **Ceiling: a fifth of one processor core.** The leaf adds up what its own frames cost. When they would take more, on a slow computer or on
-  one that is busy, it paints every **33 ms**, then every **50 ms**, and goes back when there is room again (with 10 % to spare, or it would
-  go up and down). All motion is in seconds, so it gets coarser, never slower. `dt` is capped at 50 ms.
+  one that is busy, it paints every **33 ms**, then every **50 ms**, then every **100 ms**, and goes back when there is room again (with 10 %
+  to spare, or it would go up and down). All motion is in seconds, so it gets coarser, never slower: `dt` is the real time since the last
+  frame, capped at 50 ms or at 1.5 times the wait, whichever is longer.
+- **On the Setup page: a third of one core**, because a browser does far more for a picture than the page's own script: about 13 times what
+  the script takes to draw a leaf, and twice what the voice's sums take. The page adds that up in the same way and waits three times as long
+  between two pictures: 60 of them a second, down to 10.
 - Pixel crispness: the stem's x and the label baseline are snapped to the **device grid**; voice
   cells, the dots of Ripple, the AI glyph and the label dots also have each edge on a whole device pixel. Body and shadow are cached images, rebuilt only when geometry changes;
   a settled frame is a few blits and the voice.

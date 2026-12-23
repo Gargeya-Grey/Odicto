@@ -5349,8 +5349,8 @@ const LEAF_SPEECH = [
   '0ayzvu0zzzz8zzzze0hzzwazm0zzewtl000nzwenh0zzzy0zzu0zxut00000rzzzzzzzzxny4zzzxw0czxf0yvw40000yzzy0ry6zyf00yzzzyczyn0zyyuu0000kzz6zxzzzs5zwwq000'];
 const LEAF_LOUD = 11.518; // a loud word after a pause, in its second round: here a picture that does not move is taken
 const LEAF_KEYS = {HUD_WAVEFORM:'wave', HUD_TEXTURE:'tex', HUD_EDGE:'edge', HUD_SHAPE:'shape', HUD_SIZE:'size'};
-const LEAF = {ready:false, still:false, raf:0, last:0, until:0, spent:0, cost:0, opt:{wave:'water', tex:'veins', edge:'rim', shape:'leaf', size:'1x'}, pal:THEME_FOREST,
-  main:null, hero:null, stages:[], scratch:document.createElement('canvas'), grains:new Map()};
+const LEAF = {ready:false, still:false, raf:0, last:0, until:0, awake:0, voice:0, spent:0, cost:0, opt:{wave:'water', tex:'veins', edge:'rim', shape:'leaf', size:'1x'}, pal:THEME_FOREST,
+  main:null, hero:null, stages:[], scratch:document.createElement('canvas'), soft:document.createElement('canvas'), dots:document.createElement('canvas'), grains:new Map()};
 
 // ---- on the canvas, in the order of app/hud_leaf.py
 function leafRgba(c, a) { return 'rgba(' + c[0] + ',' + c[1] + ',' + c[2] + ',' + a + ')'; }
@@ -5422,9 +5422,9 @@ function leafSurface(ctx, body, geo, look, level) {
   ctx.strokeStyle = down([[0, pal.rim, rim], [0.55, pal.rim, rim * 0.3], [1, pal.rim, rim * 0.12]]); ctx.lineWidth = 2; ctx.stroke(body); // the clip keeps its inner half
   ctx.restore();
 }
-function leafPicture(w, h, fill) { // a small picture: fill gets its bytes, red green blue alpha, row by row
-  const c = LEAF.scratch, q = c.getContext('2d');
-  c.width = w; c.height = h;
+function leafPicture(c, w, h, fill) { // a small picture: fill gets its bytes, red green blue alpha, row by row
+  const q = c.getContext('2d');
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; } // a canvas that keeps its size is cheaper
   const image = q.createImageData(w, h);
   fill(image.data); q.putImageData(image, 0, 0);
   return c;
@@ -5433,7 +5433,7 @@ function leafBrush(ctx, geo, sc) { // what a voice draws with
   const pixels = (draw) => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); draw(); ctx.restore(); }; // in whole pixels of the screen
   return {
     soft(cols, rows, cell, rgb, alpha) {
-      const c = leafPicture(cols, rows, (px) => alpha.forEach((a, i) => { // column 0 is at the stem, on the right
+      const c = leafPicture(LEAF.soft, cols, rows, (px) => alpha.forEach((a, i) => { // column 0 is at the stem, on the right
         const k = 4 * (i - 2 * (i % cols) + cols - 1);
         [px[k], px[k + 1], px[k + 2]] = rgb[i]; px[k + 3] = 255 * a;
       }));
@@ -5442,16 +5442,20 @@ function leafBrush(ctx, geo, sc) { // what a voice draws with
     dots(radius, dots) { // a dot is where it is and not on the next whole pixel, so a slow one glides; where dots lie on each other their light adds up
       if (!dots.length) return;
       const { floor, min, max } = Math, r = radius * sc, reach = Math.ceil(r + 0.5), xs = dots.map((p) => (geo.stemX - p[0]) * sc - 0.5), ys = dots.map((p) => (geo.cy + p[1]) * sc - 0.5);
-      const left = floor(min(...xs)) - reach, top = floor(min(...ys)) - reach, w = floor(max(...xs)) + reach + 1 - left, h = floor(max(...ys)) + reach + 1 - top;
-      const light = new Float32Array(4 * w * h);
-      dots.forEach(([, , rgb, alpha], n) => {
+      const left = floor(min(...xs)) - reach, top = floor(min(...ys)) - reach, side = (from, to) => 64 * Math.ceil((floor(to) + reach + 1 - from) / 64); // in steps, so it seldom changes
+      const w = side(left, max(...xs)), h = side(top, max(...ys)), light = new Float32Array(4 * w * h);
+      const around = (n, each) => { // every pixel that this dot may touch
         const x = floor(xs[n]), y = floor(ys[n]);
-        for (let j = y + 1 - reach; j <= y + reach; j++) for (let i = x + 1 - reach; i <= x + reach; i++) {
-          const a = alpha * HUD.clamp(r + 0.5 - Math.hypot(i - xs[n], j - ys[n])), k = 4 * ((j - top) * w + i - left);
-          light[k] += a * rgb[0]; light[k + 1] += a * rgb[1]; light[k + 2] += a * rgb[2]; light[k + 3] += a;
-        }
-      });
-      const c = leafPicture(w, h, (px) => light.forEach((v, k) => { px[k] = k % 4 === 3 ? 255 * v : v / (light[k - k % 4 + 3] || 1); }));
+        for (let j = y + 1 - reach; j <= y + reach; j++) for (let i = x + 1 - reach; i <= x + reach; i++) each(4 * ((j - top) * w + i - left), i, j);
+      };
+      dots.forEach(([, , rgb, alpha], n) => around(n, (k, i, j) => {
+        const a = alpha * HUD.clamp(r + 0.5 - Math.hypot(i - xs[n], j - ys[n]));
+        light[k] += a * rgb[0]; light[k + 1] += a * rgb[1]; light[k + 2] += a * rgb[2]; light[k + 3] += a;
+      }));
+      const c = leafPicture(LEAF.dots, w, h, (px) => dots.forEach((dot, n) => around(n, (k) => {
+        const a = light[k + 3] || 1;
+        px[k] = light[k] / a; px[k + 1] = light[k + 1] / a; px[k + 2] = light[k + 2] / a; px[k + 3] = 255 * light[k + 3];
+      })));
       pixels(() => ctx.drawImage(c, left, top));
     },
     squares(col, squares) {
@@ -5516,6 +5520,7 @@ function leafStem(ctx, leaf, geo, grow) {
   g.addColorStop(0, leafRgba(jade, 0.45 * light)); g.addColorStop(1, leafRgba(jade, 0)); ctx.fillStyle = g; ctx.fillRect(sx - 6, y - 6, 12, 12);
   ctx.fillStyle = leafRgba(LEAF.pal.glint, light); ctx.beginPath(); ctx.arc(sx, y, 1.3, 0, 2 * Math.PI); ctx.fill();
 }
+function leafVoice(work) { const began = performance.now(); work(); LEAF.voice += performance.now() - began; } // the voice's part of the time
 function leafDraw(ctx, leaf, cx, bottom, sc) { // sc: pixels of the screen for one design px
   const f = leaf.frame(cx, bottom), o = f.opening, geo = HUD.geometry(f, leaf.look.shape, sc), body = leafPath(geo);
   if (!o.fade) return;
@@ -5523,7 +5528,7 @@ function leafDraw(ctx, leaf, cx, bottom, sc) { // sc: pixels of the screen for o
   if (o.openH > 0.02) { leafShadow(ctx, body, o.openH, sc); leafSurface(ctx, body, geo, leaf.look, leaf.voice.level); }
   if (o.content > 0.001) {
     ctx.save(); ctx.clip(body); ctx.globalAlpha *= o.content;
-    leaf.field.paint(leafBrush(ctx, geo, sc), f, geo, LEAF.pal, LEAF.pal.jade, sc);
+    leafVoice(() => leaf.field.paint(leafBrush(ctx, geo, sc), f, geo, LEAF.pal, LEAF.pal.jade, sc));
     const x = HUD.snap(geo.stemX + HUD.K.TEXT_GAP - (1 - o.content) * 4, sc), words = 2 * leaf.share - 1; // one text at a time: below 0 the label, above it the words
     ctx.globalAlpha *= Math.abs(words);
     if (words > 0) leafCaption(ctx, leaf, x, geo.cy, sc); else if (!leaf.look.bare) leafLabel(ctx, leaf, x, geo.cy, sc);
@@ -5558,7 +5563,7 @@ class Leaf { // one pill, as app/indicator.py runs it. It has a clock of its own
       this.width.goal = this.room(); this.height.goal = K.LEAF_H + (words && this.words.lines.length > 1 ? K.CAPTION_LINE : 0);
     }
     this.width.advance(dt); this.height.advance(dt);
-    this.field.advance(dt, this.frame(0, 0));
+    leafVoice(() => this.field.advance(dt, this.frame(0, 0)));
   }
   frame(cx, bottom) {
     const { now, leftAt } = this;
@@ -5567,7 +5572,7 @@ class Leaf { // one pill, as app/indicator.py runs it. It has a clock of its own
   }
 }
 class LeafStage { // one canvas with a leaf on it: the preview, the Home hero, or the picture of a choice
-  constructor(canvas, look, view, moves) { Object.assign(this, {canvas, look, view, moves, ctx:canvas.getContext('2d'), leaf:null, unseen:0, painted:false}); }
+  constructor(canvas, look, view, moves) { Object.assign(this, {canvas, look, view, moves, ctx:canvas.getContext('2d'), leaf:null, unseen:0, painted:false, near:true}); }
   begin(at) { // a new leaf. One that will not move first plays to a loud word, unseen
     const still = LEAF.still || this.view === 'look', from = this.leaf ? this.leaf.heard : 0;
     this.unseen = still ? (this.view === 'live' ? 6.9 : 1.3) : (this.view === 'hero' ? 0.7 : 0);
@@ -5598,15 +5603,17 @@ class LeafStage { // one canvas with a leaf on it: the preview, the Home hero, o
   }
   tick(dt) { // one frame of the page; true while it wants another one
     if (!this.fit()) { if (LEAF_SHOW[this.view]) this.leaf = null; return false; } // it opens again when it is back
+    if (!this.near) return false; // scrolled away: it goes on from here
     if (!this.leaf) this.begin(0);
     if (this.unseen > 0) {
       do { this.leaf.step(1 / 60); this.unseen -= 1 / 60; } while (this.unseen > 0 && performance.now() < LEAF.until);
       if (this.unseen > 0) return true;
     }
     const moves = !LEAF.still && this.moves(this.leaf), began = performance.now();
+    LEAF.voice = 0;
     if (moves) this.play(dt);
     if (moves || !this.painted) this.paint();
-    LEAF.spent += performance.now() - began;
+    LEAF.spent += 13 * (performance.now() - began - LEAF.voice) + 2 * LEAF.voice; // all that the browser does for a picture, as measured in Chrome: 13 times this script for the leaf, twice for its voice
     return moves;
   }
 }
@@ -5615,20 +5622,23 @@ function leafIsStill() { // the page's Reduced level only shortens transitions (
   return !!media || document.documentElement.getAttribute('data-motion') === 'off';
 }
 function leafFrame(now) { // it ends by itself when no leaf on the screen moves
-  const since = now - LEAF.last, wait = HUD.clamp(5 * LEAF.cost, 12, 45); // as the HUD: 60 pictures a second, or 30, or 20, so that they take no more than a fifth of one processor core
+  const since = now - LEAF.last, wait = HUD.clamp(3 * LEAF.cost, 12, 95); // 60 pictures a second, or fewer, down to 10, so that the browser gives them no more than a third of one processor core
   LEAF.raf = 0;
-  if (since < wait) { LEAF.raf = requestAnimationFrame(leafFrame); return; }
+  if (since < wait) { leafRun(); return; }
   LEAF.last = now; LEAF.until = performance.now() + 6; LEAF.spent = 0; // until: this frame may spend 6 ms on what is not seen yet
-  const more = LEAF.stages.filter((stage) => stage.tick(Math.min(since / 1000, 0.05)));
-  LEAF.cost += (LEAF.spent - LEAF.cost) / 60;
-  if (more.length) LEAF.raf = requestAnimationFrame(leafFrame);
+  const more = LEAF.stages.filter((stage) => stage.tick(Math.min(since, Math.max(50, 1.5 * wait)) / 1000)); // real time, but a stall is lost time and not a jump
+  LEAF.cost += (LEAF.spent - LEAF.cost) * Math.min(since, 100) / 2000; // over the last two seconds
+  if (more.length) leafRun();
 }
+function leafRun() { if (LEAF.ready && !LEAF.raf) LEAF.raf = requestAnimationFrame(leafFrame); }
+function leafWake() { LEAF.awake = performance.now() + 60000; leafRun(); } // somebody is here
+function leafIsAwake() { return performance.now() < LEAF.awake; }
 function leafPreviewSync() { // something changed: every leaf on the screen is drawn again
   if (!LEAF.ready) return;
   const still = leafIsStill(), turned = still !== LEAF.still;
   LEAF.still = still;
   LEAF.stages.forEach((stage) => { stage.painted = false; if (turned) stage.leaf = null; });
-  if (!LEAF.raf) LEAF.raf = requestAnimationFrame(leafFrame);
+  leafWake();
 }
 function leafSetOption(key, value) {
   const name = LEAF_KEYS[key], opens = {wave:HUD.K.ENTER_S, shape:0.26 * HUD.K.ENTER_S}[name]; // a new voice comes out of the stem of the open leaf, a new shape opens from its stem
@@ -5640,18 +5650,20 @@ function initLeafPreview() {
   const canvas = el('leaf_preview'), hero = el('hero_leaf');
   if (!canvas || !canvas.getContext) return;
   const stage = (c, own, view, moves) => { const s = new LeafStage(c, Object.assign(Object.create(LEAF.opt), own), view, moves); LEAF.stages.push(s); return s; };
-  LEAF.main = stage(canvas, {}, 'dictate', () => true);
-  if (hero && hero.getContext) LEAF.hero = stage(hero, {size:'1x'}, 'hero', () => true);
+  const loud = (leaf) => leaf.now > HUD.K.ENTER_S && leaf.voice.level > 0.5; // here a leaf may stop: there is something to see
+  const plays = (leaf) => leafIsAwake() || !loud(leaf); // it rests a minute after the last sign of a person
+  LEAF.main = stage(canvas, {}, 'dictate', plays);
+  if (hero && hero.getContext) LEAF.hero = stage(hero, {size:'1x'}, 'hero', plays);
   document.querySelectorAll('.looks').forEach((box) => { // the voices and the shapes: radios, each with a picture that plays while it is pointed at
     const key = box.getAttribute('data-hud-key');
     box.querySelectorAll('.look').forEach((label) => {
       const input = label.querySelector('input');
-      let plays = false;
+      let going = false;
       if (input.checked) LEAF.opt[LEAF_KEYS[key]] = input.value;
       stage(label.querySelector('canvas'), {[LEAF_KEYS[key]]:input.value, size:'1x', bare:true}, 'look', (leaf) => {
-        if (label.matches(':hover') || input.matches(':focus-visible')) plays = true;
-        else if (leaf.voice.level > 0.5) plays = false; // it stops at a loud word, where there is something to see
-        return plays;
+        if (leafIsAwake() && (label.matches(':hover') || input.matches(':focus-visible'))) going = true;
+        else if (loud(leaf)) going = false;
+        return going;
       });
     });
     box.addEventListener('change', (e) => leafSetOption(key, e.target.value));
@@ -5675,6 +5687,11 @@ function initLeafPreview() {
     views.querySelectorAll('button').forEach((b, i) => { b.setAttribute('aria-pressed', String(b === button)); if (b === button) views.style.setProperty('--i', i); });
     LEAF.main.begin(0); leafPreviewSync();
   });
+  if (window.IntersectionObserver) { // what is not in the window, nor close to it, stands still
+    const watch = new IntersectionObserver((news) => { news.forEach((n) => { LEAF.stages.find((s) => s.canvas === n.target).near = n.isIntersecting; }); leafRun(); }, {rootMargin:'200px'});
+    LEAF.stages.forEach((s) => watch.observe(s.canvas));
+  }
+  ['pointermove', 'pointerdown', 'keydown', 'scroll'].forEach((type) => window.addEventListener(type, leafWake, {passive:true, capture:true}));
   window.addEventListener('resize', leafPreviewSync); // also when the pixel ratio of the screen changes
   if (window.matchMedia) {
     var mq = window.matchMedia('(prefers-reduced-motion: reduce)');

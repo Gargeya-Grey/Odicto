@@ -184,22 +184,22 @@ _STEM_SETTLE_S = 1.4       # the stem's timeline: morph 0.28 s, glyph to 0.38 s,
 _DROOP_S = 0.5             # the tip droop eases over this long after a stem change
 _SWEEP_END_S = hl.ENTER_S * 1.1   # the painter's vein sweep lasts until here
 _VOICE_REST = 1e-3         # below this a fading voice is cleared (alpha under 1/255 per pixel)
-_DT_MAX = 0.05             # a stalled or slowed tick never jumps an animation
+_DT_MAX = 0.05             # a stalled tick never jumps an animation
 _SUCCESS_HOLD_MS = 1200
 # Paint interval while the leaf animates, and while it only holds a finished,
 # unchanging frame (a standing error such as "Mic unavailable").
-_ANIM_TICKS_MS = (16, 33, 50)   # 60 frames a second, or 30, or 20 (see _Pace)
+_ANIM_TICKS_MS = (16, 33, 50, 100)   # 60 frames a second, or 30, 20, 10 (see _Pace)
 _STATIC_TICK_MS = 250
-_CORE_SHARE = 0.2          # the leaf may take this much of one processor core, not more
+_CORE_SHARE = 0.2          # the frames may take this much of one processor core
 
 
 class _Pace:
-    """How long the leaf waits between two frames, so that it never burdens the computer.
+    """How long the leaf waits between two frames, so that it does not burden the computer.
 
     It is the shortest wait for which the frames fit into ``_CORE_SHARE`` of one core. On a slow
-    computer, or on a busy one, there are fewer frames. All motion is in seconds, so it gets
-    coarser and not slower. A shorter wait must fit with room to spare, or it would change all
-    the time.
+    computer, or on a busy one, there are fewer frames, but never fewer than ten a second. All
+    motion is in seconds, so it gets coarser and not slower. A shorter wait must fit with room to
+    spare, or it would change all the time.
     """
 
     def __init__(self) -> None:
@@ -1429,8 +1429,9 @@ class DictationIndicator(QWidget):
     def _on_tick(self) -> None:
         began = time.perf_counter()
         now = time.monotonic()
-        # Real time since the last tick, capped so a stall never jumps an animation.
-        dt = 0.016 if self._last_tick is None else min(max(now - self._last_tick, 0.0), _DT_MAX)
+        # Real time since the last tick, capped so a stall never jumps an animation. A wait may end late.
+        longest = max(_DT_MAX, 0.0015 * self._pace.ms)
+        dt = 0.016 if self._last_tick is None else min(max(now - self._last_tick, 0.0), longest)
         self._last_tick = now
 
         try:

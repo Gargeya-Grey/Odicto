@@ -308,13 +308,16 @@ difference of one rounding grows until the two pools have nothing in common but 
 and for some steps from the middle of a word, where both agree to about a billionth of a pixel. For that, both sides use
 64-bit numbers.
 
-**What the HUD costs (December).** The owner asked that the animation never becomes a burden. Two answers:
+**What the HUD costs (December).** The owner asked that the animation never becomes a burden. The answers:
 
-- **A ceiling that holds on every computer.** The widget adds up what its own frames cost (`_Pace`): the tick and the paint,
-  over the last two seconds. When they would take more than a fifth of one core at 60 frames a second, it paints 30, then 20
-  a second. Everything moves by seconds, so motion gets coarser and never slower. A faster pace must fit with 10 % to spare,
-  or it would change all the time. The page's `leafFrame` has the same rule. Rejected: a setting for it (nobody knows what to
-  choose), and a fixed 30 frames a second (a good computer pays for a slow one).
+- **A ceiling on what the frames take.** The widget adds up what its own frames cost (`_Pace`): the tick and the paint,
+  over the last two seconds. When they would take more than a fifth of one core at 60 frames a second, it paints 30, then 20,
+  then 10 a second. A faster pace must fit with 10 % to spare, or it would change all the time. Rejected: a setting for it
+  (nobody knows what to choose), and a fixed 30 frames a second (a good computer pays for a slow one).
+- **Coarser, never slower.** Everything moves by seconds. The longest step was 50 ms once, whatever the pace, so on a slow
+  computer, where every wait ended a little late, the water moved in slow motion. Now the longest step is 1.5 times the wait.
+  Water works out its small steps for all of that time, so one frame costs 1.8 ms at 60 a second and 4.0 ms at 10. Rejected:
+  fewer solver steps on a slow computer, which is slow motion again.
 - **Cheaper work where it was wasted.** Each solver step compared all 78,400 pairs of drops. In order along the leaf, a drop has
   to look at the next few dozen only (`_near_pairs`). Weight and voice now act once per frame, and only the pressure is
   solved twice. Solving that once, too, would save another third, but then a still pool trembles: a drop's speed changed by
@@ -339,7 +342,27 @@ the old release and each voice in turns, offscreen, device ratio 1. Hidden, all 
 - On the real screen (60 Hz, 5 runs in turns): the pill takes 7.7 (7.2 to 7.8) in v1.14.0 and 14.5 (12.9 to 14.7) with Water. The
   window server takes 4.1 without a pill, 14.4 with the old one and 14.5 with Water. The graphics chip stood at 0 % in all runs.
 - What limits it is Python, numpy and Qt's painter on one core. A frame of Water is 0.53 ms of solver (0.94 before) and 0.65 ms
-  of drawing. On the page a frame of Water is 0.6 ms of script at ratio 1 and 1.0 ms at ratio 2, Fire 0.3 to 0.4, the others 0.1.
+  of drawing.
+- How slow may a computer be? At 10 frames a second Water takes 4.0 % of a core here (median of 3 runs), so it stays under the
+  ceiling on a computer that is five times slower than this one. Fire, Silk, Ripple and Reach do so on one that is more than
+  ten times slower.
+
+**What the preview costs (December).** The page's rule was the HUD's rule: it timed its own script. The review forced a slow
+computer on it and found the ceiling broken, because a browser does far more for a canvas than the script says: it uploads
+it, puts the page together and hands it to the screen. Measured in Chrome on the same computer, with the graphics chip, at
+device ratio 2 and 60 pictures a second, all processes of the browser together, in per cent of one core: nothing moves 0.7, the loop runs and
+draws nothing 3.0, one box is drawn 8.7, Reach 13.6, Water 27.6. Over 24 cases (voice, size, ratio) the whole is 13 times the
+script that draws the leaf plus twice the script that moves and draws its voice, within 10 %. So:
+
+- **It counts what the browser does** (`leafVoice`, `LEAF.spent`), and waits three times as long between two pictures: a third
+  of one core, 60 pictures a second down to 10. Rejected: a timer in place of `requestAnimationFrame` between pictures that
+  are far apart (no gain measured).
+- **Drops are cheaper to draw.** The page wrote each pixel of the voice's box for every picture. Now it writes the ones that a
+  drop touches, into a canvas that keeps its size. With Water the largest preview took 32.8 (31.7 to 33.1) and takes 22.1
+  now (10.8 to 22.9), 5 runs each, in turns. The pictures are the same.
+- **It rests when nobody looks.** A leaf that is scrolled out of the window stands still: 0 pictures, 0.7 % for the whole
+  browser. A minute after the last pointer, key or scroll it stops at the next loud word. Rejected: `content-visibility` and
+  its event, which needs a second way for older browsers.
 
 ### 3.6 Consolidating the `apply_window_exstyles` no-ops — rejected
 

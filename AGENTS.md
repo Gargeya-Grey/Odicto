@@ -236,8 +236,10 @@ supplied it) with:
   painter); the state, clock, F7 words and window are `app/indicator.py`. The setup page's Appearance view sets the five
   keys, with a live preview: `const HUD` in `assets/setup_template.html` is a port of the shapes and voices, and
   `tests/test_leaf_preview_parity.py` runs both sides and compares them, so change both together.
-  The HUD never takes more than a fifth of one processor core: it measures its own frames and paints 60, 30 or
-  20 times a second (`indicator._Pace`; the page's `leafFrame` has the same rule). A hidden HUD paints nothing.
+  The HUD's frames take at most a fifth of one processor core: it measures them and paints 60, 30, 20 or 10 times a
+  second (`indicator._Pace`). A hidden HUD paints nothing. The page has its own ceiling (`leafFrame`: 60 pictures a second
+  down to 10, about a third of one core for all that the browser does for them), draws no leaf that is scrolled away, and
+  rests a minute after the last pointer, key or scroll.
 - **Theme colour:** `THEME_COLOR=forest|ocean|plum|ember|graphite|#rrggbb` (default `forest`) sets the colour of
   the HUD and of the setup page. A value is stripped and lower-cased; blank or unknown uses `forest`, with one
   warning; `merge_env` writes only an allowed value. `app/theme.py` (no Qt) holds the maths. A theme is a hue and a

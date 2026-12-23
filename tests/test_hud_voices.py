@@ -230,7 +230,7 @@ class TestEveryVoice(unittest.TestCase):
         for shape, height in ROOMS:
             film = Film(kind, shape, height)
             with np.errstate(invalid="raise", divide="raise", over="raise"):
-                for bands, fps in ((LOUD, 20), (SILENCE, 240), (lambda t: LOUD if int(t * 20) % 2 else SILENCE, 60)):
+                for bands, fps in ((LOUD, 10), (SILENCE, 240), (lambda t: LOUD if int(t * 20) % 2 else SILENCE, 60)):
                     film.run(0.8, bands, fps=fps)
                     film.run(0.3, bands, hl.Stem.WORK, fps=fps)
                     film.picture()
@@ -341,7 +341,7 @@ class TestWater(unittest.TestCase):
 
     def test_it_is_the_same_water_at_every_frame_rate(self):
         speeds = [self.speeds(Film("water").run(0.8, syllables, fps=fps), 2.0, bands=syllables, fps=fps).mean()
-                  for fps in (30, 60, 120)]
+                  for fps in (10, 30, 60, 120)]
         self.assertLess(max(speeds), 1.25 * min(speeds))
 
     def test_a_new_recording_brings_the_water_back_the_way_it_went(self):

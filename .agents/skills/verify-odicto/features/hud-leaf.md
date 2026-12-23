@@ -14,8 +14,8 @@ sets them and shows a live preview.
   field of dots), `reach` and `stream` (pixel rows). Each one is quiet in silence, follows speech, moves with the
   stem's bead while Odicto works, and goes into the stem at Done.
 - Six shapes: `leaf` (default), `capsule`, `drop`, `sprout`, `split`, `slate`. Every voice stays inside every shape.
-- Never more than a fifth of one processor core: on a slow or busy computer the leaf paints 30 or 20 times a second
-  instead of 60. Hidden, it paints nothing.
+- Its frames take at most a fifth of one processor core: on a slow or busy computer the leaf paints 30, 20 or 10 times a
+  second instead of 60, and moves as fast as before. Hidden, it paints nothing.
 - Entry grows from a seed (0.62 s); exit closes in reverse (0.5 s); an exit in the entry never grows.
 - The label width eases to fit a new word; the window resizes once, not per frame.
 - Voice rows (Reach, Stream): the highest band lights the top row. A broken recorder reads as silence.
