@@ -581,6 +581,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .leaf-sticky { margin-top: 34px; }
 @media (min-height: 700px) {
   .leaf-sticky { position: sticky; top: 16px; z-index: 5; }
+  .pill-zone section :is(input, button) { scroll-margin-top: 216px; } /* the keyboard never goes to a choice under the stage */
 }
 .leaf-stage canvas { display: block; width: 100%; height: 168px; }
 .leaf-view { /* a small switch on the stage, which is dark in both schemes: so are the colours of the switch */
@@ -918,7 +919,8 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .dialog-list li::before { top: 9px; }
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 
-/* Save bar and toasts float; they never move the page */
+/* Save bar and toasts float; they never move the page, and the keyboard never goes to a control under the bar */
+.main :is(a, button, input, select, textarea) { scroll-margin-bottom: 96px; }
 .savebar {
   position: fixed; bottom: 20px; left: calc(var(--rail-w) + (100vw - var(--rail-w)) / 2); z-index: 70;
   width: min(var(--col) - 80px, calc(100vw - var(--rail-w) - 48px)); transform: translateX(-50%);
@@ -1328,6 +1330,15 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+@media (forced-colors: active) { /* Windows High Contrast paints over the backgrounds and drops the shadows: lines mark what is chosen, the switches, and where the keyboard is */
+  .nav-pill, .seg-knob, .look > input:checked + .look-face::after, .model-chip.active,
+  [aria-checked="true"]:not(:focus-visible), .sub-pill-btn[aria-pressed="true"]:not(:focus-visible) { outline: 2px solid Highlight; outline-offset: -2px; }
+  .swatch.selected::after, .switch input:checked + .switch-track .switch-thumb { background: Highlight; }
+  .switch-track::before { border: 1px solid; opacity: 1; }
+  .switch-thumb { background: CanvasText; }
+  :focus-visible, input:focus-visible + :is(.switch-track, .sub-scrub-track) { outline: 2px solid CanvasText !important; outline-offset: 2px; }
+  .segmented > button:focus-visible { outline-offset: -6px; }
 }
 </style>
 </head>

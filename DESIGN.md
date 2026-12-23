@@ -1047,6 +1047,14 @@ All "floating" surfaces share one recipe:
 - Real buttons, inputs and `aria-pressed` / `aria-current` / `aria-checked` states.
 - `:focus-visible` is a 2 px accent outline with 2 px offset (inside controls: `-2px`).
   Wells use the `--halo` ring instead.
+- **The focus is never under something that floats.** The browser scrolls a control that takes the focus into the window, but it
+  does not know what lies over it. So every control in `.main` has `scroll-margin-bottom: 96px` (the save bar takes 80 px), and in
+  `.pill-zone` `scroll-margin-top: 216px` while the stage is sticky (it ends at 204 px). Not `scroll-padding` on the page: the rail
+  scrolls its own current item into view, and then the page would move with it. A mouse click never scrolls.
+- **Forced colours** (Windows High Contrast) paint over every background and drop every shadow, so a glow, a knob or a tint says
+  nothing there. A 2 px line in `Highlight` marks what is chosen, and a 2 px line in the text colour marks the focus, also where
+  the page shows it with a glow only. In a segment the focus line sits 6 px inside, so both can be seen. A switch gets a border,
+  and its knob takes `Highlight` when it is on.
 - Text roles: `--text` for content, `--muted` for support text, `--faint` for hints only. Their contrast is computed for both schemes, every preset and the custom colours, by `tests/test_setup_page_look.py` and `tests/test_theme.py` (2.3.1).
 - Status never relies on colour alone (dot / ring / diamond shapes, plus text).
 - Hit targets: 40 px buttons, 40 px nav rows, 52×40 switch area, 44 px inputs, 32 px small buttons and every small control (none is smaller than 32 px, drawn or by hit area). Keycaps (26 px) are display only, not clickable.

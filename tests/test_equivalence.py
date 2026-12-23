@@ -161,26 +161,27 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-22, second speech review (v1.14.0): Save sends the speech engine only when it was chosen on the page. Every state
 # changed by the same five script lines only.
 # 2026-12-22, living voices and shapes of the pill: Voice and Shape are radios with a picture each, the preview is a port of the
-# new painter with a switch between a dictation and F7, and the form leaves an unchecked radio out. The page before it gave
-# every recorded hash; every state changed by the same 1467 lines (429 out, 1038 in) only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '40dadc5a1f6956b897a9b83beb5598cf58f55f01aeda20b52b0851f33832eb76',
- 'admin_unavailable': '6bad4e97e35fef269daa8acb73e5c98669e39d54a919664d9749af852bb58dfc',
- 'fresh_empty_env': 'd9f5560fcbf52e05394a50ba1875ea5d6ed2ce856157d175563b84196580ce98',
- 'history_and_custom': 'f48499c8e7f7eadab27e94be5d6928e567544cc3d6a1565b5450596d7a9e0947',
- 'hotkey_short': 'f886b9a2ce4f30c22b5c0c18444710167b354ede18a234f46c48ae6212879d49',
- 'msg_err': '53dba1bcd071bb11e39364cf60c7eb419b7f8bbb3844aaa2e771d15ed704c49f',
- 'msg_neutral': '8ff3be2a4b58dbe50f085ce203441bbd088ed3a93e02bc46dc1ad4f37b82f6a3',
- 'msg_ok': '7efee8a1e625cf7e3cab08e4a50ceab725c2c10f3d77576c927c8fc646e29860',
- 'polish_enabled': 'e6197876e66740fba5e3e61034019598ab67b4945798e4af9e47c5a13bb3737b',
- 'prompt_from_file': 'e666328f2750ab51dd95fb8cb69d694378613e00f09f46dbaaec0b6337e53d57',
- 'prompt_from_inline_env': '2c84583d481e05406cfaea9d0b92302a55828ae846bf6726154b69b86f03e75a',
- 'provider_gemini': 'ffd7bd5816b67753b0f416808f34ea5b98354a98e1ab9433ea7557bec89c9afd',
- 'provider_groq': 'e546738b07ac9c96cc755a0f0909e7bbf9d6731fdde1a9425d8c1075a5a10319',
- 'provider_meta': '493e59511f101a43ba61ac3bbf3a4d0776d7b9f271abd19e2ccba5b88e36f8f8',
- 'provider_none': 'd9f5560fcbf52e05394a50ba1875ea5d6ed2ce856157d175563b84196580ce98',
- 'provider_ollama': 'fab2487f8da0a8dfb19bafbc6ce0f93fd4b671d5d1474896fc3bb378ad899d29',
- 'provider_openrouter': '1ccca94904f08a750af5e8a54f1e986829240990eded2e596a4090c29b6bf3bf',
- 'stt_gemini': '34e7643e1755496737af43e747523530f54db414c42a4f691c25aecb7867ab24'}
+# new painter with a switch between a dictation and F7, and the form leaves an unchecked radio out. The focus never goes under
+# the stage or the save bar, and forced colours show choices, switches and the focus. The page before it gave every recorded
+# hash; every state changed by the same 1482 lines (431 out, 1051 in) only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '2f8d70788abdee9fab8b0b62c67075e2afbdf196fbf2c9692b932133f362ef3c',
+ 'admin_unavailable': '749e7e3d4aa9606fbc56aad195830bcb19f42130c3f6ff449be976ded04fe731',
+ 'fresh_empty_env': '74465536efb11dedb0e693acbd59a16e4ffd97933ad4da1c2cca0eb9b4a5d063',
+ 'history_and_custom': '9cb6ec2b3b1bc291dc9e6c7b0fc2b5ada2ff4bafd743ddd2faced55ba2383d53',
+ 'hotkey_short': 'ea6e9edddcda5ab627eb809d0aaf5f879010f61407b24eaf586bd6209577ffa9',
+ 'msg_err': '3e54480cd5d1ed7e397bee3765e0c61303a797d7df86b21a0c160818646c5fa7',
+ 'msg_neutral': '120066142a96c83a80d5ce6bfb17ca2fde550a7b8a61742580ea1e1cfad5fdbe',
+ 'msg_ok': '5ecae56a89fc34f78030334a2aebea824969a6a1e0a0a2ac133049eaa3cf5aaa',
+ 'polish_enabled': '9d544be97f91c5a538a9fb7e849f4b943fee3cc0fa3e45a778fad567182a329a',
+ 'prompt_from_file': '0dc6624290203e1cdda472aa7d9bd0d6f63c1db32fca9f30286a67d356218fba',
+ 'prompt_from_inline_env': 'aea108914fec35ce48b2440995b940544d491f69be9b9c778eca4e80d1e9e2d1',
+ 'provider_gemini': '2af6af95080c015c347e42c757d1b9de2e4d90aa702bc42b02f1d90347231ee9',
+ 'provider_groq': '058d19e8b4957f33fa49da1c64bf13aafbaaf15474e6ac68b5ef61e2a7b9b189',
+ 'provider_meta': '34893a2333bdd3827c9b090e3e53ce6d77293d0223f4357d2cb901e943878d22',
+ 'provider_none': '74465536efb11dedb0e693acbd59a16e4ffd97933ad4da1c2cca0eb9b4a5d063',
+ 'provider_ollama': '24c7f234a8f57e360fd21de0c7ead3b502d4c6719ba10e0d17900a02c7cf03e0',
+ 'provider_openrouter': '7bbce8d9b6bd6e3c5463a969125e81c48f82ef793fbf19bf1aca926e25f99d83',
+ 'stt_gemini': '82655c54bb402e7de72dd529abd2b851558a7d0fd90ae0df42c39f6390221053'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

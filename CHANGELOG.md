@@ -13,6 +13,7 @@ section as the release notes and refuses a version that has no section.
 - **You choose once.** If you have saved Setup before, Odicto keeps the look you had. To see the water, choose **Water** under **Voice** and press Save.
 - **Light on your computer.** Odicto measures what its animation costs. On a slower computer it draws fewer pictures a second, to keep the pill at about a fifth of one processor core or less. While the pill is hidden, it draws nothing. The preview in Setup rests when you scroll away from it, or leave the page alone for a minute.
 - **The preview shows what you get.** With **Texture** on **Plain**, the preview in Setup still looked textured. Now it looks like the pill on your screen.
+- **Easier with the keyboard and with contrast themes.** When you go through Setup with the keyboard, the choice you are on no longer hides behind the preview or the save bar. With a Windows contrast theme, you now see what you chose, which switches are on, and where the keyboard is.
 
 ## [1.14.0] - 2026-12-22
 

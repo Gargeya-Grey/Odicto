@@ -107,9 +107,10 @@ GATE = {
     # Plus 12 for setup clarity: all eight shortcuts, the vocabulary chips, Win for Cmd, the mic picker script: 2611.
     # Plus 147 portable checks for v1.14.0: the voice detector, the stop key, listed languages, slow engines,
     # Cohere for dictation, the Speech page, the tray's engine switch and the settings lock: 2758.
-    # Plus 63 portable checks for v1.16.0: the six shapes, the living voices and their port on the page, the F7 words
-    # on the leaf, the pace of the frames, and the pictures of the voices and shapes in Appearance: 2821.
-    "floor": 2821,
+    # Plus 79 portable checks for v1.16.0: the six shapes, the living voices and their port on the page, the F7 words
+    # on the leaf, the pace of the frames, the pictures of the voices and shapes in Appearance, and the preview's picture
+    # beside the HUD's: 2837.
+    "floor": 2837,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.
