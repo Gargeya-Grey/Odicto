@@ -6,8 +6,9 @@ does not: the state (GuiState and the stem it maps to), the clock, the label wid
 the voice envelope, the F7 caption text and the window.
 
   - Each tick the widget builds one hud_leaf.LeafFrame and the painter draws all of it.
-    With F7 live captions a card sits above the leaf; the window grows upward, so the
-    leaf's bottom edge never moves.
+    With F7 the same leaf opens long: the voice stays left of the stem and the words are
+    written right of it. A second line makes the leaf one line taller; its bottom edge
+    and the newest line never move.
   - Instrument Sans (shipped in assets/fonts), Segoe UI Variable as fallback
   - Motion: the label width follows a critically damped spring (no bounce); the entry and
     the exit are the painter's timelines; every rate is per second, so the look is the
@@ -26,11 +27,12 @@ import sys
 import time
 from enum import Enum, auto
 from pathlib import Path
-from typing import Any, Callable, Optional
+from typing import Any, Callable, Iterator, Optional
 
 from PySide6.QtCore import (
     QPointF,
     QRectF,
+    QTextBoundaryFinder,
     QTimer,
     Qt,
     Signal,
@@ -38,15 +40,17 @@ from PySide6.QtCore import (
 from PySide6.QtGui import (
     QAction,
     QActionGroup,
+    QBrush,
     QColor,
     QCursor,
     QFont,
     QFontDatabase,
     QGuiApplication,
     QIcon,
+    QLinearGradient,
     QPainter,
     QPaintEvent,
-    QFontMetrics,
+    QPen,
     QFontMetricsF,
     QPixmap,
 )
@@ -56,6 +60,7 @@ import hud_leaf as hl
 import managed_updates
 from config import Config
 from hud_leaf import STEM_FOR_ORB, HudStyle, LeafFrame, LeafPainter, VoiceEnvelope
+from hud_voices import field_for
 from platforms import apply_window_exstyles
 from paths import ROOT
 from version import app_version
@@ -141,8 +146,8 @@ class _Theme:
 
     The setup page carries the same values; TestBrandLook keeps the two equal, and
     tests/test_hud_leaf.py keeps the painter's greens (hud_leaf.JADE, MOON, WARN, DANGER, INK)
-    equal to them. The widget itself uses ``text``, ``muted`` and ``action`` (the caption card
-    and the tray fallback icon); the rest are the shared tokens, kept so the three stay equal.
+    equal to them. The widget itself uses ``muted`` and ``action`` (the F7 prompt and the tray
+    fallback icon); the rest are the shared tokens, kept so the three stay equal.
     """
 
     text = QColor(0xE7, 0xE5, 0xDF)
@@ -157,21 +162,21 @@ class _Theme:
     danger = QColor(0xF2, 0xA3, 0x9B)
 
 
-# Window. The leaf is drawn inside a fixed canvas. Outside the leaf (and the card) the
-# painter draws its shadow up to 28 px away, and the entry starts the leaf 12 px low.
-_BLEED = 32                 # canvas margin on every side (a multiple of 4)
+# Window. The leaf is drawn inside a fixed canvas, as high as the tallest leaf (F7, two lines).
+# Outside the leaf the painter draws its shadow up to 28 px away, and the entry starts the
+# leaf 12 px low.
+_BLEED = 32                 # canvas margin on every side; a shape that is higher than its bar adds to it
 _BOTTOM_GAP = 64            # work area bottom to the leaf's bottom edge, as the pill had it
-_COMPACT_H = hl.LEAF_H
-_LIVE_H = hl.LEAF_H + hl.CARD_GAP + hl.CARD_H   # the leaf and the caption card above it
 
-# Live captions (F7): two wrapped lines on the card, newest at the bottom. The card is
-# drawn by the painter; the text is laid out here.
+# The F7 words: one line, then two, newest at the bottom. The leaf is drawn by the painter;
+# the words are laid out and written here.
 _CAPTION_PX = 15            # 22.5 device px at 150 %: readable at a glance
-_CAPTION_LINE = 20         # line pitch
+_CAPTION_LINE = hl.CAPTION_LINE
 _CAPTION_LINES = 2
-_CAPTION_PAD = 18          # left and right
-_CAPTION_ALPHA = 1.0       # the newest line at full ink: no wash-out on the glass card
-_CAPTION_OLD_ALPHA = 0.75  # the older line recedes but stays readable
+_CAPTION_OLD_ALPHA = 0.7   # the older line recedes but stays readable
+_CAPTION_WORK_ALPHA = 0.8  # after the second tap the words settle, and light runs over them
+_CAPTION_WIPE = 18.0       # px: a new word is written from left to right behind this soft edge
+_CAPTION_SHARE_S = 0.14    # the words and the label trade places over this long
 _CAPTION_WORDS_PER_S = 9.0 # at least this fast, so a chunk of words never lags behind speech
 _CAPTION_CATCHUP_S = 0.18  # a larger backlog is caught up faster: ~63 % of it in this time
 _CAPTION_SCROLL_TAU = 0.07 # a new line slides up into place
@@ -182,12 +187,33 @@ _STEM_SETTLE_S = 1.4       # the stem's timeline: morph 0.28 s, glyph to 0.38 s,
 _DROOP_S = 0.5             # the tip droop eases over this long after a stem change
 _SWEEP_END_S = hl.ENTER_S * 1.1   # the painter's vein sweep lasts until here
 _VOICE_REST = 1e-3         # below this a fading voice is cleared (alpha under 1/255 per pixel)
-_DT_MAX = 0.05             # a stalled or slowed tick never jumps an animation
+_DT_MAX = 0.05             # a stalled tick never jumps an animation
 _SUCCESS_HOLD_MS = 1200
 # Paint interval while the leaf animates, and while it only holds a finished,
 # unchanging frame (a standing error such as "Mic unavailable").
-_ANIM_TICK_MS = 16
+_ANIM_TICKS_MS = (16, 33, 50, 100)   # 60 frames a second, or 30, 20, 10 (see _Pace)
 _STATIC_TICK_MS = 250
+_CORE_SHARE = 0.2          # the frames may take this much of one processor core
+
+
+class _Pace:
+    """How long the leaf waits between two frames, so that it does not burden the computer.
+
+    It is the shortest wait for which the frames fit into ``_CORE_SHARE`` of one core. On a slow
+    computer, or on a busy one, there are fewer frames, but never fewer than ten a second. All
+    motion is in seconds, so it gets coarser and not slower. A shorter wait must fit with room to
+    spare, or it would change all the time.
+    """
+
+    def __init__(self) -> None:
+        self.ms = _ANIM_TICKS_MS[0]
+        self.cost = 0.0             # ms that one frame takes, over the last two seconds
+
+    def spent(self, seconds: float) -> None:
+        """One frame took this long."""
+        self.cost += (1000.0 * seconds - self.cost) * self.ms / 2000.0
+        fits = (ms for ms in _ANIM_TICKS_MS if self.cost <= _CORE_SHARE * ms * (0.9 if ms < self.ms else 1.0))
+        self.ms = next(fits, _ANIM_TICKS_MS[-1])
 
 
 def cubic_bezier(x1: float, y1: float, x2: float, y2: float) -> Callable[[float], float]:
@@ -217,23 +243,54 @@ ease_standard = cubic_bezier(0.2, 0.0, 0.0, 1.0)
 ease_accelerate = cubic_bezier(0.3, 0.0, 1.0, 1.0)
 
 
-def wrap_words(widths: list[float], space: float, room: float) -> list[tuple[int, int]]:
-    """Greedy word wrap: one ``(first, end)`` word range per line.
+def _pieces(text: str, boundary: QTextBoundaryFinder.BoundaryType) -> Iterator[str]:
+    """``text`` cut at every boundary of this kind. Qt counts in units of UTF-16, Python in characters."""
+    finder, units, start = QTextBoundaryFinder(boundary, text), text.encode("utf-16-le", "replace"), 0
+    while (end := finder.toNextBoundary()) >= 0:
+        yield units[2 * start:2 * end].decode("utf-16-le")
+        start = end
 
-    A word wider than ``room`` takes a line of its own (the painter elides it).
+
+def caption_words(text: str, width: Callable[[str], float], room: float) -> list[str]:
+    """``text`` cut at every place where a line may break.
+
+    Unicode's rules say where: after a space, after a hyphen, between two Chinese characters. A word wider than a line
+    (``room``) is cut where it fills one, so every word fits and none has to be shortened. A word that has a space before
+    it starts with one, and so does the first word.
+    """
+    words, space = [], " "
+    for piece in _pieces(text, QTextBoundaryFinder.BoundaryType.Line):
+        word = piece.strip()
+        if not word:
+            continue
+        if width(word) > room:
+            part = ""
+            for sign in _pieces(word, QTextBoundaryFinder.BoundaryType.Grapheme):
+                if part and width(part + sign) > room:
+                    words.append(space + part)
+                    part = space = ""
+                part += sign
+            word = part
+        words.append(space + word)
+        space = " " if piece != piece.rstrip() else ""
+    return words
+
+
+def wrap_words(words: list[str], width: Callable[[str], float], room: float) -> list[tuple[int, int]]:
+    """Greedy word wrap: one ``(first, end)`` word range per line. A line starts without the space of its first word.
+
+    It measures the line as it will be drawn, never the sum of its words: between two Hindi words Qt takes the space of
+    another font than for a space alone. More words at the end leave the lines before them as they are.
     """
     lines: list[tuple[int, int]] = []
-    start, used = 0, 0.0
-    for i, width in enumerate(widths):
-        if i == start:
-            used = width
-        elif used + space + width > room:
+    start, line = 0, ""
+    for i, word in enumerate(words):
+        if i > start and width(line + word) > room:
             lines.append((start, i))
-            start, used = i, width
-        else:
-            used += space + width
-    if start < len(widths):
-        lines.append((start, len(widths)))
+            start, line = i, ""
+        line = line + word if line else word.lstrip()
+    if words:
+        lines.append((start, len(words)))
     return lines
 
 
@@ -369,7 +426,8 @@ def notice_detail_label(last_status: Optional[str], detail: Any) -> Optional[str
         return None
     return text if len(text) <= _NOTICE_DETAIL_MAX else text[:_NOTICE_DETAIL_MAX - 1] + "…"
 # Shown while recording, when the F7 live captions cannot run. The leaf says only that the
-# captions are off; the caption card says why and that the text still arrives.
+# captions are off (a leaf with no F7 session); the F7 side of the leaf says why and that the
+# text still arrives.
 LIVE_FAILURE_LABELS = {
     "live_key_rejected": "Captions off",
     "live_unavailable": "Captions off",
@@ -413,7 +471,7 @@ def hotkey_label(chord: str) -> str:
 
 def live_failure_message(status: Optional[str], provider: str, live_hotkey: Optional[str] = None,
                          recover_hotkey: Optional[str] = None) -> str:
-    """The caption card's text for a failed Live call; empty for any other status.
+    """What F7 says when the Live call fails; empty for any other status.
 
     ``recover_hotkey``: the recovery shortcut that bound ("" none); None reads the config.
     """
@@ -641,21 +699,27 @@ class DictationIndicator(QWidget):
         # The size scales the whole HUD: the window and the canvas margin grow by it; every
         # layout number stays in design pixels and the painter scales the drawing.
         self._scale = self._style.scale
-        self._bleed = round(_BLEED * self._scale)
+        self._bleed = round((_BLEED + hl.overhang(self._style.shape)) * self._scale)
 
         # Live caption: the words arrive in chunks; they are revealed smoothly.
-        self._cap_words: list[str] = []
+        self._cap_text = ""                    # the preview that these words come from
+        self._cap_words: list[str] = []        # caption_words of it
+        self._cap_spans: list[tuple[int, int]] = []       # wrap_words of them: the words of each line
         self._cap_shown = 0.0                  # words revealed so far (the fraction fades one in)
         self._cap_lines: list[str] = []        # laid-out lines of the revealed words, oldest first
         self._cap_fading = ""                  # the word that is fading in at the end of the last line
+        self._cap_fading_x = 0.0               # px from the start of that line
         self._cap_fade = 0.0
         self._cap_last_first: Optional[int] = None  # index of the newest line's first word
         self._cap_prev_len: Optional[int] = None  # words on screen in the last frame
         self._cap_visible_from = 0             # index of the first word on the older of the two read lines
         self._cap_scroll = 0.0                 # px the lines are still below their place
-        self._cap_widths: dict[str, int] = {}
-        self._fail_text: tuple[Optional[str], str] = (None, "")   # (status, card message)
+        self._cap_share = 0.0                  # who has the text side: 0 the label, 1 the F7 words
+        self._cap_widths: dict[str, float] = {}
+        self._cap_notice: list[str] = []       # the lines in the place of the words (_caption_notice)
+        self._fail_text: tuple[Optional[str], str] = (None, "")   # (status, message)
         self._voice = VoiceEnvelope()          # smoothed band levels; the painter reads it
+        self._field = field_for(self._style)   # water, fire, silk or ripple; None for the pixel rows
         self._appear_target: float = 1.0
         # Timeline: hidden -> entering -> open -> leaving -> hidden. The window never
         # scales; the painter draws the leaf's opening (enter_opening / leave_opening).
@@ -682,13 +746,11 @@ class DictationIndicator(QWidget):
 
         # --- Geometry ---
         # _label_target / _pill_h are the layout target; the springs are what is painted.
-        self._label_target: float = 90.0     # label width (hud_leaf.label_width)
-        self._compact_h = _COMPACT_H
-        self._live_h = _LIVE_H
-        self._pill_h = self._compact_h       # leaf, or leaf and caption card
+        self._label_target: float = 90.0     # width of the text side (a label, or the F7 words)
+        self._pill_h: float = hl.LEAF_H      # leaf height: one line, or two of F7
         self._w_tw = _Spring(self._label_target)
-        self._h_tw = _Spring(self._pill_h)   # its share between compact and live is the card
-        self._canvas_w, self._canvas_h = self._canvas_size(self._label_target, self._pill_h)
+        self._h_tw = _Spring(self._pill_h)
+        self._canvas_w, self._canvas_h = self._canvas_size(self._label_target)
 
         self._setup_window()
         self._setup_font()
@@ -702,8 +764,10 @@ class DictationIndicator(QWidget):
             self._do_flash_reset, Qt.ConnectionType.QueuedConnection
         )
 
+        self._pace = _Pace()
+        self._work_s = 0.0          # what this frame has cost so far: its tick, then its paint
         self._tick = QTimer(self)
-        self._tick.setInterval(_ANIM_TICK_MS)  # ~60 FPS
+        self._tick.setInterval(self._pace.ms)
         self._tick.timeout.connect(self._on_tick)
         self._tick.start()
         self._stem_now()
@@ -972,8 +1036,7 @@ class DictationIndicator(QWidget):
 
         # Metrics are fixed per font: build them once, not on every frame.
         self._fm = QFontMetricsF(self._font)
-        self._fm_caption = QFontMetrics(self._font_caption)
-        self._half_cap = QFontMetricsF(self._font_caption).capHeight() * 0.5
+        self._fm_caption = QFontMetricsF(self._font_caption)
 
     def _label_for(self, state: GuiState, use_llm: bool) -> str:
         """The label painted now. While leaving, the last shown label stays."""
@@ -1025,32 +1088,31 @@ class DictationIndicator(QWidget):
                 (self.gui_state == GuiState.PROCESSING and bool(getattr(self.app, "live_preview", ""))))
 
     def _layout_target(self) -> tuple[float, float]:
-        """(label width, layout height) that fits what the current state shows."""
+        """(width of the text side, leaf height) that fits what the current state shows."""
+        if self._is_live_layout():
+            # Full width at once, so the words never move sideways while they arrive.
+            return float(hl.CAPTION_W), self._caption_height()
         state = self.gui_state
         use_llm = bool(getattr(self.app, "use_llm", False))
         label = self._label_for(state, use_llm)
         stem = STEM_FOR_ORB[orb_kind(state, getattr(self.app, "last_status", None))]
         w = hl.label_width(self._fm, label, _show_ai_chip(state, use_llm), stem)
-        h = self._live_h if self._is_live_layout() else self._compact_h
-        return w, float(h)
+        return w, float(hl.LEAF_H)
 
-    def _canvas_size(self, label_w: float, h: float) -> tuple[int, int]:
-        """Window size that holds the leaf (and the card) with the painter's shadow around it.
+    def _canvas_size(self, label_w: float) -> tuple[int, int]:
+        """Window size that holds the leaf with the painter's shadow around it.
 
         Sizes round up to a multiple of 4 px, so the centre falls on a whole device pixel
         at 1x, 1.5x and 2x. At 1.25x it can fall on a half pixel; the painter snaps the
         stem and the label to whole device pixels, so nothing blurs. The margin is whole
         pixels (``_bleed``), so the leaf's bottom edge lands on a whole pixel too.
         """
-        inner = hl.leaf_width(label_w)
-        if h > _COMPACT_H:
-            inner = max(inner, float(hl.CARD_MIN_W))
-        cw = -(-(int(math.ceil(inner * self._scale)) + self._bleed * 2) // 4) * 4
-        ch = -(-(int(math.ceil(h * self._scale)) + self._bleed * 2) // 4) * 4
+        cw, ch = (-(-(int(math.ceil(v * self._scale)) + self._bleed * 2) // 4) * 4
+                  for v in (hl.leaf_width(label_w, self._style.shape), hl.CAPTION_H))
         return cw, ch
 
     def _sync_geometry(self) -> None:
-        """Retarget the label width and the layout height to the current state.
+        """Retarget the width of the text side and the leaf height to the current state.
 
         From hidden, the leaf opens at the new size. While it is open, the springs ease
         the change; the window is resized once, up front, when it must grow, and once
@@ -1079,13 +1141,13 @@ class DictationIndicator(QWidget):
 
     def _fit_canvas(self, shrink: bool = False) -> None:
         """Resize the window to hold the target layout (one resize, not per frame)."""
-        cw, ch = self._canvas_size(self._label_target, self._pill_h)
+        cw, _ = self._canvas_size(self._label_target)
         if not shrink:
-            cw, ch = max(cw, self._canvas_w), max(ch, self._canvas_h)
-        if (cw, ch) == (self._canvas_w, self._canvas_h):
+            cw = max(cw, self._canvas_w)
+        if cw == self._canvas_w:
             return
-        self._canvas_w, self._canvas_h = cw, ch
-        self.setFixedSize(cw, ch)
+        self._canvas_w = cw
+        self.setFixedSize(cw, self._canvas_h)
         self._reposition_bottom_center()
 
     def _opening(self, now: float) -> hl.Opening:
@@ -1115,6 +1177,9 @@ class DictationIndicator(QWidget):
                 self._droop_from = self._droop_goal()
                 self._w_tw.snap(self._label_target)
                 self._h_tw.snap(self._pill_h)
+                self._cap_share = 1.0 if self._is_live_layout() else 0.0
+                if self._field is not None:
+                    self._field.clear()
                 # A fresh show picks the screen under the pointer again.
                 self._hud_screen_choice = None
                 self._fit_canvas(shrink=True)
@@ -1144,7 +1209,7 @@ class DictationIndicator(QWidget):
                 self._enter_base = None
         elif self._phase == "open":
             # Shrink the window once, after a shrink animation has finished.
-            if self._w_tw.done(now) and self._h_tw.done(now):
+            if self._w_tw.done(now):
                 self._fit_canvas(shrink=True)
         elif self._phase == "leaving":
             if el >= hl.LEAVE_S:
@@ -1154,8 +1219,7 @@ class DictationIndicator(QWidget):
                 self._sync_tick()
 
     def _reposition_bottom_center(self) -> None:
-        """Bottom-centre of the work area. The leaf's bottom edge keeps its screen position
-        whatever the window height is, so the window grows upward for the caption card.
+        """Bottom-centre of the work area; the leaf's bottom edge keeps its distance from it.
         The screen is the one under the mouse pointer when the leaf appears (where the
         user works); it stays for that show, so a resize never moves monitors."""
         screen = getattr(self, "_hud_screen_choice", None)
@@ -1375,17 +1439,17 @@ class DictationIndicator(QWidget):
             self._wake_tick()
 
     def _wake_tick(self) -> None:
-        if self._tick.interval() != _ANIM_TICK_MS:
-            self._tick.setInterval(_ANIM_TICK_MS)
+        if self._tick.interval() == _STATIC_TICK_MS:
+            self._tick.setInterval(self._pace.ms)
             self._last_tick = None  # the wait at the slow interval is not animation time
 
     def _is_static(self, now: float) -> bool:
         """True when every following frame would be pixel-identical to this one.
 
         Only a finished check, cross or notice qualifies: the entry (and its vein sweep),
-        the stem's timeline (check, cross, seed), the width and height springs and the
-        voice have all stopped, and nothing in the frame is driven by the clock. The tip
-        droop is a function of the stem's timeline, so it has stopped too.
+        the stem's timeline (check, cross, seed), the width and height springs, the voice
+        and the F7 words have all stopped, and nothing in the frame is driven by the clock.
+        The tip droop is a function of the stem's timeline, so it has stopped too.
         """
         return (
             self._phase == "open"
@@ -1395,13 +1459,17 @@ class DictationIndicator(QWidget):
             and self._w_tw.done(now)
             and self._h_tw.done(now)
             and self._voice_peak() == 0.0
+            and self._cap_share == 0.0
+            and (self._field is None or self._field.at_rest)
         )
 
     # ----------------------------------------------------------------- tick
     def _on_tick(self) -> None:
+        began = time.perf_counter()
         now = time.monotonic()
-        # Real time since the last tick, capped so a stall never jumps an animation.
-        dt = 0.016 if self._last_tick is None else min(max(now - self._last_tick, 0.0), _DT_MAX)
+        # Real time since the last tick, capped so a stall never jumps an animation. A wait may end late.
+        longest = max(_DT_MAX, 0.0015 * self._pace.ms)
+        dt = 0.016 if self._last_tick is None else min(max(now - self._last_tick, 0.0), longest)
         self._last_tick = now
 
         try:
@@ -1412,24 +1480,27 @@ class DictationIndicator(QWidget):
             pass
 
         self._advance_phase(now)
-        # The label can change with no state change (Finalizing -> Transcribing): refit
-        # the width, or the longer word is clipped. An equal target returns at once.
+        self._advance_caption(dt)
+        # The text can change with no state change (Finalizing -> Transcribing, a second line of
+        # F7 words): refit the leaf, or the longer word is clipped. An equal target returns at once.
         if self._phase in ("entering", "open"):
             self._sync_geometry()
 
         self._stem_now()
         self._advance_stem(dt)
         self._advance_voice(dt)
-        self._advance_caption(dt)
+        if self._field is not None:
+            self._field.advance(dt, self._leaf_frame(now))
 
         if self._phase != "hidden" or self._appear_target > 0:
             self.update()
 
         # A finished, unchanging leaf (a standing "Mic unavailable") needs no
         # 60 FPS repaint. Any app change or state change wakes the tick again.
-        interval = _STATIC_TICK_MS if self._is_static(now) else _ANIM_TICK_MS
+        interval = _STATIC_TICK_MS if self._is_static(now) else self._pace.ms
         if self._tick.interval() != interval:
             self._tick.setInterval(interval)
+        self._work_s = time.perf_counter() - began
 
     def _advance_stem(self, dt: float) -> None:
         self._glyph_fade = min(1.0, self._glyph_fade + dt / _STEM_SETTLE_S)
@@ -1450,7 +1521,7 @@ class DictationIndicator(QWidget):
             try:
                 got = list(recorder.get_bands(hl.ROWS))
                 if len(got) == hl.ROWS:
-                    bands = list(reversed([max(0.0, min(1.0, float(x))) for x in got]))
+                    bands = list(reversed([min(1.0, max(0.0, float(x))) for x in got]))   # not a number: 0
             except Exception:
                 bands = [0.0] * hl.ROWS
         self._voice.advance(dt, bands)
@@ -1463,27 +1534,24 @@ class DictationIndicator(QWidget):
         v = self._voice
         return max(v.level, *v.rows, *(x for column in v.hist for x in column))
 
-    def _card_width(self) -> float:
-        """Width of the caption card: its minimum, or the leaf's width when that is larger."""
-        return max(float(hl.CARD_MIN_W), hl.leaf_width(self._label_target))
+    def _caption_height(self) -> float:
+        """The leaf height the F7 rows need: one line until a second one comes."""
+        rows = min(_CAPTION_LINES, len(self._cap_lines or self._caption_notice()))
+        return float(hl.LEAF_H + (rows - 1) * _CAPTION_LINE)
 
-    def _caption_room(self) -> float:
-        return self._card_width() - 2 * _CAPTION_PAD - 4
-
-    def _card_progress(self, now: float) -> float:
-        """0 with the leaf alone, 1 with the caption card in: the height spring's share."""
-        span = float(self._live_h - self._compact_h)
-        return max(0.0, min(1.0, (self._h_tw.value(now) - self._compact_h) / span))
-
-    def _word_width(self, word: str) -> int:
-        width = self._cap_widths.get(word)
+    def _text_width(self, text: str) -> float:
+        """px of a word or a line as the F7 words are drawn. The only measure of them."""
+        width = self._cap_widths.get(text)
         if width is None:
-            if len(self._cap_widths) > 4000:
+            if len(self._cap_widths) > 8000:
                 self._cap_widths.clear()
-            width = self._cap_widths[word] = self._fm_caption.horizontalAdvance(word)
+            width = self._cap_widths[text] = self._fm_caption.horizontalAdvance(text)
         return width
 
     def _live_failure_text(self) -> str:
+        """Why the captions are off, while the recording goes on; empty when they work."""
+        if self._vis_state() != GuiState.RECORDING:
+            return ""
         status = getattr(self.app, "last_status", None)
         if self._fail_text[0] != status:
             bound = getattr(self.app, "recover_hotkey", None)
@@ -1492,26 +1560,28 @@ class DictationIndicator(QWidget):
             self._fail_text = (status, message)
         return self._fail_text[1]
 
-    def _card_notice(self, room: int) -> list[str]:
-        """The muted lines for a card with no captions: why the captions are off, or the prompt.
+    def _caption_notice(self) -> list[str]:
+        """The muted lines when there are no words to show: why the captions are off, or the prompt.
 
-        One or two lines, wrapped to ``room``, centred as a block in the card's two caption rows.
-        What does not fit on the second line is elided.
+        One line, or two of about the same length. What does not fit on the second is elided. They stay as they are
+        while the leaf goes on to something else.
         """
+        if not self._is_live_layout():
+            return self._cap_notice
         key_label = _format_hotkey_label(getattr(Config, "LIVE_HOTKEY", "f7"))
         text = self._live_failure_text() or f"Speak, then tap {key_label} to insert"
-        words = text.split()
-        spans = wrap_words([self._word_width(w) for w in words], self._word_width(" "), room)
-        lines = [" ".join(words[a:b]) for a, b in spans[:_CAPTION_LINES]]
-        if len(spans) > _CAPTION_LINES:
-            lines[-1] = " ".join(words[spans[_CAPTION_LINES - 1][0]:])
-        lines = [self._fm_caption.elidedText(line, Qt.TextElideMode.ElideRight, room)
-                 for line in lines]
-        return lines
+        self._cap_notice = [text]
+        if self._text_width(text) > hl.CAPTION_W:
+            words = text.split()
+            cuts = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+            self._cap_notice = [self._fm_caption.elidedText(line, Qt.TextElideMode.ElideRight, hl.CAPTION_W)
+                                for line in min(cuts, key=lambda two: max(map(self._text_width, two)))]
+        return self._cap_notice
 
     def _reset_caption(self) -> None:
-        self._cap_words, self._cap_lines, self._cap_fading = [], [], ""
-        self._cap_shown = self._cap_fade = self._cap_scroll = 0.0
+        self._cap_text, self._cap_words, self._cap_spans = "", [], []
+        self._cap_lines, self._cap_fading = [], ""
+        self._cap_shown = self._cap_fade = self._cap_fading_x = self._cap_scroll = 0.0
         self._cap_last_first = None
         self._cap_prev_len = None
         self._cap_visible_from = 0
@@ -1526,10 +1596,10 @@ class DictationIndicator(QWidget):
         if not old or not new or new[:len(old)] == old:  # nothing changed, or only a longer text
             return 0
         for d in range(1, len(old)):
-            if old[d] != new[0]:
+            if old[d].lstrip() != new[0].lstrip():
                 continue
             n = min(len(old) - d, len(new))
-            if n >= 3 and old[d:d + n] == new[:n]:  # three words in a row: not by chance
+            if n >= 3 and old[d + 1:d + n] == new[1:n]:  # three words in a row: not by chance
                 return d
         return 0
 
@@ -1540,17 +1610,26 @@ class DictationIndicator(QWidget):
         once makes the caption jump. The words appear at a steady pace instead, and a
         bigger backlog is caught up faster, so the caption never trails the speech.
         """
+        if self.gui_state == GuiState.HIDDEN:
+            return                       # the exit plays with the words that were there
+        live = self._is_live_layout()
+        step = dt / _CAPTION_SHARE_S
+        self._cap_share = (min(1.0, self._cap_share + step) if live
+                           else max(0.0, self._cap_share - step))
+        if not live and self._cap_share > 0.0:
+            return                       # the words stay as they are while they fade
         preview = getattr(self.app, "live_preview", "")
-        words = preview.split() if isinstance(preview, str) else []
-        if not words or not self._is_live_layout():
-            if self._cap_words or self._cap_lines:
+        text = preview if live and isinstance(preview, str) and not self._live_failure_text() else ""
+        old = self._cap_words
+        words = old if text == self._cap_text else caption_words(text, self._text_width, hl.CAPTION_W)
+        if not words:
+            if old:
                 self._reset_caption()
             return
-        old = self._cap_words
-        if words != old:
+        if text != self._cap_text:
             dropped = self._preview_head_dropped(old, words)
             if dropped:  # the preview slid: the words already shown moved to the front
-                old = old[dropped:]
+                old = words[:1] + old[dropped + 1:]
                 self._cap_shown = max(0.0, self._cap_shown - dropped)
                 self._cap_visible_from = max(0, self._cap_visible_from - dropped)
                 if self._cap_prev_len is not None:
@@ -1559,7 +1638,8 @@ class DictationIndicator(QWidget):
             # both. A change that ends above the two lines on screen cannot be seen, so the
             # caption keeps its place, moved by the words added or removed there. A change
             # that reaches the lines on screen is revealed again from where it is visible.
-            # A longer text just carries on.
+            # A longer text just carries on, and a word that got longer keeps the part that is
+            # written.
             limit = min(len(old), len(words))
             head = 0
             while head < limit and old[head] == words[head]:
@@ -1573,45 +1653,46 @@ class DictationIndicator(QWidget):
                 self._cap_visible_from = max(0, self._cap_visible_from + moved)
                 if self._cap_prev_len is not None:
                     self._cap_prev_len = max(0, self._cap_prev_len + moved)
-            else:
-                self._cap_shown = min(self._cap_shown, float(max(head, self._cap_visible_from)))
-            self._cap_words = words
+            elif self._cap_shown > (again := max(head, self._cap_visible_from)):
+                written = 0.0
+                if again == head < len(words) and words[head].startswith(old[head]):
+                    before, after = (self._text_width(w.lstrip()) + _CAPTION_WIPE for w in (old[head], words[head]))
+                    written = min(1.0, self._cap_shown - head) * before / after
+                self._cap_shown = again + written
+            self._cap_text, self._cap_words = text, words
+            self._cap_spans = wrap_words(words, self._text_width, hl.CAPTION_W)
         total = float(len(words))
         step = max(_CAPTION_WORDS_PER_S * dt,
                    (total - self._cap_shown) * (1.0 - math.exp(-dt / _CAPTION_CATCHUP_S)))
         self._cap_shown = min(total, self._cap_shown + step)
-        whole = int(self._cap_shown)
-        fraction = self._cap_shown - whole
-        fading = words[whole] if fraction > 0.0 and whole < len(words) else ""
-        shown = words[:whole] + ([fading] if fading else [])
-        # Wrap from the first word, so a line keeps its place while later words arrive; a
-        # window that slid would re-flow every line and fake a new one.
-        spans = wrap_words([self._word_width(w) for w in shown], self._word_width(" "),
-                           self._caption_room())
-        kept = spans[-(_CAPTION_LINES + 1):]
-        lines = [" ".join(shown[a:b - 1 if (fading and b == len(shown)) else b]) for a, b in kept]
+        self._cap_fade = self._cap_shown % 1.0
+        shown = math.ceil(self._cap_shown)
+        # The lines are those of the whole text, from its first word on, so a line keeps its place while the words are
+        # written; a window that slid would re-flow every line and fake a new one.
+        spans = [(a, min(b, shown)) for a, b in self._cap_spans if a < shown]
+        lines = ["".join(words[a:b]).lstrip() for a, b in spans[-(_CAPTION_LINES + 1):]]
+        self._cap_fading = words[shown - 1].lstrip() if self._cap_fade > 0.0 else ""
+        if self._cap_fading:   # it ends where the whole line will end
+            self._cap_fading_x = self._text_width(lines[-1]) - self._text_width(self._cap_fading)
+            lines[-1] = "".join(words[spans[-1][0]:shown - 1]).lstrip()
         self._cap_lines = lines
         # The oldest kept line only leaves the screen; the two after it are what is read.
         self._cap_visible_from = spans[-_CAPTION_LINES][0] if len(spans) >= _CAPTION_LINES else 0
-        self._cap_fading, self._cap_fade = fading, fraction
         first = spans[-1][0] if spans else 0
         # A line is new when it starts at a word that was not on screen in the last frame.
-        # A line that merely moved (words dropped from the front, a wider card) is not.
-        if self._cap_prev_len is not None and first > 0 and first >= self._cap_prev_len:
-            # Everything slides up. One row is all the painter shows, so a burst of
-            # lines (a big backlog caught up) does not stack past it.
+        # A line that merely moved (words dropped from the front) is not.
+        if self._cap_prev_len is not None and first >= self._cap_prev_len and len(spans) > _CAPTION_LINES:
+            # Everything slides up. One row is all there is room for, so a burst of lines (a
+            # big backlog caught up) does not stack past it. The second line does not slide:
+            # it rises with the leaf, which grows by exactly one line (_paint_caption's drop).
             self._cap_scroll = min(self._cap_scroll + _CAPTION_LINE, float(_CAPTION_LINE))
-        self._cap_prev_len = len(shown)
+        self._cap_prev_len = shown
         self._cap_last_first = first
         self._cap_scroll *= math.exp(-dt / _CAPTION_SCROLL_TAU)
         if self._cap_scroll < 0.05:
             self._cap_scroll = 0.0
 
     # ----------------------------------------------------------------- paint
-    def _snap(self, v: float) -> float:
-        """Round to a whole device pixel (crisp baselines at any scale)."""
-        return round(v * self._dpr) / self._dpr
-
     def _leaf_frame(self, now: float) -> LeafFrame:
         """Everything the painter needs for this instant."""
         state = self._vis_state()
@@ -1633,9 +1714,13 @@ class DictationIndicator(QWidget):
             now=now,
             voice=self._voice,
             droop=self._droop_now(),
+            height=self._h_tw.value(now),
+            caption=self._cap_share,
+            field=self._field,
         )
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
+        began = time.perf_counter()
         now = time.monotonic()
         frame = self._leaf_frame(now)
         opening = frame.opening
@@ -1648,84 +1733,76 @@ class DictationIndicator(QWidget):
         p.setRenderHint(QPainter.RenderHint.TextAntialiasing, True)
         p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, True)
 
-        # The caption card first, so the leaf's own shadow lies over its lower edge.
-        progress = self._card_progress(now)
-        if progress > 0.0:
-            rect = hl.card_rect(hl.leaf_geometry(frame), progress, self._dpr)
-            card_opacity = progress * opening.content * opening.fade
-            self._painter.paint_card(p, rect, self._style, card_opacity)
-            if card_opacity > 0.0:
-                self._paint_caption(p, rect, card_opacity)
         self._painter.paint(p, frame, self._style)
+        if frame.caption > 0.5 and opening.content > 0.001:
+            self._paint_words(p, frame)
         p.end()
+        if self._phase == "open":   # the entry and the exit draw every layer anew, and are over at once
+            self._pace.spent(self._work_s + time.perf_counter() - began)
 
-    def _baseline(self, cy: float) -> float:
-        """Baseline that centres capital letters on ``cy`` (the font box is not symmetric)."""
-        return self._snap(cy + self._half_cap)
-
-    def _paint_caption(self, p: QPainter, rect: QRectF, opacity: float = 1.0) -> None:
-        """Two caption rows inside the card, newest at the bottom.
-
-        The older row recedes; a new row slides up. ``rect`` is the card the painter drew.
-        """
-        block_h = _CAPTION_LINES * _CAPTION_LINE
-        block = QRectF(rect.left(), rect.top() + (rect.height() - block_h) / 2.0,
-                       rect.width(), block_h)
-        left = rect.left() + _CAPTION_PAD
-        room = int(rect.width() - 2 * _CAPTION_PAD)
-        font = self._font_caption
+    def _paint_words(self, p: QPainter, frame: LeafFrame) -> None:
+        """The F7 words on the leaf, right of the stem, in the place the label has."""
+        geo = self._painter.geometry(frame, self._style, self._dpr)
+        o = frame.opening
+        # The newest row keeps its place above the leaf's bottom edge, whatever the height.
+        newest = geo.cy + (frame.height - hl.LEAF_H) / 2.0
+        left = hl.snap(geo.stem_x + hl.TEXT_GAP - (1.0 - o.content) * 4.0, self._dpr)
+        rect = QRectF(left, newest + _CAPTION_LINE / 2.0 - _CAPTION_LINES * _CAPTION_LINE,
+                      hl.CAPTION_W, _CAPTION_LINES * _CAPTION_LINE)
         p.save()
         p.scale(self._scale, self._scale)
-        p.setFont(font)
-        p.setClipRect(block, Qt.ClipOperation.IntersectClip)
-        if not self._cap_lines:
-            if self._is_live_layout():
-                p.setOpacity(opacity)
-                p.setPen(_Theme.muted)
-                lines = self._card_notice(room)
-                for index, text in enumerate(lines):
-                    row_cy = block.top() + ((_CAPTION_LINES - len(lines)) / 2.0 + index + 0.5) * _CAPTION_LINE
-                    p.drawText(QPointF(self._snap(left), self._baseline(row_cy)), text)
-            p.restore()
-            return
-        slide = min(1.0, self._cap_scroll / _CAPTION_LINE)
-        p.setPen(QColor(*hl.INK))
-        count = len(self._cap_lines)
-        for index, line in enumerate(self._cap_lines):
-            row = index - count + 2  # the newest line is row 1; the one before it, row 0
-            if row == 1:
-                alpha = 1.0
-            elif row == 0:
-                alpha = _CAPTION_OLD_ALPHA + (1.0 - _CAPTION_OLD_ALPHA) * slide
-            else:
-                alpha = _CAPTION_OLD_ALPHA * slide  # leaving at the top
+        p.setClipPath(hl.leaf_path(geo))   # words never leave the leaf
+        # A leaf that still grows for its second line carries both lines up with its top edge.
+        words = max(0.0, 2.0 * frame.caption - 1.0)   # the label has the other half of the share
+        self._paint_caption(p, rect, o.fade * o.content * words,
+                            drop=max(0.0, self._pill_h - frame.height), now=frame.now)
+        p.restore()
+
+    def _paint_caption(self, p: QPainter, rect: QRectF, opacity: float = 1.0, drop: float = 0.0,
+                       now: float = 0.0) -> None:
+        """The words in ``rect``, the room of two rows, newest at the bottom.
+
+        ``drop`` is how far (px) every row still is below its place. The older row recedes, and
+        the words the service sent last are written from left to right.
+        """
+        left = hl.snap(rect.left(), self._dpr)
+        working = self._stem is hl.Stem.WORK
+        lines, notice = self._cap_lines, False
+        if not lines:
+            lines, notice = self._caption_notice(), True
+        below = self._cap_scroll + drop
+        slide = min(1.0, below / _CAPTION_LINE)
+        p.save()
+        p.setFont(self._font_caption)
+        for index, line in enumerate(lines):
+            row = index - len(lines) + _CAPTION_LINES   # the newest line is row 1; before it, row 0
+            alpha = 1.0
+            if not notice and row < 1:
+                alpha = _CAPTION_OLD_ALPHA * slide      # row -1 leaves at the top
+                if row == 0:
+                    alpha = _CAPTION_OLD_ALPHA + (1.0 - _CAPTION_OLD_ALPHA) * slide
             if alpha <= 0.01 or row < -1:
                 continue
-            row_cy = block.top() + (row + 0.5) * _CAPTION_LINE + self._cap_scroll
-            baseline = self._baseline(row_cy)
-            ink = opacity * _CAPTION_ALPHA * alpha
-            p.setOpacity(ink)
-            if row == 1 and self._cap_fading:
-                # The newest words are the ones that matter, so what does not fit loses its
-                # beginning. The fading word keeps its own room; a word wider than the whole
-                # row shows its end.
-                fm = self._fm_caption
-                fade_w = fm.horizontalAdvance(self._cap_fading)
-                fade_text = self._cap_fading
-                head, lead = "", 0
-                if fade_w >= room:
-                    fade_text = fm.elidedText(fade_text, Qt.TextElideMode.ElideLeft, room)
-                elif line:
-                    head = fm.elidedText(line, Qt.TextElideMode.ElideLeft,
-                                         room - fade_w - fm.horizontalAdvance(" "))
-                    lead = fm.horizontalAdvance(head + " ") if head else 0
-                if head:
-                    p.drawText(QPointF(self._snap(left), baseline), head)
-                p.setOpacity(ink * max(0.0, min(1.0, self._cap_fade)))
-                p.drawText(QPointF(self._snap(left + lead), baseline), fade_text)
-            else:
-                # A line wider than the row is one oversized word (the wrap sees to that), and
-                # its end is what the speaker just said. Left elision keeps it on either row.
-                p.drawText(QPointF(self._snap(left), baseline),
-                           self._fm_caption.elidedText(line, Qt.TextElideMode.ElideLeft, room))
+            baseline = hl.snap(rect.top() + (row + 0.5) * _CAPTION_LINE + below + hl.CAPTION_BASE, self._dpr)
+            p.setOpacity(opacity * alpha * (_CAPTION_WORK_ALPHA if working else 1.0))
+            p.setPen(_Theme.muted if notice else QColor(*hl.INK))
+            if line:
+                p.drawText(QPointF(left, baseline), line)
+            if row == 1 and self._cap_fading and not notice:
+                self._write_word(p, self._cap_fading, left + self._cap_fading_x, baseline)
+            elif working and line:
+                p.setOpacity(opacity * alpha)
+                self._painter.paint_shimmer(p, line, left, baseline, rect.width(), now,
+                                            self._style.palette.jade, self._style.palette, reach=70.0)
         p.restore()
+
+    def _write_word(self, p: QPainter, word: str, x: float, baseline: float) -> None:
+        """The word that is arriving: ink up to a soft, lit edge that moves right."""
+        edge = x + self._cap_fade * (self._text_width(word) + _CAPTION_WIPE)
+        pal = self._style.palette
+        ink = QLinearGradient(edge - _CAPTION_WIPE, 0.0, edge, 0.0)
+        ink.setColorAt(0.0, QColor(*hl.INK))
+        ink.setColorAt(0.5, QColor(*pal.jade, 200))
+        ink.setColorAt(1.0, QColor(*pal.jade, 0))
+        p.setPen(QPen(QBrush(ink), 1.0))
+        p.drawText(QPointF(x, baseline), word)

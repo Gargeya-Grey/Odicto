@@ -140,45 +140,24 @@ await become({ notices: [] }); out = [same, el('home_notices').children.length, 
 
 @needs_node
 class TestHomeLeaf(unittest.TestCase):
-    """Bug 60: the leaf on Home shows Odicto's state, not always Listening."""
+    """Bug 60: the leaf on Home shows Odicto's state, not always Listening. What it draws, and when it moves, is in
+    tests/test_leaf_preview.py."""
+
+    LEAF = "LEAF.hero = { leaf: { state: 'check', turns: 0, to: function (s) { this.state = s; this.turns += 1; } } };"
 
     def test_the_leaf_and_its_spoken_text_say_the_state(self):
-        out = home("""
-out = []; function leaf() { out.push([LEAF_WORDS[LEAF.hero.inst.state], el('hero_leaf').getAttribute('aria-label')]); }
-leaf(); await become({ running: true }); leaf(); await become({ waiting_for: 'mic' }); leaf();
-await become({ waiting_for: '', ready: true, state: 'IDLE' }); leaf(); await become({ state: 'RECORDING' }); leaf(); await become({ state: 'PROCESSING' }); leaf();""", OFF)
+        out = home(self.LEAF + """
+out = []; function leaf() { out.push([LEAF_WORDS[LEAF.hero.leaf.state], el('hero_leaf').getAttribute('aria-label')]); }
+await become({ running: true }); leaf(); await become({ waiting_for: 'mic' }); leaf(); await become({ waiting_for: '', ready: true, state: 'IDLE' }); leaf();
+await become({ state: 'RECORDING' }); leaf(); await become({ state: 'PROCESSING' }); leaf(); await become({ running: false, ready: false, state: '' }); leaf();""", OFF)
         self.assertEqual(out, [
-            ["Off", "The Odicto leaf: off"], ["Starting", "The Odicto leaf: starting"],
-            ["Waiting", "The Odicto leaf: waiting"], ["Ready", "The Odicto leaf: ready"],
-            ["Listening", "The Odicto leaf: listening"], ["Transcribing", "The Odicto leaf: transcribing"]])
+            ["Starting", "The Odicto leaf: starting"], ["Waiting", "The Odicto leaf: waiting"],
+            ["Ready", "The Odicto leaf: ready"], ["Listening", "The Odicto leaf: listening"],
+            ["Transcribing", "The Odicto leaf: transcribing"], ["Off", "The Odicto leaf: off"]])
 
     def test_the_same_state_again_does_not_restart_the_leaf(self):
-        out = home("var at = LEAF.hero.inst.stateAt; await wait(9000); await become({}); out = LEAF.hero.inst.stateAt - at;", {**READY, "state": "RECORDING"})
-        self.assertEqual(out, 0)
-
-    def test_the_hero_moves_only_while_odicto_works_and_motion_is_allowed(self):
-        from tests.test_setup_structure import SCRIPT
-        import re
-        source = functions("heroShouldRun", "leafPreviewSync") + re.search(
-            r"^var HERO_LEAF_MOVES = .*?;$", SCRIPT, re.M).group(0) + r"""
-var STILL = false, FRAMES = 0, PAINTS = 0, CURRENT_VIEW = 'overview', document = { hidden: false };
-var LEAF = { ready: true, still: false, raf: 0, hero: {} }, HERO_LEAF = '';
-function leafIsStill() { return STILL; }
-function leafHeroStill() { PAINTS += 1; }
-function leafPaintStill() {}
-function leafFrame() {}
-function requestAnimationFrame() { FRAMES += 1; return 1; }
-function cancelAnimationFrame() {}
-var performance = { now: function () { return 0; } };
-var out = [['off', false], ['ready', false], ['listen', false], ['work', false], ['starting', false], ['listen', true]]
-  .map(function (c) {
-    HERO_LEAF = c[0]; STILL = c[1]; LEAF.raf = 0; FRAMES = 0; PAINTS = 0; leafPreviewSync();
-    return [c[0], c[1], FRAMES, PAINTS];
-  });
-console.log(JSON.stringify(out));"""
-        self.assertEqual(run_node(source), [
-            ["off", False, 0, 1], ["ready", False, 0, 1], ["listen", False, 1, 0], ["work", False, 1, 0],
-            ["starting", False, 1, 0], ["listen", True, 0, 1]])
+        out = home(self.LEAF + "await become({ state: 'RECORDING' }); await become({}); await wait(9000); out = LEAF.hero.leaf.turns;", READY)
+        self.assertEqual(out, 1)
 
 
 @needs_node

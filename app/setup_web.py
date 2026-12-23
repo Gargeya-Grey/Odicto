@@ -765,7 +765,7 @@ def pull_status() -> dict:
 
 
 def _hud_appearance_tokens(hud_choice) -> dict:
-    """Template tokens that seed the Appearance view: value, slider index, per-segment state."""
+    """Template tokens that seed the Appearance view: value, slider index, and the state of each choice."""
     tokens = {}
     for key, allowed in HUD_CHOICES.items():
         chosen = hud_choice(key)
@@ -774,6 +774,7 @@ def _hud_appearance_tokens(hud_choice) -> dict:
         for n, value in enumerate(allowed):
             tokens[f"__{key}_{n}_SEL__"] = " selected" if value == chosen else ""
             tokens[f"__{key}_{n}_ARIA__"] = "true" if value == chosen else "false"
+            tokens[f"__{key}_{n}_CHECKED__"] = " checked" if value == chosen else ""
     return tokens
 
 

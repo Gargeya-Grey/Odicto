@@ -404,6 +404,7 @@ class TestReliability(unittest.TestCase):
 
     def test_finished_f7_preview_does_not_reappear_when_normal_capture_stops(self):
         from PySide6.QtWidgets import QApplication
+        from hud_leaf import LEAF_H
         from indicator import DictationIndicator
         qt = QApplication.instance() or QApplication([])
         for use_llm in (False, True):
@@ -427,7 +428,7 @@ class TestReliability(unittest.TestCase):
                     self.assertEqual(app.state, AppState.PROCESSING)
                     indicator._sync_from_app()
                     self.assertFalse(indicator._is_live_layout(), "ordinary capture must not show previous F7 captions")
-                    self.assertEqual(indicator._pill_h, indicator._compact_h)
+                    self.assertEqual(indicator._pill_h, LEAF_H, "an ordinary capture is one row high")
                     self.assertEqual(app.live_preview, "")
                     self.assertEqual(app._live_committed, "")
                 finally:

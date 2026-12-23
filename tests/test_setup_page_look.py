@@ -258,7 +258,7 @@ class TestEverySchemeIsComplete(unittest.TestCase):
     def test_the_page_follows_the_system_unless_a_scheme_is_chosen(self) -> None:
         schemes = {selector: dict(declared)["color-scheme"] for _, selector, declared in rules() if "color-scheme" in dict(declared)}
         self.assertEqual(schemes, {":root": "light dark", ':root[data-scheme="light"]': "light",
-                                   ':root[data-scheme="dark"]': "dark", ".leaf-stage": "dark"})
+                                   ':root[data-scheme="dark"]': "dark", ".leaf-stage": "dark", ".look-art": "dark"})
         self.assertIn('<meta name="color-scheme" content="__SETUP_COLOR_SCHEME__">', SOURCE)
         self.assertIn('<html lang="en" data-scheme="__SETUP_SCHEME__">', SOURCE)
 
@@ -280,7 +280,7 @@ class TestLightInsteadOfLines(unittest.TestCase):
     """What you can press is a key with a lower edge. A panel is told by its tone and its shadow. The only line round a
     box is the ring of the one that is in use, and what a person gets who asks the system for more contrast."""
 
-    MARKS = re.compile(r"dot|run-mark|spinner|-mark, \.pc-radio\)::after")  # round marks and the tick
+    MARKS = re.compile(r"dot|run-mark|spinner|-mark, \.pc-radio\)::after|look-face::before")  # round marks and the tick
     IN_USE = re.compile(r":focus|\.open |\.over\b")
 
     def test_no_box_has_a_line_round_it(self) -> None:
@@ -347,10 +347,10 @@ class TestPageLoadsNothingFromTheNetwork(unittest.TestCase):
 
 class TestOneLeafPainter(unittest.TestCase):
     def test_the_hero_and_the_preview_share_one_painter(self) -> None:
-        for name in ("leafDraw", "leafSurface", "leafVoice", "leafLabel", "leafStem"):
+        for name in ("leafDraw", "leafSurface", "leafBrush", "leafLabel", "leafCaption", "leafStem"):
             self.assertEqual(len(re.findall(r"function %s\(" % name, SOURCE)), 1, name)
-        self.assertIn("leafDraw(ctx, h.inst, now, LEAF_HERO.W / 2, LEAF_HERO.BOTTOM)", SOURCE)
-        self.assertIn("leafDraw(ctx, LEAF.inst, now, LEAF_VIEW.W / 2 / size, LEAF_VIEW.BOTTOM / size)", SOURCE)
+        self.assertEqual(re.findall(r"(?<!function )leafDraw\([^)]*", SOURCE),
+                         ["leafDraw(ctx, this.leaf, canvas.width / 2 / sc, v.BOTTOM * dpr / sc, sc"])
 
     def test_the_hero_leaf_has_a_canvas_on_home(self) -> None:
         home = SOURCE[SOURCE.index('id="view-overview"'):SOURCE.index('id="view-connections"')]

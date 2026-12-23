@@ -150,27 +150,36 @@ difference is a condition, they are different behaviours that happen to look ali
 
 ### 3.5 HUD paint: one design, checked by eye — no pixel gate
 
-The HUD is the "leaf": a stem, a leaf body whose five vein rows show the voice, and a short
-label. `app/hud_leaf.py` paints it. `LeafPainter.paint(p, LeafFrame, HudStyle)` draws the
-shadow, the body, the voice, the label and the AI mark in one call. The module is pure: no
-widget, no timer, no config. `app/indicator.py` owns the rest: the state and the stem it maps
-to (`orb_kind`, `STEM_FOR_ORB`), the clock, the label width spring, the voice envelope, the F7
-caption text and the window. The five `HUD_*` keys choose the style (`HudStyle`); the widget
-reads them once.
+The HUD is the "leaf": a stem, the voice on its left side, and on its right a short label or the F7
+words. Four modules make it, and each one knows only the ones before it:
+
+- `app/hud_shapes.py`: the six outlines as numbers (numpy, no Qt). `vessel()` reads off the outline itself
+  where the walls of the voice side are, so what is drawn and what holds the voice cannot differ.
+- `app/hud_leaf.py`: the painter. `LeafPainter.paint(p, LeafFrame, HudStyle)` draws the shadow, the body, the
+  voice, the label and the AI mark in one call. It is pure: no widget, no timer, no config. Reach and Stream
+  are drawn here, from the frame alone.
+- `app/hud_voices.py`: the living voices. Water that was thrown up has to fall, so a living voice is an object
+  with a past: the widget moves it once per tick, the frame carries it, the painter lets it draw.
+- `app/indicator.py` owns the rest: the state and the stem it maps to (`orb_kind`, `STEM_FOR_ORB`), the clock,
+  the springs of the leaf's size, the voice envelope, the F7 words and the window.
+
+The five `HUD_*` keys choose the style (`HudStyle`); the widget reads them once.
 
 The pill no longer mirrors the Odicto Mobile voice bubble. The phone app is unchanged. The
 shared colour tokens stay equal: `_Theme` must equal the setup page's CSS tokens
 (`TestBrandLook`), and the painter's colours must equal `_Theme` (`tests/test_hud_leaf.py`),
 so the desktop HUD, the setup page and the phone cannot drift apart silently.
 
-**No test paints pixels.** A pixel-hash gate is not a viable substitute — Qt renders differently
-per platform, so the gate would fail on CI for reasons unrelated to the change. The tests pin
-what can be pinned without pixels: what the widget hands the painter (the stem for every state
+**No test stores a picture.** A pixel-hash gate is not a viable substitute — Qt renders differently
+per platform, so the gate would fail on CI for reasons unrelated to the change. One test compares two
+pictures that one Qt makes in one run: what the setup page draws, and what the HUD paints (below). The
+others pin what can be pinned without pixels: what the widget hands the painter (the stem for every state
 and status, the AI mark, the style, the label font, the label width), the entry and exit
 timelines (an exit that starts in the entry never grows), the label width spring (frame-rate
 independent, no overshoot, settles exactly, no window resize per frame), the voice rows (the
 highest band lights the top row; a broken recorder reads as silence), the tip droop, and that a
-finished frame goes static. Check a look change by rendering the real widget offscreen
+finished frame goes static. A living voice is pinned by its numbers too: the drops stay in the vessel, a pool
+comes to rest, a ring travels, and after Done nothing at all is left. Check a look change by rendering the real widget offscreen
 (`QT_QPA_PLATFORM=offscreen`, `hud.grab()`; add `QT_SCALE_FACTOR=2` for a 2x screen) and looking
 at each state. `tools/hud_snapshots.py` renders the painter alone.
 
@@ -180,36 +189,36 @@ value **exactly**: `enter_opening(ENTER_S) == OPEN`, `leave_opening(LEAVE_S).fad
 spring's snap, the stem timeline's `min(1.0, …)`, and the tip droop, which equals its goal once
 the stem timeline is past `_DROOP_S`. `_is_static` drops a finished leaf to the 250 ms tick
 only when nothing moves: the entry and its vein sweep, the stem's check, cross and seed, both
-springs and the voice have all ended.
+springs, the voice and the living voice (`at_rest`) have all ended.
 
 The grain is one 128 px noise tile drawn over the body. `HUD_TEXTURE=plain` draws no veins and
 draws that tile at `PLAIN_GRAIN` (0.4) of the Veins strength, through `grain_strength(texture)`,
 so the owner's "slightly nano textured, but not so much" is one named number. The setup preview
-holds the same number (`LEAF_GRAIN_PLAIN`), and the parity test keeps the two equal. The caption
-card keeps its full grain.
+holds the same number (`HUD.K.PLAIN_GRAIN`), and the parity test keeps the two equal. Until December the
+preview enlarged the grain together with the leaf, so Plain still looked textured there, and the owner took it for a
+broken switch. Now a grain cell has the size it has on the screen. Spread of the grain on the same patch, in levels of
+255: 3.73 (Veins) and 1.64 (Plain) on the page, 3.63 and 1.65 in the HUD. A test counts the veins and the grain.
 
 When the F7 Live call fails while recording, the app sets `last_status` to `live_key_rejected`
-or `live_unavailable`. The leaf label is "Captions off" for both: the leaf names the state, and
-the caption card carries the cause and what still happens (`live_failure_message`). The owner
+or `live_unavailable`. In the place of the words the leaf then says the cause and what still happens
+(`live_failure_message`). The owner
 was confused by the old "Live off" label because it did not say that the text still arrives. For a
-rejected key the card names the service that makes the text. That name comes from
+rejected key it names the service that makes the text. That name comes from
 `Config.live_key_rejected_stt_provider()`, which `_run_stt` also uses to choose its path (Gemini
 gives way to local Whisper, because a batch call with the same key fails too), so the message and
-the pipeline cannot disagree. Captions already on the card stay, and the message shows only when
-the card has no caption text.
+the pipeline cannot disagree. The message takes the place of words that are already there: old words would stand there as
+if they were still being heard. They come back after the second tap, while the text is made.
 
 `HUD_SIZE` (1x, 1.3x, 1.5x) scales the whole HUD without a second set of numbers. Every constant
-in `hud_leaf.py` stays in design pixels. `LeafPainter.paint` and `paint_card` draw under
-`QPainter.scale(s)` and take `pixel_ratio(device ratio, style)` (device ratio times `s`) as the ratio
+in `hud_leaf.py`, `hud_shapes.py` and `hud_voices.py` stays in design pixels. `LeafPainter.paint` draws under
+`QPainter.scale(s)` and takes `pixel_ratio(device ratio, style)` (device ratio times `s`) as the ratio
 for every snap and every layer image. A layer image is `dpr x s` device pixels per design pixel,
 so under the scale it maps to the device 1:1. The pixel voice therefore still lands on whole
 device pixels at any size and display scale (tested at 1.3x and 1.5x on 1, 1.25, 1.5 and 2).
 The caches key on
 the ratio and the size. The widget builds the frame in design pixels (`cx` and `bottom` divided by
-`s`) and `_paint_caption` scales its own text and rows, so the caption card grows with the leaf.
-The grain, the shadow blur and the card radius scale with it, so a larger HUD is the same HUD
-enlarged, not a different look. Measured at 1.5x on a 1.5 display: entry frames about 3 ms,
-settled frames about 0.7 ms (1x: about 2.3 ms and 0.5 ms), against a 16.7 ms budget.
+`s`) and `_paint_words` draws the F7 words under the same scale. The grain and the shadow blur scale with it, so a
+larger HUD is the same HUD enlarged, not a different look.
 
 Three things in the widget look odd and are on purpose:
 
@@ -217,11 +226,13 @@ Three things in the widget look odd and are on purpose:
   of the old status disc cross-fade because `tests/test_resource_use.py` sets it. A stem change
   restarts it. The painter's `since_state` and the droop ease both read it, so one number says
   "this stem is finished".
-- **`_h_tw` is the layout height spring.** Its share between the compact and the live height is
-  the caption card's fade, so the card comes and goes at the same speed as the window grows.
+- **`_h_tw` is the spring of the leaf's height.** Only a second F7 line moves it. The rows of words rise with it
+  (`drop` in `_paint_caption`), so the leaf's top edge carries the older line up and no text slides against it.
 - **The widget holds no shadow cache.** The painter keeps its settled layers, keyed by the
   geometry. A frame that is not fully open, or whose size moves, builds its layers fresh, so a
-  stale layer is never shown.
+  stale layer is never shown. Such a frame needs the same outline about ten times (two shadows, the body, the rim, the
+  clip), so `leaf_path` keeps the last ones: with six shapes as polygons, building it each time had doubled the cost of the
+  entry.
 
 The label text changes at once and the leaf's width eases to fit. While the leaf is still
 narrower than the new word, the painter clips the word to the leaf (it reveals as the leaf
@@ -231,9 +242,9 @@ did.
 The window is a fixed canvas. It holds the leaf, the painter's shadow (up to 28 px on every
 side, so `_BLEED` is 32, a multiple of 4) and the entry rise. `HUD_SIZE` multiplies the canvas
 and its margin by the scale (`_bleed` is `round(_BLEED * scale)`, whole pixels, so the leaf's
-bottom edge stays on a whole pixel and keeps its distance from the screen bottom). In the live layout it also holds
-the card above the leaf. The window grows upward: the leaf's bottom edge keeps its screen
-position (`_BOTTOM_GAP`), so the leaf never jumps when captions come or go.
+bottom edge stays on a whole pixel and keeps its distance from the screen bottom). It is always high enough for the
+tallest leaf, the one with two F7 lines, so nothing resizes the window while the user reads. The leaf grows upward: its
+bottom edge keeps its screen position (`_BOTTOM_GAP`).
 
 `time.monotonic()` ticks every 15.6 ms on some Windows builds. A test that needs time to pass
 sleeps 30 ms, or passes an explicit `now`.
@@ -253,10 +264,130 @@ moves a channel by one step here and there, and then Forest would no longer be t
 sixteen values. The change that added themes also rendered 48 Forest cells before and after (states, styles,
 a card, 1x and 2x) and found them byte-identical. `WARN`, `DANGER`, `INK` and `MOON` mean
 notice, error, text and AI; they stay the same in every theme. The painter takes every colour from
-`HudStyle.palette`, and the style is part of the body cache key (the card key names the theme), so a theme
+`HudStyle.palette`, and the style is part of the body cache key, so a theme
 change never shows a stale layer. The page repeats the maths in JavaScript because the setup page has no way to
 call Python while you choose; the parity tests read both sources, and a one-off run of the page's maths in Node
 against `app/theme.py` on 1000 random colours found no difference.
+
+**The F7 words are on the leaf (December).** They used to sit in a card above it. That is two surfaces for one thing:
+the eye jumps between the words and the voice, and the card had its own look, shadow and fade to keep equal. Now the
+words stand where the label stands. Three rules make them readable while they arrive: the leaf is long at once (it does not
+grow with every word), the newest line never moves (a second line makes the leaf taller upward), and a word is written from
+left to right instead of being switched on. Rejected: a ticker in one line (the text runs away while you read it), and a
+leaf as long as its text (its end, and so its centre, moves with every word).
+
+**The F7 words are never shortened (December).** The painter used to cut a line that was too wide and to put "…" at its start.
+Two places measured the same line: the wrap added up words in whole pixels, and the painter measured the text. When they
+disagreed by a pixel, the line lost its first letters. Now nothing shortens. `caption_words` cuts the text into words that
+all fit a line, and the painter draws the lines it gets. The words come from Unicode's rules for a line break
+(`QTextBoundaryFinder`), not from `split()`. A text without spaces used to be one word: it went blank at every update and never
+got a second line.
+
+**A line is measured as it is drawn (December).** The wrap still added up the words, now in exact widths, and Hindi lines ran
+into the rim of the leaf. Between two Hindi words Qt takes the space of the font that has the letters (4.3 px); a space alone
+comes from the brand font (2.9 px). So the sum is up to 15 px short. To add up each word with its space is still wrong by up to
+6 px at a bracket or a full stop. `wrap_words` therefore asks how wide the whole line is, and so does the page's `wrapWords`.
+That is one measurement for each word, so a text is laid out once, when it changes, and a tick only cuts the lines: more words
+at the end leave the lines before them as they are. With 1,500 words a tick went from 0.065 to 0.009 ms (median of 5 runs each).
+
+**What makes a voice look alive (December).** The first water had forty large drops and read as balls; 280 small ones read
+as water. When motion must look continuous, make the parts smaller, not the movement larger. The faults on the way, because
+each one looks like a tuning problem and is not:
+
+- **The pool never came to rest.** The floor pushed a drop straight up out of a slope, which lifts it for free: energy from
+  nothing, at every step. A wall has to push at a right angle.
+- **A drop shot through a still pool.** Pressure moved it so far in one step that it jumped over its neighbour into the next
+  crowd, which pushed again. So pressure moves a drop by 0.5 px at once at the most (`HOP`).
+- **Drops left through the round end.** A wall above and below every column does not close a leaf at its ends. A vessel also
+  knows, for every height, where it begins and ends (`near`, `far`).
+- **The drops lay in neat rows** along the floor, like beads. Each one now keeps its own distance from the wall (`UNEVEN`).
+- **A frame waited for a thread.** The soft body was one small matrix product. The library started threads for it, and on a
+  busy computer the frame waited for them. Sums and small blurs do the same work without a thread.
+- **A ring of Ripple was invisible on a 1x screen.** A dot there is one pixel and cannot grow, so the light alone has to
+  make the ring.
+- **The check of Done stood in the gap** of the Split shape, on whatever is behind the HUD. The stem now stands on the body
+  of the text, so a result has the same dark ground on every screen.
+
+**The page draws the same leaf, and a test proves it.** The Setup page cannot call Python while the user chooses, so
+`const HUD` in `assets/setup_template.html` is a port of the outlines and the voices. Reading both sources and comparing
+constants proved nothing about what they do, so `tests/test_leaf_preview_parity.py` runs the page's code in Node, plays the
+same speech through both sides and compares what they would draw, to a millionth of a pixel. Water is chaotic: a
+difference of one rounding grows until the two pools have nothing in common but their look. So it is compared while it falls
+and for some steps from the middle of a word, where both agree to about a billionth of a pixel. For that, both sides use
+64-bit numbers.
+
+**The drawing is compared as a picture (December).** Equal numbers can still be drawn in another way: a review made the Soft edge
+too strong, the shade too dark and the stem disappear, and no test failed. So `tests/test_leaf_preview_picture.py` lets Qt play
+every call that the page makes on its canvas, and compares the picture with the HUD's own, at 51 moments: every voice, shape,
+texture and edge, three device ratios, the entry, the exit and the F7 words.
+
+- **Two limits.** Inside the leaf 99.9 % of the pixels are within 5 of 255 (measured: 3.5). At the edge and around it every pixel is within 15
+  (measured: 12), because there the HUD makes its shadow in a cheaper way. One limit for both would have to be the larger one, and
+  then faint things inside could change unseen.
+- **The grain is compared alone.** Its phase differs by design, so both sides lay a flat tile over the leaf.
+- It was tried with 59 faults in the page's drawing, one at a time. It finds all of them.
+- **The page asks the browser only how wide a text is.** To put an F7 line in the middle of its row, the page measured a drawn
+  capital letter, and the HUD took its height from the font. On macOS both are 10.8 px. Where letters are fitted to whole pixels
+  the drawn one is 11 px high, and at one of the 51 moments the page's line stood a pixel lower. The Linux and Windows jobs found
+  it. Now the base line is one number on both sides (`CAPTION_BASE`), and the stand-in browser of the tests knows no heights.
+
+**What the HUD costs (December).** The owner asked that the animation never becomes a burden. The answers:
+
+- **A ceiling on what the frames take.** The widget adds up what its own frames cost (`_Pace`): the tick and the paint,
+  over the last two seconds. When they would take more than a fifth of one core at 60 frames a second, it paints 30, then 20,
+  then 10 a second. A faster pace must fit with 10 % to spare, or it would change all the time. Rejected: a setting for it
+  (nobody knows what to choose), and a fixed 30 frames a second (a good computer pays for a slow one).
+- **Coarser, never slower.** Everything moves by seconds. The longest step was 50 ms once, whatever the pace, so on a slow
+  computer, where every wait ended a little late, the water moved in slow motion. Now the longest step is 1.5 times the wait.
+  Water works out its small steps for all of that time, so one frame costs 1.8 ms at 60 a second and 4.0 ms at 10. Rejected:
+  fewer solver steps on a slow computer, which is slow motion again.
+- **Cheaper work where it was wasted.** Each solver step compared all 78,400 pairs of drops. In order along the leaf, a drop has
+  to look at the next few dozen only (`_near_pairs`). Weight and voice now act once per frame, and only the pressure is
+  solved twice. Solving that once, too, would save another third, but then a still pool trembles: a drop's speed changed by
+  0.24 px per frame in silence instead of 0.01.
+
+Measured on an M5 Ultra that was busy with other jobs: the whole process, in per cent of one core, median and range of 5 runs,
+the old release and each voice in turns, offscreen, device ratio 1. Hidden, all of them take 0.0.
+
+| | opens (0.7 s) | listens | works | done |
+|---|---|---|---|---|
+| v1.14.0, bars | 10.2 (8.6 to 10.9) | 4.1 (3.4 to 4.6) | 5.3 (4.7 to 5.4) | 4.6 (4.0 to 5.4) |
+| Water | 17.6 (8.0 to 19.5) | 10.9 (5.2 to 11.9) | 7.7 (5.8 to 12.9), see below | 4.9 (1.9 to 5.9) |
+| Fire | 13.9 (7.4 to 15.1) | 7.9 (2.6 to 8.9) | 9.3 (3.1 to 12.4) | 5.6 (1.9 to 6.2) |
+| Silk | 12.5 (4.3 to 14.2) | 6.4 (2.2 to 6.5) | 7.7 (2.7 to 8.0) | 4.9 (1.8 to 5.2) |
+| Ripple | 11.6 (6.1 to 12.1) | 5.6 (2.8 to 6.4) | 6.7 (3.6 to 7.4) | 5.1 (2.6 to 5.3) |
+| Reach | 10.8 (5.8 to 11.7) | 4.2 (4.1 to 4.5) | 5.5 (5.3 to 5.9) | 5.1 (4.9 to 5.2) |
+
+- In three of the five runs other jobs held the frames up, and while Water worked its pace went down to 30 or 20 frames a second.
+  At 60 it takes 12.3 to 12.9.
+- `F7` (3 runs): v1.14.0 takes 6.1 while it listens and 8.2 while it works. Reach takes 5.0 and 10.1, Water 11.3 and 17.9.
+  The light that runs over two rows of words is the difference.
+- On the real screen (60 Hz, 5 runs in turns): the pill takes 7.7 (7.2 to 7.8) in v1.14.0 and 14.5 (12.9 to 14.7) with Water. The
+  window server takes 4.1 without a pill, 14.4 with the old one and 14.5 with Water. The graphics chip stood at 0 % in all runs.
+- What limits it is Python, numpy and Qt's painter on one core. A frame of Water is 0.53 ms of solver (0.94 before) and 0.65 ms
+  of drawing.
+- How slow may a computer be? At 10 frames a second Water takes 4.0 % of a core here (median of 3 runs), so it stays under the
+  ceiling on a computer that is five times slower than this one. Fire, Silk, Ripple and Reach do so on one that is more than
+  ten times slower.
+
+**What the preview costs (December).** The page's rule was the HUD's rule: it timed its own script. The review forced a slow
+computer on it and found the ceiling broken, because a browser does far more for a canvas than the script says: it uploads
+it, puts the page together and hands it to the screen. Measured in Chrome on the same computer, with the graphics chip, at
+device ratio 2 and 60 pictures a second, all processes of the browser together, in per cent of one core: nothing moves 0.7, the loop runs and
+draws nothing 3.0, one box is drawn 8.7, Reach 13.6, Water 27.6. Over 24 cases (voice, size, ratio) the whole is 13 times the
+script that draws the leaf plus twice the script that moves and draws its voice, within 10 %. So:
+
+- **It counts what the browser does** (`leafVoice`, `LEAF.spent`), and waits three times as long between two pictures: a third
+  of one core, 60 pictures a second down to 10. Rejected: a timer in place of `requestAnimationFrame` between pictures that
+  are far apart (no gain measured).
+- **Drops are cheaper to draw.** The page wrote each pixel of the voice's box for every picture. Now it writes the ones that a
+  drop touches, into a canvas that keeps its size. With Water the largest preview took 32.8 (31.7 to 33.1) and takes 22.1
+  now (10.8 to 22.9), 5 runs each, in turns. The pictures are the same.
+- **It rests when nobody looks.** A leaf that is scrolled out of the window stands still: 0 pictures, 0.7 % for the whole
+  browser. A minute after the last pointer, key or scroll it stops at the next loud word.
+  Home's leaf shows what Odicto does: it moves for 3 s after a change, and longer only while Odicto is busy and somebody is at
+  the page. A change draws only that leaf again, so a day of dictation does not keep the preview awake. Rejected: `content-visibility` and
+  its event, which needs a second way for older browsers.
 
 ### 3.6 Consolidating the `apply_window_exstyles` no-ops — rejected
 

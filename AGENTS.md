@@ -27,12 +27,13 @@ comes back without a row here gets a row and a test in the same change.
 
 | Rule | What fails without it |
 |---|---|
-| **Each fact has one home.** The installer, the manager, Odicto and the page read the same table or function; where they cannot, a test compares them. `.env` is read and written only through `app/settings_file.py`. | `test_settings_file`, `test_setup_page_truth.TestThePageAndOdictoAgree`, `test_easy_install.TestEasyInstallerBuild` |
+| **Each fact has one home.** The installer, the manager, Odicto and the page read the same table or function; where they cannot, a test compares them. `.env` is read and written only through `app/settings_file.py`. | `test_settings_file`, `test_setup_page_truth.TestThePageAndOdictoAgree`, `test_easy_install.TestEasyInstallerBuild`, `test_leaf_preview_parity` |
 | **A message says only what the code knows.** A lost answer, or an error after the write, proves nothing. | `test_setup_page_truth.TestALostAnswerProvesNothing`, `test_managed_apply` |
 | **Any step can be the last one.** Ask of each write what a power cut, a second click or an error right after it leaves behind. A new step of an install, a start or an update is a new event in the random walk. | `test_managed_trial.TestAnyOrderOfEvents`, `test_comes_back.TestAStopWins` |
 | **Old and new releases meet.** The manager of the older release can run the first start of a newer one, and after a rollback the older release finds the files of the newer. | `test_managed_open`, `test_managed_distribution` |
 | **An extra never stops the main thing.** Dictation, the start, Setup and an update go on without AI, an icon, a shortcut or a readable settings line. | `test_config_validation.TestEverySavedLineCanBeRead`, `test_startup_waiting` |
 | **What a person wrote, changed or deleted stays theirs.** | `test_settings_file.TestASaveLeavesTheRest`, `test_linux_menu`, `test_easy_install.TestWindowsStartMenuShortcuts` |
+| **Measure the thing itself.** An F7 line is as wide as it is drawn: the sum of its words is up to 15 px short in Hindi. A rule about what floats over the Setup page is for every element: a list of tags misses the next one. | `test_hud_motion.TestLiveCaption`, `test_setup_structure.TestAppearanceView` |
 | **Code for another system counts after it ran there.** Open a draft pull request early, and read all three platform jobs before you call the work ready. A test that plays another system patches `sys.platform` itself. | CI on Windows, macOS and Linux |
 
 ## Goal
@@ -158,16 +159,16 @@ supplied it) with:
   (`HOTKEY_TOGGLE=true`). Set `HOTKEY_TOGGLE=false` to hold the chord while
   speaking instead. Hold **F6** + **Ctrl+`** (`CTRL_KEEP_CONTEXT_KEYS`)
   to keep / continue AI memory. Tap **F7** (`LIVE_HOTKEY`) to start live
-  dictation; tap again to finalize and insert once. Interim Gemini captions appear
-  in the HUD. Stop remains PROCESSING through finalization. It returns when the
+  dictation; tap again to finalize and insert once. Interim Gemini words appear
+  on the HUD leaf itself, right of the stem. Stop remains PROCESSING through finalization. It returns when the
   first final after the end of speech arrives (the service sends the whole utterance
   as one final), or after ~2.5s without one. A final or draft skips batch STT
   (`docs/engineering-notes.md`, "F7 stop wait").
-  When the Live call fails while you speak, the leaf says "Captions off" and, with no captions
-  on the card yet, the card says why and that the text still arrives. A rejected
+  When the Live call fails while you speak, the leaf says why, in the place of the words, and that
+  the text still arrives. A rejected
   Gemini key names the service that makes the text, `Config.live_key_rejected_stt_provider()`
   (Groq, OpenRouter or local Whisper; Gemini gives way to local Whisper only with
-  `LOCAL_SPEECH_BACKUP=true`, else `""` and the card says the words are kept for the
+  `LOCAL_SPEECH_BACKUP=true`, else `""` and the leaf says the words are kept for the
   recovery key), the same call `_run_stt` makes. F7 leaves its final text on the clipboard outside terminals; no
   caret worker, tail replacement or delayed clipboard restoration remains.
   Keyboard lib name for `` ` `` is `grave`.
@@ -206,7 +207,8 @@ supplied it) with:
 - **Home** (`renderStatus` in `assets/setup_template.html`): one hero state (ready, starting, waiting,
   stopped, stopped by itself with `crashed_at`), at most one main button, a quiet Restart while Odicto runs
   (`POST /restart`), one row per notice below the hero (`config.notice(code, message, view)`), and the leaf
-  shows the state (still unless Starting, Listening or Transcribing). An error message stays until closed.
+  shows the state (it moves for 3 s after a change, and on while Odicto starts, listens or transcribes and
+  somebody is at the page). An error message stays until closed.
   Rendering the same state again writes nothing.
 - **STT is independent of `LLM_PROVIDER`:** `STT_PROVIDER=whisper|cohere|gemini|groq|openrouter|auto`
   (default `whisper`). The resolved provider **and model** are used for raw
@@ -261,15 +263,22 @@ supplied it) with:
     (`DictationApp.use_speech_engine`), and saves `STT_PROVIDER`. So the running app writes `.env` too: every writer
     holds `setup_web._one_env_writer` from its read to its replacement. A normal click on the icon opens the menu.
     Setup's Save never sends an engine that was not chosen on the page.
-- **HUD style:** five keys choose how the HUD leaf looks: `HUD_WAVEFORM=reach|stream`,
-  `HUD_TEXTURE=veins|plain`, `HUD_EDGE=rim|soft`, `HUD_SHAPE=leaf|capsule` and
-  `HUD_SIZE=1x|1.3x|1.5x` (the first value of each is the default). A blank or unknown value
-  uses the default, with one warning. The widget reads them once at start. `HUD_SIZE` scales
-  the whole HUD (leaf, pixel voice, label, AI mark, caption card, shadow); its distance from the
+- **HUD style:** five keys choose how the HUD leaf looks:
+  `HUD_WAVEFORM=water|fire|silk|ripple|reach|stream` (the voice), `HUD_TEXTURE=veins|plain`, `HUD_EDGE=rim|soft`,
+  `HUD_SHAPE=leaf|capsule|drop|sprout|split|slate` and `HUD_SIZE=1x|1.3x|1.5x` (the first value of each is the
+  default). A blank or unknown value uses the default, with one warning. The widget reads them once at start.
+  `HUD_SIZE` scales the whole HUD (leaf, voice, label, AI mark, F7 words, shadow); its distance from the
   bottom of the screen and its centring stay. `plain` draws no veins and keeps a faint grain: 40 % of the Veins grain strength
-  (`hud_leaf.PLAIN_GRAIN`). The painter is `app/hud_leaf.py`; the state, clock and window are
-  `app/indicator.py`. The setup page's Appearance view sets the five keys, with a live preview
-  of the leaf at the chosen size.
+  (`hud_leaf.PLAIN_GRAIN`). The painter is `app/hud_leaf.py`, the six outlines are `app/hud_shapes.py` (numbers, no Qt), the
+  four living voices are `app/hud_voices.py` (`water`, `fire`, `silk`, `ripple`; `reach` and `stream` are pixel rows in the
+  painter); the state, clock, F7 words and window are `app/indicator.py`. The setup page's Appearance view sets the five
+  keys, with a live preview: `const HUD` in `assets/setup_template.html` is a port of the shapes and voices, and
+  `tests/test_leaf_preview_parity.py` runs both sides and compares them, and `tests/test_leaf_preview_picture.py` compares
+  their pictures, so change both together.
+  The HUD's frames take at most a fifth of one processor core: it measures them and paints 60, 30, 20 or 10 times a
+  second (`indicator._Pace`). A hidden HUD paints nothing. The page has its own ceiling (`leafFrame`: 60 pictures a second
+  down to 10, about a third of one core for all that the browser does for them), draws no leaf that is scrolled away, and
+  rests a minute after the last pointer, key or scroll.
 - **Theme colour:** `THEME_COLOR=forest|ocean|plum|ember|graphite|#rrggbb` (default `forest`) sets the colour of
   the HUD and of the setup page. A value is stripped and lower-cased; blank or unknown uses `forest`, with one
   warning; `merge_env` writes only an allowed value. `app/theme.py` (no Qt) holds the maths. A theme is a hue and a

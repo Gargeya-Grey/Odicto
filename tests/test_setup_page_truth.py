@@ -55,7 +55,10 @@ var fields = [
   { name: '', type: 'text', value: 'a field with no name', getAttribute: function () { return null; } },
   { name: 'SEARCH', type: 'text', value: '', getAttribute: function (a) { return a === 'data-nodirty' ? 'true' : null; } },
   { name: '_odicto_token', type: 'hidden', value: 'late', getAttribute: function () { return null; } },
-  { name: 'OPENROUTER_REASONING_EFFORT', type: 'hidden', value: 'high', getAttribute: function () { return null; } }
+  { name: 'OPENROUTER_REASONING_EFFORT', type: 'hidden', value: 'high', getAttribute: function () { return null; } },
+  { name: 'HUD_SHAPE', type: 'radio', checked: true, value: 'leaf', getAttribute: function () { return null; } },
+  { name: 'HUD_SHAPE', type: 'radio', checked: false, value: 'drop', getAttribute: function () { return null; } },
+  { name: 'HUD_SHAPE', type: 'radio', checked: false, value: 'slate', getAttribute: function () { return null; } }
 ];
 var bar = { hidden: true };
 function el(id) { return id === 'setupForm' ? { elements: fields } : (id === 'savebar' ? bar : null); }
@@ -82,6 +85,15 @@ fields[1].value = 'ocean'; markDirty(); seen.push(bar.hidden);
 fields[1].value = 'forest'; markDirty(); seen.push(bar.hidden);
 console.log(JSON.stringify(seen));""")
         self.assertEqual(got, [False, True])
+
+    def test_a_choice_among_pictures_counts_while_it_differs(self):
+        got = self.scenario("""
+function choose(value) { fields.forEach(function (f) { if (f.type === 'radio') f.checked = f.value === value; }); markDirty(); seen.push(bar.hidden); }
+var seen = [];
+snapshotForm();
+choose('drop'); choose('slate'); choose('leaf');
+console.log(JSON.stringify([seen, formState().HUD_SHAPE]));""")
+        self.assertEqual(got, [[False, False, True], "leaf"])
 
     def test_two_changes_need_both_put_back(self):
         got = self.scenario("""
@@ -246,7 +258,7 @@ def shown(page: str) -> dict:
     """What each named field of the form holds when the page opens."""
     values, select = {}, ""
     for tag, attrs in tags(page):
-        if tag == "input" and attrs.get("name"):
+        if tag == "input" and attrs.get("name") and (attrs.get("type") != "radio" or "checked" in attrs):
             values[attrs["name"]] = attrs.get("value") or ""
         elif tag == "select":
             select = attrs.get("name") or ""
@@ -271,6 +283,7 @@ class TestThePageAndOdictoAgree(unittest.TestCase):
         {"LLM_REASONING_EFFORT": "xhigh"},  # a word that one service has and the line for every service does not
         {"HOTKEY_TOGGLE": "Y", "AI_CLIPBOARD_IMAGE": "enabled", "LOCAL_SPEECH_BACKUP": "On"},
         {"LLM_MAX_TOKENS": "many", "LLM_NUM_CTX": "100", "HUD_SIZE": "2x", "WHISPER_DEVICE": "CUDA"},
+        {"HUD_WAVEFORM": "bars", "HUD_SHAPE": "Drop"},
         {"LLM_MAX_TOKENS": "-5", "LLM_NUM_CTX": "4k", "GEMINI_TRANSCRIBE_MODE": "Smart", "THEME_COLOR": "Pink"},
         {"AI_HOTKEY": "", "LIVE_HOTKEY": "", "RESET_CONTEXT_HOTKEY": "", "CTRL_KEEP_CONTEXT_KEYS": ""},  # off by hand
     )

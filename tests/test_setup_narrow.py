@@ -73,16 +73,21 @@ class TestPanelsCanShrink(unittest.TestCase):
 
 
 class TestCanvasesScaleWithoutSquashing(unittest.TestCase):
-    def test_script_sets_only_the_width(self):
-        for fn in ("function leafSize()", "function leafHeroSize()"):
-            body = TEMPLATE[TEMPLATE.index(fn):]
-            body = body[:body.index("\n}\n")]
-            self.assertIn("c.style.width", body)
-            self.assertNotIn("style.height", body, fn)
+    """The styles size a canvas; the script gives it the pixels of that size and draws a leaf that fits
+    (tests/test_leaf_preview.py), so a narrow canvas shows a smaller leaf and never a squashed one."""
 
-    def test_css_keeps_the_aspect_ratio(self):
-        self.assertIn(".leaf-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 585 / 168; }", TEMPLATE)
-        self.assertIn(".hero-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 239 / 71; }", TEMPLATE)
+    def test_every_canvas_may_be_narrower_than_its_usual_width(self):
+        for rule in (".leaf-stage canvas { display: block; width: 100%; height: 168px; }",
+                     ".look-art canvas { display: block; width: 208px; max-width: 100%; height: 80px; }",
+                     ".hero-stage canvas { display: block; width: 239px; max-width: 100%; height: 71px; }"):
+            self.assertIn(rule, TEMPLATE)
+
+    def test_the_script_never_sizes_a_canvas_on_the_page(self):
+        drawing = SCRIPT[SCRIPT.index("class LeafStage {"):SCRIPT.index("function initThemePicker(")]
+        self.assertNotRegex(drawing, r"style\.(width|height)")
+
+    def test_the_pictures_of_the_choices_wrap(self):
+        self.assertRegex(TEMPLATE, r"\.looks \{ display: grid; grid-template-columns: repeat\(auto-fill, minmax\(min\(100%,")
 
 
 class TestSwatchesAndRecipes(unittest.TestCase):

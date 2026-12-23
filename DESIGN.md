@@ -11,11 +11,13 @@ Source of truth, if this file and the code ever disagree, the code wins:
 | Setup page markup, CSS, JS | `assets/setup_template.html` |
 | Theme maths (Python) | `app/theme.py` |
 | HUD painter (all drawing) | `app/hud_leaf.py` |
-| HUD window, state, timing, captions | `app/indicator.py` |
+| HUD outlines (six shapes, as numbers) | `app/hud_shapes.py` |
+| HUD living voices (water, fire, silk, ripple) | `app/hud_voices.py` |
+| HUD window, state, timing, F7 words | `app/indicator.py` |
 | Font | `assets/fonts/InstrumentSans-VF.ttf` (OFL, `OFL-InstrumentSans.txt`) |
 | Logo | `assets/odicto-mark.svg`, `assets/odicto-icon.svg` |
 
-Every number below was copied from those files at commit `968bbd3`.
+Every number below was copied from those files.
 
 ---
 
@@ -123,9 +125,9 @@ the organic part. Hairlines, pixel grids and exact snapping for the precise part
     edges can be slightly soft. On the web, 1 px lines and 2 px stems are whole. Blur is a bug,
     not a style.
 14. **Time, not frames.** The HUD's entry, exit and size springs are functions of real elapsed
-    time with exact end values, so they look the same at 30 or 144 fps. The voice envelope and
-    the stem's state clock advance by the frame time capped at 50 ms, so a stalled frame
-    pauses them briefly instead of making them leap. Effects driven straight by the wall clock
+    time with exact end values, so they look the same at 30 or 144 fps. The voice and
+    the stem's state clock advance by the frame time, capped just above the longest normal wait
+    (4.11), so a stalled frame pauses them briefly instead of making them leap. Effects driven straight by the wall clock
     (the idle first pixel's pulse, the Work wave, the shimmer, the bead, the dots) keep time
     with it, so after a stall they are simply where the clock says.
 15. **Leave the way you came, in reverse.** The HUD opens seed → stem → bud, then the words
@@ -277,6 +279,8 @@ The server writes `--h` and `--k` into the page (no green flash on first paint).
   --stage: var(--well);                  /* the HUD preview stage: dark in every scheme */
   --stage-glow: var(--accent-soft);
   --stage-rim: var(--rim);
+  --stage-text: oklch(0.945 calc(0.008 * var(--k)) var(--h)); --stage-muted: oklch(0.79 calc(0.010 * var(--k)) var(--h));   /* what is written on it */
+  --stage-accent: oklch(0.87 calc(0.088 * var(--k)) var(--h)); --stage-lamp: oklch(0.87 calc(0.088 * var(--k)) var(--h) / 0.45);
   --hero-stage: transparent; --hero-rim: transparent; --hero-pad: 0px; --hero-bleed: 0px;  /* Home leaf tile (light only) */
 }
 ```
@@ -333,6 +337,7 @@ Same OKLCH form, same `--h` and `--k`; only lightness, chroma and alpha change:
 | `--sky-a`, `--sky-b` | accent 7 %, 5 % | the ground light |
 | `--grain` | the same noise with **dark** flecks, `multiply`, opacity 0.03 | white flecks do nothing on white |
 | `--stage`, `--stage-glow`, `--stage-rim` | `oklch(0.19 0.012k h)`, the dark accent tint, the dark rim | the stage is a small dark desktop: the HUD is dark in both schemes |
+| `--stage-text`, `--stage-muted`, `--stage-accent`, `--stage-lamp` | not overridden | a control on the stage keeps the colours of the dark scheme |
 | `--hero-*` | the stage, a 9×14 px pad with an equal negative margin | Home's leaf sits on the same stage so its shadow has a ground; the footprint does not change |
 
 Contrast is computed, not eyeballed: `tests/test_setup_page_look.py` converts the tokens to sRGB for each scheme
@@ -342,7 +347,7 @@ the logo 3:1, a control's border 3:1, the label on a filled action 4.5:1. It mod
 does not prove a real display.
 
 What does **not** change with the scheme: the HUD and everything drawn on its canvases (the Home leaf, the
-Appearance preview, the swatches); the video surfaces of Subtitles (`#090c0b` frame, the caption plate over
+Appearance preview, the pictures of the voices and the shapes, the swatches); the video surfaces of Subtitles (`#090c0b` frame, the caption plate over
 the picture), which are a dark screen by nature; the status shapes; the motion.
 
 ### 2.4 Themes
@@ -733,7 +738,8 @@ the result, and a toast confirms. The user is never left guessing whether it wor
 
 ### 3.10 Segmented control (the "gearbox")
 
-Used for Long ride / Short ride, every Appearance choice, the page Mode (System, Light, Dark) and the Motion level.
+Used for Long ride / Short ride, the Texture, Edge and Size of the pill, the page Mode (System, Light, Dark) and the
+Motion level. A smaller one sits on the stage of the Appearance preview (3.16).
 
 - Container: grid with `--n` equal columns, padding 3, radius 12, `--well` fill, `--well-in`.
 - **Knob** (`.seg-knob`): one element under the labels. `top/bottom/left: 3px`,
@@ -793,6 +799,13 @@ engine is chosen or the Speech state is rebuilt; typing in the key field does no
 by itself. Like the provider cards, only the chosen row is
 in the tab order. Choosing an engine reveals only that engine's fields and hides the
 "Fallback for the cloud engine" note when Whisper itself is chosen.
+
+**Picture radio** (the Voice and the Shape of the pill, 3.16): a choice you must see to make. A native
+`<input type="radio">` lies over the whole card, invisible, so the arrow keys, the form value and the name of
+the group come from the browser. The card: radius 14, `--well`, `--well-in`; a 208×80 picture on the dark stage, then
+the name (14/600) and the hint (12 `--muted`). Hover `--hover`. Checked: `--accent-soft` fill, `inset 0 0 0 1px
+var(--sel-line)`, and the name moves 8 px right to make room for a glowing 2×14 stem, as on the segmented knob.
+Grid: at most three in a row, each at least 150 px wide, gap 10.
 
 **Setup meter row** (Home, "Your setup"): a button row, min-height 60: label (150 px wide, 13.5
 `--muted`), value (15/500) over a sub line (12.5 `--faint`, ellipsis), a status dot, and a
@@ -874,12 +887,12 @@ Windows that still needs one. A stop that was not asked for has its own title wi
 **Notices** sit right below the hero (`#home_notices`, a glass group, 12 px above): one row per
 notice, its sentence and, when a page fixes it, a small secondary button "Open <page>". The rows are
 rebuilt only when the notices change, so focus and screen readers are not disturbed by the status poll.
-Canvas: 208×62 logical at zoom 1.15 (the element is 239×71). The hero ignores the Size setting.
+Canvas: 239×71 px, the leaf at zoom 1.09 (less in a narrow window). The hero ignores the Size setting.
 The hero leaf is **always fully open** (it never plays the entry) and **shows Odicto's state**:
-off (still, 45 % opacity, saturation 35 %), starting, waiting, ready (still, resting dots), listening
-and transcribing. Only listening, transcribing and starting move; with reduced motion every state is
-still. Its spoken name says the same ("The Odicto leaf: ready"). It follows the theme colour, the
-Waveform/Texture/Edge/Shape choices, and pauses when the tab is hidden or another page is shown. On a Mac that still needs a permission
+off (45 % opacity, saturation 35 %), starting, waiting, ready, listening and transcribing. It moves for 3 s after
+a change, until its voice has come to rest. While Odicto listens, transcribes or starts it goes on, until a minute
+after the last sign of a person on the page. With reduced motion every state is one still picture. Its spoken name says the same ("The Odicto leaf: ready"). It follows the theme colour, the
+Voice/Shape/Texture/Edge choices, and pauses when the tab is hidden or another page is shown. On a Mac that still needs a permission
 the leaf stays; the permission guide stacks **below** the row, and "Accessibility allowed." is muted text with
 an OK dot (the accent is not for a finished fact).
 In the light scheme the canvas sits on the same dark stage as the Appearance preview (`--hero-stage`: a pad of
@@ -920,26 +933,36 @@ The page where the look itself is chosen. Lede: "Choose how Odicto looks. This p
    it would hide the rows it serves), and only inside `.pill-zone`, the block that holds the preview and the two
    sections it serves, so it never follows the user to the next page. The stage is opaque (a tint over `--canvas`), so
    rows never show through it.
-   `.leaf-stage`: radius 18, padding `16px 12px 4px`, content bottom-aligned and centred,
-   background `radial-gradient(420px 160px at 50% 70%, var(--stage-glow), transparent 70%)`
-   over `--stage` (the well in dark, a fixed dark colour in light: the HUD is dark in both), `--stage-rim`, `--shadow-panel`. Inside, a canvas 390×112 at **zoom 1.5** (585×168). Script sets only its width; the height follows (`aspect-ratio`), so a narrow page scales the leaf and never squashes it. The hero canvas works the same way.
-   It plays a loop: **enter 0.62 s → Listening 3 s → Transcribing 1.2 s → Done 1.2 s → exit 0.5 s → 0.5 s gap**.
-   The voice is simulated. The canvas runs only while this page is visible and the tab is
-   visible (`requestAnimationFrame`, `dt` capped at 50 ms).
-   With motion Off (or system reduced-motion) it paints one still frame: Listening, open, fixed voice, at t = 1.1 s.
+   `.leaf-stage`: radius 18, padding `16px 12px 4px`, background `radial-gradient(420px 160px at 50% 70%, var(--stage-glow), transparent 70%)`
+   over `--stage` (the well in dark, a fixed dark colour in light: the HUD is dark in both), `--stage-rim`, `--shadow-panel`.
+   Inside, a canvas as wide as the stage and 168 px high. The styles give it its size; the script gives it the pixels that the
+   screen has there and scales the leaf to fit (at most 1.5x), so nothing is squashed on a narrow page.
+   A small switch at the bottom of the stage chooses what it shows:
+   - **Dictate**, a close-up: **enter 0.62 s → Listening 5 s → Transcribing 1.2 s → Done 1.2 s → exit 0.5 s → 0.5 s gap**.
+   - **Live**, the long F7 leaf with its words (4.10): Listening 8.6 s, Transcribing 1.1 s, Done 1.2 s.
+
+   The voice is real: five bands of a spoken sentence, one value every 64 ms, as the recorder gives them. The canvases run
+   with `requestAnimationFrame`, at 60 pictures a second or fewer (4.11), and **rest when nobody looks**: a leaf that is
+   scrolled more than 200 px out of the window stands still and goes on from there when it comes back. A minute after the
+   last pointer, key or scroll every leaf stops at its next loud word, so there is always something to see.
+   With motion Off (or system reduced-motion) every leaf is one still picture, taken at a loud word.
 2. **Colour** (section "Colour", note "Recolours this page and the pill"): the row "Theme colour", **swatches**.
-3. **Dictation pill** (section "Dictation pill", note "Applies when you save"): rows, each a `row block` with title, one-line description and a segmented control:
+3. **Dictation pill** (section "Dictation pill", note "Applies when you save"): rows, each a `row block` with title, one-line description and its control. Voice and Shape come first: they change the most.
 
 | Setting | Options (value: label, hint) |
 |---|---|
-| Waveform `HUD_WAVEFORM` | `reach`: Reach, "rows reach left with your voice" · `stream`: Stream, "your voice flows to the left over time" |
+| Voice `HUD_WAVEFORM` (six picture radios, 3.12) | `water`: Water, "drops that jump with every syllable" · `fire`: Fire, "a flame that grows with your voice" · `silk`: Silk, "three fine threads, calm and clean" · `ripple`: Ripple, "rings across a field of dots" · `reach`: Reach, "rows that reach left" · `stream`: Stream, "your voice flows left over time" |
+| Shape `HUD_SHAPE` (six picture radios) | `leaf`: Leaf, "soft tip" · `capsule`: Capsule, "round ends" · `drop`: Drop, "a glass globe for the voice" · `sprout`: Sprout, "two leaves on one stem" · `split`: Split, "voice and text apart" · `slate`: Slate, "slanted ends" |
 | Texture `HUD_TEXTURE` | `veins`: Veins, "fine leaf veins" · `plain`: Plain, "no veins, faint grain" |
 | Edge `HUD_EDGE` | `rim`: Light rim, "a thin light edge" · `soft`: Soft, "almost no edge" |
-| Shape `HUD_SHAPE` | `leaf`: Leaf, "soft tip" · `capsule`: Capsule, "round ends" |
 | Size `HUD_SIZE` (3 segments) | `1x` normal · `1.3x` a little larger · `1.5x` larger |
 
-Choosing a value updates the hidden field, moves the knob and **redraws the preview at once**.
-Saving restarts Odicto, and the real HUD reads the values.
+Choosing a value **redraws the preview at once**: a new voice comes out of the stem of the open leaf, a new shape opens
+from its stem. Saving restarts Odicto, and the real HUD reads the values.
+
+A picture of a voice shows it in the chosen shape, and a picture of a shape shows the chosen voice, so the pair is always
+seen together. It is still, at a loud word. It **plays while it is pointed at or has the keyboard focus**, and then goes on to
+the next loud word before it stops. Twelve small leaves that all move would be noise, and would cost for nothing.
 
 **Swatches**: each is a tiny **leaf** (SVG 38×16) in a 42×32 hit area, radius 8, 12 px gap. Together they are a
 `role="radiogroup"` named by the row title; each swatch is `role="radio"` with `aria-checked`, and the chosen one is the only tab
@@ -1040,6 +1063,16 @@ All "floating" surfaces share one recipe:
 - Real buttons, inputs and `aria-pressed` / `aria-current` / `aria-checked` states.
 - `:focus-visible` is a 2 px accent outline with 2 px offset (inside controls: `-2px`).
   Wells use the `--halo` ring instead.
+- **The focus is never under something that floats.** The browser scrolls a control that takes the focus into the window, but it
+  does not know what lies over it. So every element of `.main` has `scroll-margin-bottom: 96px` (the save bar takes 80 px), and in
+  `.pill-zone` `scroll-margin-top: 216px` while the stage is sticky (it ends at 204 px). Every element, not a list of tags: a list
+  missed the row that opens the downloaded models. In a text box the browser shows the line that is written, not the box, so the
+  page has `scroll-padding-bottom: 96px` while a text box of `.main` has the focus. Only then: the rail scrolls its own current
+  item into view, and the page would move with it. A mouse click never scrolls.
+- **Forced colours** (Windows High Contrast) paint over every background and drop every shadow, so a glow, a knob or a tint says
+  nothing there. A 2 px line in `Highlight` marks what is chosen, and a 2 px line in the text colour marks the focus, also where
+  the page shows it with a glow only. In a segment the focus line sits 6 px inside, so both can be seen. A switch gets a border,
+  and its knob takes `Highlight` when it is on.
 - Text roles: `--text` for content, `--muted` for support text, `--faint` for hints only. Their contrast is computed for both schemes, every preset and the custom colours, by `tests/test_setup_page_look.py` and `tests/test_theme.py` (2.3.1).
 - Status never relies on colour alone (dot / ring / diamond shapes, plus text).
 - Hit targets: 40 px buttons, 40 px nav rows, 52×40 switch area, 44 px inputs, 32 px small buttons and every small control (none is smaller than 32 px, drawn or by hit area). Keycaps (26 px) are display only, not clickable.
@@ -1260,7 +1293,8 @@ answer", a 140 px number box) may sit beside the title like any other control, a
 A small pill at the **bottom centre** of the screen. It opens like a bud, shows what Odicto
 is doing, and closes. It is one frameless, always-on-top, **click-through** Qt window that never takes focus (so it can
 never steal a keystroke or a click from the app you are dictating into), and that paints
-a single `LeafFrame` per tick. `app/hud_leaf.py` paints. `app/indicator.py` owns the clock.
+a single `LeafFrame` per tick. `app/hud_leaf.py` paints, `app/hud_shapes.py` knows the six outlines, `app/hud_voices.py`
+moves the living voices, and `app/indicator.py` owns the clock. "Leaf" is the name of the pill in every shape.
 
 ### 4.0 Why the HUD feels alive (the understanding behind the numbers)
 
@@ -1275,9 +1309,11 @@ number in this section.
 - **State is told three ways at once**: the **stem** (shape), the **label** (words), the
   **accent colour** (jade, moon blue for AI, amber, soft red). Any one is enough, so the
   HUD works on a small, bright, or colour-blind screen.
-- **Sound becomes light, in the leaf's own grammar.** Five rows are the five frequency bands.
-  They are drawn as the leaf's *veins*: level near the stem, bending together toward the tip,
-  fading with distance. The voice is not a foreign waveform pasted on; it lives inside the leaf.
+- **Sound becomes something alive, inside the leaf.** The energy of the speech goes into a small thing that is held in the
+  leaf: water that splashes, a flame that is fed, threads that swing, a field of dots that a ring runs through. Each has a
+  past: what was thrown up has to fall. So it moves like matter, not like a meter. The voice never leaves its vessel.
+- **Fine marks, many of them.** Two hundred and eighty small drops read as water; forty large ones read as balls. When
+  motion must look continuous, make the parts smaller, not the movement larger.
 - **Waiting is quiet, results are sharp.** While Listening/Working the label ink is dimmer
   (`0.78`); when there is a result it brightens (`0.92`). The eye is pulled to the answer.
 - **Mood lives in the tip.** The tip droops a little (6 % of the height). On error it droops
@@ -1287,9 +1323,11 @@ number in this section.
   itself, and one seed of light drifts up and fades. It lasts about a second.
 - **Never in the way.** Click-through, no focus, bottom centre, small, transparent, and it
   leaves fully after use. It does not bounce, flash or pulse at the screen edge.
-- **Crisp over smooth where it matters.** The pixel voice is drawn *without* antialiasing and
-  snapped to device pixels. It is meant to look like tiny lit cells. Everything soft (body,
-  shadow, glow) is smooth; everything that is "data" is crisp. That contrast is the look.
+- **Crisp over smooth where it matters.** What stands still or steps is crisp: the pixel rows, the dots of Ripple, the AI
+  glyph and the label dots are drawn *without* antialiasing, on whole device pixels. What glides is smooth: a drop, a
+  spark or a thread moves less than a pixel in a frame, and on whole pixels it would jump. So are body, shadow and glow.
+- **It is a guest on the computer.** Its frames take at most a fifth of one processor core, on a slow computer too (4.11),
+  and nothing at all while it is hidden.
 - **Length follows the words.** The pill's width follows its label (voice room + label +
   insets), and when the label changes the width *springs* to the new size. In normal use it
   does not jump, and a spring that starts from rest does not overshoot (the exact snap rule
@@ -1298,26 +1336,22 @@ number in this section.
 ### 4.1 Anatomy
 
 ```
-          ┌──────────── caption card (live only) ────────────┐
-          └──────────────────────────────────────────────────┘
    ╭─────────────────────────────────────────────────────╮
-  <  ▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒▒ pixel voice   │ stem   Listening ▪▪▪  )
+  <  ≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈≈ the voice     │ stem   Listening ▪▪▪  )
    ╰─────────────────────────────────────────────────────╯
-   tip (left)   voice room 84 px (cells 68 px)   stem   12   label    inset (right, round)
+   tip (left)   voice room 84 px                 stem   12   label    inset (right, round)
 ```
 
-Left to right: a **soft pointed tip** (drooping slightly), the **pixel voice** (5 rows by 23
-columns), a gap to the **stem** (2 px bar with halo; its centre is 8 px from the nearest cell
-edge, so about 7 px of air sit beside the bar), 12 px from the stem to the **label**, 18 px
-inset, then a fully round right end.
+Left to right: a **soft pointed tip** (drooping slightly), the **voice**, the **stem** (2 px bar with
+halo), 12 px from the stem to the **label** (or, with F7, to the words, 4.10), 18 px inset, then a fully round right end.
 
-The voice room is **84 px measured from the stem's centre to the leaf's left edge**. Inside it
-the first cell starts 8 px from the stem's centre, the 23 columns (pitch 3 px, cell 2 px) span
-68 px, and the last ~8 px are the tip end.
+The voice room is **84 px measured from the stem's centre to the leaf's left edge**. A living voice fills it up to the
+walls. The pixel rows start 8 px from the stem's centre (about 7 px of air beside the bar), their 23 columns (pitch 3 px,
+cell 2 px) span 68 px, and the last ~8 px are the tip end.
 
 | Constant | Value |
 |---|---|
-| Leaf height | 36 |
+| Leaf height | 36 (F7 with two lines: 56) |
 | Stem height / width | 32 / 2.0 |
 | Voice room (stem centre to left edge) | 84 |
 | Stem gap (stem centre to first voice cell) | 8 |
@@ -1325,6 +1359,7 @@ the first cell starts 8 px from the stem's centre, the 23 columns (pitch 3 px, c
 | Text gap (stem to label) | 12 |
 | Right inset | 18 |
 | Label font | Instrument Sans, 13 px, Medium |
+| F7 words | 384 px of room, 15 px Medium, line pitch 20 |
 | AI mark width + gap | 14 + 10 |
 | Listening dots width | 17 |
 | Entry rise | 12 px |
@@ -1332,26 +1367,25 @@ the first cell starts 8 px from the stem's centre, the 23 columns (pitch 3 px, c
 | Tip soft-round radius | 4 |
 
 Width = `84 + 12 + labelWidth + 18` (voice room from the stem's centre, stem to label, the
-label, right inset). The pill grows and shrinks with its label.
+label, right inset), and 26 px more in Sprout, 11 px more in Slate. The pill grows and shrinks with its label.
 
 ### 4.2 Palette (Forest; other themes recolour via OKLCH)
 
 | Name | RGB | Use |
 |---|---|---|
-| `jade` (accent) | 142, 220, 187 | voice pixels, stem, glow, seed |
+| `jade` (accent) | 142, 220, 187 | the voice, stem, glow, seed |
 | `surface_top` | 27, 64, 46 | body gradient, top |
 | `surface_bottom` | 9, 31, 22 | body gradient, bottom |
 | `cool` | 3, 18, 24 | darker, cooler tip |
 | `vein` | 205, 245, 222 | vein lines |
 | `sheen` | 225, 255, 238 | light along the top |
 | `rim` | 215, 250, 230 | 1 px edge light |
-| `card_top` / `card_bottom` | 24, 58, 42 / 10, 32, 23 | caption card |
-| `glint` | 240, 255, 248 | label shimmer, seed core |
+| `glint` | 240, 255, 248 | label shimmer, seed core, light on water |
 | `stem_hi` | 244, 255, 250 | stem centre line |
 | `bead` | 238, 255, 248 | Transcribing bead |
 
 Fixed in every theme: `warn` 242,194,122 · `danger` 242,163,155 · `ink` (label) 231,229,223 ·
-`moon` (AI) 178,214,244.
+`moon` (AI) 178,214,244. Fire is the one voice that brings colours of its own (4.4).
 
 ### 4.3 Materials, bottom to top
 
@@ -1362,7 +1396,7 @@ The body is built as three cached layers, all clipped to the leaf outline:
    box blurs on a grid a quarter of the size, then smoothly scaled up), not stacked outlines,
    because stacked outlines make a narrow tip as dark as a broad edge. A real blur lets the tip
    fade out naturally. While the leaf opens or resizes the shadow is rebuilt every frame; once
-the leaf settles it is cached and only rebuilt when the shape changes.
+   the leaf settles it is cached and only rebuilt when the shape changes.
 2. **Under layer**: vertical gradient `surface_top @ 227/255 → surface_bottom @ 240/255`.
    Then a horizontal **cool** gradient over the tip: `cool @ 107/255` at the left edge fading to 0 at the stem.
    Notice/error tint: a flat wash `rgb(130 95 20 / 15/255)` (notice) or `rgb(120 45 45 / 15/255)` (error).
@@ -1379,7 +1413,22 @@ the leaf settles it is cached and only rebuilt when the shape changes.
 5. **Rim** (top layer): a 1 px outline with a vertical gradient: alpha `0.18` at the top,
    `0.054` at 55 %, `0.0216` at the bottom. In **Soft** edge, the base alpha is `0.07` instead of `0.18`.
 
-**Shape "capsule"** is a plain rounded rectangle (no tip, radius = half height).
+**Six shapes.** Each is one closed polygon (Split: two) from `app/hud_shapes.py`. Every material above, the entry and the
+exit, the veins and the voice ask that polygon where its walls are, so a shape is one function and nothing else knows its name.
+The stem, the 36 px where the text is, and the 84 px of the voice room are the same in all of them.
+
+| Shape | Outline | Why it is worth having |
+|---|---|---|
+| **Leaf** (default) | a drooping soft tip, a round right end | the mark of Odicto |
+| **Capsule** | round ends, radius = half the height | the quietest: a pill |
+| **Drop** | a globe 60 px long and 54 px high, whose middle is 46 px from the stem, flows without a corner into the 36 px bar | a dish for the voice: water and fire have the most room here |
+| **Sprout** | two leaves on one stem: 0.72 of the height at the stem, full height 26 px from it, both ends pointed; the voice side droops | the plant once more, symmetrical |
+| **Split** | a body 44 px high with 22 px corners for the voice, a 5 px gap, a bar with 18 px corners for the text. The stem stands at the head of the text | sound and words are two things; the check of Done stays on dark ground on every screen |
+| **Slate** | both ends slant 13 px, corners rounded 6 px, level veins | the fast, sharp one |
+
+A shape that is higher than its bar reaches out of it by the same amount above and below (Drop 9 px, Split 4 px); the text and the
+bottom of the bar stay where they are. For a second F7 line every shape grows by 20 px at the text.
+
 **Shape "leaf"** has a bezier tip that opens from a bud. The outline, for a box `x, y, w, h`
 (the leaf's left, top, width and height at this moment):
 
@@ -1399,13 +1448,54 @@ path: move (x+ee, y) → line (x+w−r, y) → arc (top right) → line (x+w, y+
       → quad via (x−rr, ty) to (x+rr, ty−0.45·rr) → cubic t0, t1 to (x+ee, y) → close
 ```
 
-### 4.4 Pixel voice
+### 4.4 The voice
+
+Six ways to see the same five bands. Four are **living voices** (`app/hud_voices.py`): objects with a past, moved once per tick.
+Two are **pixel rows** (Reach, Stream), drawn from the frame alone. All tell the same story, so a user can change one for
+another and still read the state:
+
+- **Listening**: the bands move it. A new **syllable** gives it a kick: the loudness followed quickly (20 ms) minus the loudness
+  followed slowly (120 ms), so a vowel that lasts does not. In silence it is quiet and still alive.
+- **Working**: nobody speaks, so it moves in time with the bead in the stem (over 0.25 s it changes from one to the other).
+- **Done, notice, error**: it goes **into the stem** in 0.3 s and is then exactly gone; the check, the "!" or the cross has the stage.
+  A new recording in the middle of it brings it back the same way.
+
+**Water** (default). 280 drops of radius 0.62 px in the vessel, with a soft body of light between them.
+- They fall (560 px/s²), press on each other and splash (double density relaxation, Clavet 2005), solved 60 times a second in two halves.
+- Each band beats under its own fifth of the pool, the lowest next to the stem, as a loudspeaker under a dish of water does. A
+  syllable throws up what is next to the stem.
+- A drop is lighter at the surface (+0.33) and when it is fast (+0.40, and it turns to `glint`), from 0.42; it fades by 30 % towards the tip.
+- In silence the pool sways a little. While Odicto works it rocks from end to end.
+- It enters as one big drop beside the stem, and falls when the leaf has opened.
+
+**Fire**. A flame that burns from the stem to the tip, on cells of 1.5 px, smoothly enlarged.
+- Each band feeds its own height of it. A syllable throws sparks (radius 0.8 px, 0.35 to 0.75 s). In silence a pilot flame is left.
+  While Odicto works, embers glow up in the leaf and come back to the stem.
+- It keeps its natural colours in every theme, because a green flame does not read as fire. With the AI it burns blue, as gas does.
+
+| Heat | 0 | 0.30 | 0.60 | 0.85 | 1 |
+|---|---|---|---|---|---|
+| Wood (OKLCH) | 0.36 0.130 25 | 0.56 0.190 34 | 0.74 0.170 55 | 0.90 0.120 88 | 0.97 0.045 100 |
+| Gas (with AI) | 0.36 0.110 268 | 0.55 0.150 262 | 0.75 0.110 245 | 0.92 0.050 230 | 0.98 0.015 230 |
+
+**Silk**. The clean one: three fine threads in one colour (`ink`; `moon` with AI), held at both ends.
+- The low bands bend them (up to 15 px), the high bands ripple them. The nearer the wall, the harder it is to go on, so they never touch it.
+- The main thread is 1.25 px at 0.95, the two others 0.9 px at 0.36; all fade towards the tip. In silence they lie together as one
+  line that breathes by half a pixel. Working: two waves on their way to the stem.
+
+**Ripple**. A still field of dots, 2 px apart, seen from above.
+- Every syllable (at most one in 0.13 s) sends a ring from the stem: 105 px/s, 5.5 px wide, gone after 1.1 s. In silence a faint one
+  goes out every 2.4 s. Working: two rings run back to the stem.
+- A dot at rest is one device pixel at 0.12. A ring lights it up to 1 and lets it grow, but one pixel always stays free between
+  two dots. On a 1x screen it cannot grow, so there the light alone makes the ring.
+
+**Pixel rows** (Reach, Stream):
 
 Five rows by 23 columns of **2 px squares**, pitch 3 px across, 4 px from one row's centre to
 the next (a 2 px gap at 1x). They sit left of the stem, the first cell's right edge 8 px from
 the stem's centre.
 
-- Rows converge toward the tip like parallel veins. For a cell `d` px from the stem's centre,
+- In Leaf and Capsule the rows converge toward the tip like parallel veins. For a cell `d` px from the stem's centre,
   `s = smoothstep((d − 24) / 58)`: the rows stay parallel for the first 24 px, then close up.
   Row pitch is `4 × (1 − 0.62·s)` px, but never less than the cell size plus one device pixel, so
   neighbours never touch. The centre line sinks by `droop × height × tipOpen × s`. Every cell
@@ -1421,6 +1511,8 @@ pitch   = max(cell + 1, round(4·(1 − 0.62·s)·dpr))
 mid     = floor((cy + tipDrop)·dpr − cell/2 + 0.5)
 y_dev   = mid + (i − 2)·pitch                          rows i = 0..4
 ```
+- In Drop, Sprout and Split they spread and close with the walls; in Slate they stay level. A cell that has no room is left out.
+  Split keeps the first four columns free. There `j` counts from the fifth, so silence and a quiet voice show as in every other shape.
 - Rows are drawn **without antialiasing**. Neighbours always keep at least 1 device pixel apart.
 - Row 0 is the top row and shows the **highest** frequency band. Five bands come from the recorder.
 - Alpha falls with distance from the stem: `1 - 0.62 × (j / 23)`.
@@ -1454,7 +1546,8 @@ y_dev   = mid + (i − 2)·pitch                          rows i = 0..4
 | Speech engine loads (chosen in the tray) | "Loading Cohere" | work | jade | the Work effects below; stays until the engine is ready |
 | Speech engine changed | "Speech · Gemini" | done | jade | after the Done of a dictation that just ended, never over it |
 | Speech engine did not start | "Cohere did not start" | error | soft red | the old engine stays |
-| Live captions off | "Captions off" | listen | | card explains |
+| F7 words, while they come | the words themselves (4.10) | listen, then work | jade (moon with AI) | the leaf is long, 36 or 56 px high |
+| F7 words failed | "Captions off", or the reason in place of the words | listen | jade | muted ink; the recording goes on |
 
 The label shimmer, the stem bead and the travelling voice wave belong to the **Work stem**, not
 to a word. Every state that uses it (Starting, Transcribing, Thinking, Polishing, Finalizing)
@@ -1563,42 +1656,48 @@ When the label changes ("Listening" → "Transcribing") the pill does not jump.
   be running), so a slow paste keeps Done up longer. It does not leave early, unless a new
   recording or another state replaces it first.
 
-### 4.10 Caption card (Live, F7)
+### 4.10 The F7 words
 
-A glass card **above** the leaf while live captions run.
+With F7 the words appear **on the leaf itself**, right of the stem, in the place the label has. There is no second surface: what you
+say, how loud it is and what Odicto does with it are in one place, and the eye has one thing to look at.
 
-- Size: min width **420** (or the leaf's width, if wider), height **58**, gap **6** above the leaf,
-  radius **14**. It rises 6 px into place as it fades in, driven by the height spring.
-- Surface: vertical gradient `card_top @ 230/255 → card_bottom @ 240/255`, the same grain tile,
-  a top sheen (`sheen @ 18/255` → 0 at 30 %), and a 1 px rim at alpha **0.15** (Soft edge: 0.06).
-  Shadow: σ 7, alpha 0.4, dropped 4 px.
-- Text: Instrument Sans 14 px (regular weight), line pitch 20, **two lines**, **left-aligned**
-  with 18 px padding; the two-line block is centred vertically in the card. The **newest line** is
-  `ink` at 0.92. The **older line recedes** to 0.55 of that (about 0.5). A new line **slides up**
-  (decay τ = 70 ms) and the leaving line fades out at the top. Text is clipped to the block.
-- A word too long for its row keeps its **end** (left elision), because the end is what was
-  just said. The word being revealed keeps its own room; older words on that line lose their start first.
-- The empty-card prompt and failure explanations use the muted text colour (178,181,181),
-  left-aligned, wrapped to at most two lines, and vertically centred as a block.
-- **Words appear at a steady pace**, not in bursts: at least 9 words per second; a large
-  backlog catches up faster (τ = 180 ms). The word being revealed fades in.
-- With no captions yet it shows a muted prompt: "Speak, then tap F7 to insert". If the live call
-  fails, the leaf says "Captions off" and the card says why ("Gemini key rejected. Your text still
-  goes through … when you tap F7." / "Live captions failed. Your text still arrives when you tap F7.").
+- **The leaf is long at once**: 384 px of room for the words, so they never move sideways while they arrive.
+- **Instrument Sans 15 px Medium**, line pitch 20, `ink` at full strength. The base line is 5.398 px under the middle of the row, half
+  a capital letter. The first line is in a leaf 36 px high. A second line makes the leaf 20 px taller **upward**: its bottom edge and
+  the newest line never move.
+- The **newest line is always the lower one**, at the same height. The older line recedes to 0.7. The next line slides up into place (decay
+  τ = 70 ms) and the oldest fades out at the top.
+- **A word is written, not switched on**: from left to right, behind an 18 px soft edge that is lit in the accent colour. At least 9
+  words per second; a large backlog catches up faster (τ = 180 ms), so a chunk from the service never arrives as a block.
+- **Every word is shown as it was said.** A word too long for a line goes on in the next one. A language without spaces breaks where its
+  writers break it, between two characters. When a word gets longer ("Thu", then "Thursday"), the part that is written stays.
+- **After the second tap** the words settle to 0.8 and a wide light (reach 70 px) runs over them until the text is inserted. Then the
+  leaf shrinks to "Done".
+- The label and the words trade places over 0.14 s, **one at a time**: the first half fades one out, the second half fades the other in.
+- **Before the first word**, in muted ink (178,181,181): "Speak, then tap F7 to insert". If the live call fails, the same place says
+  why, on one line or on two of about equal length ("Gemini key rejected. Your text still goes through … when you tap F7." / "Live
+  captions failed. Your text still arrives when you tap F7.").
 
 ### 4.11 Window and rendering
 
-- Canvas margin (bleed) **32 px** all round so the shadow (up to 28 px) is never clipped.
-  Window size rounds up to a multiple of 4.
-- The leaf's bottom edge sits **64 px above the work-area bottom**, centred horizontally.
-  The window grows **upward** for the caption card; the leaf never moves.
-- **Size** (1x / 1.3x / 1.5x) scales the whole drawing (leaf, voice, label, card, shadow). Bottom
+- Canvas margin (bleed) **32 px** all round so the shadow (up to 28 px) is never clipped, plus what a shape reaches out of its
+  bar (Drop 9 px, Split 4 px). Window size rounds up to a multiple of 4.
+- The leaf's bottom edge sits **64 px above the work-area bottom**, centred horizontally. The window is always high enough for the
+  tallest leaf (56 px), so a second F7 line grows upward without moving or resizing the window.
+- **Size** (1x / 1.3x / 1.5x) scales the whole drawing (leaf, voice, label, words, shadow). Bottom
   gap and centring stay.
-- Paint tick **16 ms** while animating, **250 ms** when a frame is static (e.g. a standing error).
-  `dt` is capped at 50 ms.
-- Pixel crispness: the stem's x and the label baseline are snapped to the **device grid**; voice
-  cells, the AI glyph and the dots also have each edge on a whole device pixel. Body, shadow and card are cached images, rebuilt only when geometry changes;
-  a settled frame is a few blits.
+- **Pace.** While something moves: a frame every **16 ms**. A finished frame that only stands (a standing error): **250 ms**. Hidden:
+  no frames at all, 0 % of the processor.
+- **Ceiling: a fifth of one processor core.** The leaf adds up what its own frames cost. When they would take more, on a slow computer or on
+  one that is busy, it paints every **33 ms**, then every **50 ms**, then every **100 ms**, and goes back when there is room again (with 10 %
+  to spare, or it would go up and down). All motion is in seconds, so it gets coarser, never slower: `dt` is the real time since the last
+  frame, capped at 50 ms or at 1.5 times the wait, whichever is longer.
+- **On the Setup page: a third of one core**, because a browser does far more for a picture than the page's own script: about 13 times what
+  the script takes to draw a leaf, and twice what the voice's sums take. The page adds that up in the same way and waits three times as long
+  between two pictures: 60 of them a second, down to 10.
+- Pixel crispness: the stem's x and the base lines of the label and the F7 words are snapped to the **device grid**; voice
+  cells, the dots of Ripple, the AI glyph and the label dots also have each edge on a whole device pixel. Body and shadow are cached images, rebuilt only when geometry changes;
+  a settled frame is a few blits and the voice.
 - Label font hinting is `PreferVerticalHinting` so paint and measurement agree.
 - Tray: the Odicto mark as icon; the tooltip names the engines and the microphone. The menu, in order:
   `Copy last dictation`, `Recent dictations`, a line, **`Speech engine`**, `Open log`, `Setup…`, `Quit Odicto`.
@@ -1630,30 +1729,27 @@ changes what it says. That keeps quick back-to-back actions calm instead of flic
 
 ### 4.12 The web port of the leaf
 
-The setup page draws the same leaf on `<canvas>` (hero and preview) with a JS port of the painter.
-The sizes (`LEAF_K`), the colours (`LEAF_C`) and the entry and exit times in `LEAF_TIME` mirror
-the Python values, and `tests/test_leaf_preview_parity.py` keeps them equal. The other
-`LEAF_TIME` entries (how long the demo loop holds Listening, Transcribing, Done and the gap)
-belong to the preview only; the real HUD follows the real pipeline.
-The loop pauses when the tab is hidden or the page is not Home / Appearance. The Qt painter is
-the reference; the canvas copy is faithful but not identical. Known differences:
+The setup page draws the same leaf on `<canvas>`: on Home, in the Appearance preview, and in the picture of every voice and shape.
+
+- **The numbers** are one object, `const HUD` in `assets/setup_template.html`: the outlines, the vessels, the voices, the springs and the
+  clocks, with the names they have in Python. It touches no canvas. `tests/test_leaf_preview_parity.py` runs it in Node, plays the same speech
+  through the Python classes, and compares what the two would draw, to a millionth of a pixel. A constant that changes on one side
+  only fails there. (Water is chaotic, so it is compared while it falls and for some steps from the middle of a word.)
+- **The drawing** (`leafDraw` and what it calls) puts these numbers on a canvas, in the order of `app/hud_leaf.py`. The Qt painter is the
+  reference. `tests/test_leaf_preview.py` runs the whole page part with a stand-in for the browser: a choice shows at once and as a
+  saved one does, Plain has no veins and the faint grain, only what should move moves, and the ceiling of 4.11 holds.
+  `tests/test_leaf_preview_picture.py` compares the two pictures: Qt draws what the page asked its canvas for, beside what the HUD
+  paints at the same moment.
+
+Known differences:
 
 - **Shadow**: canvas `shadowBlur` is twice the Gaussian σ, so blur 16 / offset 5 / alpha 0.5 and
   blur 3 / offset 1 / alpha 0.32 give the same σ 8 and σ 1.5 as the Qt shadow.
-- **Still mode** (motion Off, or the system setting): one fixed frame. Listening has a steady
-  first pixel (alpha 0.32) and all three dots lit. Transcribing shows two static pixels per row,
-  no shimmer, the bead centred. No seed. No pool breathing. The state is told by shape and
+- **Grain**: its cell is as large as on the screen itself, however much the preview enlarges the leaf. Enlarged with the leaf it
+  looked like a texture of its own, also on Plain.
+- **Still mode** (motion Off, or the system setting): one finished picture at a loud word. The state is told by shape and
   word, never by motion alone.
-- It draws only four states (Listening, Transcribing, Done and the exit). Notice, error and the
-  AI mark exist only in the real HUD.
-- **Label width**: the canvas eases the width over 320 ms (`ease`); Qt uses the critically
-  damped spring of 4.9.
-- **Voice envelope**: rows attack 30 ms and release 160 ms in the canvas, 25 ms and 140 ms in
-  Qt. The overall level matches (30 ms and 200 ms).
-- **Voice cells**: the canvas snaps each cell's origin but keeps the 2 px logical size. Qt gives
-  every cell the same whole-device size and keeps at least one device pixel between rows.
-- **Tip point**: the small rounded point uses a quadratic control point 0.35 × the radius left
-  of the box in the canvas, and 1 × the radius in Qt.
+- It draws only four states (Listening, Transcribing, Done and the exit). Notice, error and the AI mark exist only in the real HUD.
 
 ---
 
@@ -1675,12 +1771,13 @@ To rebuild this look in another stack:
     errors until they are closed.
 12. One easing curve and three base durations (the looping bars, the spinner and the HUD exit
     are the listed exceptions, see 1.2). Three motion levels.
-13. HUD: 36 px leaf, 84 px of room for the pixel voice (5×23 of 2 px squares), 2 px stem with
-    halo, 13 px label.
+13. HUD: 36 px leaf, 84 px of room for the voice, 2 px stem with halo, 13 px label. One outline function; everything
+    else asks it where the walls are. A voice made of many small parts with a past (280 drops), moved by five bands and by syllables.
     Entry seed → stem → bud, with the words fading in as the tip forms (0.62 s, overlapping
     stages; see 4.8). Exit in reverse (0.5 s).
     Shimmer, dots, bead, check and seed as in section 4.
-14. Snap everything small to device pixels. Run animation at 16 ms only when something moves.
+14. Snap everything small to device pixels. Run animation at 16 ms only when something moves, and slower before it takes more than a
+    fifth of one core.
 
 ## 6. Do and don't
 
@@ -1723,7 +1820,7 @@ The words are part of the design. Odicto talks like a calm, competent friend.
   reason: `AI timed out · raw text`, `Mic gap · check text`, `Cloud slow · local speech`.
   Verbs for work in progress (`Listening`, `Transcribing`, `Thinking`, `Polishing`), a plain
   word for the result (`Done`, `No speech`, `Cancelled`).
-- **Hints are lower-case fragments** under a bold name: *Reach* / "rows reach left with your voice".
+- **Hints are lower-case fragments** under a bold name: *Water* / "drops that jump with every syllable".
 - Section labels are one or two words in capitals (the CSS capitalises them; write them normally).
 
 ---
@@ -1735,7 +1832,7 @@ Use these to stay on-system when you add something new.
 **A new setting row** → `li.row` in a `.group`: `h3` title (15/500), `p` one-line help (12.5 muted),
 control on the right. Toggle → switch. 2–3 exclusive choices with short hints → segmented
 control with a sliding knob (set `--n` and `--i`). 4+ choices or long lists → custom select
-(searchable above 7). Free text → well input; secret → mono key field with Show/Hide. Add a
+(searchable above 7). 4+ choices that must be **seen** → picture radios (3.12). Free text → well input; secret → mono key field with Show/Hide. Add a
 nav dot only if the page can be in a "needs attention" state.
 
 **A new page** → add a nav item (icon 17 px, thin stroke) and a `.view`. Write a 34 px title
@@ -1753,6 +1850,12 @@ four fixed colours. Do not invent a fifth colour. If it needs a new meaning, cha
 **A new HUD state** → give it (1) a stem look, (2) a 1–3 word label, (3) an accent
 (jade / moon / amber / red), (4) a hold time, (5) whether it clips the voice. Reuse the same
 leaf: it should *morph*, not re-enter. Keep the label spring and the 0.28 s stem morph.
+
+**A new voice** → a subclass of `LivingVoice`: what the bands move, what a syllable does, what silence looks like, how it moves with the
+bead, and how it goes into the stem. Ask the vessel for the walls. Write it in Python and in `const HUD`, and add its scene to the parity test.
+Look at it at device ratio 1.0 as well: most screens are, and a mark under a pixel wide disappears there.
+
+**A new shape** → one function in `app/hud_shapes.py` and one row in `SHAPES`, the same in `const HUD`. Nothing else.
 
 **A new theme** → add a hue and a `k`. Do not touch lightness. Check Graphite-like (`k ≈ 0.1`)
 still reads: structure must come from lightness and shape, not from hue.

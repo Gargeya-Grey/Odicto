@@ -4,6 +4,17 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.16.0] - 2026-12-22
+
+- **Your voice now stirs water.** Instead of bars, the pill holds 280 tiny drops of water. Every syllable throws them up, and when you stop they settle.
+- **Or fire, silk or ripples.** Open Setup, go to **Appearance** and choose under **Voice**. **Fire** grows with your voice. **Silk** is three fine threads, the calm and clean one. **Ripple** sends a ring through a field of dots with every word. **Reach** and **Stream**, the bars you know, are still there. Point at a picture and it moves.
+- **Six shapes for the pill.** Next to **Leaf** and **Capsule** there are now **Drop**, **Sprout**, **Split** and **Slate**. The preview plays your choice with real speech, so you see it before you save it.
+- **Read along in the pill while you speak.** With `F7`, your words used to stand in a card above the pill. Now they are in the pill itself. The newest line stays in its place, and each word is written from left to right. Languages without spaces between the words, such as Chinese and Japanese, now fill two lines as well, and lines in Hindi show every word.
+- **You choose once.** If you already use Odicto, your pill keeps the look it has now. To see the water, choose **Water** under **Voice** and press Save.
+- **Light on your computer.** Odicto measures what its animation costs. On a slower computer it draws fewer pictures a second, to keep the pill at about a fifth of one processor core or less. While the pill is hidden, it draws nothing. The preview in Setup rests when you scroll away from it, or leave the page alone for a minute.
+- **The preview shows what you get.** With **Texture** on **Plain**, the preview in Setup still looked textured. Now it looks like the pill on your screen.
+- **Easier with the keyboard and with contrast themes.** When you go through Setup with the keyboard, the choice you are on no longer hides behind the preview or the save bar. The line you write in a text box stays in view too. With a Windows contrast theme, you now see what you chose, which switches are on, and where the keyboard is.
+
 ## [1.15.0] - 2026-12-22
 
 - **Updates install with one button.** Odicto now looks for a new version while it runs and downloads it in the background. You then find it in the menu of the Odicto icon and on Setup's **Home** and **Updates** pages. Press **Install … and restart**: Odicto closes, installs it and opens again, and the Setup page comes back by itself. If the new version does not start, you keep the one you have, and Setup says so. The update to 1.15.0 itself still comes the old way, at the next start of Odicto with Setup closed.

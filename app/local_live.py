@@ -3,7 +3,7 @@
 Adapted in spirit from Simon Willison's ``simonw/cohere-transcribe-ui`` (Apache 2.0):
 pure-NumPy energy VAD on 30 ms frames (noise floor = 10th percentile of the last 100
 frames), periodic partial re-transcription of the open utterance, and commit on 1.0 s
-of silence or a 20 s utterance cap. Shows in Odicto's existing F7 caption card.
+of silence or a 20 s utterance cap. Shown as the F7 words on the HUD leaf.
 
 These are captions only. When F7 stops, the whole recording takes the normal dictation
 path, and that makes the text: a caption can hold words nobody said (the real model

@@ -38,6 +38,8 @@ APP_MODULES = [
     "typer",
     "indicator",
     "hud_leaf",
+    "hud_shapes",
+    "hud_voices",
     "theme",
     "openrouter_catalog",
     "setup_web",
