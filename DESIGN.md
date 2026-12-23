@@ -1703,6 +1703,8 @@ The setup page draws the same leaf on `<canvas>`: on Home, in the Appearance pre
 - **The drawing** (`leafDraw` and what it calls) puts these numbers on a canvas, in the order of `app/hud_leaf.py`. The Qt painter is the
   reference. `tests/test_leaf_preview.py` runs the whole page part with a stand-in for the browser: a choice shows at once and as a
   saved one does, Plain has no veins and the faint grain, only what should move moves, and the ceiling of 4.11 holds.
+  `tests/test_leaf_preview_picture.py` compares the two pictures: Qt draws what the page asked its canvas for, beside what the HUD
+  paints at the same moment.
 
 Known differences:
 

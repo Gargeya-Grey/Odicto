@@ -235,7 +235,8 @@ supplied it) with:
   four living voices are `app/hud_voices.py` (`water`, `fire`, `silk`, `ripple`; `reach` and `stream` are pixel rows in the
   painter); the state, clock, F7 words and window are `app/indicator.py`. The setup page's Appearance view sets the five
   keys, with a live preview: `const HUD` in `assets/setup_template.html` is a port of the shapes and voices, and
-  `tests/test_leaf_preview_parity.py` runs both sides and compares them, so change both together.
+  `tests/test_leaf_preview_parity.py` runs both sides and compares them, and `tests/test_leaf_preview_picture.py` compares
+  their pictures, so change both together.
   The HUD's frames take at most a fifth of one processor core: it measures them and paints 60, 30, 20 or 10 times a
   second (`indicator._Pace`). A hidden HUD paints nothing. The page has its own ceiling (`leafFrame`: 60 pictures a second
   down to 10, about a third of one core for all that the browser does for them), draws no leaf that is scrolled away, and

@@ -170,9 +170,10 @@ shared colour tokens stay equal: `_Theme` must equal the setup page's CSS tokens
 (`TestBrandLook`), and the painter's colours must equal `_Theme` (`tests/test_hud_leaf.py`),
 so the desktop HUD, the setup page and the phone cannot drift apart silently.
 
-**No test paints pixels.** A pixel-hash gate is not a viable substitute — Qt renders differently
-per platform, so the gate would fail on CI for reasons unrelated to the change. The tests pin
-what can be pinned without pixels: what the widget hands the painter (the stem for every state
+**No test stores a picture.** A pixel-hash gate is not a viable substitute — Qt renders differently
+per platform, so the gate would fail on CI for reasons unrelated to the change. One test compares two
+pictures that one Qt makes in one run: what the setup page draws, and what the HUD paints (below). The
+others pin what can be pinned without pixels: what the widget hands the painter (the stem for every state
 and status, the AI mark, the style, the label font, the label width), the entry and exit
 timelines (an exit that starts in the entry never grows), the label width spring (frame-rate
 independent, no overshoot, settles exactly, no window resize per frame), the voice rows (the
@@ -307,6 +308,17 @@ same speech through both sides and compares what they would draw, to a millionth
 difference of one rounding grows until the two pools have nothing in common but their look. So it is compared while it falls
 and for some steps from the middle of a word, where both agree to about a billionth of a pixel. For that, both sides use
 64-bit numbers.
+
+**The drawing is compared as a picture (December).** Equal numbers can still be drawn in another way: a review made the Soft edge
+too strong, the shade too dark and the stem disappear, and no test failed. So `tests/test_leaf_preview_picture.py` lets Qt play
+every call that the page makes on its canvas, and compares the picture with the HUD's own, at 51 moments: every voice, shape,
+texture and edge, three device ratios, the entry, the exit and the F7 words.
+
+- **Two limits.** Inside the leaf 99.9 % of the pixels are within 5 of 255 (measured: 3.5). At the edge and around it every pixel is within 15
+  (measured: 12), because there the HUD makes its shadow in a cheaper way. One limit for both would have to be the larger one, and
+  then faint things inside could change unseen.
+- **The grain is compared alone.** Its phase differs by design, so both sides lay a flat tile over the leaf.
+- It was tried with 59 faults in the page's drawing, one at a time. It finds all of them.
 
 **What the HUD costs (December).** The owner asked that the animation never becomes a burden. The answers:
 

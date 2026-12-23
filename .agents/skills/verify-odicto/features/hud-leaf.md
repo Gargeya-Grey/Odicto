@@ -53,6 +53,7 @@ The leaf needs eyes. Render the real widget, not the painter alone. Never start 
    $env:QT_QPA_PLATFORM = "offscreen"
    & .\.venv\Scripts\python.exe -m unittest tests.test_hud_motion tests.test_hud_leaf tests.test_hud_shapes tests.test_hud_voices tests.test_resource_use -v
    ```
+   After a change of the painter also `tests.test_leaf_preview_picture`: the setup page draws the same leaf.
 2. Scratch script (not in the repository, in `work\verify\<stamp>\`): build a `MagicMock` app
    (`state`, `last_status`, `use_llm`, `ready`, `recorder`, `live_active`, `live_preview`), make
    `DictationIndicator(app)`, call `_sync_from_app()`, jump the clocks to the end

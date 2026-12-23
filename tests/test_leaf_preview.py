@@ -1,8 +1,8 @@
 """The Setup page's preview as a whole: a choice shows at once, and only what should move moves.
 
 The page's own markup and script run in Node with a stand-in for the browser. Its canvas keeps every call with the
-state it was made in, so a test reads what was drawn, and where. The numbers under the drawing are compared with
-the HUD's own in tests/test_leaf_preview_parity.py.
+state it was made in, so a test reads what was drawn, and where. That it is the HUD's own pill is proved in
+tests/test_leaf_preview_parity.py (the numbers) and tests/test_leaf_preview_picture.py (the pictures).
 """
 
 from __future__ import annotations
@@ -25,8 +25,34 @@ KEYS = (PAGE[PAGE.index("var IS_MAC = "):PAGE.index("// What a screen reader sho
 SCRIPT = KEYS + PAGE[PAGE.index("// ------------------------------------------------------------------- theme\n"):
                      PAGE.index("function initThemePicker(")]
 
-BROWSER = r"""
-class Path2D { constructor() { this.points = []; } moveTo(x, y) { this.points.push([x, y]); } lineTo(x, y) { this.points.push([x, y]); } closePath() {} }
+CANVAS = r"""
+class Path2D {
+  constructor() { this.parts = []; } moveTo(x, y) { this.parts.push([[x, y]]); } lineTo(x, y) { this.parts.at(-1).push([x, y]); } closePath() {}
+  get points() { return this.parts.flat(); }
+}
+let puts = 0; // how many small pictures the voices have made
+let measure = (px, text) => ({ width:px * 0.5 * text.length, actualBoundingBoxAscent:10 });
+function canvas(c, wide, high) { // c.log: every call of the last picture, with the state it was made in. state.clip: where in it each clip in force is
+  let state = { globalAlpha:1, m:[1, 0, 0, 1, 0, 0], clip:[] };
+  const stack = [], note = (call, ...args) => c.log.push([call, args, { ...state }]);
+  const gradient = (...box) => { const g = { box, stops:[], addColorStop:(at, colour) => g.stops.push([at, colour]) }; return g; };
+  const own = {
+    save() { stack.push({ ...state }); }, restore() { state = stack.pop(); },
+    setTransform(...m) { state.m = m; }, translate(x, y) { const [a, b, p, q, e, f] = state.m; state.m = [a, b, p, q, e + a * x + p * y, f + b * x + q * y]; },
+    clearRect() { c.log = []; c.pictures++; }, clip(path) { note('clip', path); state.clip = [...state.clip, c.log.length - 1]; },
+    measureText:(text) => measure(parseInt(state.font.split(' ')[1]), text),
+    createLinearGradient:gradient, createRadialGradient:gradient, createPattern:(from) => Object.defineProperty({ tile:from.width }, 'log', { value:from.log }),
+    createImageData:(w, h) => ({ w, h, data:new Uint8ClampedArray(4 * w * h), toJSON() { return { w, h, data:Buffer.from(this.data).toString('base64') }; } }),
+    putImageData(image) { c.log = []; note('putImageData', image); puts++; }, drawImage(from, ...where) { note('drawImage', from.log, ...where); },
+  };
+  const ctx = new Proxy(own, { get:(_, k) => k === 'canvas' ? c : k in own ? own[k] : k in state ? state[k] : (...args) => note(k, ...args),
+    set:(_, k, v) => { state[k] = v; return true; } });
+  Object.assign(c, { width:wide, height:high, clientWidth:wide, clientHeight:high, log:[], pictures:0, getContext:() => ctx });
+  return c;
+}
+"""
+
+BROWSER = CANVAS + r"""
 class El { // an element of the page, from its markup
   constructor({ tag, attrs, kids }) {
     Object.assign(this, { tag, attrs, on:{}, state:'', style:{ setProperty() {} }, classList:{ toggle() {} }, kids:kids.map((k) => new El(k)) });
@@ -42,32 +68,13 @@ class El { // an element of the page, from its markup
   matches(state) { return this.state === state; } // ':hover' or ':focus-visible'
   closest() { return this; }
 }
-let puts = 0; // how many small pictures the voices have made
-function canvas(c, wide, high) { // c.log: every call of the last picture, with the state it was made in
-  let state, stack = [];
-  const begin = () => { state = { globalAlpha:1, m:[1, 0, 0, 1, 0, 0] }; }, sum = (bytes) => bytes.reduce((h, v) => (h * 31 + v) | 0, 7);
-  const gradient = (...box) => { const g = { box, stops:[], addColorStop:(at, colour) => g.stops.push([at, colour]) }; return g; };
-  const own = {
-    save() { stack.push({ ...state }); }, restore() { state = stack.pop(); },
-    setTransform(...m) { state.m = m; }, translate(x, y) { const [a, b, p, q, e, f] = state.m; state.m = [a, b, p, q, e + a * x + p * y, f + b * x + q * y]; },
-    clearRect() { c.log = []; c.pictures++; },
-    measureText:(text) => ({ width:parseInt(state.font.split(' ')[1]) * 0.5 * text.length, actualBoundingBoxAscent:10 }),
-    createLinearGradient:gradient, createRadialGradient:gradient, createPattern:(tile) => ({ tile:tile.width }),
-    createImageData:(w, h) => ({ data:new Uint8ClampedArray(4 * w * h) }), putImageData(image) { c.bytes = sum(image.data); puts++; },
-    drawImage(from, ...where) { c.log.push(['drawImage', [from.bytes, ...where], { ...state }]); },
-  };
-  const ctx = new Proxy(own, { get:(_, k) => k === 'canvas' ? c : k in own ? own[k] : k in state ? state[k] : (...args) => { c.log.push([k, args, { ...state }]); },
-    set:(_, k, v) => { state[k] = v; return true; } });
-  begin();
-  Object.assign(c, { width:wide, height:high, clientWidth:wide, clientHeight:high, log:[], pictures:0, getContext:() => ctx });
-  return c;
-}
 async function open(markup, { motion = 'full', reduced = false, dpr = 1, leaf = 0, voice = 0 } = {}) { // the page as it is after it has loaded; leaf: ms that a leaf takes, voice: ms for each small picture of its voice
   let clock = 0, next = null, changed = 0; puts = 0;
   const body = new El({ tag:'body', attrs:{}, kids:markup }), root = new El({ tag:'html', attrs:{ 'data-motion':motion }, kids:[] }), watchers = [], eyes = [];
   const pictures = () => body.querySelectorAll('canvas').reduce((n, c) => n + c.pictures, 0);
   const performance = { now:() => clock + leaf * pictures() + voice * puts }, requestAnimationFrame = (f) => { next = f; return 1; }, setTimeout = () => {}, markDirty = () => { changed++; };
-  const window = { devicePixelRatio:dpr, on:{}, addEventListener(type, f) { this.on[type] = f; }, matchMedia:() => ({ matches:reduced, addEventListener() {} }), MutationObserver:true, IntersectionObserver:true };
+  const system = { matches:reduced, addEventListener(type, f) { this.changed = f; } }; // its setting for less motion
+  const window = { devicePixelRatio:dpr, on:{}, addEventListener(type, f) { this.on[type] = f; }, matchMedia:() => system, MutationObserver:true, IntersectionObserver:true };
   const MutationObserver = class { constructor(f) { watchers.push(f); } observe() {} }, IntersectionObserver = class { constructor(f) { eyes.push(f); } observe() {} };
   const document = { documentElement:root, createElement:() => canvas({}, 300, 150), querySelectorAll:(q) => body.querySelectorAll(q) };
   const el = (id) => body.querySelector('#' + id);
@@ -78,6 +85,7 @@ async function open(markup, { motion = 'full', reduced = false, dpr = 1, leaf = 
   return { body, root, window, main, hero, looks, canvases, HUD, LEAF_SPOKEN,
     get changed() { return changed; }, get idle() { return next === null; },
     motion(level) { root.attrs['data-motion'] = level; watchers.forEach((f) => f()); },
+    reduce() { system.matches = true; system.changed(); },
     scroll(near, away) { eyes.forEach((f) => f([...near.map((c) => ({ target:c, isIntersecting:true })), ...away.map((c) => ({ target:c, isIntersecting:false }))])); return this; },
     run(seconds, each, hertz = 60) { // frames of the screen; it ends early when the page asks for no more
       for (let n = 0; n < Math.round(seconds * hertz) && next; n++) { const f = next; next = null; clock += 1000 / hertz; f(clock); if (each) each(clock / 1000); }
@@ -182,7 +190,7 @@ say(out);""", fresh=markup())
 
     def test_with_motion_off_every_leaf_is_one_finished_picture(self) -> None:
         for name, how, begin in (("off", "{ motion:'off' }", ""), ("reduced by the system", "{ reduced:true }", ""),
-                                 ("turned off", "{}", "page.run(0.4).motion('off');")):
+                                 ("turned off", "{}", "page.run(0.4).motion('off');"), ("then reduced by the system", "{}", "page.run(0.4).reduce();")):
             with self.subTest(name):
                 got = run("""
 const page = await open(fresh, %s); %s
