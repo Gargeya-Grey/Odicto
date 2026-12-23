@@ -316,7 +316,7 @@ input[readonly] { color: var(--muted); }
   position: relative; display: flex; align-items: center; width: 100%; max-width: 100%; min-height: 50px; padding: 0 46px 0 18px;
   border-radius: var(--r-control); background: var(--field); transition: background-color var(--t-med) ease;
 }
-.cselect.open .cselect-trigger { outline: 2.5px solid var(--accent); outline-offset: 0; }
+.cselect.open .cselect-trigger { outline: 2px solid var(--ring); outline-offset: 0; }
 .cselect-value { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cselect-value.placeholder { color: var(--faint); }
 .cselect-trigger .chevron { position: absolute; right: 16px; top: 50%; width: 20px; height: 20px; margin-top: -10px; color: var(--accent); }
@@ -365,7 +365,6 @@ input[readonly] { color: var(--muted); }
 .row-text .row-sub { color: var(--muted); }
 .row-text p.row-reason { color: var(--danger); }
 .row-ctl { display: flex; align-items: center; gap: 10px; flex: none; }
-.row-field:not(.lm-row) .row-ctl { width: 150px; }
 .row-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .row-grid > div { min-width: 0; }
 .field-label { display: block; margin-bottom: 8px; font-size: 0.9375rem; font-weight: 500; }
@@ -786,7 +785,7 @@ input[readonly] { color: var(--muted); }
   transition: background-color var(--t-med) ease;
 }
 .dropzone:focus-visible { outline-offset: 0; }
-.dropzone:is(.over, #view-subtitles.drag-over .dropzone:not(:disabled)) { background-color: var(--chosen); outline: 2.5px solid var(--accent); }
+.dropzone:is(.over, #view-subtitles.drag-over .dropzone:not(:disabled)) { background-color: var(--chosen); outline: 2px solid var(--ring); }
 .drop-art { width: 176px; height: 60px; margin-bottom: 6px; fill: none; stroke-linecap: round; }
 .drop-sound { stroke: var(--accent); stroke-width: 4.5; }
 .drop-words { stroke: var(--legend); stroke-width: 6; }
@@ -3551,7 +3550,6 @@ function makeKeycap(part) {
   var spoken = keySpoken(part);
   kbd.title = spoken;
   kbd.setAttribute('aria-label', spoken);
-  if (/^[^A-Za-z0-9]$/.test(kbd.textContent)) kbd.className = 'sym';
   return kbd;
 }
 function keyLabel(chord) {
@@ -6129,7 +6127,7 @@ function subSnapshot(engine) {
     privacy: engine.privacy || '', bills: engine.bills || '' });
 }
 // Who receives the audio, in words: the provider, or the address itself when a custom address replaces the provider's own.
-// How an engine is named inside a sentence: "Run it again on this computer", "Run it again with Groq Whisper".
+// How an engine is named inside a sentence: "Run it again on this computer", "Run it again with" and its name.
 function subWith(engine) { return engine.kind === 'local' ? 'on this computer' : 'with ' + engine.label; }
 function subRecipient(engine) {
   if (engine.destination_custom && engine.destination) return engine.destination.replace(/^https:\/\//, '');

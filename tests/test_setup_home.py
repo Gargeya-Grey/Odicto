@@ -316,5 +316,37 @@ var out = [held, focused, shown().length, node.tabIndex];""")
         self.assertEqual(out, [1, 1, 0, 0])
 
 
+@needs_node
+class TestMoreYouCanDo(unittest.TestCase):
+    """Below the first shortcut, Home says what else there is. It shows only what works now."""
+
+    WITH_AI = {**CHOSEN, "LLM_PROVIDER": "groq", "GROQ_API_KEY": "gsk_x"}
+
+    def shown(self, env: dict) -> list:
+        return use_page("""
+out = [].filter.call(el('view-overview').querySelectorAll('.recipe'), shows)
+  .map(function (card) { return [[].map.call(card.querySelectorAll('kbd, button'), text).join('+'), text(card.querySelector('strong'))]; });""", env=env)
+
+    def test_with_the_ai_and_an_engine_that_shows_words_early_every_key_is_there(self):
+        self.assertEqual(self.shown({**self.WITH_AI, "STT_PROVIDER": "gemini", "GEMINI_API_KEY": "x"}), [
+            ["F7", "See your words while you speak."], ["Ctrl+Shift+`", "Ask the AI."], ["F8", "Fix my text."],
+            ["F9", "Bring my words back."], ["Esc", "Stop."], ["F6", "Go on with the AI."], ["F5", "Start again with the AI."],
+            ["Open", "Write down a recording."]])
+
+    def test_without_the_ai_its_keys_are_not_there_and_one_button_turns_it_on(self):
+        self.assertEqual(self.shown(CHOSEN), [
+            ["F9", "Bring my words back."], ["Esc", "Stop."], ["Turn on", "Let an AI help."], ["Open", "Write down a recording."]])
+
+    def test_a_key_that_is_switched_off_is_not_there(self):
+        self.assertEqual(self.shown({**self.WITH_AI, "POLISH_HOTKEY": "", "RECOVER_HOTKEY": "", "CANCEL_HOTKEY": "", "RESET_CONTEXT_HOTKEY": ""}), [
+            ["Ctrl+Shift+`", "Ask the AI."], ["F6", "Go on with the AI."], ["Open", "Write down a recording."]])
+
+    def test_words_while_you_speak_need_the_key_of_their_service(self):
+        for env, there in (({"STT_PROVIDER": "gemini"}, False), ({"STT_PROVIDER": "whisper", "LIVE_STT_PROVIDER": "gemini", "GEMINI_API_KEY": "x"}, True),
+                           ({"STT_PROVIDER": "groq", "GROQ_API_KEY": "x"}, False)):
+            with self.subTest(env):
+                self.assertEqual(["F7", "See your words while you speak."] in self.shown({**CHOSEN, **env}), there)
+
+
 if __name__ == "__main__":
     unittest.main()

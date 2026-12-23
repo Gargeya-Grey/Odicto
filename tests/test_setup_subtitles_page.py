@@ -17,7 +17,7 @@ TEMPLATE = (Path(setup_web.__file__).resolve().parent.parent / "assets" / "setup
 VIEW = TEMPLATE[TEMPLATE.index('<section class="view" id="view-subtitles"'):TEMPLATE.index('<section class="view" id="view-controls"')]
 SCRIPT = TEMPLATE[TEMPLATE.index("// --------------------------------------------------------------- subtitles"):
                   TEMPLATE.index("// -------------------------------------------------------------------- boot")]
-LOCAL_MODELS_VIEW = TEMPLATE[TEMPLATE.index('<section class="sect" id="lm_sect"'):TEMPLATE.index('<section class="sect" aria-labelledby="h_vocabulary">')]
+LOCAL_MODELS_VIEW = TEMPLATE[TEMPLATE.index('<section class="sect" id="lm_sect"'):].partition("</section>")[0]
 NAMES = re.compile(r"groq|gemini|openrouter|whisper|large-v3|distil|faster|openai|google|\bxai\b|grok", re.I)
 
 
@@ -163,7 +163,7 @@ console.log(JSON.stringify([subStartBlocked(off, ''), subStartBlocked(null, ''),
   subStartBlocked(local, 'm1'), subStartBlocked({ id: 'c', label: 'C', kind: 'cloud', ready: true }, '')]));""")
         self.assertIn("Engine G is not ready. No key saved.", got[0])
         self.assertIn("Choose another engine", got[0])
-        self.assertEqual(got[1], "Choose a speech engine first.")
+        self.assertEqual(got[1], "First choose how Odicto listens.")
         self.assertIn("No local model", got[2])
         self.assertEqual(got[3:], ["", ""])
 

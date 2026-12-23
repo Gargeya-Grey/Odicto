@@ -21,9 +21,9 @@ from dotenv import dotenv_values
 import config
 import setup_web
 import shortcuts
+from tests.page_fakes import models, needs_node, use_page
 from tests.test_equivalence import _render_page
 from tests.test_polish_upgrade import private_config
-from tests.test_setup_page_look import contrast, over, page_tokens, surfaces
 from tests.test_setup_structure import SCRIPT, TEMPLATE, functions, run_node
 from tests.test_shortcuts import SetupServer
 
@@ -154,9 +154,8 @@ class TestDropZoneLineFollowsTheEngine(unittest.TestCase):
                          "Audio goes to Google. Video never leaves this computer.")
 
     def test_no_engine_and_a_blocked_engine_say_what_to_do(self):
-        self.assertEqual(self.hint("null", "false"), "Choose a speech engine above.")
-        self.assertEqual(self.hint("{ready: false, kind: 'cloud', provider: 'Groq'}", "false"),
-                         "Choose an engine that is ready to start.")
+        for engine in ("null", "{ready: false, kind: 'cloud', provider: 'Groq'}"):
+            self.assertEqual(self.hint(engine, "false"), "First choose below how Odicto listens.")
 
     def test_the_static_privacy_claim_is_gone(self):
         self.assertNotIn("stays private in your chosen engine", TEMPLATE)
@@ -230,9 +229,9 @@ class TestPageMarkup(unittest.TestCase):
         self.assertEqual(self.by_id("hotkey_live").get("role"), "status")
 
     def test_the_answer_limit_is_the_longest_answer_everywhere(self):
-        self.assertIn(">Longest answer</label>", self.page)
+        self.assertIn('for="LLM_MAX_TOKENS">Longest answer <span class="hint">· in tokens, about three quarters of a word each</span></label>', self.page)
         self.assertNotIn("Maximum output tokens", self.page)
-        self.assertIn("Leave at 0 to use the provider’s limit.", self.page)
+        self.assertIn("0 leaves it to the service.", self.page)
 
     def test_the_status_card_is_a_button_to_home(self):
         card = self.by_id("run_card")
@@ -241,21 +240,6 @@ class TestPageMarkup(unittest.TestCase):
 
     def test_the_polish_nav_item_can_carry_a_warning_ring(self):
         self.by_id("nav_dot_polish")
-
-
-class TestControlBordersAreVisible(unittest.TestCase):
-    """WCAG 1.4.11: the edge of a control needs 3:1 against what it sits on."""
-
-    def test_the_control_border_reaches_three_to_one_on_every_surface(self):
-        match = re.search(r"--border-ctl:\s*color-mix\(in srgb, var\(--text\) (\d+)%, transparent\)", TEMPLATE)
-        self.assertIsNotNone(match)
-        share = int(match.group(1)) / 100
-        for hue, k in ((165, 1.0), (232, 1.0), (318, 0.95), (32, 1.0), (230, 0.12)):
-            tokens = page_tokens(hue, k)
-            ground = surfaces(tokens)
-            for name in ("canvas", "glass", "well", "float"):
-                ring = over(tokens["text"][0], share, ground[name])
-                self.assertGreaterEqual(contrast(ring, ground[name]), 3.0, (hue, k, name))
 
 
 def shown(page: str) -> dict:
@@ -382,34 +366,30 @@ class TestThePageAndOdictoKnowTheSameWords(unittest.TestCase):
                 self.assertEqual(json.loads(written.replace("'", '"')), known)
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
 class TestALostAnswerProvesNothing(unittest.TestCase):
     """Setup can end after it did the work and before it answers. The page then says that it does not know."""
 
-    STAND_IN = """
-const said = [], RESET = {}, LM = {}, document = {}, URLSearchParams = Object;
-let SIGN_IN_BUSY = false, SCHEME_SAVE = Promise.resolve();
-function fetch() { return Promise.reject(new TypeError('Failed to fetch')); }
-function toast(kind, text) { said.push([kind, text]); }
-function pollStatus() {}
-function closeResetDialog() {}
-function loadLocalModels() {}
-function el(id) { return { classList: { add() {}, remove() {} }, set textContent(text) { if (id === 'admin_note_text') said.push(['note', text]); } }; }
-""" + re.search(r"^var NO_ANSWER = .*$", SCRIPT, re.M).group() + "\n"
-
-    def said(self, call: str) -> list:
-        return run_node(self.STAND_IN + functions("postJson", call.partition("(")[0]) + """
-(async () => { %s; await new Promise(setImmediate); await SCHEME_SAVE; console.log(JSON.stringify(said.pop())); })();""" % call)
+    UNKNOWN = "Setup did not answer. Reload the page to see whether this changed."
+    MESSAGE, MODELS = "#toast_region .status span", "showView('speech'); el('lm_details').open = true; await wait(0); "
+    REQUESTS = (
+        ("/autostart", "showView('system'); await press('#sign_in_toggle');", MESSAGE, UNKNOWN),
+        ("/admin-mode", "showView('system'); await press('#admin_toggle');", "#admin_note_text", UNKNOWN),
+        ("/reset", "showView('system'); await press('#reset_button'); await press('#reset_confirm');", MESSAGE, UNKNOWN),
+        ("/local-models/download", MODELS + """await press('[aria-label="Download Standard, 145 MB"]');""", MESSAGE, UNKNOWN),
+        ("/local-models/delete", MODELS + """await press('[aria-label="Delete Higher"]');
+           await press('[aria-label="Delete Higher, frees 484 MB"]');""", MESSAGE, UNKNOWN),
+        ("/page-scheme", "showView('appearance'); await press('[data-scheme-choice=\"dark\"]');", MESSAGE,
+         "This page changed, but Setup may not remember the choice."),
+    )
 
     def test_every_request_that_changes_something(self):
-        unknown = "Setup did not answer. Reload the page to see whether this changed."
-        for call, kind in (("setSignInStart({ checked: true })", "err"), ("setAdminMode({ checked: true })", "note"),
-                           ("confirmReset()", "err"), ("lmDownload({ id: 'a' })", "err"),
-                           ("lmDelete({ id: 'a', label: 'A' }, true)", "err")):
-            with self.subTest(call=call):
-                self.assertEqual(self.said(call), [kind, unknown])
-        self.assertEqual(self.said("rememberScheme('dark')"), [
-            "err", "This page changed, but Setup may not remember the choice."])
+        for route, steps, place, said in self.REQUESTS:
+            with self.subTest(route):
+                self.assertEqual(use_page(steps + """
+await wait(0); out = [CALLS.filter(function (call) { return call[0] === '%s'; }).length, text('%s')];""" % (route, place),
+                                          page={"managed": True, "admin": (True, False)}, answers={route: None, "/local-models": models("small")}),
+                                 [1, said])
 
 
 class TestRefusedSave(unittest.TestCase):

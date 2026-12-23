@@ -95,16 +95,15 @@ class FreeTierPageTests(unittest.TestCase):
 
     def test_free_tier_tags_mark_the_three_free_providers_only(self) -> None:
         for name in ("Groq", "Google Gemini", "OpenRouter"):
-            self.assertIn('<span class="tier-tag">Free tier</span>', self._key_head(name))
+            self.assertIn('<span class="tier-tag">Free plan</span>', self._key_head(name))
         self.assertNotIn("tier-tag", self._key_head("Meta"))
 
     def test_connections_explain_failover_between_free_keys(self) -> None:
         connections = self.page[self.page.index('id="view-connections"'):self.page.index('id="view-ai"')]
         note = re.search(r'<p class="sect-foot" id="free_tier_note">(.*?)</p>', connections, re.S)
         self.assertIsNotNone(note)
-        self.assertIn("free tier", note.group(1))
-        self.assertIn("rate limit", note.group(1))
-        self.assertIn("more than one", note.group(1))
+        self.assertIn("have a free plan with a limit", note.group(1))
+        self.assertIn("With more than one key, Odicto goes to the next service when one reaches its limit", note.group(1))
 
     def test_free_only_filter_sits_in_the_openrouter_picker_and_saves_nothing(self) -> None:
         card = self.page[self.page.index('id="field-openrouter"'):self.page.index('id="field-gemini"')]

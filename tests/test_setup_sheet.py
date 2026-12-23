@@ -15,7 +15,7 @@ from unittest import mock
 import config
 import shortcuts
 import spoken_languages
-from tests.page_fakes import AMERICAN, CHOSEN, OFF, READY, models, needs_node, use_page
+from tests.page_fakes import CHOSEN, READY, models, needs_node, use_page
 
 SAVED = {"saved": True, "message": "Settings saved. Odicto is ready with the new settings.", "kind": "ok", "shortcuts": {}}
 STEPS = """

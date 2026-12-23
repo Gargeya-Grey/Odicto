@@ -138,10 +138,10 @@ class TestAppearancePage(_Roots):
         for word in ("Listening", "Transcribing", "Done"):
             self.assertIn("'%s'" % word, page)
 
-    def test_view_follows_shortcuts_in_the_nav(self) -> None:
+    def test_view_sits_between_accounts_and_updates_in_the_menu(self) -> None:
         page = setup_web._page()
-        self.assertLess(page.index('data-view="controls"'), page.index('data-view="appearance"'))
-        self.assertLess(page.index('data-view="appearance"'), page.index('data-view="prompt"'))
+        self.assertLess(page.index('data-view="connections"'), page.index('data-view="appearance"'))
+        self.assertLess(page.index('data-view="appearance"'), page.index('data-view="updates"'))
 
     def test_preview_constants_are_exact(self) -> None:
         page = setup_web._page()
