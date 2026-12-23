@@ -1006,7 +1006,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     server_status = ""
     if message:
         server_status = (
-            f'<div class="status show {html.escape(message_kind)}" role="{"alert" if message_kind == "err" else "status"}">'
+            f'<div class="status {html.escape(message_kind)}" role="{"alert" if message_kind == "err" else "status"}">'
             f"{html.escape(message)}</div>"
         )
 

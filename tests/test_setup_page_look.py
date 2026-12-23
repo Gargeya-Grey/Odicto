@@ -3,7 +3,7 @@
 The page is HTML and CSS, so these tests read assets/setup_template.html. They work its colours out by themselves, the
 way a browser does (light-dark, oklch, color-mix in OKLab); they do not import app/theme.py. The table in
 page_contrast_checks says which text lies on which ground. What the finished page shows is measured in a browser by
-.agents/skills/verify-odicto/scripts/contrast.js.
+.agents/skills/verify-odicto/scripts/page_sweep.mjs.
 """
 
 from __future__ import annotations
@@ -371,6 +371,17 @@ class TestPageShell(unittest.TestCase):
         self.assertEqual(shown(".list"), {"": "none"})
         self.assertEqual(shown('.app[data-place="setting"] .list'), {"@media (min-width: 901px)": "flex"})
         self.assertEqual(shown('.app[data-place="setting"] .back'), {"@media (max-width: 900px)": "inline-flex"})
+
+    def test_a_part_is_hidden_in_one_way(self) -> None:
+        # With `hidden`: then the page's own tests, a screen reader and the eye agree on what is there. The styles hide
+        # what is empty, the other views, what belongs to another place or width, and the parts of a drawing.
+        hidden = [selector for _, selector, declared in rules() if ("display", "none") in declared]
+        self.assertEqual(hidden, [
+            ".nav-dot", ".list, .back", ".view", ".permission-confirmation:empty", ".sheet-err:empty", ".model-chips:empty",
+            ".result-tag:empty, .status:empty", ".disclosure > summary::-webkit-details-marker", ".vocab-chips:empty",
+            ".swatch.custom.filled .sw-dash, .swatch.custom.filled .sw-plus", ".swatch.custom:not(.filled) .sw-body, .swatch.custom:not(.filled) .sw-stem",
+            ".brand-word", ".cue-idx", ".savebar-sub, .dirty-more"])
+        self.assertNotRegex(SOURCE, r'style\.(display|visibility)|style="[^"]*(display|visibility)')
 
     def test_the_light_behind_home_comes_from_the_theme(self) -> None:
         self.assertRegex(CSS, r"\.app::before \{[^}]*opacity: 0\.55;[^}]*radial-gradient\([^;]*var\(--sky\)")  # the share in SKY

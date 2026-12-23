@@ -405,6 +405,25 @@ await wait(0); out = [CALLS.filter(function (call) { return call[0] === '%s'; })
                                  [1, said])
 
 
+class TestAConnectionTest(unittest.TestCase):
+    def test_it_says_once_what_came_out_and_why_when_it_did_not_work(self):
+        self.assertEqual(use_page("""
+showView('ai'); await wait(0); out = [];
+var test = async function (answer) {
+  ANSWERS['/test'] = answer; await press('#test_button');
+  out.push([text('#test_tag'), text('#status'), text('#toast_region'), el('test_button').getAttribute('aria-disabled')]);
+};
+await test({ ok: true, message: 'Connected successfully.' });
+await test({ ok: false, message: 'Error code: 401 - Invalid API Key' });
+await test(null);
+await test({ ok: true, message: 'Connected successfully.', $after: 900 }); await wait(1000); out.push([text('#test_tag'), text('#status')]);""",
+                                  env={"LLM_PROVIDER": "groq", "GROQ_API_KEY": "k", "WHISPER_MODEL_SIZE": "small"}),
+                         [["Connected", "", "", None],
+                          ["Failed", "This key does not work. Copy the whole key and paste it again.", "", None],
+                          ["Failed", "Setup did not answer. Reload the page to see whether this changed.", "", None],
+                          ["Testing", "", "", "true"], ["Connected", ""]])
+
+
 class TestRefusedSave(unittest.TestCase):
     """A Save or a Reset that answers no leaves both files as they were: the settings and the AI prompt."""
 

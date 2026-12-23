@@ -608,8 +608,7 @@ input[readonly] { color: var(--muted); }
 .notice { padding: 16px 22px 18px; color: var(--muted); font-size: 0.9375rem; }
 .notice strong { color: var(--text); }
 .notice .btn { margin-top: 14px; }
-.field-card { display: none; }
-.field-card.active { display: flex; animation: page-in var(--t-med) ease backwards; }
+.field-card { animation: page-in var(--t-med) ease backwards; }
 .free-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: 0.9375rem; color: var(--muted); }
 .free-filter > label:not(.switch) { cursor: pointer; }
 .free-filter .switch { margin-left: -4px; }
@@ -632,8 +631,8 @@ input[readonly] { color: var(--muted); }
 .polish-model-field > .model-summary { margin-top: 10px; font-size: 0.875rem; color: var(--muted); overflow-wrap: anywhere; }
 .polish-model-field > .model-help { margin-top: 8px; }
 .test-row { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; }
-.result-tag { display: none; align-items: center; gap: 7px; min-height: 30px; padding: 0 13px; border-radius: var(--r-pill); font-size: 0.875rem; font-weight: 600; }
-.result-tag.show { display: inline-flex; }
+.result-tag { display: inline-flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 13px; border-radius: var(--r-pill); font-size: 0.875rem; font-weight: 600; }
+.result-tag:empty, .status:empty { display: none; }
 .result-tag.ok { background: var(--tint); color: var(--accent); }
 .result-tag.err { background: color-mix(in oklab, var(--danger) 13%, transparent); color: var(--danger); }
 .result-tag.loading { background: var(--field); color: var(--muted); }
@@ -642,8 +641,7 @@ input[readonly] { color: var(--muted); }
 @keyframes check-draw { to { stroke-dashoffset: 0; } }
 .shake { animation: shake 360ms var(--ease); }
 @keyframes shake { 20%, 60% { transform: translateX(-3px); } 40%, 80% { transform: translateX(3px); } }
-.status { display: none; font-size: 0.9375rem; color: var(--muted); overflow-wrap: anywhere; }
-.status.show { display: block; }
+.status { font-size: 0.9375rem; color: var(--muted); overflow-wrap: anywhere; }
 .status.ok { color: var(--accent); }
 .status.err { color: var(--danger); }
 .spinner {
@@ -1303,7 +1301,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
             <section class="sect" aria-labelledby="h_model">
               <div class="sect-label"><h2 id="h_model">Model</h2></div>
               <div class="group">
-                <div class="field-card row block" id="field-groq">
+                <div class="field-card row block" id="field-groq" hidden>
                   <div>
                     <label class="field-label" for="GROQ_MODEL">Model</label>
                     <input type="text" name="GROQ_MODEL" id="GROQ_MODEL" value="__GROQ_MODEL__" list="groq-chat-models" spellcheck="false">
@@ -1312,11 +1310,11 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   <p class="note">The name of a model at Groq. What listens to you is set on the page Speech.</p>
                 </div>
 
-                <div class="field-card row block" id="field-meta">
+                <div class="field-card row block" id="field-meta" hidden>
                   <div>
                     <label class="field-label" for="meta_model_select">Model</label>
                     <div class="cselect"><select id="meta_model_select" onchange="syncModelSelect('meta')"></select></div>
-                    <input type="text" class="custom-model" id="meta_model_custom" style="display:none;" placeholder="Custom model id, e.g. __META_MODEL_DEFAULT__" spellcheck="false">
+                    <input type="text" class="custom-model" id="meta_model_custom" hidden placeholder="Custom model id, e.g. __META_MODEL_DEFAULT__" spellcheck="false">
                     <input type="hidden" name="META_MODEL" id="META_MODEL" value="__META_MODEL_SEED__">
                     <input type="hidden" name="META_MODEL_HISTORY" id="META_MODEL_HISTORY" value="__META_HISTORY_CSV__">
                   </div>
@@ -1335,11 +1333,11 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   </details>
                 </div>
 
-                <div class="field-card row block" id="field-openrouter">
+                <div class="field-card row block" id="field-openrouter" hidden>
                   <div>
                     <label class="field-label" for="openrouter_model_select">Model <span class="hint">· search by name</span></label>
                     <div class="cselect"><select id="openrouter_model_select" onchange="syncModelSelect('openrouter')"></select></div>
-                    <input type="text" class="custom-model" id="openrouter_model_custom" style="display:none;" placeholder="Custom slug, e.g. openai/gpt-4o-mini" spellcheck="false">
+                    <input type="text" class="custom-model" id="openrouter_model_custom" hidden placeholder="Custom slug, e.g. openai/gpt-4o-mini" spellcheck="false">
                     <div class="free-filter"><label class="switch"><input type="checkbox" id="openrouter_free_only" aria-labelledby="free_only_label" data-nodirty="true" onchange="toggleOpenrouterFreeOnly()"><span class="switch-track"><span class="switch-thumb"></span></span></label><label id="free_only_label" for="openrouter_free_only">Free models only</label><span class="hint" id="openrouter_free_count"></span></div>
                     <input type="hidden" name="OPENROUTER_MODEL" id="OPENROUTER_MODEL" value="__OR_MODEL_SEED__">
                     <input type="hidden" name="OPENROUTER_MODEL_HISTORY" id="OPENROUTER_MODEL_HISTORY" value="__OPENROUTER_HISTORY_CSV__">
@@ -1372,11 +1370,11 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   </details>
                 </div>
 
-                <div class="field-card row block" id="field-gemini">
+                <div class="field-card row block" id="field-gemini" hidden>
                   <div>
                     <label class="field-label" for="gemini_model_select">Model</label>
                     <div class="cselect"><select id="gemini_model_select" onchange="syncModelSelect('gemini')"></select></div>
-                    <input type="text" class="custom-model" id="gemini_model_custom" style="display:none;" placeholder="Custom model id" spellcheck="false">
+                    <input type="text" class="custom-model" id="gemini_model_custom" hidden placeholder="Custom model id" spellcheck="false">
                     <input type="hidden" name="GEMINI_MODEL" id="GEMINI_MODEL" value="__GEMINI_MODEL_SEED__">
                     <input type="hidden" name="GEMINI_MODEL_HISTORY" id="GEMINI_MODEL_HISTORY" value="__GEMINI_HISTORY_CSV__">
                   </div>
@@ -1395,11 +1393,11 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   </details>
                 </div>
 
-                <div class="field-card row block" id="field-ollama">
+                <div class="field-card row block" id="field-ollama" hidden>
                   <div>
                     <label class="field-label" for="ollama_model_select">Model</label>
                     <div class="cselect"><select id="ollama_model_select" onchange="syncModelSelect('ollama')"></select></div>
-                    <input type="text" class="custom-model" id="ollama_model_custom" style="display:none;" placeholder="Custom tag, e.g. llama3.2:3b" spellcheck="false">
+                    <input type="text" class="custom-model" id="ollama_model_custom" hidden placeholder="Custom tag, e.g. llama3.2:3b" spellcheck="false">
                     <input type="hidden" name="OLLAMA_MODEL" id="OLLAMA_MODEL" value="__OLLAMA_MODEL_SEED__">
                     <input type="hidden" name="OLLAMA_MODEL_HISTORY" id="OLLAMA_MODEL_HISTORY" value="__OLLAMA_HISTORY_CSV__">
                     <div id="ollama_model_chips" class="model-chips" aria-label="Saved models"></div>
@@ -1429,7 +1427,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                     <button type="button" id="test_button" class="btn" onclick="testConnection()">Test connection</button>
                     <span id="test_tag" class="result-tag" role="status" aria-live="polite"></span>
                   </div>
-                  <div id="status" class="status" role="status"></div>
+                  <p id="status" class="status err" role="alert"></p>
                 </div>
               </div>
             </section>
@@ -3060,7 +3058,7 @@ function initProviderCards() {
 function showProvider(v) {
   ['meta','openrouter','gemini','ollama','groq'].forEach(function(id) {
     var node = el('field-' + id);
-    if (node) node.classList.toggle('active', id === v);
+    if (node) node.hidden = id !== v;
   });
   var noneNote = el('none-note');
   if (noneNote) noneNote.hidden = v !== 'none';
@@ -3165,7 +3163,7 @@ function initModelSelects() {
     var cv = hid ? hid.value : '';
     var has = [].slice.call(sel.options).some(function(o){ return o.value === cv; });
     if (cv && has) sel.value = cv;
-    else if (cv) { sel.value = '__custom__'; var ci = el(p + '_model_custom'); if (ci) { ci.value = cv; ci.style.display = ''; } }
+    else if (cv) { sel.value = '__custom__'; var ci = el(p + '_model_custom'); if (ci) { ci.value = cv; ci.hidden = false; } }
   });
   ['meta','openrouter','gemini','ollama'].forEach(function(p){ _renderChips(p); });
   refreshAllCustomSelects();
@@ -3192,15 +3190,15 @@ function toggleOpenrouterFreeOnly() {
   try { localStorage.setItem('odicto-setup-or-free-only', OPENROUTER_FREE_ONLY ? '1' : '0'); } catch (e) {}
   initModelSelects();
   var sel = el('openrouter_model_select'), cust = el('openrouter_model_custom');
-  if (sel && cust && sel.value !== '__custom__') cust.style.display = 'none';
+  if (sel && cust && sel.value !== '__custom__') cust.hidden = true;
 }
 function syncModelSelect(p) {
   var sel = el(p + '_model_select');
   var cust = el(p + '_model_custom');
   var hid = el(p.toUpperCase() + '_MODEL');
   var val = sel ? sel.value : '';
-  if (val === '__custom__') { if (cust) { cust.style.display = ''; cust.focus(); } if (hid && cust) hid.value = cust.value; }
-  else { if (cust) cust.style.display = 'none'; if (hid) hid.value = val; }
+  if (val === '__custom__') { if (cust) { cust.hidden = false; cust.focus(); } if (hid && cust) hid.value = cust.value; }
+  else { if (cust) cust.hidden = true; if (hid) hid.value = val; }
   if (p === 'openrouter') filterOpenrouterEffort();
   _renderChips(p);
   refreshAllCustomSelects();
@@ -4253,21 +4251,14 @@ function stopHotkeyRecording(cancel) {
 }
 
 // ------------------------------------------------------------ status + test
-function setStatus(kind, html) {
-  var node = el('status');
-  node.className = 'status show ' + kind;
-  node.innerHTML = html;
-}
-function setTestTag(kind, text) {
+function setTestTag(kind, text, why) {   // the tag says what came out, and the sentence why it did not work
   var tag = el('test_tag');
-  if (!tag) return;
-  if (!kind) { tag.className = 'result-tag'; tag.innerHTML = ''; return; }
+  el('status').textContent = why || '';
   var icon = '';
   if (kind === 'loading') icon = '<span class="spinner"></span>';
   if (kind === 'ok') icon = '<svg class="check-pop" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13l4 4L19 7"/></svg>';
-  tag.className = 'result-tag show ' + kind;
-  tag.innerHTML = icon + (text || '');
-  tag.title = text || '';
+  tag.className = 'result-tag ' + kind;
+  tag.innerHTML = icon + text;
 }
 // An ok message leaves after 7 s and waits while the pointer or the focus is on it. An error stays until
 // it is closed.
@@ -4314,7 +4305,7 @@ function toast(kind, text) {
     if (shown.getAttribute('data-text') === text && !shown.classList.contains('leaving')) { region.appendChild(shown); return; }
   }
   var node = document.createElement('div');
-  node.className = 'status show ' + kind;
+  node.className = 'status ' + kind;
   node.setAttribute('role', 'status');
   node.setAttribute('data-text', text);
   var span = document.createElement('span');
@@ -4328,7 +4319,6 @@ function initServerToasts() {
   if (!region) return;
   var nodes = region.querySelectorAll('.status');
   for (var i = 0; i < nodes.length; i++) {
-    nodes[i].classList.add('show');
     nodes[i].setAttribute('data-text', nodes[i].textContent);
     settleToast(nodes[i]);
   }
@@ -4338,7 +4328,6 @@ async function testConnection() {
   var btn = el('test_button');
   setWorking(btn, true);
   setTestTag('loading', 'Testing');
-  setStatus('neutral', 'Sending a short test request to the service…');
   var controller = new AbortController();
   var timer = setTimeout(function() { controller.abort(); }, 30000);
   try {
@@ -4352,25 +4341,16 @@ async function testConnection() {
       signal: controller.signal,
       headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }
     });
-    var ct = resp.headers.get('content-type') || '';
-    if (!ct.includes('application/json')) throw new Error();
     var data = await resp.json();
     if (data.ok) {
       setTestTag('ok', 'Connected');
-      setStatus('ok', 'Connected successfully.');
-      toast('ok', data.message);
       if(provider!=='none' && modelForHistory) rememberModel(provider, modelForHistory);
     } else {
-      setTestTag('err', 'Failed');
-      setStatus('err', '');
-      el('status').textContent = serviceProblem(data.message || '', provider);
-      var tag = el('test_tag');
-      if (tag) { tag.classList.remove('shake'); void tag.offsetWidth; tag.classList.add('shake'); }
+      setTestTag('err', 'Failed', serviceProblem(data.message || '', provider));
+      el('test_tag').classList.add('shake');
     }
   } catch (e) {
-    setTestTag('err', 'Failed');
-    setStatus('err', '');
-    el('status').textContent = e && e.name === 'AbortError' ? serviceProblem('timed out', provider) : NO_ANSWER;
+    setTestTag('err', 'Failed', e && e.name === 'AbortError' ? serviceProblem('timed out', provider) : NO_ANSWER);
   } finally {
     clearTimeout(timer);
     setWorking(btn, false);
