@@ -4993,8 +4993,9 @@ function sameKeys(one, other) {
   return places(one) === places(other);
 }
 function keySets() {
-  var beside = KEYS_HERE && KEYS_HERE.get('IntlBackslash') === '`' ? 'beside the left Shift key' : 'at the top left, beside 1';
-  var grave = { keys: 'ctrl+grave', text: 'The ` key is ' + beside + '.' };
+  var place = (KEYS_HERE ? KEYS_HERE.get('Backquote') === '`' : boardKnown()) ? 'at the top left, beside 1'
+    : KEYS_HERE && KEYS_HERE.get('IntlBackslash') === '`' ? 'beside the left Shift key' : '';
+  var grave = { keys: 'ctrl+grave', text: place ? 'The ` key is ' + place + '.' : 'Hold Ctrl and press `.' };
   var space = { keys: 'ctrl+space', text: 'Ctrl and the long key at the bottom.' };
   var sets = IS_MAC
     ? [grave, { keys: 'ctrl+alt', text: 'Two keys at the bottom left.' }, { keys: 'alt+space', text: 'Option and the long key at the bottom.' }]
@@ -7281,7 +7282,7 @@ function subFailJob(s) {
   }
   if (kept) {
     var box = mk('div', 'row-ctl sub-downloads');
-    [['srt', 'Save subtitles'], ['txt', 'Save text']].forEach(function (f) {
+    [['srt', 'Save subtitles'], ['vtt', 'Save as VTT'], ['txt', 'Save text']].forEach(function (f) {
       var b = mk('button', 'btn small', f[1]);
       b.type = 'button';
       b.addEventListener('click', function () { subDownload(f[0], s.partial_files); });
@@ -8290,7 +8291,7 @@ initLeafPreview();
 initSwitches();
 initSttChoices();
 syncSttProvider();
-if ((el('STT_PROVIDER') || {}).value === 'cohere') loadLocalModels();  // Home says when its model is missing
+if (['STT_PROVIDER', 'LIVE_STT_PROVIDER'].some(function (id) { return el(id).value === 'cohere'; })) loadLocalModels();  // Home says what its model is needed for
 showProvider((el("LLM_PROVIDER") || {}).value || "none");
 initKeyReveal();
 initKeyInputs();

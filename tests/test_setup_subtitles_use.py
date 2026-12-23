@@ -154,8 +154,8 @@ out.push(seen(), uploads());
 await choose(); await press('#sub_consent_yes'); out = [buttons('sub_fail_group'), text('#sub_fail_group')];
 await press([].filter.call(el('sub_fail_group').querySelectorAll('button'), function (button) { return text(button) === 'Save subtitles'; })[0]);
 out.push(SAVED);
-""", job("error", "groq", error="key_rejected", part=2, parts=3, partial_cues=LINES, partial_files={"srt": "1\n", "txt": "Hello there."}), listed=GROQ)
-        self.assertEqual(offered, ["Use this computer", "Save subtitles", "Save text", "New recording"])
+""", job("error", "groq", error="key_rejected", part=2, parts=3, partial_cues=LINES, partial_files={"srt": "1\n", "vtt": "WEBVTT\n", "txt": "Hello there."}), listed=GROQ)
+        self.assertEqual(offered, ["Use this computer", "Save subtitles", "Save as VTT", "Save text", "New recording"])
         self.assertIn("Groq Whisper stopped at part 2 of 3", words)
         self.assertIn("What finished before it stopped is kept below.", words)
         self.assertEqual(saved, ["talk.srt"])

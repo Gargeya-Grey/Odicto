@@ -10,7 +10,7 @@ import shutil
 import unittest
 from datetime import datetime
 
-from tests.page_fakes import AMERICAN, CHOSEN, OFF, READY, needs_node, use_page
+from tests.page_fakes import AMERICAN, CHOSEN, OFF, READY, models, needs_node, use_page
 from tests.test_setup_structure import functions, run_node, view
 
 HERO = """
@@ -105,6 +105,25 @@ class TestHomeStates(unittest.TestCase):
 
     def test_a_browser_that_does_not_tell_the_keyboard_is_no_reason_to_doubt_the_keys(self):
         self.assertEqual(home("out = hero().title;", READY, layout=None), "Press Ctrl ` and speak.")
+
+    def test_the_place_of_a_key_is_said_only_when_the_keyboard_has_it_there(self):
+        without = {place: sign for place, sign in AMERICAN.items() if sign != "`"}
+        top, shift, unknown = "The ` key is at the top left, beside 1.", "The ` key is beside the left Shift key.", "Hold Ctrl and press `."
+        for name, layout, language, said in (
+                ("American", AMERICAN, "en-US", top), ("a European Mac", {**without, "Backquote": "\u00a7", "IntlBackslash": "`"}, "en-GB", shift),
+                ("a key elsewhere", {**without, "Backquote": "^", "BracketRight": "`"}, "en-US", unknown),
+                ("a browser that does not tell, with a language of American keyboards", None, "hi-IN", top),
+                ("a browser that does not tell, with another", None, "de-DE", unknown)):
+            with self.subTest(name):
+                self.assertIn(said, home("await press('#word_keys'); out = [].map.call(document.querySelectorAll('.pick-text'), text);",
+                                         READY, layout=layout, language=language))
+
+    def test_live_stands_on_home_only_when_what_it_hears_with_is_there(self):
+        for downloaded, shown in ((["cohere-nano"], True), ([], False)):
+            for settings in ({"STT_PROVIDER": "cohere"}, {"STT_PROVIDER": "whisper", "LIVE_STT_PROVIDER": "cohere"}):
+                with self.subTest(downloaded=downloaded, settings=settings):
+                    self.assertEqual(use_page("await wait(0); out = shows(el('howto_live_card'));", env={**CHOSEN, **settings}, status=READY,
+                                              answers={"/local-models": models(*downloaded)}), shown)
 
     def test_while_odicto_runs_there_is_no_main_button_only_restart(self):
         out = home("""

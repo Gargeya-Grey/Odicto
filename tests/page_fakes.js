@@ -339,7 +339,7 @@ const provided = {
   window: globalThis, document, location, fetch: fetch_, FormData: FormData_, Date: Date_, localStorage: store(input.local), sessionStorage: store(input.session),
   history: { replaceState: (_, __, url) => { location.hash = (String(url).match(/#.*/) || [''])[0]; } }, crypto: require('crypto').webcrypto,
   performance: { now: () => CLOCK - Date.parse('2026-12-22T10:00:00') }, innerWidth: 1200, innerHeight: 860, scrollY: 0, devicePixelRatio: 1, scrollTo() {},
-  navigator: { language: 'en-US', languages: ['en-US'], userAgent: '', platform: input.platform, sendBeacon: () => true, clipboard: { writeText: async () => {} },
+  navigator: { language: input.language || 'en-US', languages: [input.language || 'en-US'], userAgent: '', platform: input.platform, sendBeacon: () => true, clipboard: { writeText: async () => {} },
     keyboard: input.layout === null ? undefined : { getLayoutMap: async () => new Map(Object.entries(input.layout)) } },
   matchMedia: (query) => ({ matches: (input.media || []).some((word) => query.includes(word)), addEventListener() {}, addListener() {}, removeEventListener() {} }),
   getComputedStyle: () => new Proxy({}, { get: () => '' }),
