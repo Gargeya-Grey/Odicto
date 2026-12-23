@@ -78,7 +78,7 @@ apt_install() {
 }
 apt_install git curl ca-certificates nodejs libportaudio2 pulseaudio xclip xdotool xvfb xauth x11-utils \
   libegl1 libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
-  libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0
+  libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 desktop-file-utils libglib2.0-bin
 pulseaudio --start --exit-idle-time=-1
 pactl load-module module-null-sink sink_name=odicto_ci
 pactl set-default-source odicto_ci.monitor

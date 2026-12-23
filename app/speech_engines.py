@@ -572,12 +572,11 @@ def merge_env(saved: Optional[Mapping[str, Optional[str]]]) -> Dict[str, str]:
 
 
 def read_env(path=None) -> Dict[str, str]:
-    from dotenv import dotenv_values
-
     from paths import DATA_ROOT
+    import settings_file
 
     try:
-        return merge_env(dotenv_values(path or (DATA_ROOT / ".env")))
+        return merge_env(settings_file.values(settings_file.read_text(path or (DATA_ROOT / ".env"))))
     except OSError:
         return merge_env({})
 

@@ -302,6 +302,9 @@ def fresh_install(source: Path, root: Path, evidence: Path, sha: str) -> int:
     run([str(python), str(root / "tools/ci_managed_smoke.py"), "--archive", str(archive),
          "--root", str(root.parent / "Odicto Managed Smoke"), "--evidence", str(evidence)],
         cwd=root, output=evidence / "managed-update.txt", timeout=1200, env=environment)
+    if sys.platform == "darwin":
+        run([str(python), str(root / "tools/ci_mac_app_check.py")], cwd=root,
+            output=evidence / "mac-app.txt", timeout=300, env=environment)
     return 0
 
 

@@ -510,6 +510,7 @@ class TestOpenAIClients(unittest.TestCase):
             self.assertIsNone(app._init_steps())
             self.assertTrue(app.ready)
             app._bind_hotkeys.assert_called_once()
+            app._prepare_ai()
             app.refiner.reset_context()
             factory.assert_not_called()
             factory.return_value.chat.completions.create.return_value = _reply()

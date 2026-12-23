@@ -5,6 +5,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -34,14 +35,14 @@ def _powershell(script, **values):
 
 
 def _make_links(*links):
-    """Make every shortcut with one PowerShell process."""
+    """Make every shortcut (path, target, arguments, icon) with one PowerShell process."""
     for path, *_ in links:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
     _powershell("$s = New-Object -ComObject WScript.Shell;"
                 "foreach ($row in $env:T_LINKS.Split([char]10)) { $p = $row.Split([char]9);"
-                "$l = $s.CreateShortcut($p[0]); $l.TargetPath = $p[1]; $l.Arguments = $p[2]; $l.Save() }",
-                T_LINKS="\n".join(f"{path}\t{target}\t{args[0] if args else ''}"
-                                  for path, target, *args in links))
+                "$l = $s.CreateShortcut($p[0]); $l.TargetPath = $p[1]; $l.Arguments = $p[2];"
+                "if ($p[3]) { $l.IconLocation = $p[3] }; $l.Save() }",
+                T_LINKS="\n".join("\t".join(map(str, [*link, "", ""][:4])) for link in links))
 
 
 class TestEasyInstallerBuild(unittest.TestCase):
@@ -61,6 +62,11 @@ class TestEasyInstallerBuild(unittest.TestCase):
         self.assertEqual(lines.count(builder.MARKER), 1)
         self.assertEqual(self.built.count(builder.MARKER), 1)
         self.assertLess(lines.index("exit /b %ODICTO_STATUS%"), lines.index(builder.MARKER))
+
+    def test_it_looks_for_the_menu_items_that_the_manager_makes(self):
+        """A second list in the installer once asked for an argument that no shortcut had any more."""
+        looked_for = re.findall(r"Test-OdictoLink 'Odicto\\(.+?)\.lnk' '(\w+)'", self.built)
+        self.assertEqual(set(looked_for), {(name, command) for name, command, _ in dist.SHORTCUTS})
 
     def test_installer_calls_only_setup(self):
         tail = self.built.split("$odicto = ", 1)[1]
@@ -402,6 +408,22 @@ class TestWindowsStartMenuShortcuts(unittest.TestCase):
         self.assertTrue(all(line.startswith("Start Menu: ") for line in lines))
         self.assertEqual(sorted(p.name for p in self.folder.iterdir()),
                          ["Odicto Setup.lnk", "Odicto.lnk", "Stop Odicto.lnk"])
+
+    def test_an_update_changes_only_the_command_of_the_odicto_item(self):
+        # Every other property, item and command may be the person's own.
+        self.assertEqual(self.manager.install_shortcuts(self.programs, refresh=True), [])
+        self.assertFalse(self.programs.exists())
+        icon = f"{self.programs.parent / 'mine.ico'},0"
+        _make_links((self.folder / "Odicto.lnk", self.launcher, "start", icon),
+                    (self.folder / "Odicto Setup.lnk", self.launcher, "setup --mine"))
+        self.assertEqual(self.manager.install_shortcuts(self.programs, refresh=True), ["Start Menu: Odicto"])
+        links = self.read()
+        self.assertEqual((links["Odicto"]["arguments"], links["Odicto"]["icon"]), ("open", icon))
+        self.assertEqual(links["Odicto Setup"]["arguments"], "setup --mine")
+        self.assertFalse((self.folder / "Stop Odicto.lnk").exists())
+        _make_links((self.folder / "Odicto.lnk", self.launcher, "start --mine"))
+        self.assertEqual(self.manager.install_shortcuts(self.programs, refresh=True), [])
+        self.assertEqual(self.read()["Odicto"]["arguments"], "start --mine")
 
     def test_a_shortcut_that_runs_another_program_is_kept(self):
         other = self.programs.parent / "source checkout" / "start_dictation.bat"

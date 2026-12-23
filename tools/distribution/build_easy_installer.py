@@ -5,10 +5,12 @@ hands off to Setup. Usage:
     python tools/distribution/build_easy_installer.py out/Install-Odicto.cmd
 """
 from pathlib import Path
+import runpy
 import sys
 
 MARKER = "#ODICTO-POWERSHELL"
 BOOTSTRAP = Path(__file__).resolve().with_name("bootstrap.ps1")
+SHORTCUTS = runpy.run_path(str(BOOTSTRAP.with_name("manager.py")))["SHORTCUTS"]
 
 # The marker is split in the command line, so IndexOf finds only the marker line.
 HEADER = """@echo off
@@ -97,8 +99,7 @@ if (((Test-OdictoLink 'Odicto\Odicto.lnk') -eq $false -and -not (Test-MigratedSo
 Step 2 'Opening Odicto Setup'
 Write-Host 'Odicto is installed. Continue in Setup.'
 $setupLink = Test-OdictoLink 'Odicto\Odicto Setup.lnk' 'setup'
-$items = (Test-OdictoLink 'Odicto\Odicto.lnk' 'start') -and $setupLink -and
-    (Test-OdictoLink 'Odicto\Stop Odicto.lnk' 'stop')
+$items = @MENU-ITEMS@
 if ($items) { Write-Host 'Odicto, Odicto Setup and Stop Odicto are in the Start Menu.' }
 elseif (-not $migrated) { Write-Host 'Some Odicto Start Menu items are missing or belong to another copy.' }
 if ($setupLink) { Write-Host 'To reopen Setup, choose Odicto Setup in the Start Menu.' }
@@ -118,7 +119,8 @@ exit 0
 
 def build(bootstrap: str) -> bytes:
     body = "\n".join(line for line in bootstrap.splitlines() if not line.startswith("#Requires"))
-    text = HEADER + MARKER + "\n" + BEFORE + body + AFTER
+    items = " -and ".join(f"(Test-OdictoLink 'Odicto\\{name}.lnk' '{command}')" for name, command, _ in SHORTCUTS)
+    text = HEADER + MARKER + "\n" + BEFORE + body + AFTER.replace("@MENU-ITEMS@", items)
     return text.replace("\r\n", "\n").replace("\n", "\r\n").encode("ascii")
 
 

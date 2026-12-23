@@ -160,24 +160,32 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # engine. Every state changed by those two lines only.
 # 2026-12-22, second speech review (v1.14.0): Save sends the speech engine only when it was chosen on the page. Every state
 # changed by the same five script lines only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'a36d68d8871d9db6c4422e80dad045e0c73b661c19a118eda559c9b0305d3e4e',
- 'admin_unavailable': '9cd10569813baf6f9e9aa568ddb525e7641abe681be28483719d68ab1d854d6b',
- 'fresh_empty_env': '20630e399a6f17f15e06b0d72d9e3adabebf6a5b12a74c211b6bcf8a5d3d7ffe',
- 'history_and_custom': '68b7c6d2f1f4336446251013be5b8554cfa2f63ba2a76cdb4282c9838c8785ea',
- 'hotkey_short': '791c6c1d27f9081c26f944b73927f574cf34a2dd512d1faab40cbc3df52bff25',
- 'msg_err': '42894a4dec24ea3750f5e6c68e9afbb78da17e1d7ffad65d0e4a56406ac548f3',
- 'msg_neutral': 'c14ca29cf2a6e8cd80fc1e06f099a3f2eff07353074fd2aa20e423c770ba7a5b',
- 'msg_ok': '99f05cb0c18d5eee010f22d15f7cac683c223eabd672bec3614768054bd9c5ae',
- 'polish_enabled': 'ea2917f95dd72d2a80c50ecb2e74a15bb7dff95809051d718ec22417b0a03890',
- 'prompt_from_file': '17785d0fc80c61c9d19915b7bcee03ff4b81e3cca0aa6c27880945a8aed1c808',
- 'prompt_from_inline_env': '7d23fee4e6322c31c84398aaa053df46f8c22bc3377efcc3250a96b645735188',
- 'provider_gemini': 'b66295aaf7e507d52309177168489693be401ffc447e51dd64d6329f89158edc',
- 'provider_groq': '6f736ef3442e24f2742ee02cafd7fc19b6db95a20006a47afc8de6e475d2a8ed',
- 'provider_meta': 'c8711f636753ed019cad726a31a256bda713bafd1fb58dc496376071fa94f44f',
- 'provider_none': '20630e399a6f17f15e06b0d72d9e3adabebf6a5b12a74c211b6bcf8a5d3d7ffe',
- 'provider_ollama': '5a277761b36f2ef9d79d4b636725ae65a810aa19e5122fbc630023d01f80b350',
- 'provider_openrouter': '0cf73222b3ca4bf6342b8d535203d5871b42668befc0030b211561d4bb7b9df8',
- 'stt_gemini': 'a9cc51d0fac326a2cc3c5269e1275d82f4fd584de9d37fa57906e1ecfc5f0d92'}
+# 2026-12-22, v1.15.0: a Home that says what is wrong (one state, notices, Restart, the sign-in switch, the update row),
+# one shortcut check while a shortcut is recorded and at Save, a Save that keeps the page and sends only what was
+# changed, updates that install from Setup, a graphics card that shows only when it is found, the page token at every
+# address of Setup, and the VERSION badge. Before rebasing, the released v1.14.0 tree reproduced every old golden. Every
+# state changed by the same 643 lines and nothing else, msg_err also by its role, alert, and history_and_custom also by
+# an effort that no service knows, which the page no longer shows.
+# 2026-12-22, second review (v1.15.0): the recorder stores the key left of 1 of this keyboard, and what a late list puts in
+# a field is no edit. Every state changed by the same 46 script lines only.
+_GOLDEN_PAGE_HASHES = {'admin_on': '9f440259366993f74bff2a89841314f984c87f193c4e0fe80944cf4fd784ea7b',
+ 'admin_unavailable': '574b787ab73354fa687b0665ee794ce99a2616abf35a84a4451dc1d3572d26a1',
+ 'fresh_empty_env': '78d43bb4e5c32f9315ca489ebb2e9d07271c62f719b760390b8d651df4d0a5c4',
+ 'history_and_custom': 'e24b34ca8f1c8a7f216c5b6064e803378897030e1f304b4f193a7f65522dcc34',
+ 'hotkey_short': '7f0a216aac7a9136e82f9fb763ab08661e9a514a81ca177c1c659b02dcf8a7ef',
+ 'msg_err': 'bc049c016442e96105b44a644b379e73c41365413d261860ca8e1fc06e3f2ab0',
+ 'msg_neutral': '75771569cdbec089750d71d67261e70b26352a28fbe8166c484ae4faff8589bd',
+ 'msg_ok': '890401cbb5c5d0379db2caf62d9af2ef29409b39e56c339768e0fa651d509b97',
+ 'polish_enabled': 'ac6ca157c0867971d9582748b82a7aac9e98cfee5fc13b994e76a51e85dadb2b',
+ 'prompt_from_file': 'eaafcd374d68fc55ad6e0297a66a126e11988b8bb944ebda1d1de9b1aeb8b469',
+ 'prompt_from_inline_env': '4a1812262c0cc7be4ec9ac2931784ad9f0e17c0ff907757a3f9a0ab8348e605b',
+ 'provider_gemini': 'd538b1030622175c8938271805085835a81d281eef663cff1006886b8f88f467',
+ 'provider_groq': 'c91641ffd0fe43fa75e0702a5dc3c66da7b27144fbe3bc785b80a0cb88bcad0b',
+ 'provider_meta': '71098e22385c90755175fa51ea50c2c6ba660521f7e3bc020ba1961ff598b652',
+ 'provider_none': '78d43bb4e5c32f9315ca489ebb2e9d07271c62f719b760390b8d651df4d0a5c4',
+ 'provider_ollama': '72d1997a29f67bb82cbe48bba85b3ed47b80d65ffff6acef8dd0f5e867d1afc3',
+ 'provider_openrouter': '167b2c0fd3b0295537d5055efdbc2afd6755078eb7bd992518c959c8f2a36043',
+ 'stt_gemini': '3ea28d1ede1642e4e58fd66c5b4222b9255b35e5e31c10c08137a4efacf3c534'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
@@ -232,11 +240,7 @@ _PAGE_STATES = {
         "env": {"STT_PROVIDER": "gemini", "GEMINI_TRANSCRIBE_MODE": "verbatim", "LLM_PROVIDER": "none"}
     },
     "prompt_from_file": {"env": {"LLM_PROVIDER": "none"}, "prompt_txt": "PROMPT-FROM-FILE-MARKER"},
-    "prompt_from_inline_env": {
-        "env": {"LLM_PROVIDER": "none"},
-        "system_prompt": "INLINE-PROMPT-MARKER",
-        "present": ("SYSTEM_PROMPT",),
-    },
+    "prompt_from_inline_env": {"env": {"LLM_PROVIDER": "none", "SYSTEM_PROMPT": "INLINE-PROMPT-MARKER"}},
     "msg_ok": {"env": {"LLM_PROVIDER": "none"}, "message": "Saved.", "message_kind": "ok"},
     "msg_err": {"env": {"LLM_PROVIDER": "none"}, "message": "Could not write.", "message_kind": "err"},
     "msg_neutral": {"env": {"LLM_PROVIDER": "none"}, "message": "Hello there", "message_kind": "neutral"},
@@ -293,11 +297,6 @@ def _render_page_in(state: dict, tmp: str) -> str:
         stack.enter_context(mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": ""}))
         stack.enter_context(mock.patch.object(config, "_prompt_dir", lambda: prompt_dir))
         stack.enter_context(mock.patch.object(setup_web, "ENV_PATH", env_path))
-        stack.enter_context(
-            mock.patch.object(config, "_PRESENT_AT_IMPORT", frozenset(state.get("present", ())))
-        )
-        stack.enter_context(mock.patch.object(config.Config, "SYSTEM_PROMPT", state.get("system_prompt", "")))
-        stack.enter_context(mock.patch.object(config.Config, "SYSTEM_PROMPT_FILE", ""))
         # The VERSION file and the Windows admin marker differ per checkout and machine.
         stack.enter_context(mock.patch.object(setup_web, "app_version", lambda: "9.9.9"))
         admin = state.get("admin", (True, False))
@@ -533,13 +532,7 @@ class TestTokenSubstitutionIsSinglePass(unittest.TestCase):
 
     def test_prompt_containing_a_token_name_survives(self) -> None:
         literal = "__MODEL_DEFAULTS_JSON__"
-        page = _render_page(
-            {
-                "env": {"LLM_PROVIDER": "none"},
-                "system_prompt": "keep %s literal" % literal,
-                "present": ("SYSTEM_PROMPT",),
-            }
-        )
+        page = _render_page({"env": {"LLM_PROVIDER": "none", "SYSTEM_PROMPT": "keep %s literal" % literal}})
         self.assertIn("keep %s literal" % literal, page)
 
     def test_status_message_containing_a_token_name_survives(self) -> None:

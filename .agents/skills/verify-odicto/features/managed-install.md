@@ -38,12 +38,20 @@ leaves the previous release active.
 
 1. On a disposable managed install with a newer stable release available, open
    Setup, select **Updates**, and select **Check for updates**.
-2. Confirm the installed version stays active while Setup reports the new version
-   is ready. Select the button again and verify it reports the same ready version.
-3. Close all Setup tabs, quit Odicto, and start it from its regular launcher.
-   Check that Odicto reports the new active version and the same settings.
-4. A source checkout hides the Updates entry. With automatic updates off, Setup
-   can still download a release and tells you to apply it with `odicto update`.
+2. The button reads **Install X and restart**, and Home shows "Odicto X is ready." once
+   the release is downloaded. Select it. The page shows each step, Setup closes, and the
+   page comes back by itself on the new version with the same settings. No second browser
+   tab opens and no console window appears.
+3. With a release that cannot start, the installed version keeps running, Updates says so
+   once and names the log, then offers **Try again**.
+4. A source checkout hides the Updates entry. With automatic updates off, **Install X and
+   restart** still installs.
+5. Leave Odicto running while a newer release is published: within a few hours its icon
+   menu shows **Install update X**, and selecting it restarts Odicto on the new version.
+
+A look without an install: serve Setup with `ODICTO_MANAGED_HOME` set to a stand-in home
+whose `launcher.py` only answers `check`, with a `pending.json` and its release's
+`.odicto-ready.json`. Press no button there.
 
 ## Private-directory permissions (Windows)
 
@@ -76,7 +84,10 @@ renders Qt, opens Setup HTTP without opening a browser, and runs the full test g
 `tools/ci_managed_smoke.py` stages two real virtual environments in final directories,
 activates them, holds the actual instance and Setup lock protocols to prove deferral,
 rolls back, and checks exact fixture settings bytes. Its future-version ZIP is a
-VERSION-only fixture, not a second published release.
+VERSION-only fixture, not a second published release. In the same two releases
+`tools/ci_install_restart_check.py` then runs the real commands, Setup and the crash watcher:
+Restart, Install and restart, a crash, a stop. The dictation is a stand-in without shortcuts
+and microphone.
 
 Evidence is uploaded per OS as `platform.json`, installer/test logs and
 `managed-update.json`. Linux additionally drives real key events against an isolated
@@ -112,8 +123,9 @@ Use an account separate from the one used for everyday dictation.
    during capture and your words at the cursor.
 5. Use **Stop Odicto** from the Start Menu. The icon goes away. Open **Odicto Setup**
    and select **Start Odicto** again. Confirm that the cached model is used.
-6. To prove opt-in sign-in startup, run the installed `odicto autostart`, sign out, and
-   sign in. Expect one Odicto owner and working dictation.
+6. Turn on **Start Odicto when I sign in** on Home, sign out, and sign in. Expect no black
+   window, one Odicto owner and working dictation. Turn Odicto off in Task Manager under
+   Startup apps and reload Home. Expect the switch to be off.
 7. Open `Install-Odicto.cmd` again. Expect it to open Setup. Confirm that settings and
    the sign-in entry stay and that dictation still types one copy of each letter.
 8. Optional, needs a fresh clone of 1.5.0 or later in the same account that was never migrated
@@ -138,37 +150,48 @@ opens Setup with the absolute managed path and does not start dictation or enabl
 sign-in startup. The tests replay the printed command after a Setup failure. CI runs
 the same Bash-pipe route with fakes on macOS and Linux.
 
+The agent alone can prove these parts, without a person's install or permission:
+
+- **The Mac app:** `python tools/ci_mac_app_check.py` on a Mac builds the real app in a throw-away home,
+  opens it with a stand-in Odicto and expects `macOS names Odicto`. CI runs it too.
+- **The Linux menu:** `tests/test_linux_menu.py` checks the real entries with `desktop-file-validate` and
+  opens one with `gio launch`, on Linux only.
+- **The way back after a crash:** `tests/test_comes_back.py` runs the watcher against a stand-in computer
+  (processes, clock, launcher), and once against a real program that it kills.
+
 Only a real new user or clean machine can prove the download, permission, microphone,
 and text-insertion path. An owner drives that check on a test account.
 
 ### Owner checklist: a Mac
 
 1. Create a new macOS user with a microphone. Paste the README command into Terminal.
-   Expect the installed message, a resume command, and Setup in the browser.
-2. On **Home**, grant Accessibility to the entry macOS names. Return to the same
-   Setup tab. Expect **Accessibility allowed** and the next permission, or
-   **Ready to start Odicto** if no permission is left. The Accessibility action
+   Expect the installed message, the words about **Command + Space**, `Odicto.app` in the
+   user's own Applications folder, and Setup in the browser.
+2. On **Home**, turn on the switch for **Odicto** under Accessibility. macOS must name Odicto,
+   not Terminal. Return to the same Setup tab. Expect **Accessibility allowed** and the next
+   permission, or **Ready to start Odicto** if no permission is left. The Accessibility action
    and instructions should clear without reloading the tab.
-   Expand **If macOS asks you to reopen Terminal** to find the separate command.
-   If macOS asks for a restart, follow those steps and confirm the updated status.
+   If macOS asks, choose **Quit & Reopen**. Expect Setup to open again without a terminal.
 3. Select **Start Odicto**. Allow microphone access if macOS prompts you. On a fresh
    user, confirm that Setup reports speech model preparation while the model downloads.
 4. Dictate into the **Try dictation** field and TextEdit. Confirm that the words land
    at the cursor. Record the running version and health state with the verify-odicto
    doctor and log report.
-5. Close and reopen Setup with the printed command. After a second test, choose whether
-   to enable sign-in startup with the managed `autostart` command. If enabled, sign
-   out and back in to check the LaunchAgent and repeat the TextEdit test.
-6. Stop Odicto in the test account. Remove that account only if you created it for this test.
+5. Close Setup and open **Odicto** with Command + Space. Expect Setup, because Odicto runs.
+   Turn on **Start Odicto when I sign in**, sign out and back in, and repeat the TextEdit test.
+   Expect no new permission question.
+6. Force Quit Odicto in Activity Monitor (that is how a crash looks). Expect the icon in the menu
+   bar again within about half a minute, and the time on Home.
+7. Stop Odicto in the test account. Remove that account only if you created it for this test.
 
 ### Owner checklist: Linux (Ubuntu 24.04 or Linux Mint, Xorg session)
 
 1. Paste the README command in an Xorg session. When system packages are missing,
    expect a password prompt. Expect the installed message and Setup in the browser.
-2. Select **Start Odicto**. Confirm a sentence appears in an editor and reopen Setup
-   with the printed command.
-3. If you choose to enable sign-in startup, run the managed `autostart` command. Sign
-   out and back in. Confirm dictation works and there is one managed desktop startup entry.
+2. Select **Start Odicto**. Confirm a sentence appears in an editor. Open **Odicto Setup** in the
+   applications menu, then **Stop Odicto** and **Odicto**.
+3. Turn on **Start Odicto when I sign in** on Home. Sign out and back in. Confirm that dictation
+   works and that there is one managed desktop startup entry.
 4. On a Wayland-only desktop, expect the installer to explain the session requirement
    before downloading or asking for a password.
 

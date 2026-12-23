@@ -107,7 +107,11 @@ GATE = {
     # Plus 12 for setup clarity: all eight shortcuts, the vocabulary chips, Win for Cmd, the mic picker script: 2611.
     # Plus 147 portable checks for v1.14.0: the voice detector, the stop key, listed languages, slow engines,
     # Cohere for dictation, the Speech page, the tray's engine switch and the settings lock: 2758.
-    "floor": 2758,
+    # Plus 339 portable checks for v1.15.0 (357 new, 18 of replaced behaviour gone): the icons, the start at sign-in, the
+    # way back after a crash, updates from Setup and the tray, the shortcut rules, Save and Home: 3097.
+    # Plus 31 for its second review: the settings file (18), a damaged or failing release and the random walk of
+    # updates, starts and repairs (10), the key left of 1, late lists and a stop with Admin mode on: 3128.
+    "floor": 3128,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.
@@ -135,7 +139,12 @@ GATE = {
                   "tests.test_engines_round2.TestDeleteChecksTheModelsOwnFolder.test_a_repository_the_scanner_omits_is_not_reported_as_deleted",
                   "tests.test_engines_round2.TestDeleteChecksTheModelsOwnFolder.test_a_scan_that_fails_while_the_folder_exists_is_a_failure_not_a_success",
                   # POSIX chmod 0o000 unreadable directory check.
-                  "tests.test_engines_round3.TestAnUnreadableFolderIsNotDeleted.test_a_real_folder_behind_a_directory_that_cannot_be_entered_is_not_reported_deleted"],
+                  "tests.test_engines_round3.TestAnUnreadableFolderIsNotDeleted.test_a_real_folder_behind_a_directory_that_cannot_be_entered_is_not_reported_deleted",
+                  # The app of a Mac and the menu of a Linux desktop run with the programs of their own system.
+                  "tests.test_mac_app.*",
+                  "tests.test_macos_permissions.*.test_macos_names_a_program_that_exists",
+                  "tests.test_managed_open.TestMacCommands.test_another_home_than_the_standard_one_has_no_app",
+                  "tests.test_linux_menu.TestARealDesktop.*"],
         "other": [
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_helpers_parse_without_execution",
             "tests.test_managed_admin.TestManagedNativeBoundary.test_powershell_task_ownership_with_fake_objects",
@@ -147,6 +156,7 @@ GATE = {
             "tests.test_launchers.TestBatFilesRun.*",
             "tests.test_easy_install.TestWindowsEasyInstallerRuns.*",
             "tests.test_easy_install.TestWindowsStartMenuShortcuts.*",
+            "tests.test_windows_command_files.TestRunsFromAnAccentedFolder.*",
             "tests.test_session_hook_lock.TestWindowsHookMutexOutlivesTheNativeHook.*",
             "tests.test_session_hook_lock.TestWindowsLockfileRefusal.*",
             # The Linux hook lock is an X selection; a headless checkout has no X server.
@@ -167,6 +177,13 @@ GATE = {
             # macOS forces CPU under WHISPER_DEVICE=auto, so the CUDA->CPU fallback
             # path does not exist there (runs on Windows and Linux).
             "tests.test_units.*.test_whisper_transcriber_loading_fallback",
+            # A real Windows shortcut in the Startup folder.
+            "tests.test_managed_autostart.TestManagedAutostart.test_windows_*",
+            # A real app is built on a Mac only, and a real menu entry is opened on Linux only.
+            "tests.test_mac_app.TestBuilding.*",
+            "tests.test_macos_permissions.*.test_macos_names_a_program_that_exists",
+            "tests.test_managed_open.TestMacCommands.test_another_home_than_the_standard_one_has_no_app",
+            "tests.test_linux_menu.TestARealDesktop.*",
         ],
     },
 }
@@ -191,10 +208,11 @@ def _user_install_places() -> list[Path]:
     places = [home / ".local" / "bin" / "odicto", home / ".local" / "bin" / "odicto.cmd",
               support / "bin", support / "tools", support / "launcher.py",
               home / "Library" / "Caches" / "Odicto-bootstrap",
+              home / "Applications" / "Odicto.app",
               home / "Library" / "LaunchAgents" / "com.odicto.managed.plist",
               home / "Library" / "LaunchAgents" / "com.odicto.plist"]
     for share in xdg("XDG_DATA_HOME", ".local/share"):
-        places += [share / "odicto" / "bin", share / "odicto" / "tools", share / "odicto" / "launcher.py"]
+        places += [share / "odicto" / name for name in ("bin", "tools", "launcher.py", "odicto.png")]
         places += [share / "applications" / name for name in
                    ("odicto.desktop", "odicto-setup.desktop", "odicto-stop.desktop", "odicto-remove.desktop")]
     for cache in xdg("XDG_CACHE_HOME", ".cache"):
@@ -207,8 +225,8 @@ def _user_install_places() -> list[Path]:
                    local / "Odicto" / "launcher.py"]
     if os.environ.get("APPDATA"):
         programs = Path(os.environ["APPDATA"]) / "Microsoft" / "Windows" / "Start Menu" / "Programs"
-        places += [programs / "Odicto", programs / "Startup" / "Odicto managed.cmd",
-                   programs / "Startup" / "Odicto.lnk"]
+        places += [programs / "Odicto"]
+        places += [programs / "Startup" / name for name in ("Odicto managed.lnk", "Odicto managed.cmd", "Odicto.lnk")]
     return places
 
 

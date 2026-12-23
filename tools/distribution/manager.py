@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import ExitStack, contextmanager
+from contextlib import ExitStack, contextmanager, redirect_stderr, redirect_stdout
 from dataclasses import dataclass
 import errno
 import hashlib
+import importlib
+import http.client
 import json
 import os
 from pathlib import Path, PurePosixPath
@@ -34,7 +36,9 @@ MAX_EXPANDED = 512 * 1024 * 1024
 MAX_ENTRIES = 10000
 CHECK_INTERVAL = 8 * 60 * 60
 STARTUP_TIMEOUT = 60.0
+SETUP_CLOSE_WAIT_S = 30.0  # `update --apply` waits this long for the Setup that started it
 CANCEL_TIMEOUT = 10.0
+LOW_DISK = 1024 ** 3  # a release and its environment need about this much
 CLEANUP_BUDGET = 15.0
 # A launch that is not strict accepts an owner that still downloads its speech model after
 # this long. The admin launcher gives up at 70 s and Setup Save at 90 s.
@@ -44,12 +48,15 @@ DOWNLOAD_ACCEPT_SECONDS = 45.0
 HANDOFF_SETTLE = 1.0
 # What a running owner may still wait for (see `odicto.py wait-ready --report-waiting`), with the
 # exit code that goes with each state. A state counts only when the code and the marker agree.
-_WAITING_CODES = {"mic": 20, "speech": 20, "speech-download": 21}
+_WAITING_CODES = {"mic": 20, "speech": 20, "speech-download": 21, "hotkeys": 22}
 _WAITING_MARKER = "ODICTO-WAITING"
+# A start right after an update counts these as started: a missing microphone or a model still
+# downloading says nothing about the new release. Every other state rolls the update back.
+_STARTED_AFTER_UPDATE = ("mic", "speech-download")
 # A Mac that refused the microphone also gives "mic". The owner's own words reach only the start that
 # launched it, so a later start (the install line pasted again) needs the place of the switch here.
 _MAC_MICROPHONE_HINT = (" On a Mac, also open System Settings > Privacy & Security > Microphone and turn "
-                        "on the switch for your terminal or Python.")
+                        "on Odicto, or the terminal app you used to start it.")
 _LAUNCH_NOTICES = {
     "mic": "Odicto is running, but it cannot hear a microphone. Connect one or choose one in "
            "Odicto Setup. Odicto tries again by itself."
@@ -58,10 +65,14 @@ _LAUNCH_NOTICES = {
               "connection. Odicto tries again by itself.",
     "speech-download": "Odicto is running and still downloads its speech model. Dictation works "
                        "when the download ends.",
+    "hotkeys": "Odicto is running, but one of its keyboard shortcuts does not work. Open Odicto "
+               "Setup to see why. Odicto tries again by itself.",
 }
 _VERSION = re.compile(r"v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)\Z")
 _RELEASE_DIR = re.compile(r"v\d+\.\d+\.\d+-[a-f0-9]{12}-[a-f0-9]{8}\Z")
 _TRASH = ".trash-"
+_FILE_LIST = ".odicto-files.json"  # the size and hash of every file a release was staged with
+_APPLY_RESULT = "update-result.json"  # what `update --apply` did; app/managed_updates.py reads it
 _DOWNLOAD_HOSTS = {"api.github.com", "github.com", "release-assets.githubusercontent.com",
                    "objects.githubusercontent.com", "github-releases.githubusercontent.com"}
 
@@ -72,6 +83,10 @@ class DistributionError(RuntimeError):
 
 class BusyError(DistributionError):
     pass
+
+
+class RefusedError(DistributionError):
+    """The person has to do something else first. It says nothing about the release."""
 
 
 def version_tuple(value: str) -> tuple[int, int, int]:
@@ -144,8 +159,8 @@ class Release:
         return cls(tag, matches[name], matches[name + ".sha256"])
 
 
-_UPDATE_STEPS = {"check": "Checking for updates", "download": "Downloading and verifying",
-                 "install": "Installing", "verify": "Checking that it works"}
+_UPDATE_STEPS = {"files": "Checking the installed files", "check": "Checking for updates",
+                 "download": "Downloading and verifying", "install": "Installing", "verify": "Checking that it works"}
 
 
 def _print_setup_address(receipt: dict) -> None:
@@ -172,6 +187,34 @@ class _UpdateSteps:
         if self.open:
             print(word, flush=True)
             self.open = False
+
+
+class _StageReport:
+    """`update --stage-only` for Setup: one stderr line per step, and one that says why it failed.
+    Setup owns the words; stdout stays the JSON answer."""
+
+    def __init__(self) -> None:
+        self.last = ""
+
+    def __call__(self, name: str) -> None:
+        self.last = name
+        print(f"ODICTO-STEP {name}", file=sys.stderr, flush=True)
+
+    def failed(self, error: Exception, releases: Path) -> None:
+        full = isinstance(error, OSError) and (error.errno == errno.ENOSPC or getattr(error, "winerror", None) == 112)
+        try:
+            full = full or shutil.disk_usage(releases).free < LOW_DISK  # uv only says that it failed
+        except OSError:
+            pass
+        if isinstance(error, BusyError):
+            reason = "busy"
+        elif full:
+            reason = "space"
+        elif self.last in ("check", "download") and isinstance(error, (OSError, http.client.HTTPException)):
+            reason = "offline"
+        else:
+            reason = "prepare"
+        print(f"ODICTO-FAIL {reason}", file=sys.stderr, flush=True)
 
 
 def _update_result(before: dict | None, after: dict | None) -> str:
@@ -262,6 +305,28 @@ def extract_archive(contents: bytes, destination: Path) -> None:
                         target.chmod(target.stat().st_mode | 0o111)
     except (zipfile.BadZipFile, RuntimeError) as error:
         raise DistributionError("Release archive cannot be extracted") from error
+
+
+def _file_stamp(path: Path) -> list:
+    if path.is_symlink():
+        return ["link", os.readlink(path)]
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        while block := handle.read(1024 * 1024):
+            digest.update(block)
+    return [path.stat().st_size, digest.hexdigest()]
+
+
+def _release_files(directory: Path) -> dict:
+    """Every file of a release folder. Python writes __pycache__ as it runs, so that is left out."""
+    files = {}
+    for folder, names, leaves in os.walk(directory):
+        names[:] = [name for name in names if name != "__pycache__"]
+        for name in leaves + [name for name in names if os.path.islink(os.path.join(folder, name))]:
+            path = Path(folder, name)
+            if name != _FILE_LIST:
+                files[path.relative_to(directory).as_posix()] = _file_stamp(path)
+    return files
 
 
 def atomic_json(path: Path, value: dict) -> None:
@@ -494,31 +559,43 @@ def private_directory(path: Path, *, exist_ok: bool = False, parents: bool = Fal
 
 
 # Start Menu items of a managed Windows install: (file name, command, description).
-SHORTCUTS = (("Odicto", "start", "Start Odicto dictation"),
+SHORTCUTS = (("Odicto", "open", "Start Odicto dictation"),
              ("Odicto Setup", "setup", "Open the Odicto setup page"),
-             ("Stop Odicto", "stop", "Stop Odicto"))
+             ("Stop Odicto", "stop", "Stop Odicto dictation"))
 
-# Values arrive in environment variables, so no path is ever quoted into the script.
+# Values arrive in environment variables, so no path is ever quoted into the script. A refresh changes one thing:
+# up to 1.14 the Odicto item ran start. Everything else in an item may be the person's own.
 SHORTCUT_SCRIPT = r"""
 $ErrorActionPreference = 'Stop'
 $programs = $env:ODICTO_PROGRAMS
 if (-not $programs) { $programs = [Environment]::GetFolderPath('Programs') }
 if (-not $programs) { throw 'The Start Menu folder of this user could not be found.' }
 $folder = Join-Path $programs 'Odicto'
-if (-not (Test-Path -LiteralPath $folder)) { New-Item -ItemType Directory -Path $folder | Out-Null }
+if (-not $env:ODICTO_REFRESH -and -not (Test-Path -LiteralPath $folder)) {
+    New-Item -ItemType Directory -Path $folder | Out-Null
+}
 $launcher = [IO.Path]::GetFullPath($env:ODICTO_LAUNCHER)
 $shell = New-Object -ComObject WScript.Shell
 foreach ($entry in ($env:ODICTO_SHORTCUTS | ConvertFrom-Json)) {
     $name, $command, $text = $entry
     $path = Join-Path $folder ($name + '.lnk')
     if (Test-Path -LiteralPath $path) {
-        $existing = [string]$shell.CreateShortcut($path).TargetPath
-        if (-not $existing -or -not [string]::Equals([IO.Path]::GetFullPath($existing), $launcher,
+        $existing = $shell.CreateShortcut($path)
+        $target = [string]$existing.TargetPath
+        if (-not $target -or -not [string]::Equals([IO.Path]::GetFullPath($target), $launcher,
                 [StringComparison]::OrdinalIgnoreCase)) {
             Write-Output "Kept $name (it runs another program)"
             continue
         }
-    }
+        if ($env:ODICTO_REFRESH) {
+            if ($command -eq 'open' -and $existing.Arguments -eq 'start') {
+                $existing.Arguments = $command
+                $existing.Save()
+                Write-Output "Start Menu: $name"
+            }
+            continue
+        }
+    } elseif ($env:ODICTO_REFRESH) { continue }
     $link = $shell.CreateShortcut($path)
     $link.TargetPath = $launcher
     $link.Arguments = $command
@@ -530,10 +607,40 @@ foreach ($entry in ($env:ODICTO_SHORTCUTS | ConvertFrom-Json)) {
     Write-Output "Start Menu: $name"
 }
 """
+_SHORTCUTS_NOW = hashlib.sha256((SHORTCUT_SCRIPT + json.dumps(SHORTCUTS)).encode()).hexdigest()
 
+
+# <home>/launcher.py, the one entry point of every command, icon and sign-in entry.
+LOADER = '''"""Stable entry point; the active pointer selects both app and updater."""
+import json, os, re, runpy, sys
+from pathlib import Path
+home = Path(__file__).resolve().parent
+marker = json.loads((home / '.odicto-managed.json').read_text(encoding='utf-8'))
+if marker.get('schema') != 1 or marker.get('home') != str(home):
+    raise SystemExit('Odicto managed-install marker is invalid')
+active = json.loads((home / 'active.json').read_text(encoding='utf-8'))
+name = active.get('directory', '')
+if not isinstance(name, str) or not re.fullmatch(r'v[0-9]+\\.[0-9]+\\.[0-9]+-[a-f0-9]{12}-[a-f0-9]{8}', name):
+    raise SystemExit('Odicto active release path is invalid')
+release = home / 'releases' / name
+if release.is_symlink() or release.resolve().parent != (home / 'releases').resolve():
+    raise SystemExit('Odicto active release escaped its managed directory')
+ready = json.loads((release / '.odicto-ready.json').read_text(encoding='utf-8'))
+if ready.get('version') != active.get('version') or ready.get('directory') != name or ready.get('archive_sha256') != active.get('archive_sha256'):
+    raise SystemExit('Odicto active release is not ready')
+args = sys.argv[1:]
+if args == ['open'] and tuple(map(int, re.findall('[0-9]+', name)[:3])) < (1, 15):
+    args = ['start']  # after a rollback: the icons run a command that this release does not know
+if not args or args[0] in ('start', 'setup', 'stop', 'restart', 'config', 'version', 'wait-ready', 'autostart', 'remove-autostart'):
+    args = ['run', *(args or ['start'])]
+script = release / 'tools' / 'distribution' / 'manager.py'
+sys.argv = [str(script), '--home', str(home), *args]
+runpy.run_path(str(script), run_name='__main__')
+'''
 
 # The owner's exit code when another Odicto holds the lock (app/main.py). The release is fine.
 EXIT_ANOTHER_OWNER = 75
+EXIT_BUSY = 76  # another command holds a lock, so nothing was tried; watch.py and Setup know it
 
 
 def setup_command(home: Path) -> str:
@@ -625,6 +732,21 @@ def path_hint(
         export_line = f'export PATH={shlex.quote(target_dir)}:"$PATH"'
     add_cmd = f"printf '\\n%s\\n' {shlex.quote(export_line)} >> {profile}"
     return f"To run 'odicto' from any terminal, add {display_dir} to PATH:\n  {add_cmd}"
+
+
+def _command_from_here(home: Path, directory: Path) -> bytes:
+    """odicto.cmd in directory, naming bin/odicto.cmd by the way there from its own folder (%~dp0).
+
+    cmd.exe reads a batch file in the console's code page, so a letter outside ASCII would arrive wrong.
+    The way from ~/.local/bin to the managed home leaves out the user's name, the usual place of one."""
+    try:
+        way = os.path.relpath(home / "bin" / "odicto.cmd", directory).replace("/", "\\")
+    except ValueError:  # another drive
+        way = None
+    if way is None or not way.isascii():
+        raise DistributionError("This folder has a letter that the Windows command line cannot read, "
+                                "so the odicto command was not added")
+    return f'@"%~dp0{way.replace("%", "%%")}" %*\r\n'.encode("ascii")
 
 
 def default_home() -> Path:
@@ -869,6 +991,14 @@ def _delete_trash_folder(releases: str, name: str, deadline: float, clock: Calla
         os.close(parent)
 
 
+def _release_module(name: str, root: Path | None = None):
+    """A module beside this file. The bootstrap runs this file from memory, so there it names the release folder."""
+    root = root if root is not None else Path(__file__).resolve().parents[2]
+    if str(root) not in sys.path:
+        sys.path.insert(0, str(root))
+    return importlib.import_module("tools.distribution." + name)
+
+
 class Manager:
     def __init__(self, home: Path, *, fetch: Callable = download, installer: Callable | None = None):
         self.home = Path(home).expanduser().resolve()
@@ -881,8 +1011,9 @@ class Manager:
         # The state a start accepted while the owner still waited ("" when it was ready); run()
         # prints the matching line. Reset at the start of every run and every launch.
         self.launch_notice = ""
+        self.already_running = False  # the last start found an Odicto that ran before it
         self._waiting = "none"
-        # Called with a step name ("check", "download", "install", "verify"); the CLI prints it.
+        # Called with the name of a step (_UPDATE_STEPS); the CLI prints it.
         self.progress: Callable[[str], None] = lambda step: None
         self.update_log = self.data / "update.log"
 
@@ -891,11 +1022,12 @@ class Manager:
 
     @staticmethod
     def support(root: Path | None = None):
-        root = root if root is not None else Path(__file__).resolve().parents[2]
-        if str(root) not in sys.path:
-            sys.path.insert(0, str(root))
-        from tools.distribution import managed_admin
-        return managed_admin
+        return _release_module("managed_admin", root)
+
+    @staticmethod
+    def _mac_app(root: Path | None = None):
+        """The module of the Odicto app, on a Mac only."""
+        return _release_module("mac_app", root) if sys.platform == "darwin" else None
 
     def admin_enabled(self) -> bool:
         return sys.platform == "win32" and self.support().enabled(self.home)
@@ -1090,6 +1222,7 @@ class Manager:
                 raise DistributionError("Release does not support coordinated managed updates")
             self.progress("install")
             self.installer(directory, self.environment())
+            atomic_json(directory / _FILE_LIST, _release_files(directory))
             atomic_json(directory / ".odicto-ready.json", record)
             atomic_json(self.home / "pending.json", record)
             return record
@@ -1106,11 +1239,87 @@ class Manager:
             stack.enter_context(file_lock(self.data / "dictation.lock"))
             yield
 
-    def activate(self, record: dict) -> None:
+    def proven(self, record: dict) -> bool | None:
+        """True when every file the release was staged with is there, unchanged, and False when one is not.
+        None when nobody can tell: the manager of 1.14 made no list of the files."""
+        try:
+            directory = self.release_path(record)
+            if not os.path.lexists(directory / _FILE_LIST):
+                return None
+            listed = json.loads((directory / _FILE_LIST).read_bytes())
+            # A link must also lead somewhere: the environment's Python lives outside the release.
+            return all(_file_stamp(directory / name) == stamp and (directory / name).exists()
+                       for name, stamp in listed.items())
+        except (DistributionError, OSError, ValueError, AttributeError):
+            return False
+
+    def install(self) -> dict:
+        """`odicto install`: the latest release with all its files. One with a missing or changed file, or
+        staged before Odicto listed its files, is installed again in a new folder.
+        A release that runs cannot be replaced, so that is found out before the download."""
+        current = sound = None
+        try:
+            current = self.active()
+            if current:
+                self.progress("files")
+                sound = self.proven(current)
+        except DistributionError:
+            sound = False
+        try:
+            with self._activation_locks():
+                pass
+        except BusyError:
+            if current and sound is not False and (
+                    version_tuple(current["version"]) >= version_tuple(latest_release(self.fetch).tag)):
+                return current
+            raise
+        if current or sound is None:
+            record = self.update(repair=sound is False)
+            if record != current:
+                sound = self.proven(record)  # it may have waited for days since its download
+            if sound:
+                return record
+        self.progress("check")
+        self.activate(self.stage(latest_release(self.fetch)), repair=True)
+        return self.active()
+
+    def _raw_pointer(self) -> dict:
+        """active.json as it is, also when the release that it names cannot be used. Empty without one."""
+        try:
+            pointer = self._read_json(self.pointer)
+            version_tuple(pointer.get("version"))
+            return pointer
+        except DistributionError:
+            return {}
+
+    def _way_back(self) -> dict | None:
+        """The older release that the active one replaced, when it is still ready. After a rollback the pointer
+        names the newer one instead, which may never have started."""
+        pointer = self._raw_pointer()
+        previous = pointer.get("previous")
+        try:
+            if isinstance(previous, dict) and (
+                    version_tuple(previous.get("version")) < version_tuple(pointer["version"])):
+                self.release_path(previous)
+                return previous
+        except DistributionError:
+            pass
+        return None
+
+    def activate(self, record: dict, *, repair: bool = False) -> None:
+        """Point the install at record. A newer version is on trial until it has started once (run). A repair
+        replaces a release that is damaged, or may be, and does not end its trial. Neither such a release nor one
+        that never started is kept as the way back."""
         self.release_path(record)
         with self._activation_locks():
             self._migration_guard()
-            old = self.active()
+            pointer = self._raw_pointer()
+            try:
+                old = self.active()
+            except DistributionError:
+                if not repair:
+                    raise
+                old = None
             admin_markers = [self.data / ".odicto-admin-enabled"]
             if old:
                 admin_markers.append(self.release_path(old) / ".odicto-admin-enabled")
@@ -1123,9 +1332,30 @@ class Manager:
                 if sys.platform == "win32":
                     self.support(self.release_path(record)).enabled(self.home)
             new = {key: record[key] for key in ("version", "directory", "archive_sha256")}
-            if old:
-                new["previous"] = {key: old[key] for key in ("version", "directory", "archive_sha256")}
+            newer = bool(pointer) and version_tuple(new["version"]) > version_tuple(pointer["version"])
+            untried = pointer.get("trial") is True
+            previous = self._way_back() if repair or (newer and untried) else old
+            if previous:
+                new["previous"] = {key: previous[key] for key in ("version", "directory", "archive_sha256")}
+                if newer or (repair and untried):
+                    new["trial"] = True
             atomic_json(self.pointer, new)
+
+    def _in_use(self) -> bool:
+        """True while Odicto or its Setup runs from this install: then no release can be switched."""
+        try:
+            with file_lock(self.data / "setup.lock"), file_lock(self.data / "dictation.lock"):
+                return False
+        except (BusyError, OSError):
+            return True
+
+    def _end_trial(self, current: dict) -> None:
+        """The active release started well, so a later start does not undo it. The caller holds launch.lock,
+        as activate() does."""
+        try:
+            atomic_json(self.pointer, {key: value for key, value in current.items() if key != "trial"})
+        except OSError as error:
+            self._log(f"The next start decides about the new release ({type(error).__name__})")
 
     def rollback(self) -> dict:
         current = self.active()
@@ -1139,11 +1369,14 @@ class Manager:
         return previous
 
     def _pending_update(self, current: dict | None, *, blocked_version=None) -> dict | None:
-        path = self.home / "pending.json"
-        if not path.exists():
+        """The release that waits: staged, newer than current, and still ready. One that was damaged or deleted
+        does not wait, so the caller asks for the latest and stages it again."""
+        try:
+            pending = self._read_json(self.home / "pending.json")
+            self.release_path(pending)
+        except DistributionError:
             return None
-        pending = self._read_json(path)
-        version = pending.get("version")
+        version = pending["version"]
         if version != blocked_version and (current is None or version_tuple(version) > version_tuple(current["version"])):
             return pending
         return None
@@ -1171,6 +1404,19 @@ class Manager:
         except OSError as error:
             self._log(f"Automatic update could not start ({type(error).__name__})")
 
+    def _watch(self, directory: Path) -> None:
+        """Leave the small process behind that starts Odicto again after a crash (watch.py)."""
+        script = directory / "tools" / "distribution" / "watch.py"
+        options = {"creationflags": subprocess.DETACHED_PROCESS} if os.name == "nt" else {"start_new_session": True}
+        try:
+            pid = int((self.data / "dictation.pid").read_text(encoding="ascii"))
+            if script.is_file():
+                subprocess.Popen([sys.executable, str(script), str(self.home), str(pid)], cwd=self.home,
+                                 stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 **options)
+        except (OSError, ValueError) as error:
+            self._log(f"Odicto would not come back after a crash ({type(error).__name__})")
+
     def _auto_stage(self) -> None:
         """Stage off the startup path. The update lease protects in-progress release files."""
         try:
@@ -1178,8 +1424,7 @@ class Manager:
                 self._migration_guard()
                 marker = self._read_json(self.marker)
                 current = self.active()
-                if (current is None or not self._automatic_check_due(marker)
-                        or self._pending_update(current, blocked_version=marker.get("blocked_version"))):
+                if current is None or not self._automatic_check_due(marker):
                     return
                 release = latest_release(self.fetch)
                 self._migration_guard()
@@ -1187,8 +1432,9 @@ class Manager:
                 current = self.active()
                 if current is None or marker.get("automatic_updates") is False:
                     return
+                waiting = self._pending_update(current, blocked_version=marker.get("blocked_version"))
                 if (release.tag != marker.get("blocked_version")
-                        and version_tuple(release.tag) > version_tuple(current["version"])):
+                        and version_tuple(release.tag) > version_tuple((waiting or current)["version"])):
                     self.stage(release)
                 # Keep the automatic check timestamp separate from preferences so a download
                 # never takes manager.lock or suppresses a retry after a transient failure.
@@ -1198,33 +1444,37 @@ class Manager:
         except (RuntimeError, OSError, ValueError, subprocess.SubprocessError) as error:
             self._log(f"Automatic update deferred ({type(error).__name__})")
 
-    def update(self, *, force_check: bool = True, stage_only: bool = False) -> dict:
+    def update(self, *, force_check: bool = True, stage_only: bool = False, repair: bool = False) -> dict:
+        """Stage and activate the latest release. A release that already waits is used when none is
+        newer, when the newer one cannot be had, and by an automatic call, which asks nothing.
+        repair: the active release is known to be damaged (activate)."""
         current = self.active()
         marker = self._read_json(self.marker)
         if not force_check and marker.get("automatic_updates") is False:
             return current
-        pending = self._pending_update(current, blocked_version=None if force_check else marker.get("blocked_version"))
-        if pending:
-            if stage_only:
-                self.release_path(pending)
-                return pending
-            self.activate(pending)
-            return self.active()
-        if not force_check and current and not self._automatic_check_due(marker):
+        waiting = self._pending_update(current, blocked_version=None if force_check else marker.get("blocked_version"))
+        target = waiting
+        if force_check or (waiting is None and (current is None or self._automatic_check_due(marker))):
+            try:
+                now = time.time()
+                self.progress("check")
+                release = latest_release(self.fetch)
+                marker["last_check"] = now
+                atomic_json(self.marker, marker)
+                have = waiting or current
+                if ((have is None or version_tuple(release.tag) > version_tuple(have["version"]))
+                        and (force_check or release.tag != marker.get("blocked_version"))):
+                    target = self.stage(release)
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError, http.client.HTTPException) as error:
+                if waiting is None:
+                    raise
+                self._log(f"A release newer than {waiting['version']} could not be had ({type(error).__name__})")
+        if target is None:
             return current
-        now = time.time()
-        self.progress("check")
-        release = latest_release(self.fetch)
-        marker["last_check"] = now
-        atomic_json(self.marker, marker)
-        if current and version_tuple(release.tag) <= version_tuple(current["version"]):
-            return current
-        if not force_check and release.tag == marker.get("blocked_version"):
-            return current
-        staged = self.stage(release)
         if stage_only:
-            return staged
-        self.activate(staged)
+            self.release_path(target)
+            return target
+        self.activate(target, repair=repair)
         return self.active()
 
     def _referenced_releases(self) -> set[str] | None:
@@ -1385,71 +1635,64 @@ class Manager:
             finally:
                 temporary.unlink()
 
-    def install_launchers(self) -> None:
+    def install_launchers(self, repair: bool = False) -> None:
         self.ensure_private_uv()
         uv = find_uv(self.home)
         if not uv:
             raise DistributionError("uv was not found; launcher creation was deferred")
         if (self.home / "bin").is_symlink():
             raise DistributionError("Launcher directory cannot be a symlink")
-        loader = '''"""Stable entry point; the active pointer selects both app and updater."""
-import json, os, re, runpy, sys
-from pathlib import Path
-home = Path(__file__).resolve().parent
-marker = json.loads((home / '.odicto-managed.json').read_text(encoding='utf-8'))
-if marker.get('schema') != 1 or marker.get('home') != str(home):
-    raise SystemExit('Odicto managed-install marker is invalid')
-active = json.loads((home / 'active.json').read_text(encoding='utf-8'))
-name = active.get('directory', '')
-if not isinstance(name, str) or not re.fullmatch(r'v[0-9]+\\.[0-9]+\\.[0-9]+-[a-f0-9]{12}-[a-f0-9]{8}', name):
-    raise SystemExit('Odicto active release path is invalid')
-release = home / 'releases' / name
-if release.is_symlink() or release.resolve().parent != (home / 'releases').resolve():
-    raise SystemExit('Odicto active release escaped its managed directory')
-ready = json.loads((release / '.odicto-ready.json').read_text(encoding='utf-8'))
-if ready.get('version') != active.get('version') or ready.get('directory') != name or ready.get('archive_sha256') != active.get('archive_sha256'):
-    raise SystemExit('Odicto active release is not ready')
-args = sys.argv[1:]
-if not args or args[0] in ('start', 'setup', 'stop', 'restart', 'config', 'version', 'wait-ready', 'autostart', 'remove-autostart'):
-    args = ['run', *(args or ['start'])]
-script = release / 'tools' / 'distribution' / 'manager.py'
-sys.argv = [str(script), '--home', str(home), *args]
-runpy.run_path(str(script), run_name='__main__')
-'''
-        powershell_uv = "'" + uv.replace("'", "''") + "'"
+        # Windows PowerShell 5.1 reads a script without a byte order mark in the old code page, so a user
+        # name such as José would arrive as another one: the private uv is found from the script's folder.
+        private = Path(uv) == self.home / "tools" / "uv" / PRIVATE_UV_NAMES[0]
+        powershell_uv = (f"(Join-Path $root 'tools\\uv\\{PRIVATE_UV_NAMES[0]}')" if private
+                         else "'" + uv.replace("'", "''") + "'")
         powershell = ("$ErrorActionPreference = 'Stop'\n"
-                      "$launcher = Join-Path (Split-Path -Parent $PSScriptRoot) 'launcher.py'\n"
+                      "$root = Split-Path -Parent $PSScriptRoot\n"
+                      "$launcher = Join-Path $root 'launcher.py'\n"
                       f"& {powershell_uv} run --managed-python --python 3.12 --no-project --no-config $launcher @args\n"
                       "exit $LASTEXITCODE\n")
         shell = self._posix_launcher(uv)
         command = ('@"%SystemRoot%\\System32\\WindowsPowerShell\\v1.0\\powershell.exe" '
                    '-NoProfile -ExecutionPolicy Bypass -File "%~dp0odicto.ps1" %*\r\n')
-        files = {"launcher.py": loader.encode(), "bin/odicto": shell.encode(),
-                 "bin/odicto.ps1": powershell.encode(), "bin/odicto.cmd": command.encode()}
+        self._write_launchers({"launcher.py": LOADER.encode(), "bin/odicto": shell.encode(),
+                               "bin/odicto.ps1": powershell.encode("utf-8" if powershell.isascii() else "utf-8-sig"),
+                               "bin/odicto.cmd": command.encode()}, repair)
+
+    def _write_launchers(self, files: dict[str, bytes], repair: bool = False) -> None:
+        """Write the files that differ. One that Odicto did not write stops this. A repair moves it aside instead."""
         marker = self._read_json(self.marker)
         known = marker.get("launchers", {})
+        both = dict(known)  # the older and the newer hash, for a stop in the middle
         for relative, contents in files.items():
             path = self.home / relative
             accepted = known.get(relative, [])
-            if isinstance(accepted, str):
-                accepted = [accepted]
-            if path.exists() and (path.is_symlink() or hashlib.sha256(path.read_bytes()).hexdigest() not in accepted):
-                raise DistributionError(f"Existing launcher {relative} has unknown ownership; it was preserved")
-        marker["launchers"] = {
-            relative: list(dict.fromkeys(([known[relative]] if isinstance(known.get(relative), str)
-                                         else known.get(relative, [])) + [hashlib.sha256(contents).hexdigest()]))
-            for relative, contents in files.items()
-        }
+            accepted = [accepted] if isinstance(accepted, str) else accepted
+            both[relative] = list(dict.fromkeys([*accepted, hashlib.sha256(contents).hexdigest()]))
+            if path.exists() and (path.is_symlink()
+                                  or hashlib.sha256(path.read_bytes()).hexdigest() not in both[relative]):
+                if not repair:
+                    raise DistributionError(f"Existing launcher {relative} has unknown ownership; it was preserved")
+                aside, copies = f"{relative}.older", 1
+                while os.path.lexists(self.home / aside):  # an earlier repair kept a file there
+                    copies += 1
+                    aside = f"{relative}.older{copies}"
+                os.replace(path, self.home / aside)
+                print(f"Odicto did not write {relative}. It is now {aside}.")
+        marker["launchers"] = both
         atomic_json(self.marker, marker)
         for relative, contents in files.items():
             path = self.home / relative
+            if path.exists() and path.read_bytes() == contents:
+                continue  # Windows does not replace a file that a running command reads
             path.parent.mkdir(exist_ok=True)
             temporary = path.with_name(path.name + ".new-" + uuid.uuid4().hex)
             temporary.write_bytes(contents)
             if relative == "bin/odicto":
                 temporary.chmod(0o755)
             os.replace(temporary, path)
-        marker["launchers"] = {relative: hashlib.sha256(contents).hexdigest() for relative, contents in files.items()}
+        marker["launchers"] = {**known, **{relative: hashlib.sha256(contents).hexdigest()
+                                           for relative, contents in files.items()}}
         atomic_json(self.marker, marker)
 
     def _posix_launcher(self, uv: str) -> str:
@@ -1487,13 +1730,16 @@ runpy.run_path(str(script), run_name='__main__')
         """Create a user-level convenience entry, preserving unrelated commands."""
         directory = Path.home() / ".local" / "bin"
         directory.mkdir(parents=True, exist_ok=True)
-        if os.name == "nt":
+        if not _posix_host():
             command = directory / "odicto.cmd"
-            target = str(self.home / "bin" / "odicto.cmd").replace("%", "%%")
-            contents = f'@"{target}" %*\r\n'.encode()
+            target = str(self.home / "bin" / "odicto.cmd")
+            whole = f'@"{target.replace("%", "%%")}" %*\r\n'.encode()  # releases up to 1.14 wrote this
+            contents = whole if target.isascii() else _command_from_here(self.home, directory)
             if command.exists():
-                if command.is_symlink() or command.read_bytes() != contents:
+                if command.is_symlink() or command.read_bytes() not in (contents, whole):
                     raise DistributionError("An unrelated odicto command already exists; it was preserved")
+                if command.read_bytes() != contents:
+                    command.write_bytes(contents)
             else:
                 with command.open("xb") as handle:
                     handle.write(contents)
@@ -1507,11 +1753,13 @@ runpy.run_path(str(script), run_name='__main__')
                 command.symlink_to(target)
         return command
 
-    def install_shortcuts(self, programs: Path | None = None) -> list[str]:
+    def install_shortcuts(self, programs: Path | None = None, refresh: bool = False) -> list[str]:
         """Windows: Start Menu items that run the stable command, so no terminal is needed.
 
         A shortcut that already exists and runs something else (a source checkout's
-        shortcut, a user's own) is preserved. Returns one line per shortcut.
+        shortcut, a user's own) is preserved. A refresh only gives the Odicto item of a release
+        up to 1.14 its command of today, and makes no item, because the person deleted a missing one.
+        Returns one line per shortcut that it made, changed or kept.
         """
         launcher = self.home / "bin" / "odicto.cmd"
         if not launcher.is_file():
@@ -1536,6 +1784,7 @@ runpy.run_path(str(script), run_name='__main__')
         environment = dict(os.environ, ODICTO_LAUNCHER=str(launcher), ODICTO_HOME=str(self.home),
                            ODICTO_ICON=str(icon) if owned else "",
                            ODICTO_PROGRAMS=str(programs) if programs else "",
+                           ODICTO_REFRESH="1" if refresh else "",
                            ODICTO_SHORTCUTS=json.dumps(SHORTCUTS))
         done = subprocess.run(["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass",
                                "-Command", SHORTCUT_SCRIPT], env=environment, capture_output=True,
@@ -1543,14 +1792,82 @@ runpy.run_path(str(script), run_name='__main__')
         if done.returncode:
             raise DistributionError("Start Menu shortcuts were not created: "
                                     + (done.stderr.strip().splitlines() or ["unknown error"])[-1])
+        if self.marker.exists():
+            marker["shortcuts"] = _SHORTCUTS_NOW
+            atomic_json(self.marker, marker)
         return [line for line in done.stdout.splitlines() if line.strip()]
 
-    def run(self, command: list[str], *, automatic_updates: bool = True) -> int:
+    def make_icons(self, directory: Path, again: bool = False) -> list[str]:
+        """What people click: the Odicto app of a Mac, the menu entries of a Linux desktop. One line for what was
+        made, none when it was there. A deleted menu entry comes back only when asked again. On Windows the
+        installer makes the Start Menu items, and here those of an older release become the ones of today."""
+        if sys.platform == "win32" and self._read_json(self.marker).get("shortcuts") != _SHORTCUTS_NOW:
+            with file_lock(self.home / "manager.lock"):
+                self.install_shortcuts(refresh=True)
+        app = self._mac_app(directory)
+        if app is not None and app.ensure(self.home, directory / "assets" / "odicto.icns"):
+            return ["Odicto is now an app on this Mac. Press Command + Space and type Odicto."]
+        if sys.platform.startswith("linux") and self.home == default_home().resolve():
+            menu = _release_module("linux_menu", directory)
+            if menu.ensure(self.home, directory / "assets" / "odicto-icon-256.png", SHORTCUTS, again):
+                return ["Odicto is now in the applications menu of this computer."]
+        return []
+
+    def _refresh_icons(self, directory: Path, again: bool = False) -> None:
+        """After a start: an install from before the icons gets them. The start has succeeded, so nothing here fails it."""
+        try:
+            for line in self.make_icons(directory, again):
+                print(line)
+        except Exception as error:
+            self._log(f"Icons were not made: {error}")
+
+    def _refresh_sign_in(self, directory: Path) -> None:
+        """After a start on Windows: the startup file of a release up to 1.14 opens a black window at every
+        sign-in, and a shortcut takes its place. Like the icons, it never fails the start."""
+        if sys.platform != "win32":
+            return
+        try:
+            self.support()._autostart(directory).refresh(self.home)
+        except Exception as error:
+            self._log(f"The startup entry was not changed: {error}")
+
+    def open(self) -> int:
+        """A click on the Odicto icon: start Odicto. When it runs already, or cannot start, open Setup."""
+        app, command = self._mac_app(), "start"
+        if app is not None:
+            if app.inside() and app.serve(self.home):
+                return 0  # a command from a terminal opened the app
+            if app.click(self.home):
+                return 0  # the app runs this command again, with its own permissions
+            command = "setup" if not app.permitted() else "restart" if app.orphaned(self.data) else "start"
+        code = self._attempt([command], automatic_updates=True)
+        if command != "setup" and code != EXIT_BUSY and (code or self.already_running):
+            code = self._attempt(["setup"], automatic_updates=True)
+        return 0 if code == EXIT_BUSY else code  # another click, or another command, is on its way
+
+    def _crashed(self) -> bool:
+        """The number of the last Odicto is still there and no program has it: a stop removes the file."""
+        try:
+            return not self._pid_alive(int((self.data / "dictation.pid").read_text(encoding="ascii")))
+        except (OSError, ValueError):
+            return False
+
+    def run(self, command: list[str], *, automatic_updates: bool = True, install_waiting: bool = False,
+            after_crash: bool = False) -> int:
         if not command or command[0] not in {"start", "setup", "stop", "restart", "status", "config", "version", "wait-ready", "autostart", "remove-autostart", "--help", "-h"}:
             raise DistributionError("Unsupported managed Odicto command")
+        app = self._mac_app()
+        if app is not None and command[0] in app.COMMANDS:
+            flags = [flag for flag, on in (("--no-auto-updates", not automatic_updates),
+                                           ("--install-waiting", install_waiting),
+                                           ("--after-crash", after_crash)) if on]
+            code = app.forward(self.home, command, flags)
+            if code is not None:
+                return code
         self.launch_notice = ""
-        requested = command[0]  # an admin restart is rewritten to start below
+        self.already_running = False
         check_after_start = False
+        self.rolled_back = ""  # the version that did not start
         self.initialize()
         if command[0] not in {"status", "version", "stop", "wait-ready", "--help", "-h"}:
             self._migration_guard()
@@ -1559,14 +1876,16 @@ runpy.run_path(str(script), run_name='__main__')
                 if command[0] not in {"status", "version", "stop", "wait-ready", "--help", "-h"}:
                     self._migration_guard()
                 before = self.active()
-                if automatic_updates and command[0] == "start" and before is not None:
+                if (automatic_updates or install_waiting) and command[0] == "start" and before is not None:
                     try:
                         marker = self._read_json(self.marker)
-                        if marker.get("automatic_updates") is not False:
-                            pending = self._pending_update(before, blocked_version=marker.get("blocked_version"))
+                        # install_waiting: the user asked, so neither the switch nor a rollback holds it back.
+                        if install_waiting or marker.get("automatic_updates") is not False:
+                            blocked = None if install_waiting else marker.get("blocked_version")
+                            pending = self._pending_update(before, blocked_version=blocked)
                             if pending:
                                 self.activate(pending)
-                            else:
+                            elif automatic_updates:
                                 check_after_start = self._automatic_check_due(marker)
                     except (RuntimeError, OSError, ValueError) as error:
                         print(f"Update deferred ({type(error).__name__}); keeping {before['version']}.",
@@ -1575,61 +1894,190 @@ runpy.run_path(str(script), run_name='__main__')
                 if current is None:
                     raise DistributionError("No active release; run install first")
                 directory = self.release_path(current)
-                # A start that follows an activation must reach full readiness, or the rollback
-                # below applies. Any other start also accepts an owner that waits for a
-                # microphone or its speech model.
-                strict = before is not None and current["directory"] != before["directory"]
                 if command[0] in {"start", "setup", "restart", "stop"}:
                     launch.enter_context(file_lock(self.home / "launch.lock"))
+                    if after_crash and not self._crashed():
+                        return EXIT_BUSY  # a person stopped or started Odicto since watch.py looked
                     if command[0] == "stop" and not self.admin_enabled():
                         self._recover_launch_intent()
-            python = self._python(directory)
-            admin = self.admin_enabled()
-            if (not admin and sys.platform == "win32" and command[0] in {"start", "restart"}
-                    and self.support().elevated(directory)):
-                raise DistributionError("Admin mode is off. Run odicto start from a normal terminal")
-            if admin and command[0] in {"stop", "restart"}:
-                result = self.support().stop(self, directory)
-                if not result:
-                    try:
-                        self._recover_launch_intent()
-                    except BusyError:
-                        if command[0] != "stop":
-                            raise
-                        print("Odicto stopped; startup supervisor cleanup still defers another launch.", file=sys.stderr)
-                if result or command[0] == "stop":
-                    return result
-                command = ["start", *command[1:]]
-            if admin and command[0] == "start" and not self.support().elevated(directory):
-                result = self._launch_admin(directory, python, strict)
-            elif command[0] in {"start", "setup", "restart"}:
-                result = self._launch(directory, python, command[0], strict=strict)
-            else:
-                result = subprocess.run([str(python), str(directory / "odicto.py"), *command],
-                                        cwd=directory, env=self.environment()).returncode
+                # The start of a release on trial must show that it works, or the rollback below applies
+                # (_STARTED_AFTER_UPDATE). Any other start accepts every waiting state, and so does one
+                # that no rollback could follow.
+                strict = (command[0] == "start" and current.get("trial") is True and not self._in_use()
+                          and self._way_back() is not None)
+            try:
+                result = self._carry_out(command, directory, strict)
+            except Exception as error:
+                if not strict or isinstance(error, (BusyError, RefusedError)):
+                    raise
+                print(f"Odicto: {error}", file=sys.stderr)
+                result = 1
+            if (result == 0 and command[0] in {"start", "restart"} and current.get("trial")
+                    and self.launch_notice in ("", *_STARTED_AFTER_UPDATE)):
+                self._end_trial(current)
+        if result == 0 and command[0] in {"start", "restart"} and not self.already_running:
+            self._watch(directory)
         if result == 0 and self.launch_notice in _LAUNCH_NOTICES:
             print(_LAUNCH_NOTICES[self.launch_notice], file=sys.stderr)
         if result == EXIT_ANOTHER_OWNER and command[0] in {"start", "restart"}:
             print("Another copy of Odicto is running. Quit it, then start Odicto again.", file=sys.stderr)
-        elif result and command[0] == "start" and before and current["directory"] != before["directory"]:
-            try:
-                with file_lock(self.home / "manager.lock"):
-                    if self.active()["directory"] == current["directory"]:
-                        self.rollback()
-                print("The new release did not start; the previous version is active again.", file=sys.stderr)
-            except BusyError:
-                print("The new runtime still owns its lock; rollback was deferred.", file=sys.stderr)
-        elif result == 0 and requested == "start":
+        elif result and strict:
+            self._give_up_trial(current)
+        elif result == 0 and command[0] == "start":
             self._tidy_releases()
             self._refresh_launchers()
+            self._refresh_icons(directory)
+            self._refresh_sign_in(directory)
             if check_after_start:
                 self._start_automatic_update()
         return result
 
+    def _carry_out(self, command: list[str], directory: Path, strict: bool) -> int:
+        """Run one command of the release that run() has chosen."""
+        python = self._python(directory)
+        admin = self.admin_enabled()
+        if (not admin and sys.platform == "win32" and command[0] in {"start", "restart"}
+                and self.support().elevated(directory)):
+            raise RefusedError("Admin mode is off. Run odicto start from a normal terminal")
+        if admin and command[0] in {"stop", "restart"}:
+            result = self.support().stop(self, directory)
+            if not result:
+                try:
+                    self._recover_launch_intent()
+                except BusyError:
+                    if command[0] != "stop":
+                        raise
+                    print("Odicto stopped; startup supervisor cleanup still defers another launch.", file=sys.stderr)
+            if result or command[0] == "stop":
+                return result
+            command = ["start", *command[1:]]
+        if admin and command[0] == "start" and not self.support().elevated(directory):
+            return self._launch_admin(directory, python, strict)
+        if command[0] in {"start", "setup", "restart"}:
+            return self._launch(directory, python, command[0], strict=strict)
+        return subprocess.run([str(python), str(directory / "odicto.py"), *command],
+                              cwd=directory, env=self.environment()).returncode
+
+    def _give_up_trial(self, current: dict) -> bool:
+        """The release on trial cannot start: the one before it is active again. False when that was not possible."""
+        if current.get("trial") is not True or self._way_back() is None:
+            return False
+        try:
+            with file_lock(self.home / "manager.lock"):
+                if self.active()["directory"] != current["directory"]:
+                    return False  # another command has switched
+                self.rollback()
+        except BusyError:
+            print("The new runtime still owns its lock; rollback was deferred.", file=sys.stderr)
+            return False
+        except (RuntimeError, OSError, ValueError) as error:
+            print(f"Odicto could not go back to the previous version: {error}", file=sys.stderr)
+            return False
+        self.rolled_back = current["version"][1:]
+        print("The new release did not start; the previous version is active again.", file=sys.stderr)
+        return True
+
+    def apply_update(self, *, reopen_port: int | None = None) -> int:
+        """`update --apply`, for Setup and the tray: close Odicto, install the release that waits, start
+        it, and leave one sentence about it in update-result.json. Setup starts this and closes itself;
+        with reopen_port it is opened again there."""
+        self.initialize()
+        with ExitStack() as one:
+            try:
+                one.enter_context(file_lock(self.home / "apply.lock"))
+            except BusyError:
+                return 0  # the other one reports
+            self.update_log.parent.mkdir(parents=True, exist_ok=True)
+            with self.update_log.open("a", encoding="utf-8", errors="replace") as log, \
+                    redirect_stdout(log), redirect_stderr(log):
+                print(f"\n--- {time.strftime('%Y-%m-%d %H:%M:%S')} install the waiting release", flush=True)
+                closed = self._setup_closed()
+                outcome = self._apply(closed)
+                if outcome:
+                    version, ok, message = outcome
+                    print(message)
+                    atomic_json(self.home / _APPLY_RESULT,
+                                {"version": version, "ok": ok, "message": message, "time": time.time()})
+                if reopen_port and closed:
+                    os.environ["ODICTO_SETUP_REOPEN"] = str(reopen_port)  # same port, no new browser tab
+                    self._attempt(["setup"])
+        return 0 if outcome is None or outcome[1] else 1
+
+    def _setup_closed(self) -> bool:
+        deadline = time.monotonic() + SETUP_CLOSE_WAIT_S
+        while True:
+            try:
+                with file_lock(self.data / "setup.lock"):
+                    return True
+            except BusyError:
+                if time.monotonic() >= deadline:
+                    return False
+                time.sleep(0.25)
+
+    def _attempt(self, command: list[str], **options) -> int:
+        """run() for a caller that has more to do whatever happens."""
+        try:
+            return self.run(command, **{"automatic_updates": False, **options})
+        except Exception as error:
+            print(f"Odicto: {error}", file=sys.stderr)
+            return EXIT_BUSY if isinstance(error, BusyError) else 1
+
+    def _apply(self, setup_closed: bool) -> tuple[str, bool, str] | None:
+        """(version, installed and running, sentence for the user), or None when nothing waits."""
+        try:
+            current = self.active()
+            waiting = self._pending_update(current)
+        except (DistributionError, ValueError) as error:
+            print(f"Odicto: {error}")
+            return None
+        if current is None or waiting is None:
+            return None
+        old, new = current["version"][1:], waiting["version"][1:]
+        kept = f"Odicto {new} was not installed. Odicto {old} still works."
+        if not setup_closed:
+            return new, False, (f"Odicto {new} was not installed, because Setup stayed open. "
+                                "Close every Setup tab, then try again.")
+        try:
+            self.bind_dependencies()
+            directory = self.release_path(current)
+            if sys.platform == "win32" and not self.admin_enabled() and self.support().elevated(directory):
+                return new, False, (f"Odicto {new} was not installed. Open Odicto Setup from the Start "
+                                    "menu, then try again.")
+            if self.run(["stop"]):
+                return new, False, (f"Odicto {new} was not installed, because Odicto did not close. "
+                                    "Quit Odicto, then try again.")
+        except (RuntimeError, OSError, ValueError, ImportError, subprocess.SubprocessError) as error:
+            print(f"Odicto: {error}")
+            return new, False, kept
+        code = self._attempt(["start"], install_waiting=True)
+        failed, active = self.rolled_back, self.active()
+        # A check may have brought a newer release than the one that waited: name what was really tried.
+        new = failed or (new if active["directory"] == current["directory"] else active["version"][1:])
+        if active["directory"] == current["directory"]:
+            if code:  # a rollback, or a start that raised: bring the old release back up
+                code = self._attempt(["start"])
+            if code and code != EXIT_ANOTHER_OWNER:
+                return new, False, (f"Odicto {new} was not installed. Odicto {old} is still here, but it "
+                                    "did not start. Open Setup and press Start.")
+            return new, False, f"Odicto {new} did not start. Odicto {old} still works." if failed else kept
+        if code == EXIT_ANOTHER_OWNER:
+            return new, False, (f"Odicto {new} is installed. Another copy of Odicto is running. "
+                                "Quit it, then start Odicto.")
+        if code:
+            return new, False, f"Odicto {new} did not start. Restart your computer, then open Setup."
+        try:
+            with file_lock(self.home / "manager.lock"):
+                marker = self._read_json(self.marker)
+                if marker.pop("blocked_version", None) is not None:
+                    atomic_json(self.marker, marker)
+        except (DistributionError, OSError) as error:
+            print(f"Odicto: {error}")
+        return new, True, f"Odicto {new} is installed."
+
     def _refresh_launchers(self) -> None:
-        """After a successful start on macOS or Linux: a home that an older manager set up gets its private
-        uv copy and launchers that work through the ~/.local/bin/odicto link (the old text took its folder
-        from $0).
+        """After a successful start: a home that an older manager set up gets the launcher.py of today. On
+        macOS and Linux it also gets its private uv copy and launchers that work through the
+        ~/.local/bin/odicto link (the old text took its folder from $0).
 
         The source is the uv that ran this start: UV, which uv sets for the processes it starts, else the
         uv named in the launcher, which Odicto wrote (its hash is in the marker). ODICTO_BOOTSTRAP_UV is
@@ -1637,9 +2085,13 @@ runpy.run_path(str(script), run_name='__main__')
         A launcher that Odicto did not write is kept. The launcher is rewritten only after the private copy
         exists, so a failed copy leaves a launcher that works. Best effort: the start has already
         succeeded, nothing here may change its result, and a later start tries again."""
-        if not _posix_host():
-            return
         try:
+            script = self.home / "launcher.py"
+            if script.is_file() and script.read_bytes() != LOADER.encode():
+                with file_lock(self.home / "manager.lock"):
+                    self._write_launchers({"launcher.py": LOADER.encode()})
+            if not _posix_host():
+                return
             owned = self._owned_launcher()
             if owned is None:
                 return
@@ -1694,6 +2146,7 @@ runpy.run_path(str(script), run_name='__main__')
         state = self._started_state(directory, python, strict=strict)
         if state != "none":
             self.launch_notice = state if state in _WAITING_CODES else ""
+            self.already_running = True
             return 0
         token = uuid.uuid4().hex
         intent = self.home / "launch-intent.json"
@@ -1733,7 +2186,7 @@ runpy.run_path(str(script), run_name='__main__')
                               f"see {self.data / 'dictation.log'}.", file=sys.stderr)
                     return result["code"]
                 time.sleep(0.1)
-            raise BusyError("Administrator startup has not confirmed completion; its reservation was preserved")
+            raise DistributionError("Windows did not start Odicto in time. Try again in a minute")
         except Exception:
             with file_lock(self.home / "launch-intent.lock"):
                 state = self._read_json(request)
@@ -1929,11 +2382,11 @@ runpy.run_path(str(script), run_name='__main__')
         return state == "ready"
 
     def _started_state(self, directory: Path, python: Path, token: str = "", *, strict: bool = True) -> str:
-        """What counts as started: `ready`, or (not strict only) a waiting state; else `none`."""
+        """What counts as started: `ready`, or a waiting state (only some when strict); else `none`."""
         self._waiting = "none"
         if self._ready(directory, python, token):
             return "ready"
-        return "none" if strict else self._waiting
+        return "none" if strict and self._waiting not in _STARTED_AFTER_UPDATE else self._waiting
 
     def _launch(self, directory: Path, python: Path, command: str, *, reservation: dict | None = None,
                 strict: bool = True) -> int:
@@ -1950,6 +2403,7 @@ runpy.run_path(str(script), run_name='__main__')
             state = self._started_state(directory, python, strict=strict)
             if state != "none":
                 self.launch_notice = state if state in _WAITING_CODES else ""
+                self.already_running = True
                 return 0
         token = reservation["token"] if reservation else uuid.uuid4().hex
         receipt = self.home / ("launch-receipt-" + token + ".json")
@@ -2091,6 +2545,7 @@ Odicto - voice dictation for your desktop.
 
 Everyday commands:
   odicto setup             Open the settings page in your browser
+  odicto open              Start dictation, or open the settings page when it runs
   odicto start             Start dictation in the background
   odicto stop              Stop dictation
   odicto restart           Stop, then start again (no update check)
@@ -2107,7 +2562,7 @@ Updates:
                            Turn the automatic update check on or off
   odicto status            Show the installed and the previous release
 
-Start at login:
+Start at sign-in (also a switch on the Home page of 'odicto setup'):
   odicto autostart         Start Odicto when you sign in
   odicto remove-autostart  Stop starting Odicto when you sign in
 
@@ -2195,7 +2650,8 @@ def _app_parser() -> argparse.ArgumentParser:
         "to change a setting.")
     add("version", "Show the Odicto version")
     add("autostart", "Start Odicto when you sign in",
-        "Adds one startup entry for this install. Undo it with 'odicto remove-autostart'.")
+        "Adds one startup entry for this install, like the switch on the Home page of\n"
+        "'odicto setup'. Undo it with 'odicto remove-autostart'.")
     add("remove-autostart", "Stop starting Odicto when you sign in",
         "Removes the startup entry of this install.")
     return parser
@@ -2261,6 +2717,8 @@ def main(argv=None) -> int:
     update_options.add_argument("--automatic-stage", action="store_true", help=argparse.SUPPRESS)
     update_options.add_argument(
         "--stage-only", action="store_true", help="Prepare an update without activating it and report the result as JSON.")
+    update_options.add_argument("--apply", action="store_true", help=argparse.SUPPRESS)
+    sub.choices["update"].add_argument("--reopen-setup", type=int, metavar="PORT", help=argparse.SUPPRESS)
     automatic = sub.add_parser("auto-updates", help="Turn the automatic update check on or off",
                                description="Turn the automatic update check on or off.")
     automatic.add_argument("setting", choices=("on", "off"))
@@ -2271,6 +2729,9 @@ def main(argv=None) -> int:
                                        "'odicto start' afterwards. If it already has that "
                                        "setting, nothing happens.")
     admin.add_argument("setting", choices=("on", "off"))
+    sub.add_parser("open", help="Start dictation, or open the settings page when it runs",
+                   description="What the Odicto icon does: start dictation. When Odicto already runs, or "
+                               "cannot start, the settings page opens.")
     sub.add_parser("admin-task", help=argparse.SUPPRESS)
     migration = sub.add_parser("migrate", help="Move a source checkout to this install",
                                description="Move a source checkout to this install. Run with "
@@ -2284,6 +2745,8 @@ def main(argv=None) -> int:
                                      "'odicto run start'. Use --no-auto-updates before the "
                                      "command to skip the update check.")
     run.add_argument("--no-auto-updates", action="store_true")
+    run.add_argument("--install-waiting", action="store_true", help=argparse.SUPPRESS)
+    run.add_argument("--after-crash", action="store_true", help=argparse.SUPPRESS)
     run.add_argument("app_args", nargs=argparse.REMAINDER, metavar="<command> ...")
     helper = sub.add_parser("help", help="Show this guide, or the help for one command",
                             description="Show this guide, or the help for one command.")
@@ -2295,24 +2758,37 @@ def main(argv=None) -> int:
             return 0
         known = parser if args.topic in sub.choices else _app_parser()
         return _show_help(known, [args.topic, "--help"])
+    asked = [args.command]
     if args.command == "run":
         # Check first: a help flag or a stray word must not start or stop anything.
-        checked = args.app_args[1:] if args.app_args[:1] == ["--"] else args.app_args
-        if checked and (code := _app_args_refused(checked)) is not None:
+        asked = args.app_args[1:] if args.app_args[:1] == ["--"] else args.app_args
+        if asked and (code := _app_args_refused(asked)) is not None:
             return code
+        asked = asked or ["start"]
     manager = Manager(args.home)
+    report = None
+    if args.command == "update" and args.stage_only:
+        report = manager.progress = _StageReport()
     try:
-        if args.command in {"run", "migrate", "admin", "admin-task"}:
+        if args.command in {"run", "open", "migrate", "admin", "admin-task"}:
             current = manager.active()
             if current is None:
                 raise DistributionError("Install a verified managed release first")
-            manager.bind_dependencies()
+            try:
+                manager.bind_dependencies()
+            except (RuntimeError, OSError, ValueError):
+                # Nothing of this release can run. A stop or a move to another install is no reason to switch.
+                if asked[0] not in {"open", "start", "setup", "restart"} or not manager._give_up_trial(current):
+                    raise
+                manager.bind_dependencies()
         if args.command == "check":
             print(latest_release().tag)
             return 0
         if args.command == "run":
-            app_args = args.app_args[1:] if args.app_args[:1] == ["--"] else args.app_args
-            return manager.run(app_args or ["start"], automatic_updates=not args.no_auto_updates)
+            return manager.run(asked, automatic_updates=not args.no_auto_updates,
+                               install_waiting=args.install_waiting, after_crash=args.after_crash)
+        if args.command == "open":
+            return manager.open()
         if args.command == "admin-task":
             return manager.admin_task()
         if args.command == "admin":
@@ -2325,6 +2801,8 @@ def main(argv=None) -> int:
             result = migrate(manager, args.source, check=args.check, adapter=support.MigrationAdapter(), lock_factory=file_lock)
             print(json.dumps(result.as_dict() if hasattr(result, "as_dict") else result, indent=2))
             return 0
+        if args.command == "update" and args.apply:
+            return manager.apply_update(reopen_port=args.reopen_setup)
         manager.initialize()
         if args.command == "update" and args.automatic_stage:
             manager._auto_stage()
@@ -2354,14 +2832,23 @@ def main(argv=None) -> int:
                                   "automatic": marker.get("automatic_updates") is not False,
                                   "blocked": marker.get("blocked_version") == staged["version"]}))
             else:
-                before = manager.active()
+                try:
+                    before = manager.active()
+                except DistributionError:
+                    if args.command != "install":
+                        raise
+                    before = None  # install repairs what cannot be read
                 steps = _UpdateSteps()
                 manager.progress = steps
                 try:
-                    record = manager.update()
-                except BusyError:
+                    record = manager.install() if args.command == "install" else manager.update()
+                except BusyError as error:
                     pending = manager.home / "pending.json"
-                    if args.command != "update" or not pending.exists():
+                    if args.command == "install":
+                        steps.end(" failed")
+                        raise BusyError("Quit Odicto and close Setup, then run the installer again. "
+                                        "Nothing was changed.") from error
+                    if not pending.exists():
                         steps.end(" failed")
                         raise
                     # Staged and checked. Activation still needs both Odicto and Setup to close.
@@ -2386,7 +2873,7 @@ def main(argv=None) -> int:
                     print(_update_result(before, record))
                 if args.command == "install":
                     manager.initialize_settings(record)
-                    manager.install_launchers()
+                    manager.install_launchers(repair=True)
                     try:
                         command_path = manager.expose_command()
                         print(f"Command installed at {command_path}")
@@ -2401,6 +2888,8 @@ def main(argv=None) -> int:
                                 print(line)
                         except (DistributionError, OSError, subprocess.SubprocessError) as error:
                             print(f"Start Menu unchanged: {error}", file=sys.stderr)
+                    else:
+                        manager._refresh_icons(manager.release_path(manager.active()), again=True)
                     print(f"Configure with: {setup_command(manager.home)}")
                     print(f"Odicto {record['version']} is active.")
                 if before is None or record.get("directory") != before.get("directory"):
@@ -2409,9 +2898,13 @@ def main(argv=None) -> int:
         if cleanup_deadline is not None:
             manager.delete_trash(deadline=cleanup_deadline)
         return 0
-    except (RuntimeError, OSError, ValueError, ImportError, subprocess.SubprocessError) as error:
+    except (RuntimeError, OSError, ValueError, ImportError, subprocess.SubprocessError,
+            http.client.HTTPException) as error:
         print(f"Odicto: {error}", file=sys.stderr)
-        return 1
+        if report:
+            manager._log(f"Preparing an update failed: {error}")  # Setup names this file
+            report.failed(error, manager.releases)
+        return EXIT_BUSY if isinstance(error, BusyError) else 1
 
 
 if __name__ == "__main__":

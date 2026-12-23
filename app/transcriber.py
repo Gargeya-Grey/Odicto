@@ -21,7 +21,7 @@ from typing import Callable, List, Optional, Tuple, Union
 import numpy as np
 
 import gemini_models
-from config import Config
+from config import Config, clear_notice, notice as home_notice
 from speech_pieces import join_pieces, split_at_pauses
 from spoken_languages import better_fit, iso, same_speech
 from voice_detector import only_whispered, voice_meter
@@ -229,6 +229,11 @@ def _probe_cuda_subprocess(timeout: float = 2.0) -> bool:
         return result.returncode == 0
     except Exception:
         return False
+
+
+def nvidia_card_found() -> bool:
+    """For Setup: is there a card that Whisper can run on? Takes some seconds on a cold computer."""
+    return sys.platform != "darwin" and _probe_cuda_subprocess(timeout=20.0)
 
 
 def float32_to_pcm16_bytes(audio: np.ndarray) -> bytes:
@@ -500,6 +505,7 @@ class WhisperTranscriber:
 
         Attempts to load on CUDA (GPU) first if auto-detected or configured, and falls
         back to optimized CPU (int8) if CUDA initialization fails or is unavailable.
+        A chosen ``cuda`` that falls back says so on Home.
         """
         model_size: str = Config.WHISPER_MODEL_SIZE
         configured_device: str = Config.WHISPER_DEVICE.lower()
@@ -529,8 +535,10 @@ class WhisperTranscriber:
             if configured_device == "auto":
                 if sys.platform == "darwin" or not wait_for_cuda_driver(max_wait_s=0.0):
                     devices_to_try = [("cpu", "int8")]
-            elif not wait_for_cuda_driver():
-                raise RuntimeError("CUDA driver unavailable; select WHISPER_DEVICE=cpu or auto")
+            elif wait_for_cuda_driver(0.0 if sys.platform == "darwin" else None):
+                devices_to_try = [*devices_to_try, ("cpu", "int8")]
+            else:
+                devices_to_try = [("cpu", "int8")]
         elif configured_device == "auto":
             print(
                 f"Whisper '{model_size}' uses CPU under auto "
@@ -570,13 +578,20 @@ class WhisperTranscriber:
                 print(
                     f"Whisper model loaded successfully on {device} in {elapsed:.2f} seconds."
                 )
-                if device == "cuda":
-                    self._warmup_gpu()
+                if device == "cuda" and self._warmup_gpu() is False:
+                    self.model = None  # it loads and cannot decode, so every dictation would fail
+                    continue
+                if configured_device == "cuda":
+                    if device == "cuda":
+                        clear_notice("gpu")
+                    else:
+                        home_notice("gpu", "Odicto could not use the graphics card, so it uses the "
+                                           "processor. You can choose Processor on the Speech page.", "speech")
                 return
             except Exception as e:
                 last_error = e
                 print(f"Warning: Failed to load Whisper on {device} ({compute_type}): {e}")
-                if device == "cpu" or configured_device == device:
+                if device == "cpu":
                     raise e
 
         if not self.model:
@@ -584,18 +599,18 @@ class WhisperTranscriber:
                 f"Could not initialize Whisper model on any device: {last_error}"
             )
 
-    def _warmup_gpu(self) -> None:
+    def _warmup_gpu(self) -> bool:
         """One silent decode so the first hotkey does not pay CUDA kernel setup.
 
         ``WHISPER_DEVICE=cuda`` (and larger models under ``auto``) already
         keeps the weights in GPU memory. The first real ``transcribe`` still
         compiles kernels unless something has run. Skipped for test doubles:
-        only a real faster-whisper model is warmed.
+        only a real faster-whisper model is warmed. False when the decode fails.
         """
         model = self.model
         mod = getattr(type(model), "__module__", "") if model is not None else ""
         if not isinstance(mod, str) or not mod.startswith("faster_whisper"):
-            return
+            return True
         rate = int(Config.SAMPLE_RATE or 16000)
         silence = np.zeros(max(1, int(rate * 0.25)), dtype=np.float32)
         started = time.time()
@@ -603,12 +618,13 @@ class WhisperTranscriber:
             self.transcribe(silence)
         except Exception as e:
             print(f"Warning: Whisper GPU warmup failed: {e}", flush=True)
-            return
+            return False
         print(
             f"Whisper is resident on the GPU. Warmup finished in "
             f"{time.time() - started:.2f}s.",
             flush=True,
         )
+        return True
 
     def transcribe(
         self, audio: Union[str, np.ndarray], allow_local_fallback: bool = True

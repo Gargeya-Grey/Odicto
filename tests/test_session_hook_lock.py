@@ -113,15 +113,20 @@ class TestSessionHookLock(unittest.TestCase):
 
 
 class TestRefusalExitCode(unittest.TestCase):
-    def test_the_owner_and_the_updater_agree_on_the_busy_exit_code(self):
+    def test_the_owner_and_the_updater_agree_on_the_exit_codes(self):
         import importlib.util
         import main
+        import odicto
         spec = importlib.util.spec_from_file_location("odicto_manager_exit_code", ROOT / "tools" / "distribution" / "manager.py")
         manager = importlib.util.module_from_spec(spec)
         sys.modules[spec.name] = manager
         spec.loader.exec_module(manager)
-        self.assertEqual(main.EXIT_ANOTHER_OWNER, 75)
-        self.assertEqual(manager.EXIT_ANOTHER_OWNER, 75)
+        from tools.distribution import watch
+        self.assertEqual([main.EXIT_ANOTHER_OWNER, manager.EXIT_ANOTHER_OWNER, watch.EXIT_ANOTHER_OWNER], [75] * 3)
+        self.assertEqual([manager.EXIT_BUSY, watch.EXIT_BUSY], [76] * 2)
+        self.assertEqual((odicto.WAITING_EXIT_CODES, odicto.WAITING_MARKER),
+                         (manager._WAITING_CODES, manager._WAITING_MARKER))
+        self.assertEqual(manager._LAUNCH_NOTICES.keys(), manager._WAITING_CODES.keys())
 
 
 class TestReleaseInstallsNoHook(unittest.TestCase):

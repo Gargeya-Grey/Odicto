@@ -5,6 +5,7 @@ from contextlib import ExitStack
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
+import shortcuts
 from app_state import AppState
 from config import Config, normalize_modifier_name
 from tests.test_reliability import app_fixture
@@ -169,7 +170,7 @@ class TestPolishModifierAliases(unittest.TestCase):
     def test_supported_modifier_aliases_dispatch_through_production_binder(self):
         for modifier in ("ctrl", "control", "shift", "alt", "option", "cmd", "command", "win", "windows", "super"):
             with self.subTest(modifier=modifier):
-                handler, dispatch = self.bind(modifier + "+p", {normalize_modifier_name(modifier)})
+                handler, dispatch = self.bind(modifier + "+f10", {normalize_modifier_name(modifier)})
                 self.assertFalse(handler(SimpleNamespace(event_type="down")))
                 self.assertFalse(handler(SimpleNamespace(event_type="up")))
                 dispatch.assert_called_once_with("polish")
@@ -181,14 +182,14 @@ class TestPolishModifierAliases(unittest.TestCase):
                 other = normalize_modifier_name(opposite + " " + alias)
                 for physical, accepted in (({requested}, True), ({other}, False), ({requested, other}, False)):
                     with self.subTest(alias=alias, side=side, physical=physical):
-                        handler, dispatch = self.bind(side + " " + alias + "+p", physical)
+                        handler, dispatch = self.bind(side + " " + alias + "+f10", physical)
                         self.assertEqual(handler(SimpleNamespace(event_type="down")), not accepted)
                         self.assertEqual(handler(SimpleNamespace(event_type="up")), not accepted)
                         self.assertEqual(dispatch.call_count, int(accepted))
 
     def test_alias_chord_repeats_remain_suppressed_after_modifier_release(self):
         physical = {"left windows"}
-        handler, dispatch = self.bind("left win+p", physical)
+        handler, dispatch = self.bind("left win+f10", physical)
         self.assertFalse(handler(SimpleNamespace(event_type="down")))
         physical.clear()
         self.assertFalse(handler(SimpleNamespace(event_type="down")))
@@ -211,12 +212,12 @@ class TestPolishModifierAliases(unittest.TestCase):
                 self.assertIn(mask, backend.masks(((alias,),)))
 
     def test_non_modifier_prefix_is_rejected_before_binding(self):
-        with self.assertRaisesRegex(ValueError, "Unsupported shortcut modifier"):
-            Config.validate_polish_hotkey("f6+p", "ctrl+grave")
+        refused = shortcuts.refusals({"HOTKEY": "ctrl+grave", "POLISH_HOTKEY": "f6+p"})
+        self.assertIn("only one key", refused[0].reason)
 
     def test_conflicting_exclusive_modifier_sides_are_rejected(self):
-        with self.assertRaisesRegex(ValueError, "both exclusive modifier sides"):
-            Config.validate_polish_hotkey("left control+right ctrl+p", "ctrl+grave")
+        refused = shortcuts.refusals({"HOTKEY": "ctrl+grave", "POLISH_HOTKEY": "left control+right ctrl+p"})
+        self.assertIn("both the left and the right key", refused[0].reason)
 
 
 class TestMacModifierSides(unittest.TestCase):

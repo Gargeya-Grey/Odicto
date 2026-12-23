@@ -78,8 +78,8 @@ wget -nv -O- https://github.com/Gargeya-Grey/Odicto/releases/latest/download/ins
 
 The installer takes a few minutes and opens Setup in your browser. On Ubuntu or Debian it can
 ask for your password to install missing system packages. Follow the steps on the **Home** page
-in Setup. If macOS asks you to reopen Terminal, close all Setup tabs first. Then run the Setup
-command printed by the installer in the new Terminal window.
+in Setup. From then on Odicto is an app: press **Command + Space** and type `Odicto` on a Mac, or
+choose it in the applications menu on Linux.
 
 Linux needs an X11 (Xorg) session. Ubuntu 25.10 and newer have no Xorg session, so Odicto does not run
 on them yet. If a copy of Odicto that you installed from a source folder is on the computer, the
@@ -132,6 +132,9 @@ Change the microphone, vocabulary, Polish settings or hotkeys as needed. Add a p
 for the cloud features you choose. If you speak more than one language, list them on **Speech**
 under **Languages** (for example "English, Hindi"), so Odicto has less to guess.
 
+To have Odicto ready after every restart of your computer, turn on **Start Odicto when I sign in**
+on **Home**.
+
 Closing Setup shuts down its web server. Dictation is a separate background app.
 
 **Subtitles** in Setup turns a recording into timed text. Drop an audio or video file (up to 2 hours),
@@ -141,6 +144,8 @@ sent, asks once per cloud provider, and never changes engine without asking. Loc
 downloaded and deleted on the Speech page. Keep the Setup tab open until a file finishes.
 
 ## Start and dictate
+
+Open **Odicto** as you open any other app, or run:
 
 ```text
 odicto start
@@ -172,6 +177,9 @@ To change the speech engine without opening Setup, click the Odicto icon near th
 Mac, in the menu bar) and open **Speech engine**. It lists the engines that can run now: each cloud
 service with a saved key, and each speech model on this computer. The next dictation uses your choice.
 
+If Odicto ever stops by itself, it starts again, and **Home** in Setup says when that was. After three
+times in an hour it stays off until you start it.
+
 Add names, brands and technical terms to your personal vocabulary on **Speech**
 to supply spelling hints to transcription and Polish.
 
@@ -185,6 +193,7 @@ indicator changes when Save restarts Odicto.
 | Command | What it does |
 | --- | --- |
 | `odicto setup` | Open settings / localhost UI |
+| `odicto open` | What the icon does: start dictation, or open Setup when Odicto already runs |
 | `odicto start` | Start background dictation |
 | `odicto stop` | Stop dictation |
 | `odicto restart` | Stop, then start again (it does not check for updates) |
@@ -195,16 +204,18 @@ indicator changes when Save restarts Odicto.
 | `odicto help` | List every command. `odicto help stop` or `odicto stop --help` shows one command. Help never runs the command. |
 | `odicto update` | Check for and activate a ready update when the app is inactive |
 | `odicto rollback` | Restore the previous compatible ready version |
-| `odicto autostart` | Enable startup at login |
-| `odicto remove-autostart` | Disable this installation's login startup |
+| `odicto autostart` | Start Odicto when you sign in, like the switch on **Home** |
+| `odicto remove-autostart` | Stop starting Odicto when you sign in |
 
 ## Updates and settings
 
-Automatic update checks run in the background after `start`, at most once every
-eight hours. New versions are downloaded and verified for the next launch. A running app or open
-Setup defers activation. Offline checks keep the installed version available.
-Setup opens and starts the currently installed version. To apply a staged update, close
-Setup and stop Odicto, then run `odicto update`.
+Odicto looks for a new version by itself, at most once every eight hours, and downloads it
+in the background. Offline checks keep the installed version available.
+
+To install a waiting version, choose **Install update** in the menu of the Odicto icon, or the
+**Install ... and restart** button on Setup's Home or Updates view. Odicto closes, installs it
+and starts again. The next start of Odicto installs it too. If the new version does not start,
+the installed one keeps working and Setup says so.
 
 Settings, provider keys and your private prompt live in a stable data directory,
 separate from versioned application files. Updates preserve them. Use
@@ -235,15 +246,15 @@ the operation instead of being overwritten. Windows admin/startup changes may
 require an owner-approved UAC prompt.
 
 An older or unrecognized Windows login task blocks migration. Inspect its action
-in Task Scheduler before retiring it, then use `odicto autostart` to enable the
-managed startup entry if wanted.
+in Task Scheduler before retiring it, then turn on **Start Odicto when I sign in** on
+**Home** if you want it.
 
 If the check reports a legacy custom prompt-file reference, save the prompt in
 the source Setup first. This normalizes it to `prompt.txt` before migration.
 
 On macOS/Linux, retire the source installation's existing login-startup entry
-before migrating. The check reports it when present. Enable the managed entry
-afterward with `odicto autostart`.
+before migrating. The check reports it when present. Afterward, turn on **Start Odicto
+when I sign in** on **Home**.
 
 Keep the recovery path printed by migration. After an interruption, run the same
 migration command again to resume the recorded transaction.
@@ -261,7 +272,7 @@ unmigrated checkout, after stopping the installed app.
 | Platform | Requirements and verification |
 | --- | --- |
 | Windows | A working microphone. Enable Admin mode in Setup if you dictate into elevated windows. |
-| macOS | Grant Accessibility and Input Monitoring when requested. Whisper runs on CPU. Native CI covers macOS 15 ARM on every release, plus macOS 26 ARM/Intel nightly. |
+| macOS | Turn on the switch for **Odicto** under Accessibility and Input Monitoring when Setup asks. Whisper runs on CPU. Native CI covers macOS 15 ARM on every release, plus macOS 26 ARM/Intel nightly. |
 | Linux | Use a desktop X11 session as your normal user. Ubuntu/Debian native dependencies are handled by the installer; other distributions receive prerequisite instructions. Native CI covers Ubuntu 26.04 on every release, plus a real Ubuntu 26.10 QEMU guest nightly. |
 
 Wayland is unsupported. Native CI checks installation, local speech decoding, Qt,

@@ -859,14 +859,27 @@ Show a chord as little keys side by side: [Ctrl] [`] (the `+` here is only notat
 
 ### 3.15 Home: hero and how-to cards
 
+**Update line** (only while a downloaded release waits): a glass group above the hero, one row: "Odicto X is
+ready.", "Odicto closes and opens again." and the primary **Install X and restart** button. It takes the
+hero's top margin and leaves 12 px to it. Under 720 px its button goes below the words (`.row-update`).
+
 **Hero** (glass, radius 18, padding `26px 28px`, gap 26, `margin-top: 34`): left = a live
 **canvas of the HUD leaf** (see section 4), middle = title (19/500) and sub (14, `--muted`),
-right = status chip or the "Start Odicto" button (`margin-left:auto`). Canvas: 208×62 logical
-at zoom 1.15 (the element is 239×71). The hero ignores the Size setting.
-The hero leaf is **identity, not telemetry**: it is always fully open and Listening (it never
-plays the entry, and it does not follow the real HUD state). The real status is told by the
-words, the chip and the run card. It follows the theme colour, the Waveform/Texture/Edge/Shape
-choices, and pauses when the tab is hidden or another page is shown. On a Mac that still needs a permission
+right = status chip, at most one main button, and a quiet tertiary **Restart** while Odicto runs
+(`margin-left:auto`). The row wraps: when the buttons would squeeze the text under 180 px, they take their
+own line, right-aligned. The main button is "Start Odicto" while it is stopped, "Open <page>" while it
+waits for something that page fixes (microphone, shortcut), and the permission action on a Mac or
+Windows that still needs one. A stop that was not asked for has its own title with the time
+("Odicto stopped by itself at 14:03.").
+**Notices** sit right below the hero (`#home_notices`, a glass group, 12 px above): one row per
+notice, its sentence and, when a page fixes it, a small secondary button "Open <page>". The rows are
+rebuilt only when the notices change, so focus and screen readers are not disturbed by the status poll.
+Canvas: 208×62 logical at zoom 1.15 (the element is 239×71). The hero ignores the Size setting.
+The hero leaf is **always fully open** (it never plays the entry) and **shows Odicto's state**:
+off (still, 45 % opacity, saturation 35 %), starting, waiting, ready (still, resting dots), listening
+and transcribing. Only listening, transcribing and starting move; with reduced motion every state is
+still. Its spoken name says the same ("The Odicto leaf: ready"). It follows the theme colour, the
+Waveform/Texture/Edge/Shape choices, and pauses when the tab is hidden or another page is shown. On a Mac that still needs a permission
 the leaf stays; the permission guide stacks **below** the row, and "Accessibility allowed." is muted text with
 an OK dot (the accent is not for a finished fact).
 In the light scheme the canvas sits on the same dark stage as the Appearance preview (`--hero-stage`: a pad of
@@ -972,11 +985,14 @@ All "floating" surfaces share one recipe:
   back**. It never moves the page.
 - **Toasts**: top-right, 20 px from the edges, width `min(380px, 100vw - 40px)`, 8 px gap.
   Radius 12, padding `12px 14px`, 13/18. A leading dot: info = `--moon`, ok = accent glow,
-  error = red diamond. Enter 180 ms from `opacity 0; translateY(-6px)`. After **7 s** the toast
-  fades and lifts `-4px` over `--t-med` (180 ms); the element is removed 200 ms after the fade
-  starts.
+  error = red diamond. Enter 180 ms from `opacity 0; translateY(-6px)`. A toast that is not an error
+  leaves after **7 s** and waits while the pointer or the focus is on it. An **error stays** until it is
+  closed (`role="alert"`, a "×" button named "Close message", Esc closes the newest one unless a
+  dialog, a menu or a recorder has Esc); the same error again is one toast, moved to the newest place.
+  Leaving fades and lifts `-4px` over `--t-med` (180 ms); the element is removed 200 ms after the
+  fade starts.
 - **Offline banner**: bottom centre, max-width 640, radius 12, amber 35 % hairline, hollow amber
-  dot. Shown after two failed status polls. Message: the setup page closed; run `setup.bat`.
+  dot. Shown after two failed status polls. It says that Setup lost its connection and how to open it again.
 - **Dialog** (expanded prompt editor): full-screen scrim `--scrim` (`#000` at 55 % in dark, ink at 42 % in light) with `blur(6px)`
   (fade 180 ms), panel `min(1100px, 100%) × min(860px, 100%)`, padding 18, radius 20, `--float`.
 - **Confirm dialog** (`.dialog-panel`, used by System's "Reset all settings"): the same scrim and the `--float` recipe,
@@ -1068,13 +1084,17 @@ These details are where the page feels finished. Each has a *reason*; keep the r
    at that moment. The recorder does not wait for release: on macOS Cmd suppresses the key-up, and an early Option or
    Shift release would otherwise leave it hanging.
 4. **Esc cancels** (a bare Esc restores the old chord and binds nothing). To bind Esc, hold a modifier with it
-   (Ctrl+Esc). Losing the window's focus (`blur`) also cancels and restores.
+   (Ctrl+Esc). A click anywhere else, a move of focus, a change of view, Save and a window that loses focus
+   (`blur`) also cancel and restore. While it listens it takes only the keys of one chord.
+   Releasing modifiers alone says "Add one more key." under the row and keeps listening.
 5. An **8 s deadline**, set when the capture starts and cleared when it ends, cancels a capture that nobody finished: the old
    chord comes back. Starting another capture ends the first one (its deadline is cleared with it, so it can never cut
    the second short).
 6. A capture that changed the chord raises the save bar; one that did not changes nothing. Dictate and Ask AI share one
    main key, so a new Dictate chord rewrites Ask AI's to match.
-7. Polish and Bring back speech also have **Disable** (tertiary): it clears the chord and shows "Not set".
+7. A new chord is checked at once. A refused one gives the old chord back, and the reason stands under that row
+   in `--danger` (`.row-reason`) until the next try.
+8. Polish and Bring back speech also have **Disable** (tertiary): it clears the chord and shows "Not set".
 - Why: a settings page that asks users to *type* "ctrl+shift+grave" is hostile. Showing the
   keys as they press them is both feedback and confirmation.
 - Cancel, Keep AI memory and Clear AI memory are shown in their own group, "Set in the settings file", each with a muted
@@ -1091,12 +1111,16 @@ These details are where the page feels finished. Each has a *reason*; keep the r
 
 **Unsaved changes**
 - Any real edit shows the **save bar**, and putting every value back hides it: the page keeps a snapshot of
-  every named field at load and compares on each edit. The theme and the pill style are fields, so they
+  every named field at load and compares on each edit. Save sends only the fields that differ. The theme and the pill style are fields, so they
   count while they differ. Edits that change no setting (menu search boxes, the Admin
   switch which applies at once) are marked `data-nodirty` and stay silent. A finished
   hotkey capture that changed the chord does raise the bar.
-- **Save** turns into a spinner + "Saving" and disables, so a double click cannot double-submit.
-  The response opens on the **same page** (`/save#current`).
+- **Save** turns into a spinner + "Saving" and disables, so a double click cannot double-submit. Until the
+  answer comes the form is `inert`, and its page and Discard dim to 0.4 after 0.2 s (a quick refusal never dims).
+  An accepted Save loads the **same page** again and shows its message in a toast. A refused one changes
+  nothing on the page and gives the focus back: a red toast says nothing was saved, and for a shortcut the
+  Shortcuts page opens with the reason under its row and the focus on its Change button. Without an answer
+  the toast says that the changes may not be saved, and what was typed stays.
 - **Discard** reloads. Leaving with unsaved edits triggers the browser's own "leave site?" guard.
 
 **Provider cards (a radio group, built from buttons)**
@@ -1647,7 +1671,8 @@ To rebuild this look in another stack:
 8. Switch (40×24 + 18 px thumb moving 16 px); segmented control with a **sliding knob that carries a stem**.
 9. Custom select as a fixed layer on `<body>`, 6 px gap, up/down aware, 120 ms entry.
 10. Status marks by **shape** (dot, ring, diamond).
-11. Floating layers share the `--float` recipe; save bar rises 16 px; toasts live 7 s.
+11. Floating layers share the `--float` recipe; save bar rises 16 px; confirmations live 7 s,
+    errors until they are closed.
 12. One easing curve and three base durations (the looping bars, the spinner and the HUD exit
     are the listed exceptions, see 1.2). Three motion levels.
 13. HUD: 36 px leaf, 84 px of room for the pixel voice (5×23 of 2 px squares), 2 px stem with
@@ -1719,7 +1744,7 @@ glass group. Give it a Home "meter" row if it has a state worth summarising. Pag
 the standard 420 ms `page-in`.
 
 **A new floating message** → use the `--float` recipe (rim + hairline inset + shadow), a leading
-status mark by shape, 13/18 text, 7 s life, a 180 ms fade (removed 200 ms after it starts).
+status mark by shape, 13/18 text, 7 s life (an error stays until it is closed), a 180 ms fade (removed 200 ms after it starts).
 Never push the page.
 
 **A new status or tone** → pick from the four fixed marks (dot, ring, diamond, blue dot) and

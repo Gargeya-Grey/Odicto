@@ -16,6 +16,8 @@ import threading
 import time
 from types import SimpleNamespace
 
+from .base import ShortcutTakenError
+
 KEY_DOWN = "down"
 KEY_UP = "up"
 
@@ -35,7 +37,15 @@ _ALIASES = {
     "delete": ("Delete",), "up": ("Up",), "down": ("Down",),
     "left": ("Left",), "right": ("Right",), "home": ("Home",),
     "end": ("End",), "page up": ("Prior",), "page down": ("Next",),
+    "page_up": ("Prior",), "page_down": ("Next",), "caps_lock": ("Caps_Lock",),
+    "scroll_lock": ("Scroll_Lock",), "num_lock": ("Num_Lock",), "pause": ("Pause",),
+    "print_screen": ("Print",), "menu": ("Menu",), "option": ("Alt_L", "Alt_R"),
+    "windows": ("Super_L", "Super_R"), "super": ("Super_L", "Super_R"),
+    "-": ("minus",), "=": ("equal",), "[": ("bracketleft",), "]": ("bracketright",),
+    "\\": ("backslash",), ";": ("semicolon",), "'": ("apostrophe",), ",": ("comma",),
+    ".": ("period",), "/": ("slash",),
 }
+_DEAD_GRAVE = 0xFE50  # the ` of a keyboard that has it only as an accent, such as the Spanish one
 
 
 def _key_names(key):
@@ -79,7 +89,11 @@ class _Backend:
         found = []
         for name in _key_names(key):
             symbol = self.XK.string_to_keysym(name)
+            if not symbol and len(name) == 1 and " " <= name <= "\xff":
+                symbol = ord(name)  # a Latin-1 keysym is its character, such as ü
             code = self.display.keysym_to_keycode(symbol) if symbol else 0
+            if name == "grave" and not code:
+                code = self.display.keysym_to_keycode(_DEAD_GRAVE)
             if code and code not in found:
                 found.append(code)
         return tuple(found)
@@ -131,7 +145,7 @@ class _Backend:
                 for code in codes:
                     self.root.ungrab_key(code, self.X.AnyModifier)
                 self.display.sync()
-                raise RuntimeError(f"Another application owns X11 shortcut {key!r}; choose another shortcut.")
+                raise ShortcutTakenError(f"Another application owns X11 shortcut {key!r}; choose another shortcut.")
             for code in codes:
                 self.handlers[code] = (callback, suppress, str(key))
                 self.modifier_masks[code] = masks

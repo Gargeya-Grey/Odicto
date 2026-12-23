@@ -7,6 +7,7 @@ real window, so the tests run on every platform.
 import ctypes
 import ctypes.util
 import io
+import os
 import sys
 import unittest
 from contextlib import ExitStack
@@ -141,12 +142,34 @@ class ConsentGuideTests(unittest.TestCase):
                          [PANE + "Privacy_Accessibility", PANE + "Privacy_ListenEvent"])
         self.assertEqual(len(lines), 2)
 
-    def test_the_message_names_the_program_to_switch_on(self):
-        _, lines, _ = self.guide([ACCESSIBILITY], trusted=False)
-        self.assertIn("terminal app", lines[0])
-        with mock.patch.object(macos.os.path, "realpath", return_value="/x/bin/python3.12"):
-            _, lines, _ = self.guide([ACCESSIBILITY], trusted=False)
-        self.assertIn('"python3.12"', lines[0])
+    def test_every_message_names_the_entry_that_macos_shows(self):
+        for path, name in (("/Users/José/Applications/Odicto.app/Contents/MacOS/applet", "Odicto"),
+                           ("/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal", "Terminal"),
+                           ("/Applications/Code.app/Contents/Frameworks/Code Helper.app/Contents/MacOS/Code Helper", "Code"),
+                           ("/Users/x/.local/share/uv/python/bin/python3.12", "python3.12"),
+                           ("", "the app that started Odicto")):
+            with self.subTest(path=path), mock.patch.object(macos, "_responsible_path", return_value=path):
+                _, lines, _ = self.guide([ACCESSIBILITY], trusted=False)
+                self.assertIn(f"Turn on the switch for {name}, then", lines[0])
+                stack, _ = world(trusted=False, hid=2, audio_status=macos.AUTH_DENIED)
+                with stack:
+                    messages = [problem.message for problem in preflight.environment_problems()]
+                self.assertEqual(len(messages), 3)
+                for message in messages:
+                    self.assertIn(f"turn on {name}", message)
+
+    @unittest.skipUnless(sys.platform == "darwin", "asks macOS")
+    def test_macos_names_a_program_that_exists(self):
+        self.assertTrue(os.path.isabs(macos._responsible_path()) and os.path.exists(macos._responsible_path()))
+
+    def test_a_probe_that_runs_alone_still_reports_the_missing_permission(self):
+        """Setup checks Accessibility in a child that knows only this one file (`-I`, no app folder)."""
+        import runpy
+        checks = runpy.run_path(preflight.__file__)
+        stack, _ = world(trusted=False)
+        with stack, mock.patch.dict(sys.modules, {"platforms": None}):
+            (problem,) = checks["_macos_accessibility"]()
+        self.assertEqual(problem.code, "macos_accessibility")
 
     def test_nothing_runs_when_nothing_is_missing(self):
         acted, lines, fake = self.guide([])

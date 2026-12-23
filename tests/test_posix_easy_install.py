@@ -423,7 +423,7 @@ class TestPosixInstallerRuns(unittest.TestCase):
         self.assertEqual(self.calls(), ["setup"])
         out = self.output(done)
         self.assertIn("Odicto is installed. Continue in Setup.", out)
-        self.assertIn("Odicto Setup could not start. Use the line above to reopen it.", out)
+        self.assertIn("Odicto Setup could not start. To try again, run this line.", out)
         self.assertNotIn("Odicto is ready.", out)
         self.assertNotIn("paste the install line again", out)
         self.assertEqual(shlex.split(self.resume_command(done)), [posix(self.managed()) + "/bin/odicto", "setup"])
@@ -438,6 +438,20 @@ class TestPosixInstallerRuns(unittest.TestCase):
         self.assertNotIn("Input Monitoring", out)
         self.assertEqual(shlex.split(self.resume_command(done)),
                          [posix(self.managed("Darwin")) + "/bin/odicto", "setup"])
+
+    def test_the_last_words_name_the_icon_when_the_install_made_one(self):
+        for system, icon, words in (
+                ("Darwin", "Applications/Odicto.app", "To open Odicto later, press Command + Space and type Odicto."),
+                ("Linux", ".local/share/applications/odicto.desktop", "To open Odicto later, choose it in your applications menu.")):
+            with self.subTest(system=system):
+                (self.home / icon).mkdir(parents=True)
+                out = self.output(self.run_installer(system=system))
+                self.assertIn(words, out)
+                self.assertNotIn("run this line", out)
+                failed = self.run_installer(system=system, T_FAIL="setup")
+                self.assertEqual(shlex.split(self.resume_command(failed)), [posix(self.managed(system)) + "/bin/odicto", "setup"])
+                other = self.root / "other home"
+                self.assertNotIn(words, self.output(self.run_installer("--home", posix(other), system=system, home=posix(other))))
 
     def test_the_resume_command_reopens_setup_without_reinstalling(self):
         done = self.run_installer(T_FAIL="setup")

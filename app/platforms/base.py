@@ -21,6 +21,10 @@ class TextDeliveryUnavailable(RuntimeError):
     """No input was sent; the caller may offer explicit copying instead."""
 
 
+class ShortcutTakenError(RuntimeError):
+    """Another application holds this shortcut."""
+
+
 def install_root() -> str:
     """Absolute path to the Odicto install directory (repo root)."""
     return str(DATA_ROOT)

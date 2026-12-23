@@ -397,7 +397,8 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 /* Main column */
 .main { position: relative; z-index: 1; min-width: 0; }
 .main-inner { max-width: var(--col); margin: 0 auto; padding: 56px 40px 160px; }
-.view { display: none; }
+.view { display: none; transition: opacity var(--t-med) var(--ease); }
+#setupForm[inert] :is(.view, .savebar .tertiary) { opacity: 0.4; transition-delay: 0.2s; }  /* while Save works; a quick refusal never dims */
 .view.active { display: block; animation: page-in 0.42s var(--ease) backwards; }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
 .page-head { margin-bottom: 8px; }
@@ -437,6 +438,7 @@ svg.i { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor;
 .row-text { flex: 1; min-width: 0; }
 .row-text h3, .row-text .row-title { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 15px; line-height: 20px; font-weight: 500; }
 .row-text p { margin-top: 2px; font-size: 12.5px; line-height: 18px; color: var(--muted); }
+.row-text p.row-reason { margin-top: 4px; color: var(--danger); }
 .row-ctl { display: flex; align-items: center; gap: 10px; flex: none; }
 .btn[data-record-for] { min-width: 112px; }
 .row-field:not(.lm-row) .row-ctl { width: 140px; }
@@ -657,13 +659,19 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 @keyframes key-in { from { opacity: 0; transform: translateY(3px); } }
 
 /* ------------------------------------------------------------------- home */
-.hero { display: flex; align-items: center; gap: 26px; margin-top: 34px; padding: 26px 28px; overflow: hidden; }
+.hero { display: flex; flex-wrap: wrap; align-items: center; gap: 16px 26px; margin-top: 34px; padding: 26px 28px; overflow: hidden; }
+.home-update { margin-top: 34px; }
+.home-update:not([hidden]) + .hero { margin-top: 12px; }
+#update_note { overflow-wrap: anywhere; } /* it names a file by its whole path */
 .hero-stage { position: relative; z-index: 1; flex: none; max-width: 100%; line-height: 0; padding: var(--hero-pad); margin: var(--hero-bleed); border-radius: 14px; background: var(--hero-stage); box-shadow: inset 0 1px 0 var(--hero-rim); }
 .hero-stage canvas { display: block; max-width: 100%; height: auto; aspect-ratio: 239 / 71; }
-.hero-text { position: relative; flex: 1; min-width: 0; }
+.hero-text { position: relative; flex: 1 1 180px; min-width: 0; } /* buttons that do not fit beside it take their own line */
 .hero-title { font-size: 19px; line-height: 26px; font-weight: 500; letter-spacing: -0.01em; }
 .hero-sub { margin-top: 3px; font-size: 14px; line-height: 20px; color: var(--muted); }
-.hero-side { position: relative; display: flex; align-items: center; gap: 10px; margin-left: auto; }
+.hero-side { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-left: auto; }
+.home-notices, .home-sign-in { margin-top: 12px; }
+.hero[data-leaf="off"] .hero-stage canvas { opacity: 0.45; filter: saturate(0.35); }
+.btn[aria-disabled="true"] { opacity: 0.4; cursor: default; }
 .hero .chip { height: 26px; padding: 5px 12px 5px 10px; font-size: 12.5px; background: var(--accent-soft); color: var(--text); }
 .hero .chip::before { content: ''; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--glow); }
 .hero .chip.muted::before { background: color-mix(in srgb, var(--faint) 70%, transparent); box-shadow: none; }
@@ -909,6 +917,9 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .toast-region .status::before { content: ''; width: 8px; height: 8px; margin-top: 5px; flex: none; border-radius: 50%; background: var(--moon); }
 .toast-region .status.ok::before { background: var(--accent); box-shadow: 0 0 8px var(--glow); }
 .toast-region .status.err::before { width: 7px; height: 7px; margin: 5px 0.5px 0; border-radius: 1.5px; background: var(--danger); transform: rotate(45deg); }
+.toast-region .status > span { flex: 1; min-width: 0; }
+.toast-close { flex: none; width: 24px; height: 24px; margin: -3px -6px -3px 0; border-radius: 6px; color: var(--muted); font-size: 18px; line-height: 1; }
+.toast-close:hover { color: var(--text); background: var(--hover); }
 .toast-region .status.leaving { opacity: 0; transform: translateY(-4px); transition: opacity var(--t-med) var(--ease), transform var(--t-med) var(--ease); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
 .offline {
@@ -1268,6 +1279,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
   .row-keys .row-ctl { flex-wrap: wrap; max-width: 100%; }
   .howto-card, .howto-card.half { grid-column: 1 / -1; }
   .row-field .row-text, .row-swatches .row-text, .row-swatches .row-ctl { flex: 1 1 100%; }
+  .row-update .row-text { flex: 1 1 100%; }
   .lm-row .row-ctl { flex-wrap: wrap; }
   #sub_consent_sect .row-text { flex: 1 1 100%; }
   .swatches { gap: 8px 6px; }
@@ -1339,7 +1351,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
 
   <main class="main" id="main_content">
     <div class="main-inner">
-      <form id="setupForm" method="post" action="/save">
+      <form id="setupForm" method="post" action="/save" novalidate>
 
         <!-- ============================================================== home -->
         <section class="view active" id="view-overview" aria-labelledby="h_overview">
@@ -1348,8 +1360,15 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             <p>Start Odicto and try saying a sentence. Local dictation works without an account or API key.</p>
           </header>
 
+          <div class="group home-update" id="home_update" hidden>
+            <div class="row row-update">
+              <div class="row-text"><h3 id="home_update_title"></h3><p>Odicto closes and opens again.</p></div>
+              <div class="row-ctl"><button type="button" class="btn primary small" id="home_update_button" onclick="installUpdate()">Install and restart</button></div>
+            </div>
+          </div>
+
           <div class="hero" id="hero" data-tone="unknown">
-            <div class="hero-stage"><canvas id="hero_leaf" width="239" height="71" role="img" aria-label="The Odicto leaf, listening"></canvas></div>
+            <div class="hero-stage"><canvas id="hero_leaf" width="239" height="71" role="img" aria-label="The Odicto leaf: checking"></canvas></div>
             <div class="hero-text" role="status">
               <div class="hero-title" id="hero_title">Checking Odicto</div>
               <div class="hero-sub" id="hero_sub">Reading its status on this computer.</div>
@@ -1358,12 +1377,14 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             </div>
             <div class="hero-side">
               <span class="chip muted" id="hero_chip">Checking</span>
+              <button type="button" class="btn tertiary small" id="restart_button" onclick="restartOdicto()" hidden>Restart</button>
               <button type="button" class="btn primary small" id="start_button" onclick="startOdicto()" hidden>Start Odicto</button>
             </div>
             <div class="permission-guide" id="permission_guide" hidden>
               <ol>
                 <li>In System Settings, go to <strong>Privacy &amp; Security → <span id="permission_pane"></span></strong>.</li>
-                <li>Turn on the entry macOS shows for the terminal app you used or for Python.</li>
+                <li>Turn on <strong id="permission_program"></strong>.</li>
+                <li id="permission_quit" hidden>If macOS asks, choose <strong>Quit &amp; Reopen</strong>. Odicto then opens again by itself.</li>
                 <li>Return to this tab. Setup checks the permission automatically.</li>
               </ol>
               <details class="permission-reopen" id="permission_reopen" hidden>
@@ -1375,6 +1396,17 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                 </ol>
                 <pre class="permission-command"><code id="permission_command"></code></pre>
               </details>
+            </div>
+          </div>
+
+          <ul class="group home-notices" id="home_notices" aria-label="Notices" hidden></ul>
+
+          <div class="group home-sign-in" id="sign_in_start"__SIGN_IN_HIDDEN__>
+            <div class="row">
+              <div class="row-text"><h3 id="t_sign_in">Start Odicto when I sign in</h3><p>Dictation is then ready after every restart of this computer.</p></div>
+              <div class="row-ctl">
+                <label class="switch" id="sign_in_switch"><input type="checkbox" id="sign_in_toggle" data-nodirty="true" aria-labelledby="t_sign_in" onchange="setSignInStart(this)"__SIGN_IN_CHECKED__><span class="switch-track"><span class="switch-thumb"></span></span></label>
+              </div>
             </div>
           </div>
 
@@ -1895,7 +1927,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
                       <select name="WHISPER_DEVICE" id="WHISPER_DEVICE">
                         __WHISPER_DEVICE_EXTRA__
                         <option value="auto"__WHISPER_DEVICE_AUTO_SELECTED__ data-detail="Small models use the processor, larger ones the graphics card.">Automatic</option>
-                        <option value="cuda"__WHISPER_DEVICE_CUDA_SELECTED__ data-detail="CUDA. Keeps the model in GPU memory.">Graphics card</option>
+                        <option value="cuda"__WHISPER_DEVICE_CUDA_SELECTED__ id="WHISPER_DEVICE_CUDA"__WHISPER_DEVICE_CUDA_HIDDEN__ data-detail="CUDA. Keeps the model in GPU memory.">Graphics card</option>
                         <option value="cpu"__WHISPER_DEVICE_CPU_SELECTED__ data-detail="Always on the processor.">Processor</option>
                       </select>
                     </div>
@@ -2190,27 +2222,27 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             <div class="sect-label"><h2 id="h_keys_speak">Speak</h2><span class="sect-note">Press Change, then the new keys together</span></div>
             <ul class="group">
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="HOTKEY">Dictate</label></h3><p>Types what you say where the cursor is.</p></div>
+                <div class="row-text"><h3><label for="HOTKEY">Dictate</label></h3><p>Types what you say where the cursor is.</p><p class="row-reason" id="reason_HOTKEY" hidden></p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_hotkey"></span>
                   <input type="text" name="HOTKEY" id="HOTKEY" value="__HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="HOTKEY" onclick="recordHotkey(this)" aria-label="Change Dictate shortcut">Change</button>
+                  <button type="button" class="btn secondary small" data-record-for="HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_HOTKEY" aria-label="Change Dictate shortcut">Change</button>
                 </div>
               </li>
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="AI_HOTKEY">Ask AI</label></h3><p>Asks the AI a fresh question. Selected text goes along as context.</p></div>
+                <div class="row-text"><h3><label for="AI_HOTKEY">Ask AI</label></h3><p>Asks the AI a fresh question. Selected text goes along as context. Its main key is the same as Dictate’s.</p><p class="row-reason" id="reason_AI_HOTKEY" hidden></p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_ai"></span>
                   <input type="text" name="AI_HOTKEY" id="AI_HOTKEY" value="__AI_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="AI_HOTKEY" onclick="recordHotkey(this)" aria-label="Change Ask AI shortcut">Change</button>
+                  <button type="button" class="btn secondary small" data-record-for="AI_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_AI_HOTKEY" aria-label="Change Ask AI shortcut">Change</button>
                 </div>
               </li>
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="LIVE_HOTKEY">Live</label></h3><p>Live captions, inserted once when you stop. Always tap, speak, tap again.</p></div>
+                <div class="row-text"><h3><label for="LIVE_HOTKEY">Live</label></h3><p>Live captions, inserted once when you stop. Always tap, speak, tap again.</p><p class="row-reason" id="reason_LIVE_HOTKEY" hidden></p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_live"></span>
                   <input type="text" name="LIVE_HOTKEY" id="LIVE_HOTKEY" value="__LIVE_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="LIVE_HOTKEY" onclick="recordHotkey(this)" aria-label="Change Live shortcut">Change</button>
+                  <button type="button" class="btn secondary small" data-record-for="LIVE_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_LIVE_HOTKEY" aria-label="Change Live shortcut">Change</button>
                 </div>
               </li>
             </ul>
@@ -2222,21 +2254,21 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             <div class="sect-label"><h2 id="h_keys_edit">Edit and recover</h2></div>
             <ul class="group">
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="POLISH_HOTKEY">Polish</label></h3><p>Edits your selection with your AI. Default F8.</p></div>
+                <div class="row-text"><h3><label for="POLISH_HOTKEY">Polish</label></h3><p>Edits your selection with your AI. Default F8.</p><p class="row-reason" id="reason_POLISH_HOTKEY" hidden></p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_polish"></span>
                   <input type="text" name="POLISH_HOTKEY" id="POLISH_HOTKEY" value="__POLISH_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="POLISH_HOTKEY" onclick="recordHotkey(this)" aria-label="Change Polish shortcut">Change</button>
-                  <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('POLISH_HOTKEY').value = ''; updateKeycaps(); markDirty();" aria-label="Disable Polish shortcut">Disable</button>
+                  <button type="button" class="btn secondary small" data-record-for="POLISH_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_POLISH_HOTKEY" aria-label="Change Polish shortcut">Change</button>
+                  <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('POLISH_HOTKEY').value = ''; setShortcutReason('POLISH_HOTKEY', ''); updateKeycaps(); markDirty();" aria-label="Disable Polish shortcut">Disable</button>
                 </div>
               </li>
               <li class="row row-keys">
-                <div class="row-text"><h3><label for="RECOVER_HOTKEY">Bring back speech</label></h3><p>Retries failed speech, or pastes your last spoken words. Default F9.</p></div>
+                <div class="row-text"><h3><label for="RECOVER_HOTKEY">Bring back speech</label></h3><p>Retries failed speech, or pastes your last spoken words. Default F9.</p><p class="row-reason" id="reason_RECOVER_HOTKEY" hidden></p></div>
                 <div class="row-ctl">
                   <span class="keycaps" id="keycaps_row_recover"></span>
                   <input type="text" name="RECOVER_HOTKEY" id="RECOVER_HOTKEY" value="__RECOVER_HOTKEY__" readonly class="visually-hidden" tabindex="-1">
-                  <button type="button" class="btn secondary small" data-record-for="RECOVER_HOTKEY" onclick="recordHotkey(this)" aria-label="Change Bring back speech shortcut">Change</button>
-                  <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('RECOVER_HOTKEY').value = ''; updateKeycaps(); markDirty();" aria-label="Disable Bring back speech shortcut">Disable</button>
+                  <button type="button" class="btn secondary small" data-record-for="RECOVER_HOTKEY" onclick="recordHotkey(this)" aria-describedby="reason_RECOVER_HOTKEY" aria-label="Change Bring back speech shortcut">Change</button>
+                  <button type="button" class="btn tertiary small" onclick="if (hotkeyRecorder) stopHotkeyRecording(true); el('RECOVER_HOTKEY').value = ''; setShortcutReason('RECOVER_HOTKEY', ''); updateKeycaps(); markDirty();" aria-label="Disable Bring back speech shortcut">Disable</button>
                 </div>
               </li>
             </ul>
@@ -2455,13 +2487,13 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
         <section class="view" id="view-updates" aria-labelledby="h_updates"__UPDATES_HIDDEN__>
           <header class="page-head">
             <h1 id="h_updates">Updates</h1>
-            <p>Download updates without interrupting dictation.</p>
+            <p>Get the newest version of Odicto. You can keep dictating while it downloads.</p>
           </header>
           <section class="sect" aria-labelledby="h_version">
             <div class="sect-label"><h2 id="h_version">Version</h2></div>
             <ul class="group">
-              <li class="row">
-                <div class="row-text"><h3>Odicto __APP_VERSION__</h3><p id="update_status" role="status">Installed version</p></div>
+              <li class="row row-update">
+                <div class="row-text"><h3>Odicto __APP_VERSION__</h3><p id="update_status" role="status">Installed version</p><p id="update_note" hidden></p></div>
                 <div class="row-ctl"><button type="button" class="btn secondary small" id="check_updates">Check for updates</button></div>
               </li>
             </ul>
@@ -2478,7 +2510,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
             <div class="sect-label"><h2 id="h_admin">Administrator windows</h2></div>
             <ul class="group">
               <li class="row">
-                <div class="row-text"><h3 id="t_admin">Work in admin windows</h3><p>Lets Odicto hear its shortcuts while an Administrator window, such as an admin terminal, is in front. Odicto then starts with Windows through its own task, without a prompt. Windows asks for approval once when you change this.</p></div>
+                <div class="row-text"><h3 id="t_admin">Work in admin windows</h3><p>Lets Odicto hear its shortcuts while an Administrator window, such as an admin terminal, is in front. Odicto then starts without a prompt. Windows asks for approval once when you change this.</p></div>
                 <div class="row-ctl">
                   <label class="switch" id="admin_switch"><input type="checkbox" id="admin_toggle" data-nodirty="true" aria-labelledby="t_admin"__ADMIN_CHECKED__><span class="switch-track"><span class="switch-thumb"></span></span></label>
                 </div>
@@ -2554,7 +2586,7 @@ button.cue-time::after, .cue-copy::after { content: ''; position: absolute; inse
     </div>
   </div>
 </div>
-<div class="offline" id="offline_banner" hidden><div class="offline-inner"><span class="dot"></span><span>Setup lost its connection. On Windows, open <strong>Odicto Setup</strong> from Start. On Mac or Linux, run the Setup command printed during installation.</span></div></div>
+<div class="offline" id="offline_banner" hidden><div class="offline-inner"><span class="dot"></span><span>Setup lost its connection. Open <strong>Setup</strong> again from the Odicto icon, or on Windows from the Start menu.</span></div></div>
 
 <script>
 var DEFAULT_SYSTEM_PROMPT = __DEFAULT_SYSTEM_PROMPT_JSON__;
@@ -2580,6 +2612,8 @@ var PROVIDER_KEY_IDS = {
 var KEY_LABELS = { GROQ_API_KEY: 'Groq', GEMINI_API_KEY: 'Gemini', OPENROUTER_API_KEY: 'OpenRouter', META_API_KEY: 'Meta' };
 
 function el(id) { return document.getElementById(id); }
+// A request can do its work and still lose its answer. So a page without the answer says only this.
+var NO_ANSWER = 'Setup did not answer. Reload the page to see whether this changed.';
 function pageToken() {
   var meta = document.querySelector('meta[name="odicto-token"]');
   return meta ? meta.content : '';
@@ -2648,7 +2682,7 @@ function rememberScheme(choice) {
       .then(function (r) { return r.json(); })
       .then(function (reply) { if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'failed'); });
   }).catch(function () {
-    toast('err', 'This page changed, but the choice could not be remembered.');
+    toast('err', 'This page changed, but Setup may not remember the choice.');
   });
 }
 function initScheme() {
@@ -2680,6 +2714,7 @@ function focusViewHeading(name) {
   h.focus({ preventScroll: true });
 }
 function showView(name, quiet) {
+  if (typeof hotkeyRecorder !== 'undefined' && hotkeyRecorder) stopHotkeyRecording(true);
   var view = el('view-' + name);
   if (!view || view.hidden) name = 'overview';
   CURRENT_VIEW = name;
@@ -2817,7 +2852,7 @@ function renderCustomOptions(entry, keepActive) {
   var query = raw.trim().toLowerCase();
   for (var i = 0; i < entry.sel.options.length; i++) {
     var opt = entry.sel.options[i];
-    if (!optionMatches(opt, query)) continue;
+    if (opt.hidden || !optionMatches(opt, query)) continue;
     entry.visible.push(opt);
     (function (opt) {
       var item = document.createElement('button');
@@ -3190,7 +3225,7 @@ function polishModelSummary() {
   if (navDot) navDot.className = 'nav-dot' + (none ? ' warn' : '');
   var value = el('POLISH_MODEL').value.trim();
   var aiModel = el(provider.toUpperCase() + '_MODEL');
-  var fallback = (aiModel && aiModel.value.trim()) || MODEL_DEFAULTS[provider] || (provider === 'groq' ? 'openai/gpt-oss-20b' : '');
+  var fallback = (aiModel && aiModel.value.trim()) || MODEL_DEFAULTS[provider] || '';
   var summary = el('polish_model_summary');
   if (none) {
     summary.textContent = 'Polish needs an AI provider. ';
@@ -3431,15 +3466,13 @@ function loadOpenrouterCatalog() {
       if (MODEL_CATALOGS.openrouter.indexOf(id) < 0) MODEL_CATALOGS.openrouter.push(id);
     });
     openrouterFreeCount();
-    initModelSelects();
-    refreshPolishModels();
-    initEffortSelects();
-    filterOpenrouterEffort();
-    rebaseIfClean();
-  }).catch(function() {
-    filterOpenrouterEffort();
-    rebaseIfClean();
-  });
+    withoutEdit(function () {
+      initModelSelects();
+      refreshPolishModels();
+      initEffortSelects();
+      filterOpenrouterEffort();
+    });
+  }).catch(function() { withoutEdit(filterOpenrouterEffort); });
 }
 function syncEffort(p) {
   var pair = EFFORT_FIELDS[p]; if (!pair) return;
@@ -3733,7 +3766,7 @@ function updateMeters() {
   updateProviderCards();
 }
 var IS_MAC = typeof navigator !== 'undefined' && /mac/i.test((navigator.platform || '') + ' ' + (navigator.userAgent || ''));
-var KEY_NAMES = { ctrl: 'Ctrl', control: 'Ctrl', shift: 'Shift', alt: IS_MAC ? 'Option' : 'Alt', option: 'Option', cmd: IS_MAC ? 'Cmd' : 'Win', command: IS_MAC ? 'Cmd' : 'Win', windows: 'Win', win: 'Win', grave: '`', space: 'Space', esc: 'Esc', enter: 'Enter', tab: 'Tab', page_up: 'PgUp', page_down: 'PgDn', caps_lock: 'Caps', up: '↑', down: '↓', left: '←', right: '→' };
+var KEY_NAMES = { ctrl: 'Ctrl', control: 'Ctrl', shift: 'Shift', alt: IS_MAC ? 'Option' : 'Alt', option: 'Option', cmd: IS_MAC ? 'Cmd' : 'Win', command: IS_MAC ? 'Cmd' : 'Win', windows: 'Win', win: 'Win', grave: '`', space: 'Space', esc: 'Esc', enter: 'Enter', tab: 'Tab', page_up: 'PgUp', page_down: 'PgDn', caps_lock: 'Caps', plus: '+', scroll_lock: 'Scroll Lock', num_lock: 'Num Lock', print_screen: 'Print Screen', up: '↑', down: '↓', left: '←', right: '→' };
 (function() {
   var note = el('hotkey_foot_note');
   if (note && IS_MAC) note.setAttribute('data-mac', 'true'); // filled in by updateKeycaps, once the key builder exists
@@ -3742,13 +3775,13 @@ function keyName(part) {
   var k = (part || '').toLowerCase();
   if (KEY_NAMES[k]) return KEY_NAMES[k];
   if (/^f\d+$/.test(k)) return k.toUpperCase();
-  if (k.length === 1) return k.toUpperCase();
+  if (k.length === 1) return k.toUpperCase().length === 1 ? k.toUpperCase() : k;  // \u00df has no capital
   return k.replace(/\b\w/g, function (c) { return c.toUpperCase(); });
 }
 // What a screen reader should say for a key. The caps show short marks (`, an arrow); the tooltip and the name use words.
 var KEY_SPOKEN = { grave: 'Backtick', ctrl: 'Control', control: 'Control', shift: 'Shift', alt: IS_MAC ? 'Option' : 'Alt', option: 'Option',
   cmd: IS_MAC ? 'Command' : 'Windows', command: IS_MAC ? 'Command' : 'Windows', windows: 'Windows', win: 'Windows', space: 'Space', esc: 'Escape', enter: 'Enter', tab: 'Tab',
-  page_up: 'Page Up', page_down: 'Page Down', caps_lock: 'Caps Lock', up: 'Up arrow', down: 'Down arrow', left: 'Left arrow', right: 'Right arrow',
+  page_up: 'Page Up', page_down: 'Page Down', caps_lock: 'Caps Lock', plus: 'Plus', scroll_lock: 'Scroll Lock', num_lock: 'Num Lock', print_screen: 'Print Screen', up: 'Up arrow', down: 'Down arrow', left: 'Left arrow', right: 'Right arrow',
   '-': 'Minus', '=': 'Equals', '[': 'Left bracket', ']': 'Right bracket', '\\': 'Backslash', ';': 'Semicolon', "'": 'Apostrophe',
   ',': 'Comma', '.': 'Period', '/': 'Slash', backspace: 'Backspace', delete: 'Delete', home: 'Home', end: 'End' };
 function keySpoken(part) {
@@ -3800,7 +3833,7 @@ function renderMacNote() {
   note.setAttribute('data-built', 'true');
   note.textContent = '';
   var parts = ['On macOS, avoid ', ['cmd', 'q'], ' and ', ['cmd', 'w'], ' (browser shortcuts) and ', ['ctrl', 'space'],
-    ' (input switch). Dictate and Ask AI share one main key; press ', ['esc'], ' to cancel a capture.'];
+    ' (input switch). Press ', ['esc'], ' to cancel a capture.'];
   parts.forEach(function (part) {
     if (typeof part === 'string') { note.appendChild(document.createTextNode(part)); return; }
     var chord = document.createElement('span');
@@ -3864,9 +3897,17 @@ function formDiffers(base, now) {
   return false;
 }
 function snapshotForm() { FORM_BASELINE = formState(); }
-// A loader that fills or normalises a field after the page opened (the OpenRouter catalog, the microphone list) is not an edit:
-// when nothing is unsaved, what the form holds now is the new "as loaded", so putting a value back still hides the bar.
-function rebaseIfClean() { if (!DIRTY) snapshotForm(); }
+// A list that arrives after the page has opened can put another value in a field, such as an effort that the model allows.
+// That is no edit: the new value counts as loaded, except in a field that the person had already changed.
+function withoutEdit(change) {
+  var before = formState();
+  change();
+  var now = formState();
+  Object.keys(now).forEach(function (name) {
+    if (now[name] !== before[name] && before[name] === FORM_BASELINE[name]) FORM_BASELINE[name] = now[name];
+  });
+  markDirty();
+}
 // The tray can save another speech engine while this page is open. The page follows, unless the user chose one here too:
 // otherwise the next Save would put the old engine back.
 var SAVED_ENGINE = (el('STT_PROVIDER') || {}).value;
@@ -3878,9 +3919,12 @@ function followSavedEngine(saved) {
   if (untouched) { choice.value = saved; syncSttProvider(); }
   markDirty();
 }
-// Between two looks at it the page can hold an older engine, so Save sends only one that was chosen here.
-function sendOnlyAChosenEngine(e) {
-  if (e.formData.get('STT_PROVIDER') === SAVED_ENGINE) e.formData.delete('STT_PROVIDER');
+// Save sends only these. Another page, the tray or the settings file can hold something newer than a field that was not
+// touched here, and sending it would put the older value back.
+function changedFields() {
+  var now = formState(), changed = {};
+  Object.keys(now).forEach(function (name) { if (now[name] !== FORM_BASELINE[name]) changed[name] = now[name]; });
+  return changed;
 }
 function markDirty() {
   var changed = FORM_BASELINE ? formDiffers(FORM_BASELINE, formState()) : true;
@@ -3903,19 +3947,69 @@ function initDirtyTracking() {
   form.addEventListener('input', handler);
   form.addEventListener('change', handler);
   snapshotForm();
-  form.addEventListener('formdata', sendOnlyAChosenEngine);
-  form.addEventListener('submit', function () {
-    DIRTY = false;
-    // The response page opens on the same section.
-    form.action = '/save#' + CURRENT_VIEW;
-    var save = el('save_button');
-    if (save) { save.disabled = true; save.innerHTML = '<span class="spinner"></span> Saving'; }
+  form.addEventListener('submit', function (e) {
+    e.preventDefault();
+    saveSettings();
   });
   window.addEventListener('beforeunload', function (e) {
     if (!DIRTY) return;
     e.preventDefault();
     e.returnValue = '';
   });
+}
+
+// ------------------------------------------------------------------ save
+// Save goes by fetch: a refusal leaves every field as it is, and the page never sits at /save,
+// so Discard, Reset and a reload keep working afterwards.
+var SAVING = false;
+var SAVE_REFUSED = {
+  403: 'Nothing was saved, because Setup was started again after this page opened. Copy what you typed, reload the page, then save again.',
+  413: 'Nothing was saved, because the text is too long. Shorten the AI prompt, your editing notes or the vocabulary, then press Save again.'
+};
+async function saveSettings() {
+  if (hotkeyRecorder) stopHotkeyRecording(true);  // before the form is read
+  if (SAVING || !DIRTY) return;
+  SHORTCUT_IDS.forEach(function (id) { setShortcutReason(id, ''); });
+  var form = el('setupForm'), save = el('save_button'), place = document.activeElement;
+  var body = new URLSearchParams(changedFields()), status, answer;
+  SAVING = form.inert = save.disabled = true;  // a good Save ends with a reload, which drops what is typed until then
+  save.innerHTML = '<span class="spinner"></span> Saving';
+  try {
+    var response = await fetch('/save', {
+      method: 'POST',
+      body: body,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }
+    });
+    status = response.status;
+    answer = await response.json();
+  } catch (e) {}
+  if (answer && answer.saved) {
+    DIRTY = false;
+    try { sessionStorage.setItem('odicto_saved', JSON.stringify({ kind: answer.kind, message: answer.message })); } catch (e) {}
+    history.replaceState(null, '', '/#' + CURRENT_VIEW);
+    location.reload();
+    return;
+  }
+  SAVING = form.inert = save.disabled = false;
+  save.textContent = 'Save';
+  var reasons = answer ? answer.shortcuts : {}, ids = Object.keys(reasons);
+  if (ids.length) {
+    showView('controls');
+    ids.forEach(function (id) { setShortcutReason(id, reasons[id]); });
+    document.querySelector('[data-record-for="' + ids[0] + '"]').focus();
+  } else if (document.activeElement === document.body) {
+    place.focus();
+  }
+  toast('err', answer ? answer.message : SAVE_REFUSED[status]
+    || 'Setup did not answer, so your changes may not be saved. Press Save again, or open Setup again.');
+}
+// What the last Save answered, said once on the reloaded page.
+function showSavedMessage() {
+  try {
+    var saved = JSON.parse(sessionStorage.getItem('odicto_saved'));
+    sessionStorage.removeItem('odicto_saved');
+    if (saved) toast(saved.kind, saved.message);
+  } catch (e) {}
 }
 
 // ---------------------------------------------------------------- key reveal
@@ -4056,8 +4150,18 @@ var CODE_TO_APP_KEY = {
   ArrowLeft: 'left',
   ArrowRight: 'right'
 };
+// What each key types alone on this computer's keyboard. Safari and Firefox do not tell.
+var KEYS_HERE = null;
+function learnTheKeyboard() {
+  try { navigator.keyboard.getLayoutMap().then(function (map) { KEYS_HERE = map; }, function () {}); } catch (e) {}
+}
+// A sign or a letter that every system finds by itself, whichever keyboard is in use.
+var FOUND_AS_IT_IS = /^(?:[!-~\u00a1-\u00ff]|\p{Script=Latin})$/u;
+// The key at a place of the keyboard: what it types here when that is known and Latin, else its American name.
 function codeToPhysicalKey(code) {
   if (!code) return '';
+  var here = KEYS_HERE && KEYS_HERE.get(code);
+  if (FOUND_AS_IT_IS.test(here || '')) return here;
   if (CODE_TO_APP_KEY[code]) return CODE_TO_APP_KEY[code];
   if (/^Key([A-Z])$/.test(code)) return code.slice(3).toLowerCase();
   if (/^Digit([0-9])$/.test(code)) return code.slice(5);
@@ -4072,7 +4176,6 @@ function browserKeyToAppKey(key, code, evt) {
   if (k === 'alt') return 'alt';
   if (k === 'meta' || k === 'os') return 'cmd';
   if (k === ' ' || k === '\u00a0' || code === 'Space') return 'space';
-  if (k === '`' || code === 'Backquote') return 'grave';
   if (k === 'escape') return 'esc';
   if (k === 'arrowup') return 'up';
   if (k === 'arrowdown') return 'down';
@@ -4084,19 +4187,21 @@ function browserKeyToAppKey(key, code, evt) {
   if (k === 'unidentified' || k === 'process' || k === 'fn') return '';
   // macOS Ctrl+A..Z can surface ASCII control characters 0x01..0x1A in e.key.
   if (raw.length === 1 && raw.charCodeAt(0) >= 1 && raw.charCodeAt(0) <= 26) {
-    return codeToPhysicalKey(code) || String.fromCharCode(raw.charCodeAt(0) + 96);
+    var control = String.fromCharCode(raw.charCodeAt(0) + 96);
+    return /^Key/.test(code) ? control : codeToPhysicalKey(code) || control;
   }
+  // Odicto finds a key by what it types alone. Shift and Option change that (Shift+1 is '!', Option+Q is 'œ'),
+  // but a letter (all but º and ª have a capital) stays the letter, wherever this keyboard has it.
+  var alt = !!(evt && evt.altKey);
+  var letter = /^[a-z]$/.test(k) || (!alt && /^\p{Script=Latin}$/u.test(k) && k !== k.toUpperCase());
+  var changed = alt || !!(evt && evt.shiftKey) || k === 'dead' || (raw.length === 1 && !FOUND_AS_IT_IS.test(raw));
   var physical = codeToPhysicalKey(code);
-  // macOS Option produces 'Dead' or non-ASCII accents (e.g. Option+Q -> 'œ');
-  // Shift turns digits/punctuation into shifted symbols (e.g. Shift+1 -> '!').
-  if (k === 'dead' || (raw.length === 1 && raw.charCodeAt(0) > 126)) {
-    return physical || k;
-  }
-  if (evt && (evt.altKey || evt.shiftKey) && physical) {
-    if (evt.altKey) return physical;
-    if (evt.shiftKey && !/^[a-z]$/.test(k)) return physical;
-  }
-  return k || physical;
+  // Without Option, the key types an accent when it is alone too. Of these, the browser names only ` as every system does.
+  if (k === 'dead' && !alt && !/^(Key|Digit)/.test(code) && physical !== '`') return k;
+  var found = changed && !letter ? physical || k : k || physical;
+  // The names Odicto binds. A chord is split at "+", so the + key has a name of its own.
+  var names = { '+': 'plus', '`': 'grave', scrolllock: 'scroll_lock', numlock: 'num_lock', printscreen: 'print_screen', contextmenu: 'menu' };
+  return Object.prototype.hasOwnProperty.call(names, found) ? names[found] : found;
 }
 function eventModifiers(e) {
   var mods = [];
@@ -4131,6 +4236,34 @@ function announceHotkey(text) {
   var live = el('hotkey_live');
   if (live) live.textContent = text;
 }
+var SHORTCUT_IDS = ['HOTKEY', 'AI_HOTKEY', 'LIVE_HOTKEY', 'POLISH_HOTKEY', 'RECOVER_HOTKEY'];
+function setShortcutReason(id, text) {
+  var node = el('reason_' + id);
+  if (!node) return;
+  node.textContent = text;
+  node.hidden = !text;
+  if (text) announceHotkey(text);
+}
+// The check that Save and the start use. A refused shortcut gives way to the one before it.
+function checkShortcut(targetId, before) {
+  var sent = {};
+  var body = new URLSearchParams({ changed: targetId });
+  SHORTCUT_IDS.forEach(function (id) { sent[id] = (el(id) || {}).value || ''; body.set(id, sent[id]); });
+  return fetch('/shortcuts/check', {
+    method: 'POST',
+    body: body,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' }
+  }).then(function (response) { return response.json(); }).then(function (answer) {
+    var bad = Object.keys(before).filter(function (id) { return answer.refusals[id]; });
+    if (!bad.length) return;
+    Object.keys(before).forEach(function (id) {
+      if (el(id).value === sent[id]) el(id).value = before[id];
+    });
+    bad.forEach(function (id) { setShortcutReason(id, answer.refusals[id]); });
+    updateKeycaps();
+    markDirty();
+  }).catch(function () {});  // Save asks again.
+}
 function recordHotkey(btn) {
   if (hotkeyRecorder) {
     stopHotkeyRecording(true);
@@ -4144,8 +4277,12 @@ function recordHotkey(btn) {
     keydown: null,
     keyup: null,
     blur: null,
+    away: null,
     timer: null
   };
+  learnTheKeyboard();
+  setShortcutReason(hotkeyRecorder.targetId, '');
+  if (hotkeyRecorder.targetId === 'HOTKEY') setShortcutReason('AI_HOTKEY', '');
   btn.classList.add('recording');
   btn.setAttribute('aria-pressed', 'true');
   btn.textContent = 'Press keys...';
@@ -4160,6 +4297,7 @@ function recordHotkey(btn) {
     if (!rec) return;
     var appKey = browserKeyToAppKey(e.key, e.code, e);
     if (!appKey) return;
+    setShortcutReason(rec.targetId, '');
     var activeMods = eventModifiers(e);
     if (MODIFIER_NAMES[e.key]) {
       var modName = MODIFIER_NAMES[e.key];
@@ -4185,10 +4323,17 @@ function recordHotkey(btn) {
     if (!rec || rec.primary) return;
     rec.modifiers = eventModifiers(e);
     renderHotkey();
+    if (MODIFIER_NAMES[e.key] && !rec.modifiers.length) setShortcutReason(rec.targetId, 'Add one more key.');
   };
   hotkeyRecorder.blur = function() {
     stopHotkeyRecording(true);
   };
+  // A click or a move of the focus anywhere else ends the listening, so no later key can become a shortcut.
+  hotkeyRecorder.away = function(e) {
+    if (hotkeyRecorder && e.target !== btn && !(btn.contains && btn.contains(e.target))) stopHotkeyRecording(true);
+  };
+  document.addEventListener('click', hotkeyRecorder.away, true);
+  document.addEventListener('focusin', hotkeyRecorder.away, true);
   document.addEventListener('keydown', hotkeyRecorder.keydown, true);
   document.addEventListener('keyup', hotkeyRecorder.keyup, true);
   if (typeof window !== 'undefined' && window.addEventListener) {
@@ -4214,6 +4359,8 @@ function stopHotkeyRecording(cancel) {
   if (rec.timer) clearTimeout(rec.timer);
   document.removeEventListener('keydown', rec.keydown, true);
   document.removeEventListener('keyup', rec.keyup, true);
+  document.removeEventListener('click', rec.away, true);
+  document.removeEventListener('focusin', rec.away, true);
   if (typeof window !== 'undefined' && window.removeEventListener && rec.blur) {
     window.removeEventListener('blur', rec.blur);
   }
@@ -4222,17 +4369,25 @@ function stopHotkeyRecording(cancel) {
   rec.btn.textContent = 'Change';
   announceHotkey('');
   var input = el(rec.targetId);
+  var before = null;
   if (cancel || !rec.primary) {
     input.value = rec.previous;
   } else {
+    before = {};
+    before[rec.targetId] = rec.previous;
     if (rec.targetId === 'HOTKEY') {
+      var ai = (el('AI_HOTKEY') || {}).value;
       syncAiHotkeyPrimary(input.value);
+      if (el('AI_HOTKEY') && el('AI_HOTKEY').value !== ai) before.AI_HOTKEY = ai;
     }
     if (input.value !== rec.previous) {
       markDirty();
+    } else {
+      before = null;
     }
   }
   hotkeyRecorder = null;
+  if (before) checkShortcut(rec.targetId, before);
   updateKeycaps();
   updateMeters();
 }
@@ -4254,25 +4409,59 @@ function setTestTag(kind, text) {
   tag.innerHTML = icon + (text || '');
   tag.title = text || '';
 }
+// An ok message leaves after 7 s and waits while the pointer or the focus is on it. An error stays until
+// it is closed.
 function dismissLater(node) {
-  setTimeout(function() {
-    node.classList.add('leaving');
-    setTimeout(function() {
-      if (node.parentNode) node.parentNode.removeChild(node);
-    }, 200);
-  }, 7000);
+  var hovered = false, focused = false, timer = 0;
+  function run() {
+    clearTimeout(timer);
+    if (!hovered && !focused) timer = setTimeout(function () { closeToast(node); }, 7000);
+  }
+  node.tabIndex = 0;
+  node.addEventListener('mouseenter', function () { hovered = true; run(); });
+  node.addEventListener('mouseleave', function () { hovered = false; run(); });
+  node.addEventListener('focusin', function () { focused = true; run(); });
+  node.addEventListener('focusout', function () { focused = false; run(); });
+  run();
+}
+function closeToast(node) {
+  if (node.contains(document.activeElement)) focusViewHeading(CURRENT_VIEW);
+  node.classList.add('leaving');
+  setTimeout(function () { if (node.parentNode) node.parentNode.removeChild(node); }, 200);
+}
+function settleToast(node) {
+  if (!node.classList.contains('err')) { dismissLater(node); return; }
+  node.setAttribute('role', 'alert');
+  var close = mk('button', 'toast-close', '\u00d7');
+  close.type = 'button';
+  close.setAttribute('aria-label', 'Close message');
+  close.addEventListener('click', function () { closeToast(node); });
+  node.appendChild(close);
+}
+function closeNewestError() {
+  var region = el('toast_region');
+  for (var i = region.children.length - 1; i >= 0; i--) {
+    var node = region.children[i];
+    if (node.classList.contains('err') && !node.classList.contains('leaving')) { closeToast(node); return; }
+  }
 }
 function toast(kind, text) {
   var region = el('toast_region');
   if (!region) return;
+  for (var i = 0; kind === 'err' && i < region.children.length; i++) {
+    var shown = region.children[i];
+    // The same error again: one message, moved to the newest place.
+    if (shown.getAttribute('data-text') === text && !shown.classList.contains('leaving')) { region.appendChild(shown); return; }
+  }
   var node = document.createElement('div');
   node.className = 'status show ' + kind;
   node.setAttribute('role', 'status');
+  node.setAttribute('data-text', text);
   var span = document.createElement('span');
   span.textContent = text;
   node.appendChild(span);
   region.appendChild(node);
-  dismissLater(node);
+  settleToast(node);
 }
 function initServerToasts() {
   var region = el('toast_region');
@@ -4280,7 +4469,8 @@ function initServerToasts() {
   var nodes = region.querySelectorAll('.status');
   for (var i = 0; i < nodes.length; i++) {
     nodes[i].classList.add('show');
-    dismissLater(nodes[i]);
+    nodes[i].setAttribute('data-text', nodes[i].textContent);
+    settleToast(nodes[i]);
   }
 }
 
@@ -4371,7 +4561,7 @@ async function confirmReset() {
     }
     toast('err', data.message);
   } catch (e) {
-    toast('err', 'Could not reach the setup page server.');
+    toast('err', NO_ANSWER);
   }
   RESET.busy = false;
   go.disabled = false; el('reset_cancel').disabled = false;
@@ -4401,18 +4591,74 @@ function initResetDialog() {
 var STATUS_TIMER = null;
 var STATUS_FAILS = 0;
 var SETUP_PERMISSION = null;
+// Title, what to do, and the page whose button does it.
 var STARTUP_WAIT_MESSAGES = {
-  mic: ['Waiting for a microphone', 'Check that your microphone is connected and selected.'],
+  mic: ['Waiting for a microphone', 'Check that your microphone is connected and selected.', 'speech'],
   speech: ['Waiting for the speech model', 'Check your connection. Odicto will try again.'],
-  'speech-download': ['Downloading the speech model', 'You can keep this page open while Odicto prepares local dictation.']
+  'speech-download': ['Downloading the speech model', 'You can keep this page open while Odicto prepares local dictation.'],
+  hotkeys: ['A shortcut does not work', 'Choose another shortcut. Odicto keeps trying.', 'controls']
 };
+var VIEW_BUTTON_NAMES = { controls: 'Shortcuts', speech: 'Speech', ai: 'AI', connections: 'Connections', updates: 'Updates' };
+var HERO_VIEW = '';   // the page the hero's button opens, when it does not start Odicto
+var RESTARTING = false;
+var HERO_LEAF = 'check';   // what the leaf on Home shows, a LEAF_WORDS key
+var HERO_LEAF_MOVES = { listen: 1, work: 1, starting: 1 };
 function setStatusText(id, text) {
   var field = el(id);
   if (field && field.textContent !== text) field.textContent = text;
 }
 function setupActionLabel() {
   if (SETUP_PERMISSION && SETUP_PERMISSION.code === 'macos_accessibility_unavailable') return 'Check again';
-  return SETUP_PERMISSION ? 'Open ' + SETUP_PERMISSION.label : 'Start Odicto';
+  if (SETUP_PERMISSION) return 'Open ' + SETUP_PERMISSION.label;
+  return HERO_VIEW ? 'Open ' + VIEW_BUTTON_NAMES[HERO_VIEW] : 'Start Odicto';
+}
+function crashedAt(seconds) {
+  var at = new Date(seconds * 1000);
+  var time = ('0' + at.getHours()).slice(-2) + ':' + ('0' + at.getMinutes()).slice(-2);
+  var day = at.toDateString() === new Date().toDateString()
+    ? '' : ' on ' + at.toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
+  return 'Odicto stopped by itself at ' + time + day;
+}
+// One row for each notice. The rows are rebuilt only when the notices change, so focus stays.
+function renderNotices(notices) {
+  var box = el('home_notices');
+  var list = notices || [];
+  var key = JSON.stringify(list);
+  if (box.getAttribute('data-key') === key) return;
+  box.setAttribute('data-key', key);
+  box.textContent = '';
+  list.forEach(function (notice) {
+    var row = mk('li', 'row');
+    var words = mk('div', 'row-text');
+    words.appendChild(mk('p', '', notice.message));
+    row.appendChild(words);
+    if (VIEW_BUTTON_NAMES[notice.view]) {
+      var open = mk('button', 'btn secondary small', 'Open ' + VIEW_BUTTON_NAMES[notice.view]);
+      open.type = 'button';
+      open.addEventListener('click', function () { showView(notice.view); });
+      row.appendChild(open);
+    }
+    box.appendChild(row);
+  });
+  box.hidden = !list.length;
+}
+function heroLeafState(s, tone) {
+  if (tone === 'stopped') return 'off';
+  // A download moves on by itself; the other waits need the person.
+  if (tone === 'starting') return !RESTARTING && s.waiting_for && s.waiting_for !== 'speech-download' ? 'waiting' : 'starting';
+  return s.state === 'RECORDING' ? 'listen' : (s.state === 'PROCESSING' ? 'work' : 'ready');
+}
+function setHeroLeaf(state) {
+  var canvas = el('hero_leaf');
+  var label = 'The Odicto leaf: ' + LEAF_WORDS[state].toLowerCase();
+  if (canvas.getAttribute('aria-label') !== label) canvas.setAttribute('aria-label', label);
+  if (HERO_LEAF === state) return;   // the same state again never restarts the leaf
+  HERO_LEAF = state;
+  el('hero').setAttribute('data-leaf', state);
+  if (!LEAF.hero) return;
+  LEAF.hero.inst.state = state;
+  LEAF.hero.inst.stateAt = performance.now() / 1000;
+  leafPreviewSync();
 }
 function renderStatus(s) {
   var tone = 'stopped', title = 'Odicto is installed', sub = 'Start it to get ready for your first dictation.', chip = 'Stopped';
@@ -4421,14 +4667,23 @@ function renderStatus(s) {
     title = 'Ready to start Odicto';
     sub = 'Allow microphone access if macOS asks.';
   }
-  if (s.running && s.ready) {
+  var view = '';
+  if (s.crashed_at) { title = crashedAt(s.crashed_at) + '.'; sub = 'Start it again.'; }
+  if (RESTARTING) {
+    // The old Odicto ends before the new one runs: that is no stop to start from.
+    tone = 'starting'; title = 'Odicto is restarting'; sub = 'This takes a moment.'; chip = 'Restarting';
+    permission = null;
+  } else if (s.running && s.ready) {
     tone = 'ready'; title = 'Odicto is ready'; chip = 'Ready';
     sub = s.microphone ? ('Listening on ' + s.microphone) : 'Waiting for your shortcut.';
     if (s.state && s.state !== 'IDLE') { chip = s.state.charAt(0) + s.state.slice(1).toLowerCase(); }
   } else if (s.running) {
     tone = 'starting'; title = 'Odicto is starting'; sub = 'Loading speech and the microphone.'; chip = 'Starting';
     var wait = STARTUP_WAIT_MESSAGES[s.waiting_for];
-    if (wait) { title = wait[0]; sub = wait[1]; chip = 'Waiting'; }
+    if (wait) {
+      title = wait[0]; sub = wait[1]; view = wait[2] || ''; chip = 'Waiting';
+      if (s.waiting_detail) sub = s.waiting_detail + ' Odicto keeps trying.';
+    }
   }
   if (permission) {
     title = 'Allow ' + permission.label;
@@ -4443,8 +4698,8 @@ function renderStatus(s) {
   if (hero) hero.setAttribute('data-tone', tone);
   var runWords = tone === 'ready' ? 'Running' : (tone === 'starting' ? 'Starting' : 'Not running');
   var runSub = tone === 'ready' ? (s.microphone || 'Ready') : (tone === 'starting' ? title : 'Open Home');
-  if (el('run_title')) el('run_title').textContent = runWords;
-  if (el('run_sub')) el('run_sub').textContent = runSub;
+  setStatusText('run_title', runWords);
+  setStatusText('run_sub', runSub);
   // The collapsed rail hides both lines, so the card says them in its tooltip. The live region tells a screen reader a change.
   if (card) card.title = runWords + ' \u00b7 ' + runSub;
   setStatusText('run_live', 'Odicto: ' + runWords.toLowerCase());
@@ -4464,26 +4719,34 @@ function renderStatus(s) {
   hero.toggleAttribute('data-permission', permissionLayout);
   el('permission_guide').hidden = !macKeyboardPermission;
   setStatusText('permission_pane', macKeyboardPermission ? permission.label : '');
+  setStatusText('permission_program', macKeyboardPermission ? permission.program : '');
+  el('permission_quit').hidden = !(macKeyboardPermission && permission.quit_and_reopen);
   var reopen = macKeyboardPermission ? permission.reopen : '';
   var reopenDetails = el('permission_reopen');
   reopenDetails.hidden = !reopen;
   if (permissionChanged) reopenDetails.open = false;
   setStatusText('permission_command', reopen || '');
   SETUP_PERMISSION = permission;
+  HERO_VIEW = permission ? '' : view;
   if (permissionLayoutChanged) leafPreviewSync();
   var chipEl = el('hero_chip');
   if (chipEl) {
-    chipEl.textContent = chip;
+    setStatusText('hero_chip', chip);
     chipEl.className = 'chip' + (tone === 'ready' ? '' : (tone === 'starting' ? ' warn' : ' muted'));
     chipEl.hidden = tone === 'stopped' || Boolean(permission);
   }
   var startBtn = el('start_button');
   if (startBtn) {
-    startBtn.hidden = !permission && tone !== 'stopped';
-    if (!startBtn.disabled) startBtn.textContent = setupActionLabel();
+    startBtn.hidden = !permission && !view && tone !== 'stopped';
+    if (!startBtn.disabled) setStatusText('start_button', setupActionLabel());
   }
+  el('restart_button').hidden = !s.running && !RESTARTING;
+  if (s.graphics_card) el('WHISPER_DEVICE_CUDA').hidden = false;
   var field = el('try_dictation');
   if (field) field.hidden = tone !== 'ready';
+  renderNotices(s.running && s.crashed_at
+    ? [{ message: crashedAt(s.crashed_at) + ' and started again.' }].concat(s.notices || []) : s.notices);
+  setHeroLeaf(heroLeafState(s, tone));
 }
 // One poll loop only: a call while a request is out asks for one more poll after it.
 var STATUS_BUSY = false;
@@ -4499,10 +4762,11 @@ function pollStatus() {
     STATUS_FAILS = 0;
     el('offline_banner').hidden = true;
     renderStatus(s);
+    followUpdate(s.update);
     followSavedEngine(s.speech_engine);
   }).catch(function () {
     STATUS_FAILS += 1;
-    if (STATUS_FAILS >= 2) el('offline_banner').hidden = false;
+    if (STATUS_FAILS >= 2 && !UPDATE.restarting) el('offline_banner').hidden = false;  // Setup is away on purpose
   }).then(function () {
     STATUS_BUSY = false;
     clearTimeout(STATUS_TIMER);
@@ -4513,6 +4777,7 @@ function pollStatus() {
 async function startOdicto() {
   var btn = el('start_button');
   var permission = SETUP_PERMISSION;
+  if (HERO_VIEW) { showView(HERO_VIEW); return; }
   if (permission && permission.code === 'macos_accessibility_unavailable') { pollStatus(); return; }
   btn.disabled = true;
   btn.textContent = permission ? 'Opening settings…' : 'Starting…';
@@ -4520,8 +4785,13 @@ async function startOdicto() {
   try {
     var resp = permission
       ? await fetch('/permission', { method: 'POST', body: new URLSearchParams({ code: permission.code }) })
-      : await fetch('/start', { method: 'POST' });
+      : await fetch('/start', { method: 'POST', body: new URLSearchParams(DIRTY ? { unsaved: '1' } : {}) });
     var data = await resp.json();
+    if (data.restarting) {  // a release was waiting: it is installed on the way, and Setup comes back
+      showView('updates');
+      waitForNewSetup(data);
+      return;
+    }
     if (!data.ok && (!permission || (SETUP_PERMISSION && SETUP_PERMISSION.code === permission.code))) {
       setStatusText('setup_result', data.message);
     }
@@ -4532,6 +4802,45 @@ async function startOdicto() {
   btn.disabled = false;
   btn.textContent = setupActionLabel();
   pollStatus();
+}
+
+async function restartOdicto() {
+  if (RESTARTING) return;   // aria-disabled, not disabled: the focus stays on the button
+  RESTARTING = true;
+  var btn = el('restart_button');
+  btn.setAttribute('aria-disabled', 'true');
+  btn.textContent = 'Restarting\u2026';
+  setStatusText('setup_result', '');
+  var answer;
+  try {
+    answer = await (await fetch('/restart', { method: 'POST' })).json();
+  } catch (e) {
+    el('offline_banner').hidden = false;
+    answer = { ok: false, message: 'Could not reach Setup.' };
+  }
+  RESTARTING = false;
+  btn.removeAttribute('aria-disabled');
+  btn.textContent = 'Restart';
+  toast(answer.ok ? 'ok' : 'err', answer.message);
+  pollStatus();
+}
+
+// ------------------------------------------------------ start at sign-in
+var SIGN_IN_BUSY = false;
+async function setSignInStart(box) {
+  if (SIGN_IN_BUSY) { box.checked = !box.checked; return; }
+  var wanted = box.checked, answer;
+  SIGN_IN_BUSY = true;
+  el('sign_in_switch').className = 'switch busy';
+  try {
+    answer = await (await fetch('/autostart', { method: 'POST', body: new URLSearchParams({ enabled: String(wanted) }) })).json();
+  } catch (e) {
+    answer = { ok: false, enabled: !wanted, message: NO_ANSWER };
+  }
+  SIGN_IN_BUSY = false;
+  el('sign_in_switch').className = 'switch';
+  box.checked = answer.enabled;
+  toast(answer.ok ? 'ok' : 'err', answer.message);
 }
 
 // ------------------------------------------------------------- admin mode
@@ -4556,7 +4865,7 @@ async function setAdminMode(box) {
     toast(data.ok ? 'ok' : 'err', data.message);
   } catch (e) {
     box.checked = !wanted;
-    if (noteText) noteText.textContent = 'Could not reach the setup page server. Nothing changed.';
+    if (noteText) noteText.textContent = NO_ANSWER;
   }
   box.disabled = false;
   if (sw) sw.classList.remove('busy');
@@ -4693,12 +5002,13 @@ function themePalette(theme) { // every themed leaf colour; Forest is the consta
 const LEAF_K = {H:36, STEM_H:32, STEM_W:2, VOICE_W:84, STEM_GAP:8, TIP:58, TEXT_GAP:12, RIGHT_INSET:18, ROWS:5, PIX:2, PITCH:3, ROW_PITCH:4, HIST:24};
 const LEAF_C = {jade:[142,220,187], warn:[242,194,122], danger:[242,163,155], ink:[231,229,223]};
 const LEAF_VIEW = {W:390, H:112, ZOOM:1.5, BOTTOM:70};
-const LEAF_HERO = {W:208, H:62, ZOOM:1.15, BOTTOM:46}; // the Home hero: one open Listening leaf at 1x
+const LEAF_HERO = {W:208, H:62, ZOOM:1.15, BOTTOM:46}; // the Home hero: one open leaf at 1x, in Odicto's state
 const LEAF_SIZE = {'1x':1, '1.3x':1.3, '1.5x':1.5};
 const LEAF_TIME = {ENTER:0.62, LISTEN:3, WORK:1.2, DONE:1.2, EXIT:0.5, GAP:0.5};
 const LEAF_GRAIN_PLAIN = 0.4;
 const LEAF_FONT = '500 13px "Instrument Sans", system-ui, sans-serif';
-const LEAF_WORDS = {listen:'Listening', work:'Transcribing', done:'Done'};
+const LEAF_WORDS = {listen:'Listening', work:'Transcribing', done:'Done',
+  ready:'Ready', starting:'Starting', waiting:'Waiting', off:'Off', check:'Checking'};
 const LEAF_KEYS = {HUD_WAVEFORM:'wave', HUD_TEXTURE:'tex', HUD_EDGE:'edge', HUD_SHAPE:'shape', HUD_SIZE:'size'};
 const LEAF = {ready:false, still:false, raf:0, opt:{wave:'reach', tex:'veins', edge:'rim', shape:'leaf', size:'1x'},
   canvas:null, ctx:null, dpr:0, sc:1, inst:null, t0:0, last:0, cycle:-1, pattern:null, hero:null, pal:THEME_FOREST};
@@ -4879,7 +5189,9 @@ function leafVoice(ctx, inst, now, geo, t) {
       if (LEAF.opt.wave === 'reach') a = leafClamp(inst.rows[i] * maxpx - j) * fall;
       else a = leafClamp(inst.hist[i][j] * 1.6) * fall;
       if (k === 'listen' && a < 0.02 && j === 0) a = rm ? 0.32 : 0.26 + 0.1 * Math.sin(now * 2.2 + i * 0.9);
-    } else if (k === 'work') {
+    } else if (k === 'ready' || k === 'waiting' || k === 'check') {
+      a = j === 0 ? 0.32 : 0;   // at rest
+    } else if (k === 'work' || k === 'starting') {
       if (rm) a = j < 2 ? 0.3 : 0;
       else { var ph = ((now * 1.1 + i * 0.23 + j * 0.055) % 1), kk = (1 - ph) * maxpx; a = Math.max(0, 1 - Math.abs(j - kk) / 1.4) * 0.6 * fall; }
     }
@@ -4892,7 +5204,7 @@ function leafLabel(ctx, inst, now, geo, content) {
   ctx.textBaseline = 'alphabetic'; ctx.font = LEAF_FONT;
   var word = LEAF_WORDS[k]; ctx.fillStyle = leafRgba(LEAF_C.ink, k === 'done' ? 0.92 : 0.78); ctx.fillText(word, x, base);
   var ww = ctx.measureText(word).width;
-  if (k === 'work' && !LEAF.still) { // a light passes over the word
+  if ((k === 'work' || k === 'starting') && !LEAF.still) { // a light passes over the word
     var span = ww + 50, p = ((now * 0.6) % 1.5) / 1.5 * span - 25 + x, g = ctx.createLinearGradient(p - 18, 0, p + 18, 0);
     g.addColorStop(0, leafRgba(col, 0)); g.addColorStop(0.5, leafRgba(LEAF.pal.glint, 1)); g.addColorStop(1, leafRgba(col, 0));
     ctx.fillStyle = g; ctx.fillText(word, x, base);
@@ -4910,7 +5222,7 @@ function leafStem(ctx, inst, now, x, cy, grow, col) {
     var g = i * 1.6; ctx.fillStyle = leafRgba(col, 0.12 * halo * (1 - i / 3));
     ctx.beginPath(); leafRound(ctx, x - wd / 2 - g, top - g, wd + 2 * g, hh + 2 * g, (wd + 2 * g) / 2); ctx.fill();
   }
-  if (k === 'work') {
+  if (k === 'work' || k === 'starting') {
     ctx.fillStyle = leafRgba(col, 0.45); ctx.beginPath(); leafRound(ctx, x - wd / 2, top, wd, hh, wd / 2); ctx.fill();
     var p = rm ? 0.5 : 0.5 + 0.5 * Math.sin(now * Math.PI * 1.4), by = top + 3 + (hh - 10) * p;
     ctx.fillStyle = leafRgba(LEAF.pal.bead, 0.95); ctx.beginPath(); leafRound(ctx, x - wd / 2, by, wd, 5, wd / 2); ctx.fill();
@@ -4999,6 +5311,7 @@ function leafHeroPaint(now) { // the same painter, on the hero canvas; the hero 
 }
 function leafHeroStill() {
   var now = 1.1;
+  LEAF.hero.inst.tw = null;   // the leaf takes the width of its word at once
   leafHeroSize(); leafStep(LEAF.hero.inst, now, 0); leafHeroPaint(now);
 }
 function leafPaintStill() { // one Listening frame, fully open, with a fixed voice
@@ -5019,7 +5332,7 @@ function leafShouldRun() {
   return LEAF.ready && CURRENT_VIEW === 'appearance' && !document.hidden && !LEAF.still;
 }
 function heroShouldRun() {
-  return LEAF.ready && LEAF.hero && CURRENT_VIEW === 'overview' && !document.hidden && !LEAF.still;
+  return LEAF.ready && LEAF.hero && CURRENT_VIEW === 'overview' && !document.hidden && !LEAF.still && !!HERO_LEAF_MOVES[HERO_LEAF];
 }
 function leafFrame() {
   LEAF.raf = 0;
@@ -5036,10 +5349,11 @@ function leafPreviewSync() { // the loop runs only while a leaf is on screen, th
   LEAF.still = leafIsStill();
   var onPreview = CURRENT_VIEW === 'appearance' && !document.hidden;
   var onHero = !!LEAF.hero && CURRENT_VIEW === 'overview' && !document.hidden;
-  if (!(onPreview || onHero) || LEAF.still) {
+  var heroStill = onHero && (LEAF.still || !HERO_LEAF_MOVES[HERO_LEAF]);
+  if (heroStill) leafHeroStill();
+  if (!(onPreview || (onHero && !heroStill)) || LEAF.still) {
     if (LEAF.raf) { cancelAnimationFrame(LEAF.raf); LEAF.raf = 0; }
     if (onPreview) leafPaintStill();
-    if (onHero) leafHeroStill();
     return;
   }
   if (!LEAF.raf) {
@@ -5119,7 +5433,8 @@ function initLeafPreview() {
   var heroCanvas = el('hero_leaf');
   if (heroCanvas && heroCanvas.getContext) {
     var heroInst = leafInst(0);
-    heroInst.enterAt = -1000; heroInst.stateAt = -1000; // long open, listening
+    heroInst.enterAt = -1000; heroInst.stateAt = -1000; // long open
+    heroInst.state = HERO_LEAF;
     LEAF.hero = {canvas:heroCanvas, ctx:heroCanvas.getContext('2d'), dpr:0, inst:heroInst};
   }
   var segs = document.querySelectorAll('.hud-seg');
@@ -6774,7 +7089,6 @@ function loadAudioDevices() {
     }
     sel.value = current;
     refreshCustomSelect(sel);
-    rebaseIfClean();
     if (!status) return;
     while (status.firstChild) status.removeChild(status.firstChild);
     var active = reply.active_device || '';
@@ -6924,7 +7238,7 @@ function lmDownload(m) {
   postJson('/local-models/download', { model: m.id }).then(function (reply) {
     if (!reply.ok) toast('err', reply.message || 'The download could not start.');
     loadLocalModels();
-  }).catch(function () { toast('err', 'The download could not start.'); });
+  }).catch(function () { toast('err', NO_ANSWER); });
 }
 function lmCancel() {
   postJson('/local-models/cancel').then(function () { loadLocalModels(); }).catch(function () {});
@@ -6935,7 +7249,7 @@ function lmDelete(m, confirmed) {
     if (!reply.ok) toast('err', reply.message || 'The model could not be deleted.');
     else toast('ok', m.label + ' deleted.');
     loadLocalModels();
-  }).catch(function () { toast('err', 'The model could not be deleted.'); });
+  }).catch(function () { toast('err', NO_ANSWER); });
 }
 
 // -------------------------------------------------------------------- boot
@@ -6962,34 +7276,137 @@ initKeyReveal();
 initKeyInputs();
 initDirtyTracking();
 initServerToasts();
+showSavedMessage();
+// Esc closes the newest error, unless it is for an open menu, dialog, recorder or cue editor.
+document.addEventListener('keydown', function (e) {
+  if (e.key !== 'Escape' || resetDialogOpen() || promptOverlayOpen()
+      || document.querySelector('.cselect.open, .btn.recording, .cue-edit')) return;
+  closeNewestError();
+}, true);
 initAdminToggle();
 initResetDialog();
 initSubtitles();
 var updateClicked = false;
-function showUpdateState(dot, label) {
-  el('updates_dot').hidden = !dot;
-  el('check_updates').textContent = label;
+var UPDATE = { state: '', version: '', busy: false, restarting: false };
+var UPDATE_STEPS = { check: 'Checking for updates', download: 'Downloading', install: 'Installing',
+  verify: 'Checking the new version' };
+var UPDATE_WAIT_MS = 180000;
+function sayUpdate(words, note) {
+  el('update_status').textContent = words;
+  el('update_note').textContent = note || '';
+  el('update_note').hidden = !note;
 }
-el('check_updates').addEventListener('click', async function (event) {
-  var button = event.currentTarget;
-  var status = el('update_status');
-  updateClicked = true;
-  var idleLabel = button.textContent;
+function updateOffer(version) { return 'Install ' + version + ' and restart'; }
+// What the button does next follows the state: check, install, or install again.
+function showUpdateState(state, version) {
+  UPDATE.state = state;
+  UPDATE.version = version || '';
+  var offered = state === 'available' || state === 'ready';
+  el('updates_dot').hidden = !offered;
+  el('check_updates').disabled = false;
+  el('check_updates').textContent = offered ? updateOffer(version) : (state === 'blocked' ? 'Try again' : 'Check for updates');
+}
+function updateBusy(label) {
+  var button = el('check_updates');
   button.disabled = true;
-  button.innerHTML = '<span class="spinner" aria-hidden="true"></span>Checking…';  // a fixed string: no page data goes into it
-  status.textContent = 'Checking for updates. If a new version is available, this may take a few minutes.';
+  button.innerHTML = '<span class="spinner" aria-hidden="true"></span>';  // a fixed string: no page data goes into it
+  button.appendChild(document.createTextNode(label));
+}
+function showUpdate(result) {
+  showUpdateState(result.state, result.latest);
+  var done = result.result;  // what the last install did; Setup hands it over once
+  if (done) {
+    sayUpdate(done.message, done.ok ? '' : 'Details are in this file: ' + done.log);
+  } else {
+    sayUpdate(result.message, result.state === 'available' || result.state === 'ready'
+      ? 'Odicto closes and opens again.' : '');
+  }
+}
+async function updateJson(url, post) {
+  var response = await fetch(url, post ? { method: 'POST', body: new URLSearchParams() } : { cache: 'no-store' });
+  if (!response.ok) throw new Error('update ' + response.status);
+  return response.json();
+}
+async function installUpdate() {
+  if (UPDATE.busy) return;
+  showView('updates');
+  if (DIRTY) { sayUpdate('Save or discard your changes first, then install.'); return; }
+  var state = UPDATE.state, version = UPDATE.version;
+  UPDATE.busy = updateClicked = true;
+  el('home_update').hidden = true;
+  updateBusy('Installing…');
+  sayUpdate('Downloading');
+  var steps = setInterval(function () {
+    updateJson('/updates/progress').then(function (now) {
+      if (steps && UPDATE_STEPS[now.step]) sayUpdate(UPDATE_STEPS[now.step]);
+    }).catch(function () {});
+  }, 1000);
+  var stopSteps = function () { clearInterval(steps); steps = null; };
   try {
-    var response = await fetch('/updates', { method: 'POST', body: new URLSearchParams() });
-    if (!response.ok) throw new Error('Update request failed');
-    var result = await response.json();
-    status.textContent = result.message;
-    if (result.message.indexOf('is up to date') >= 0) showUpdateState(false, 'Check for updates');
-    else if (result.message.indexOf('is ready') >= 0) showUpdateState(true, 'Check again');
+    var ready = await updateJson('/updates', true);
+    stopSteps();
+    if (ready.ok && ready.state === 'current') {
+      showUpdateState('current', ready.latest);
+      sayUpdate(ready.message);
+    } else if (ready.ok && !DIRTY) {
+      sayUpdate('Restarting Odicto');
+      var answer = await updateJson('/updates/install', true);
+      if (answer.restarting) { waitForNewSetup(answer); return; }
+      showUpdateState('ready', ready.latest);
+      sayUpdate(answer.message);
+    } else if (ready.ok) {
+      showUpdateState('ready', ready.latest);
+      sayUpdate('Save or discard your changes first, then install.');
+    } else {
+      showUpdateState(state || 'error', version);
+      sayUpdate(ready.message);
+    }
   } catch (error) {
-    status.textContent = 'Could not reach Setup. Reopen Setup and try again.';
-  } finally {
-    button.disabled = false;
-    if (button.textContent === 'Checking…') button.textContent = idleLabel;  // a result sets its own label
+    stopSteps();
+    showUpdateState(state || 'error', version);
+    sayUpdate('Could not reach Setup. Reopen Setup and try again.');
+  }
+  UPDATE.busy = false;
+}
+// Setup has closed to let the new version in. The Setup that opens on this address has another run id
+// and another page token, so the page loads itself again.
+function waitForNewSetup(answer) {
+  UPDATE.busy = UPDATE.restarting = true;
+  updateBusy('Installing…');
+  sayUpdate('Restarting Odicto', 'This page comes back by itself.');
+  var until = Date.now() + UPDATE_WAIT_MS;
+  function again() {
+    if (Date.now() < until) { setTimeout(look, 2000); return; }
+    UPDATE.restarting = false;
+    el('check_updates').textContent = 'Install and restart';
+    sayUpdate(answer.hint);
+  }
+  function look() {
+    fetch('/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
+      if (s.run && s.run !== answer.run) { location.reload(); return; }
+      again();
+    }).catch(again);
+  }
+  setTimeout(look, 2000);
+}
+// Home says when a downloaded release waits.
+function followUpdate(update) {
+  var ready = Boolean(update && update.state === 'ready');
+  el('home_update').hidden = !ready || UPDATE.busy;
+  if (!ready || UPDATE.busy) return;
+  setStatusText('home_update_title', 'Odicto ' + update.version + ' is ready.');
+  setStatusText('home_update_button', updateOffer(update.version));
+}
+el('check_updates').addEventListener('click', async function () {
+  if (UPDATE.state === 'available' || UPDATE.state === 'ready' || UPDATE.state === 'blocked') return installUpdate();
+  updateClicked = true;
+  updateBusy('Checking…');
+  sayUpdate('Checking for updates');
+  try {
+    showUpdate(await updateJson('/updates?again=1'));
+  } catch (error) {
+    showUpdateState('error');
+    sayUpdate('Could not reach Setup. Reopen Setup and try again.');
   }
 });
 // A managed install checks once in the background on open. Offline stays quiet: the row keeps
@@ -6998,15 +7415,9 @@ async function autoCheckUpdates() {
   var view = el('view-updates');
   if (!view || view.hidden) return;
   try {
-    var response = await fetch('/updates', { cache: 'no-store' });
-    if (!response.ok || updateClicked) return;
-    var result = await response.json();
-    if (updateClicked) return;
-    if (result.state === 'available') showUpdateState(true, 'Download update');
-    else if (result.state === 'ready') showUpdateState(true, 'Check again');
-    else if (result.state === 'current') showUpdateState(false, 'Check for updates');
-    else return;
-    el('update_status').textContent = result.message;
+    var result = await updateJson('/updates');
+    if (updateClicked || (result.state === 'error' && !result.result)) return;
+    showUpdate(result);
   } catch (error) {
     // Offline or Setup closed: leave the row as it is.
   }

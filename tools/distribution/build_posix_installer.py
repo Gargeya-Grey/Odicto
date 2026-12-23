@@ -141,6 +141,18 @@ odicto_source_owner() {
   return 1
 }
 
+# What people click later: mac_app.py or linux_menu.py makes it, for the standard home only.
+odicto_icon_words() {
+  if [ "$1" != "$(odicto_home_from)" ]; then return 1; fi
+  if [ "$(uname -s)" = Darwin ]; then
+    if [ ! -e "${HOME:-}/Applications/Odicto.app" ]; then return 1; fi
+    odicto_say 'To open Odicto later, press Command + Space and type Odicto.'
+  else
+    if [ ! -e "${XDG_DATA_HOME:-${HOME:-}/.local/share}/applications/odicto.desktop" ]; then return 1; fi
+    odicto_say 'To open Odicto later, choose it in your applications menu.'
+  fi
+}
+
 odicto_install_main() {
   local home odicto installed=0 status entry owner
   home="$(odicto_home_from "$@")"
@@ -186,10 +198,14 @@ odicto_install_main() {
   fi
 
   odicto_step 2 'Opening Odicto Setup'
-  odicto_say 'Odicto is installed. Continue in Setup.' 'To reopen Setup, run this line.'
-  printf '  %q setup\n' "$odicto"
+  odicto_say 'Odicto is installed. Continue in Setup.'
+  if ! odicto_icon_words "$home"; then
+    odicto_say 'To reopen Setup, run this line.'
+    printf '  %q setup\n' "$odicto"
+  fi
   if ! "$odicto" setup </dev/null; then
-    odicto_say 'Odicto Setup could not start. Use the line above to reopen it.'
+    odicto_say 'Odicto Setup could not start. To try again, run this line.'
+    printf '  %q setup\n' "$odicto"
     exit 1
   fi
   exit 0

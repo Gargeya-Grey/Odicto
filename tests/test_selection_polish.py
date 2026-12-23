@@ -2,6 +2,7 @@
 import unittest
 from unittest.mock import MagicMock, patch
 
+import shortcuts
 from app_state import AppState
 from config import Config
 from platforms.polish_field import PolishField, IneligibleField
@@ -36,11 +37,12 @@ class TestSelectionPolish(unittest.TestCase):
         return app
 
     def test_shortcut_rejects_shared_primary_and_allows_blank_or_chord(self):
+        others = {"HOTKEY": "ctrl+grave", "LIVE_HOTKEY": "f7", "RESET_CONTEXT_HOTKEY": "f5", "CANCEL_HOTKEY": "esc"}
         for value in ("f7", "ctrl+f7", "ctrl+grave", "esc"):
-            with self.assertRaises(ValueError):
-                Config.validate_polish_hotkey(value, "ctrl+grave", "f7", "f5", "esc")
-        Config.validate_polish_hotkey("", "ctrl+grave", "f7")
-        Config.validate_polish_hotkey("ctrl+shift+p", "ctrl+grave", "f7")
+            refused = shortcuts.refusals({**others, "POLISH_HOTKEY": value}, changed="POLISH_HOTKEY")
+            self.assertEqual([refusal.field for refusal in refused], ["POLISH_HOTKEY"], value)
+        for value in ("", "ctrl+shift+p"):
+            self.assertEqual(shortcuts.refusals({**others, "POLISH_HOTKEY": value}), [], value)
 
     def test_polish_action_dispatches_without_recording(self):
         app = self.fixture()

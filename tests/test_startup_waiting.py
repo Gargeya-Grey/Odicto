@@ -16,12 +16,14 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import MagicMock, patch
 
+import config
 import main
 import odicto
 import transcriber
 from app_state import AppState
 from config import Config
 from platforms import preflight
+from platforms.base import ShortcutTakenError
 from tests import test_managed_distribution as fixtures
 from tests.test_managed_launch import Child
 from tests.test_pipeline_deadlines import _Base
@@ -67,6 +69,7 @@ class TestWaitReadyReportsWaiting(unittest.TestCase):
             ("mic", {"initialized": True}, 20),  # only the microphone clause of readiness fails
             ("speech", {"init": {"stage": "speech", "reason": "speech"}}, 20),
             ("speech-download", {"init": {"stage": "speech-download", "reason": None}}, 21),
+            ("hotkeys", {"init": {"stage": "hotkeys", "reason": "hotkeys"}}, 22),
         )
         for state, update, code in cases:
             with self.subTest(state=state, update=update):
@@ -78,7 +81,7 @@ class TestWaitReadyReportsWaiting(unittest.TestCase):
         self.assertEqual(self.check(health)[:2], (20, "ODICTO-WAITING speech\n"))
 
     def test_other_stages_and_an_owner_with_no_init_record_are_not_waiting(self):
-        for init in ({"stage": None, "reason": "ai"}, {"stage": None, "reason": "hotkeys"},
+        for init in ({"stage": None, "reason": "ai"}, {"stage": "hotkeys", "reason": None},
                      {"stage": "ai", "reason": None}, {"stage": "mic", "reason": None},
                      {"stage": "speech", "reason": None}, {}, None):
             with self.subTest(init=init):
@@ -210,12 +213,12 @@ class TestStartupState(unittest.TestCase):
                 with patch.object(dist.subprocess, "run", side_effect=error):
                     self.assertEqual(self.manager._startup_state(self.directory, Path("python")), "none")
 
-    def test_strict_counts_only_a_ready_owner(self):
+    def test_strict_counts_a_ready_owner_and_the_two_states_an_update_cannot_cause(self):
         for state, strict, expected in (("ready", True, "ready"), ("ready", False, "ready"),
-                                        ("mic", True, "none"), ("mic", False, "mic"),
+                                        ("mic", True, "mic"), ("mic", False, "mic"),
                                         ("speech", False, "speech"), ("speech", True, "none"),
                                         ("speech-download", False, "speech-download"),
-                                        ("speech-download", True, "none"), ("none", False, "none")):
+                                        ("speech-download", True, "speech-download"), ("none", False, "none")):
             with self.subTest(state=state, strict=strict):
                 with patch.object(self.manager, "_startup_state", return_value=state):
                     self.assertEqual(self.manager._started_state(self.directory, Path("python"),
@@ -258,7 +261,7 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
         return result, errors.getvalue(), spawn
 
     def test_mic_and_speech_are_accepted_at_once_with_the_same_handoff_as_ready(self):
-        for state in ("ready", "mic", "speech"):
+        for state in ("ready", "mic", "speech", "hotkeys"):
             with self.subTest(state=state):
                 child = self.child()
                 result, errors, _ = self.start(child, self.probe("none", state))
@@ -301,8 +304,8 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
     def test_the_notice_texts_are_the_plain_lines(self):
         # Re-check of 1.6.0: a later start of a Mac owner that waits on a refusal must still say where
         # the switch is.
-        mac = (" On a Mac, also open System Settings > Privacy & Security > Microphone and turn on the "
-               "switch for your terminal or Python.")
+        mac = (" On a Mac, also open System Settings > Privacy & Security > Microphone and turn on "
+               "Odicto, or the terminal app you used to start it.")
         self.assertEqual(dist._MAC_MICROPHONE_HINT, mac)
         self.assertEqual(dist._LAUNCH_NOTICES, {
             "mic": "Odicto is running, but it cannot hear a microphone. Connect one or choose one in "
@@ -310,7 +313,9 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
             "speech": "Odicto is running, but its speech model did not load. Check the internet "
                       "connection. Odicto tries again by itself.",
             "speech-download": "Odicto is running and still downloads its speech model. Dictation works "
-                               "when the download ends."})
+                               "when the download ends.",
+            "hotkeys": "Odicto is running, but one of its keyboard shortcuts does not work. Open Odicto "
+                       "Setup to see why. Odicto tries again by itself."})
 
     def test_speech_download_is_accepted_only_after_the_wait(self):
         child = self.child()
@@ -338,24 +343,34 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
         self.assertEqual(dist.DOWNLOAD_ACCEPT_SECONDS, 45.0)
         self.assertLess(dist.DOWNLOAD_ACCEPT_SECONDS, dist.STARTUP_TIMEOUT)
 
-    def test_a_strict_start_after_an_update_still_fails_and_rolls_back_for_a_waiting_owner(self):
-        for state in ("mic", "speech", "speech-download"):
+    def test_a_strict_start_after_an_update_still_fails_and_rolls_back_for_a_speech_failure(self):
+        self.manager.stage(self.fixture.add_release("v1.3.0"))
+        child = self.child()
+        with patch.object(dist, "STARTUP_TIMEOUT", 0.3):
+            result, errors, spawn = self.start(child, self.probe("speech"), automatic_updates=True)
+        self.assertEqual(result, 1)
+        spawn.assert_called_once()  # the waiting owner was not mistaken for an owner that runs
+        self.assertEqual([call.args[0] for call in child.stdin.write.call_args_list], [b"S"])
+        self.assertEqual(self.manager.active()["directory"], self.old["directory"])
+        self.assertEqual(self.manager._read_json(self.manager.marker)["blocked_version"], "v1.3.0")
+        self.assertIn("previous version is active again", errors)
+        self.assertNotIn("is running", errors)
+        self.assertFalse((self.home / "launch-intent.json").exists())
+
+    def test_a_missing_microphone_or_a_model_download_does_not_undo_an_update(self):
+        # Bug 23: a computer with no microphone plugged in rolled back and blocked every update.
+        for tag, state in (("v1.3.0", "mic"), ("v1.4.0", "speech-download")):
             with self.subTest(state=state):
-                self.manager.stage(self.fixture.add_release("v1.3.0"))
+                self.manager.stage(self.fixture.add_release(tag))
                 child = self.child()
                 with patch.object(dist, "STARTUP_TIMEOUT", 0.3), patch.object(dist, "DOWNLOAD_ACCEPT_SECONDS", 0):
-                    result, errors, spawn = self.start(child, self.probe(state), automatic_updates=True)
-                self.assertEqual(result, 1)
-                spawn.assert_called_once()  # the waiting owner was not mistaken for an owner that runs
-                self.assertEqual([call.args[0] for call in child.stdin.write.call_args_list], [b"S"])
-                self.assertEqual(self.manager.active()["directory"], self.old["directory"])
-                self.assertEqual(self.manager._read_json(self.manager.marker)["blocked_version"], "v1.3.0")
-                self.assertIn("previous version is active again", errors)
-                self.assertNotIn("is running", errors)
-                self.assertFalse((self.home / "launch-intent.json").exists())
-                # Allow the next subtest to check for and stage the same release again.
+                    result, errors, _ = self.start(child, self.probe("none", state), automatic_updates=True)
+                self.assertEqual(result, 0)
+                self.assertEqual([call.args[0] for call in child.stdin.write.call_args_list], [b"S", b"R"])
+                self.assertEqual(self.manager.active()["version"], tag)
+                self.assertNotIn("blocked_version", self.manager._read_json(self.manager.marker))
+                self.assertEqual(errors.strip(), dist._LAUNCH_NOTICES[state])
                 marker = self.manager._read_json(self.manager.marker)
-                marker.pop("blocked_version", None)
                 marker.pop("last_check", None)
                 dist.atomic_json(self.manager.marker, marker)
                 (self.home / "pending.json").unlink(missing_ok=True)
@@ -406,7 +421,7 @@ class TestLaunchAcceptsAWaitingOwner(unittest.TestCase):
     def test_the_precheck_after_an_update_still_launches_for_a_waiting_owner(self):
         self.manager.stage(self.fixture.add_release("v1.3.0"))
         child = self.child(code=3)
-        result, _, spawn = self.start(child, self.probe("mic"), automatic_updates=True)
+        result, _, spawn = self.start(child, self.probe("speech"), automatic_updates=True)
         self.assertEqual(result, 3)
         spawn.assert_called_once()
 
@@ -478,6 +493,12 @@ class TestSetupSaveMessage(unittest.TestCase):
         self.assertEqual(message, "Settings saved. Odicto is running and still downloads its speech model.")
         self.assertTrue(message.started)
 
+    def test_a_shortcut_that_does_not_work_is_named_in_the_save_message(self):
+        message, _, _ = self.save(SimpleNamespace(returncode=22))
+        self.assertEqual(message, "Settings saved. Odicto is running, but one of its shortcuts does not "
+                                  "work yet. Home says why.")
+        self.assertTrue(message.started)
+
     def test_only_a_confirmed_owner_is_called_ready(self):
         message, _, _ = self.save(SimpleNamespace(returncode=0))
         self.assertEqual(message, "Settings saved. Odicto is ready with the new settings.")
@@ -489,8 +510,8 @@ class TestSetupSaveMessage(unittest.TestCase):
                       subprocess.TimeoutExpired("wait-ready", 20), OSError("no python")):
             with self.subTest(probe=probe):
                 message, _, _ = self.save(probe)
-                self.assertEqual(message, "Settings saved. Odicto restarted, but it did not confirm that it "
-                                          "is ready. Run odicto status if dictation does not work.")
+                self.assertEqual(message, "Settings saved. Odicto restarted, but it is not ready yet. "
+                                          "Home shows when it is.")
                 self.assertTrue(message.started)
 
 
@@ -531,11 +552,11 @@ class TestInitStage(_Base):
             stages.append(app._init_stage)
             return recorder
         main.WhisperTranscriber.side_effect = lambda *a, **k: stages.append(app._init_stage) or MagicMock()
-        main.TextRefiner.side_effect = lambda *a, **k: stages.append(app._init_stage) or MagicMock()
         self.bind.side_effect = lambda *a, **k: stages.append(app._init_stage)
         with patch("main.AudioRecorder", side_effect=mic):
             app.initialize_app()
-        self.assertEqual(stages, ["mic", "speech", "ai", "hotkeys"])
+        # The AI service is no step of the start: dictation is ready without it.
+        self.assertEqual(stages, ["mic", "speech", "hotkeys"])
         self.assertIsNone(app._init_stage)
         self.assertIsNone(app._init_reason)
         self.assertTrue(app.ready)
@@ -546,10 +567,10 @@ class TestInitStage(_Base):
         app.recorder = MagicMock()
         app.transcriber = MagicMock()
         stages = []
-        main.TextRefiner.side_effect = lambda *a, **k: stages.append(app._init_stage) or MagicMock()
+        self.bind.side_effect = lambda *a, **k: stages.append(app._init_stage)
         with patch("main.AudioRecorder", side_effect=AssertionError("the microphone step must not run")):
             self.assertIsNone(app._init_attempt())
-        self.assertEqual(stages, ["ai"])
+        self.assertEqual(stages, ["hotkeys"])
         self.assertIsNone(app._init_stage)
 
     def test_a_microphone_that_macos_refuses_waits_like_one_that_does_not_answer(self):
@@ -604,10 +625,6 @@ class TestInitStage(_Base):
             self.assertEqual(app._init_attempt(), "speech")
             self.assertIsNone(app._init_stage)
             main.WhisperTranscriber.side_effect = None
-            main.TextRefiner.side_effect = RuntimeError("no ai")
-            self.assertEqual(app._init_attempt(), "ai")
-            self.assertIsNone(app._init_stage)
-            main.TextRefiner.side_effect = None
             self.bind.side_effect = RuntimeError("no hook")
             self.assertEqual(app._init_attempt(), "hotkeys")
             self.assertIsNone(app._init_stage)
@@ -708,6 +725,208 @@ class TestInitStage(_Base):
         self.assertIs(health["initialized"], False)
         self.assertIs(health["ready"], False)
         self.assertEqual(health["init"], {"stage": "speech-download", "reason": "mic"})
+
+
+class TestEveryRefusedStartSaysWhy(unittest.TestCase):
+    """Bug 53: Setup's Start shows the sentence of `Cannot start Odicto [code]: ...`."""
+
+    def refused(self, act):
+        errors = io.StringIO()
+        with patch.object(sys, "stderr", errors), self.assertRaises(SystemExit) as stopped:
+            act()
+        lines = [line for line in errors.getvalue().splitlines() if line.startswith("Cannot start Odicto [")]
+        return stopped.exception.code, lines
+
+    def test_a_lock_that_fails_is_said_and_a_copy_that_runs_still_exits_75(self):
+        with patch.object(main, "_LOCK_REFUSED", False):
+            self.assertEqual(self.refused(main.leave_without_lock), (2, [
+                "Cannot start Odicto [lock]: Odicto could not check that only one copy runs. "
+                "Restart the computer and try again."]))
+        with patch.object(main, "_LOCK_REFUSED", True):
+            self.assertEqual(self.refused(main.leave_without_lock), (75, []))
+
+
+class _StartsWithoutNotices(_Base):
+    app = TestInitStage.app
+
+    def setUp(self):
+        super().setUp()
+        saved = list(config.NOTICES)
+        config.NOTICES.clear()
+        self.addCleanup(config.NOTICES.__setitem__, slice(None), saved)
+
+
+class TestShortcutsThatCannotBeBound(_StartsWithoutNotices):
+    """Bug 53: another app owns a key. Odicto stays up, says which one, and keeps trying."""
+
+    def bound_app(self, fail_on=None, error=None):
+        """The real binder over a fake keyboard that refuses the key ``fail_on``."""
+        app = self.app()
+        app.recorder, app.transcriber, app.refiner = MagicMock(), MagicMock(), MagicMock()
+        self.hooked = []
+        self.refuse = {fail_on}
+
+        def hook_key(key, handler, suppress=False, **options):
+            if key in self.refuse:
+                raise error or ShortcutTakenError("Another application owns the shortcut.")
+            self.hooked.append(key)
+        self.stack.enter_context(patch("main.ensure_can_bind_hotkeys"))
+        self.stack.enter_context(patch("main.platforms.hook_key", side_effect=hook_key))
+        self.stack.enter_context(patch("main.platforms.unhook_all", side_effect=self.hooked.clear))
+        for name, value in {"HOTKEY": "ctrl+grave", "AI_HOTKEY": "ctrl+shift+grave", "LIVE_HOTKEY": "f7",
+                            "RESET_CONTEXT_HOTKEY": "f5", "POLISH_HOTKEY": "f8", "RECOVER_HOTKEY": "f9",
+                            "CANCEL_HOTKEY": "esc"}.items():
+            self.stack.enter_context(patch.object(Config, name, value))
+        self.bind.side_effect = lambda: main.DictationApp._bind_hotkeys(app)
+        return app
+
+    def test_a_taken_key_leaves_nothing_bound_and_names_the_shortcut(self):
+        for refused, label in (("grave", "Ctrl+`"), ("f7", "F7"), ("esc", "Esc")):
+            with self.subTest(refused=refused):
+                app = self.bound_app(fail_on=refused)
+                app._init_reason = app._init_attempt()
+                self.assertEqual(self.hooked, [])
+                self.assertFalse(app.ready)
+                self.assertFalse(app._hooks_bound)
+                self.assertEqual(app.recover_hotkey, "")
+                self.assertEqual(app._init_snapshot(), {
+                    "stage": None, "reason": "hotkeys", "detail": f"Another app already uses {label}."})
+
+    def test_the_next_try_binds_and_takes_the_sentence_back(self):
+        app = self.bound_app(fail_on="f7")
+        self.refuse |= {"f8", "f9"}
+        app._init_reason = app._init_attempt()
+        self.assertEqual(len(config.NOTICES), 2)
+        self.refuse.clear()
+        app._init_reason = app._init_attempt()
+        self.assertTrue(app.ready)
+        self.assertEqual(sorted(self.hooked), ["esc", "f5", "f7", "f8", "f9", "grave"])
+        self.assertEqual(app._init_snapshot(), {"stage": None, "reason": None})
+        self.assertEqual(config.NOTICES, [])
+
+    def test_dictation_starts_without_polish_or_bring_back_speech_and_home_says_so(self):
+        for refused, name in (("f8", "Polish"), ("f9", "Bring back speech")):
+            with self.subTest(refused=refused):
+                config.NOTICES.clear()
+                app = self.bound_app(fail_on=refused)
+                app._init_reason = app._init_attempt()
+                self.assertTrue(app.ready)
+                self.assertNotIn(refused, self.hooked)
+                self.assertEqual([(item["message"], item["view"]) for item in config.NOTICES], [
+                    (f"Another app already uses {refused.upper()}. {name} is off for now.", "controls")])
+
+    def test_a_key_that_the_keyboard_does_not_have_turns_only_its_own_shortcut_off(self):
+        # Waiting would not help: nobody lets go of this key.
+        for refused, label, name in (("f7", "F7", "Live"), ("f5", "F5", "Clear AI memory"), ("esc", "Esc", "Cancel"),
+                                     ("f8", "F8", "Polish"), ("f9", "F9", "Bring back speech")):
+            with self.subTest(refused=refused):
+                config.NOTICES.clear()
+                app = self.bound_app(fail_on=refused, error=ValueError("unknown key"))
+                app._init_reason = app._init_attempt()
+                self.assertTrue(app.ready)
+                self.assertEqual(sorted({"esc", "f5", "f7", "f8", "f9", "grave"} - {refused}), sorted(self.hooked))
+                self.assertEqual([(item["message"], item["view"]) for item in config.NOTICES], [
+                    (f"Odicto could not set up the shortcut {label}. {name} is off for now.", "controls")])
+
+    def test_another_failure_says_which_shortcut_could_not_be_set_up(self):
+        app = self.bound_app(fail_on="grave", error=ValueError("unknown key"))
+        app._init_reason = app._init_attempt()
+        self.assertEqual(app._init_snapshot()["detail"], "Odicto could not set up the shortcut Ctrl+`.")
+
+    def test_without_both_locks_no_key_is_hooked(self):
+        app = self.bound_app()
+        with patch("main.ensure_can_bind_hotkeys", side_effect=RuntimeError("no lock")):
+            app._init_reason = app._init_attempt()
+        main.platforms.hook_key.assert_not_called()
+        self.assertEqual(app._init_snapshot()["detail"], "Odicto could not set up its shortcuts.")
+
+
+class TestAnAiThatCannotStart(_StartsWithoutNotices):
+    """Bug 53: an AI service that cannot start never holds up dictation."""
+
+    def start(self, app):
+        """Run the real start on a thread; a start that never ends is stopped and fails the test."""
+        thread = threading.Thread(target=app.initialize_app, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 5)
+        self.addCleanup(app._closing.set)
+        return thread
+
+    def ai_notices(self):
+        return [item for item in config.NOTICES if item["code"] == "ai"]
+
+    def test_dictation_is_ready_when_the_ai_cannot_start(self):
+        app = self.app()
+        main.TextRefiner.side_effect = RuntimeError("no client")
+        with patch("main.AudioRecorder"):
+            thread = self.start(app)
+            thread.join(5)
+        self.assertFalse(thread.is_alive())
+        self.assertTrue(app.ready)
+        self.assertIsNone(app._init_reason)
+        self.assertEqual(main.TextRefiner.call_count, 1)  # not asked again until somebody asks
+        self.assertEqual(self.ai_notices(), [{
+            "code": "ai", "view": "ai",
+            "message": "Odicto could not start the AI, so Ask AI gives your spoken words for now. "
+                       "Check the AI page."}])
+
+    def test_a_slow_ai_service_does_not_delay_ready(self):
+        app = self.app()
+        entered, release = threading.Event(), threading.Event()
+        self.addCleanup(release.set)
+
+        def slow():
+            entered.set()
+            release.wait(5)
+            return True
+        with patch.object(Config, "LLM_PROVIDER", "ollama"), patch("main.AudioRecorder"), \
+                patch.object(app, "_ensure_ollama_running", side_effect=slow):
+            self.start(app)
+            self.assertTrue(entered.wait(5))
+            self.assertTrue(app.ready)
+            release.set()
+
+    def test_an_ollama_that_does_not_start_is_said_on_home(self):
+        app = self.app()
+        with patch.object(Config, "LLM_PROVIDER", "ollama"), patch("main.AudioRecorder"), \
+                patch.object(app, "_ensure_ollama_running", return_value=False):
+            self.start(app).join(5)
+        self.assertTrue(app.ready)
+        self.assertIsNone(app.refiner)
+        self.assertEqual([item["message"] for item in self.ai_notices()], [
+            "Odicto could not start Ollama, so Ask AI gives your spoken words for now. "
+            "Check that Ollama is installed, or choose another service on the AI page."])
+
+    def ask(self, app, words, selection=""):
+        app.state = AppState.PROCESSING
+        app.transcriber = MagicMock()
+        with patch.object(app, "_capture_selection", return_value=(selection, None)), \
+                patch("main.paste_text") as paste, patch.object(app, "_remember_dictation"):
+            app.process_and_paste(None, True, pre_transcript=words)
+        return [call.args[0] for call in paste.call_args_list]
+
+    def test_ask_ai_tries_the_ai_again_and_gives_the_spoken_words_until_it_works(self):
+        app = self.app()
+        app.ready = True
+        main.TextRefiner.side_effect = RuntimeError("no client")
+        self.assertEqual(self.ask(app, "first words"), ["first words"])
+        self.assertEqual(main.TextRefiner.call_count, 1)
+        self.assertEqual(len(self.ai_notices()), 1)
+
+        working = MagicMock(last_notice="", conversation_history=[])
+        working.refine.return_value = "An answer."
+        main.TextRefiner.side_effect = None
+        main.TextRefiner.return_value = working
+        self.assertEqual(self.ask(app, "second words"), ["An answer."])
+        self.assertEqual(main.TextRefiner.call_count, 2)
+        self.assertEqual(self.ai_notices(), [])
+
+    def test_a_highlighted_selection_is_kept_when_the_ai_cannot_start(self):
+        app = self.app()
+        app.ready = True
+        main.TextRefiner.side_effect = RuntimeError("no client")
+        self.assertEqual(self.ask(app, "make this shorter", selection="A long paragraph."), [])
+        self.assertEqual(app.last_status, "ai_kept_selection")
 
 
 class TestModelDownloadPending(unittest.TestCase):
@@ -882,8 +1101,8 @@ class TestModelDownloadPending(unittest.TestCase):
 
 class TestNothingImportedForTheCheck(unittest.TestCase):
     def test_the_pending_helpers_do_not_import_faster_whisper_or_the_hub(self):
-        program = ("import sys, dotenv; dotenv.load_dotenv = lambda *a, **k: False\n"
-                   f"sys.path.insert(0, {str(APP_DIR)!r})\n"
+        program = (f"import sys; sys.path.insert(0, {str(APP_DIR)!r})\n"
+                   "import settings_file; settings_file.load = lambda path: None\n"
                    "import transcriber\n"
                    "assert transcriber.model_download_pending() is False\n"
                    "assert transcriber._model_files_missing('tiny.en') is False\n"

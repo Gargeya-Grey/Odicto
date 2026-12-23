@@ -45,9 +45,9 @@ wget -nv -O- https://github.com/Gargeya-Grey/Odicto/releases/latest/download/ins
 ```
 
 It needs no Python, Homebrew or Git. Linux asks for your password once, only to install system
-packages. After installation, follow the steps on **Home** in Setup. On a Mac, grant
-the permissions Setup requests. If macOS asks you to reopen Terminal, close all Setup tabs first.
-In the new Terminal window, run the printed Setup command.
+packages. After installation, follow the steps on **Home** in Setup. On a Mac, turn on the switch
+for **Odicto** when Setup asks for a permission. From then on Odicto is an app: press
+Command + Space and type `Odicto` on a Mac, or choose it in the applications menu on Linux.
 When the installer finds a source copy of Odicto (its start-at-sign-in entry, or a copy that runs
 now), it asks you to move your settings before opening Setup. Follow "Existing source installations" below.
 
@@ -67,12 +67,10 @@ Use the Setup command printed by the installer. Follow the steps on **Home**.
 
 ### Updates and rollback
 
-The Start Menu item **Odicto** and `odicto start` check for updates. Setup uses the installed
-version. Odicto stages verified versions
-separately and activates them after Odicto and Setup release their locks. Settings
-stay in a stable data directory. Run `odicto update` to check immediately, or
-`odicto rollback` to restore the previous ready version. Automatic checks can be
-disabled with `odicto auto-updates off`.
+Odicto looks for a new version by itself. To install one, choose **Install update** in the menu of
+the Odicto icon, or **Install ... and restart** in Setup. The next start of Odicto installs it too.
+Your settings stay. Run `odicto update` to check at once, or `odicto rollback` to go back to the
+previous version. `odicto auto-updates off` turns the automatic check off.
 
 ### Existing source installations
 
@@ -87,8 +85,8 @@ without `--check` to import its known settings and retire verified source startu
 entries. Windows admin/startup changes may prompt through UAC. Migration does not
 launch dictation. Afterwards use `odicto setup` and `odicto start`, like a new user.
 
-On macOS/Linux, retire an existing source login-startup entry before migration;
-use `odicto autostart` afterward to enable the managed entry.
+On macOS/Linux, retire an existing source login-startup entry before migration. Afterward, turn on
+**Start Odicto when I sign in** on **Home** in Setup.
 
 Never run the source and installed applications together. When both copies are 1.5.0 or
 later, the second one refuses to start and says "Another copy of Odicto is running". A copy

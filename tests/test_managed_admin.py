@@ -154,7 +154,7 @@ class TestManagedAdmin(unittest.TestCase):
         child.stdin = MagicMock(spec=io.BytesIO)
         child.stdin.closed = False
         with patch.object(dist.subprocess, "Popen", return_value=child), patch.object(dist, "STARTUP_TIMEOUT", 0.3):
-            code, requests, results, errors = self.start_through_task(self.probe(elevated="mic"),
+            code, requests, results, errors = self.start_through_task(self.probe(elevated="speech"),
                                                                       automatic_updates=True)
         self.assertEqual((code, results, requests[0]["strict"]), (1, [1], True))
         self.assertEqual([call.args[0] for call in child.stdin.write.call_args_list], [b"S"])
@@ -169,7 +169,7 @@ class TestManagedAdmin(unittest.TestCase):
         child.stdin = MagicMock(spec=io.BytesIO)
         child.stdin.closed = False
         with patch.object(dist.subprocess, "Popen", return_value=child), patch.object(dist, "STARTUP_TIMEOUT", 0.3), \
-                patch.object(self.manager, "_startup_state", return_value="mic"):
+                patch.object(self.manager, "_startup_state", return_value="speech"):
             self.assertEqual(self.manager.admin_task(), 1)
         self.assertEqual([call.args[0] for call in child.stdin.write.call_args_list], [b"S"])
         token = "a" * 32
@@ -294,8 +294,10 @@ class TestManagedAdmin(unittest.TestCase):
             dist.atomic_json(path, value)
         self.support.start_task.side_effect = task
         with patch.object(self.manager, "_ready", return_value=False), patch.object(dist, "STARTUP_TIMEOUT", 0), patch.object(dist, "CANCEL_TIMEOUT", 0):
-            with self.assertRaises(dist.BusyError):
+            with self.assertRaisesRegex(dist.DistributionError, "did not start Odicto in time") as caught:
                 self.manager.run(["start"], automatic_updates=False)
+        # "Busy" means that another command is on its way: a click then opens nothing (Manager.open).
+        self.assertNotIsInstance(caught.exception, dist.BusyError)
         self.assertTrue((self.manager.home / "launch-intent.json").exists())
         self.assertEqual(self.manager._read_json(self.manager.home / "admin-request.json")["state"], "cancelled")
 
@@ -463,7 +465,7 @@ class TestManagedAdmin(unittest.TestCase):
         self.support.elevated.return_value = True
         with patch.object(self.manager, "admin_enabled", return_value=False):
             with patch.object(dist, "sys", SimpleNamespace(platform="win32", stderr=sys.stderr)):
-                with self.assertRaisesRegex(dist.DistributionError, "normal terminal"):
+                with self.assertRaisesRegex(dist.RefusedError, "normal terminal"):
                     self.manager.run(["start"], automatic_updates=False)
         self.support.start_task.assert_not_called()
 
@@ -525,7 +527,7 @@ class TestManagedWindowsIdentity(unittest.TestCase):
              patch.object(setup_web.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as run:
             result = setup_web.start_odicto()
         self.assertTrue(result["ok"])
-        self.assertEqual(run.call_args.args[0][-3:], ["run", "--no-auto-updates", "start"])
+        self.assertEqual(run.call_args.args[0][-2:], ["run", "start"])
 
 
 class TestManagedNativeBoundary(unittest.TestCase):

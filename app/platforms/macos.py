@@ -303,6 +303,9 @@ _KEY_ALIASES = {
     "win": "cmd",
     "windows": "cmd",
     "super": "cmd",
+    "left windows": "cmd",
+    "right windows": "cmd",
+    "plus": "+",
 }
 
 
@@ -1042,12 +1045,21 @@ def open_privacy_pane(pane: str) -> bool:
         return False
 
 
-def responsible_program_name() -> str:
-    """How to name the program whose switch the person must turn on."""
+def _responsible_path() -> str:
+    """The program that macOS holds responsible for this process, which is the app that started it. "" when unknown."""
+    import ctypes
+
     try:
-        name = os.path.basename(os.path.realpath(sys.executable))
-    except Exception:
-        name = ""
-    if name:
-        return f'"{name}" (or the terminal app that started Odicto)'
-    return "your terminal app or Python"
+        libc = ctypes.CDLL(None)
+        path = ctypes.create_string_buffer(4096)
+        libc.proc_pidpath(libc.responsibility_get_pid_responsible_for_pid(os.getpid()), path, len(path))
+        return os.fsdecode(path.value)
+    except (AttributeError, OSError):
+        return ""
+
+
+def responsible_program_name() -> str:
+    """The name beside the switch in System Settings."""
+    parts = _responsible_path().split("/")
+    app = next((part.removesuffix(".app") for part in parts if part.endswith(".app")), parts[-1])
+    return app or "the app that started Odicto"
