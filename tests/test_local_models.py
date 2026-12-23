@@ -274,7 +274,7 @@ class TestDictationAndMemoryText(unittest.TestCase):
         cloud = FW.delete_warning(lm.get_model("base"), {"WHISPER_MODEL_SIZE": "base", "STT_PROVIDER": "groq",
                                                          "GROQ_API_KEY": "k"})
         self.assertIn("offline", local)
-        self.assertIn("fallback", cloud)
+        self.assertIn("when your speech service on the internet does not answer", cloud)
         self.assertNotIn("offline", cloud)
 
     def test_a_cloud_choice_without_a_key_is_local_dictation_in_fact(self):

@@ -320,8 +320,8 @@ class FasterWhisperFamily:
         if self._dictation_is_local(env):
             return ("Dictation uses this model. If you delete it, Odicto downloads it again the next time "
                     "you dictate, and dictation cannot work offline until then.")
-        return ("Dictation keeps this model as the fallback for your cloud engine. If you delete it, Odicto "
-                "downloads it again the first time the cloud engine fails, which needs an internet connection.")
+        return ("Odicto uses this model when your speech service on the internet does not answer. If you delete it, "
+                "Odicto downloads it again the first time that happens.")
 
     def memory_note(self, model: LocalModel, env: dict) -> str:
         """What dictation does with this model's memory. The Subtitles part (a model is in memory

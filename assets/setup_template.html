@@ -449,7 +449,8 @@ input[readonly] { color: var(--muted); }
 .hero-side { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 26px; }
 
 /* the keyboard: a picture of the keys to press */
-.stage { position: relative; max-width: 900px; margin: -22px auto 0; perspective: 1500px; }
+/* A picture, and it reaches up behind the main button: a click must go through it. */
+.stage { position: relative; max-width: 900px; margin: -22px auto 0; perspective: 1500px; pointer-events: none; }
 .board { display: grid; gap: 7px; margin: -44px -90px 0; padding: 60px 90px 40px; transform: rotateX(24deg); transform-origin: 50% 100%; }
 .brow { display: flex; gap: 7px; }
 .cap {
@@ -609,6 +610,7 @@ input[readonly] { color: var(--muted); }
 .notice { display: none; padding: 16px 22px 18px; color: var(--muted); font-size: 0.9375rem; }
 .notice.show { display: block; }
 .notice strong { color: var(--text); }
+.notice .btn { margin-top: 14px; }
 .field-card { display: none; }
 .field-card.active { display: flex; animation: page-in var(--t-med) ease backwards; }
 .free-filter { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: 0.9375rem; color: var(--muted); }
@@ -942,6 +944,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   .run-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .main-inner { padding: 16px 16px 150px; }
   .provider-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .provider-card { padding-inline: 14px; }
   .row-grid, #sub_engines { grid-template-columns: minmax(0, 1fr); }
   .sub-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .row { flex-wrap: wrap; gap: 12px 16px; padding: 16px 18px; }
@@ -1258,12 +1261,16 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                 </button>
               </div>
               <div id="none-note" class="notice"><strong>No AI.</strong> Choose a service above to ask questions and to correct text.</div>
+              <div id="connect_note" class="notice">
+                <p><strong id="connect_title"></strong> It needs a key from your account there. <span id="connect_how"></span></p>
+                <button type="button" class="btn primary" id="connect_button" onclick="connectAI()"></button>
+              </div>
             </div>
           </section>
 
           <div id="sec-ai">
             <section class="sect" aria-labelledby="h_model">
-              <div class="sect-label"><h2 id="h_model">Model</h2><span class="sect-note" id="key_hint_ai"></span></div>
+              <div class="sect-label"><h2 id="h_model">Model</h2></div>
               <div class="group">
                 <div class="field-card row block" id="field-groq">
                   <div>
@@ -1381,15 +1388,14 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   </details>
                   <div class="test-row">
                     <button type="button" id="pull_button" class="btn small" onclick="startPull()">Download local model</button>
-                    <span class="note">Pulls the model chosen above with Ollama.</span>
+                    <span class="note">Ollama is a free program of its own. <a href="https://ollama.com/download" target="_blank" rel="noopener noreferrer">Get Ollama</a> first, then download the model that is chosen above.</span>
                   </div>
                   <div id="pull_status" class="pull-status" hidden></div>
                 </div>
 
                 <div class="row block" id="test_area">
                   <div class="test-row">
-                    <button type="button" id="test_button" class="btn" onclick="testConnection()" aria-describedby="test_hint">Test connection</button>
-                    <span class="note" id="test_hint" hidden>Add a key to test</span>
+                    <button type="button" id="test_button" class="btn" onclick="testConnection()">Test connection</button>
                     <span id="test_tag" class="result-tag" role="status" aria-live="polite"></span>
                   </div>
                   <div id="status" class="status" role="status"></div>
@@ -1407,12 +1413,17 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                     <select name="AI_CLIPBOARD_IMAGE" id="AI_CLIPBOARD_IMAGE" class="visually-hidden" tabindex="-1" aria-hidden="true"><option value="false"__IMAGE_OFF__>Off</option><option value="true"__IMAGE_ON__>On</option></select>
                   </div>
                 </li>
-                <li class="row row-field">
-                  <div class="row-text"><h3><label for="LLM_MAX_TOKENS">Longest answer</label></h3><p id="answer_limit_help">In tokens, about three quarters of a word each. 0 leaves it to the service.</p></div>
-                  <div class="row-ctl"><input type="number" min="0" step="1" name="LLM_MAX_TOKENS" id="LLM_MAX_TOKENS" value="__LLM_MAX_TOKENS__" placeholder="0" inputmode="numeric" aria-describedby="answer_limit_help"></div>
+                <li class="row block">
+                  <details class="more-choices">
+                    <summary>More choices</summary>
+                    <div>
+                      <label class="field-label" for="LLM_MAX_TOKENS">Longest answer <span class="hint">· in tokens, about three quarters of a word each</span></label>
+                      <input type="number" min="0" step="1" name="LLM_MAX_TOKENS" id="LLM_MAX_TOKENS" value="__LLM_MAX_TOKENS__" placeholder="0" inputmode="numeric" aria-describedby="answer_limit_help">
+                      <p class="note" id="answer_limit_help">0 leaves it to the service. Meta uses its own limit. A limit for Gemini in the settings file comes first.</p>
+                    </div>
+                  </details>
                 </li>
               </ul>
-              <p class="sect-foot">Meta uses its own limit. A limit for Gemini in the settings file comes first.</p>
             </section>
           </div>
         </section>
@@ -2916,29 +2927,22 @@ function updateProviderCards() {
       keyLabel.textContent = saved ? 'Key saved' : 'No key';
     }
   }
-  var hint = el('key_hint_ai');
-  if (hint) {
-    var id = PROVIDER_KEY_IDS[current];
-    hint.innerHTML = '';
-    if (id && !providerKeySaved(current)) {
-      var b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'inline-link';
-      b.textContent = 'Add your ' + (KEY_LABELS[id] || '') + ' key';
-      b.addEventListener('click', function () { showView('connections'); setTimeout(function () { el(id).focus(); }, 60); });
-      hint.appendChild(b);
-    }
-  }
-  updateTestButton();
+  // First the key, then the model and the options: they mean nothing to a service that is not connected.
+  var missing = aiNeedsKey(current);
+  el('connect_note').classList.toggle('show', missing);
+  el('sec-ai').hidden = current === 'none' || missing;
+  if (!missing) return;
+  setStatusText('connect_title', PROVIDER_LABELS[current] + ' is not connected yet.');
+  setStatusText('connect_how', keyPage(current) ? 'Odicto shows you how, step by step.' : '');
+  setStatusText('connect_button', 'Connect ' + PROVIDER_LABELS[current]);
 }
-// Test connection needs something to test with: a key, saved or typed, for every provider that uses one.
-function updateTestButton() {
-  var hidden = el('LLM_PROVIDER'), btn = el('test_button'), hint = el('test_hint');
-  if (!btn || btn.getAttribute('data-busy')) return;
-  var provider = hidden ? (hidden.value || 'none') : 'none';
-  var needsKey = !!PROVIDER_KEY_IDS[provider] && !providerKeySaved(provider);
-  btn.disabled = provider === 'none' || needsKey;
-  if (hint) hint.hidden = !(needsKey && provider !== 'none');
+// The link to the page where a service gives its key. Without one there is nothing to lead through.
+function keyPage(service) { return el(PROVIDER_KEY_IDS[service]).closest('.row').querySelector('.key-get'); }
+function connectAI() {
+  var provider = el('LLM_PROVIDER').value;
+  if (keyPage(provider)) { openSheet('account', false, provider); return; }
+  showView('connections');
+  el(PROVIDER_KEY_IDS[provider]).focus();
 }
 function selectProvider(value) {
   var hidden = el('LLM_PROVIDER');
@@ -2978,8 +2982,6 @@ function showProvider(v) {
   });
   var noneNote = el('none-note');
   if (noneNote) noneNote.classList.toggle('show', v === 'none');
-  var secAi = el('sec-ai');
-  if (secAi) secAi.hidden = (v === 'none');
   updateProviderCards();
   refreshPolishModels();
   syncSttProvider();
@@ -3589,8 +3591,8 @@ function renderMacNote() {
   if (!note || note.getAttribute('data-mac') !== 'true' || note.getAttribute('data-built')) return;
   note.setAttribute('data-built', 'true');
   note.textContent = '';
-  var parts = ['On macOS, avoid ', ['cmd', 'q'], ' and ', ['cmd', 'w'], ' (browser shortcuts) and ', ['ctrl', 'space'],
-    ' (input switch). Press ', ['esc'], ' to cancel a capture.'];
+  var parts = ['On a Mac ', ['cmd', 'q'], ' and ', ['cmd', 'w'], ' close things, and ', ['ctrl', 'space'],
+    ' changes the keyboard language. Choose other keys. ', ['esc'], ' stops without a change.'];
   parts.forEach(function (part) {
     if (typeof part === 'string') { note.appendChild(document.createTextNode(part)); return; }
     var chord = document.createElement('span');
@@ -4288,7 +4290,7 @@ async function testConnection() {
   } finally {
     clearTimeout(timer);
     btn.removeAttribute('data-busy');
-    updateTestButton();
+    btn.disabled = false;
   }
 }
 
@@ -4369,6 +4371,7 @@ var WAIT_BUTTONS = { speech: 'Choose a microphone', controls: 'Choose other keys
 var VIEW_BUTTON_NAMES = { controls: 'Shortcuts', speech: 'Speech', ai: 'AI', connections: 'Connections', updates: 'Updates' };
 var HERO_VIEW = '';   // the page the hero's button opens, when it does not start Odicto
 var RESTARTING = false;
+var STARTING = '';   // what the main button says while its request runs
 var HERO_LEAF = 'check';   // what the leaf on Home shows, a LEAF_WORDS key
 var HERO_LEAF_MOVES = { listen: 1, work: 1, starting: 1 };
 function setStatusText(id, text) {
@@ -4447,7 +4450,7 @@ function chordKeys(chord) {
   return (chord || '').split('+').map(function (part) { return part.trim(); }).filter(Boolean);
 }
 var LAST_HEARD = 0;   // when Odicto last listened or wrote
-var FIRST_WORDS = false;   // right after the first minute, until the person goes to anything on the page
+var FIRST_WORDS = false;   // after the first minute and after Start the next step is to try it, until the person goes to anything on the page
 function renderStatus(s) {
   var tone = 'stopped', title = ['Odicto is off.'], sub = 'Start it, then talk in any app.', view = '';
   var permission = s.permission || null;
@@ -4457,6 +4460,8 @@ function renderStatus(s) {
     // The old Odicto ends before the new one runs: that is no stop to start from.
     tone = 'starting'; title = ['Odicto is restarting.']; sub = 'This takes a moment.';
     permission = null;
+  } else if (STARTING && !permission && !s.running) {
+    tone = 'starting'; title = ['Odicto is starting.']; sub = 'This takes a moment.';
   } else if (s.running && s.ready) {
     // The saved shortcut: an edit that waits for Save does not work yet.
     var twice = String(FORM_BASELINE.HOTKEY_TOGGLE).toLowerCase() !== 'false';
@@ -4518,12 +4523,12 @@ function renderStatus(s) {
   SETUP_PERMISSION = permission;
   HERO_VIEW = permission ? '' : view;
   var startBtn = el('start_button');
-  startBtn.hidden = FIRST_MINUTE || (!permission && !view && tone !== 'stopped');
-  if (!startBtn.disabled) setStatusText('start_button', setupActionLabel());
+  startBtn.hidden = FIRST_MINUTE || (!permission && !view && tone !== 'stopped' && !STARTING);
+  setStatusText('start_button', STARTING || setupActionLabel());
   el('first_minute').hidden = !FIRST_MINUTE;
   el('restart_button').hidden = FIRST_MINUTE || (!s.running && !RESTARTING);
   if (s.graphics_card) el('WHISPER_DEVICE_CUDA').hidden = false;
-  el('try_dictation').hidden = tone !== 'ready' || FIRST_MINUTE;
+  el('try_dictation').hidden = tone !== 'ready' || Boolean(view) || FIRST_MINUTE;
   if (FIRST_WORDS && tone === 'ready' && !view) el('dictation_sample').focus();
   el('stage').hidden = macKeyboardPermission || !boardKnown();
   lightBoard(tone === 'ready' && !view && !FIRST_MINUTE ? FORM_BASELINE.HOTKEY : '');
@@ -4556,10 +4561,11 @@ function pollStatus() {
     if (STATUS_AGAIN) { STATUS_AGAIN = false; pollStatus(); return; }
     // While a person tries it, the leaf on this page moves with the voice.
     var trying = document.activeElement === el('dictation_sample');
-    STATUS_TIMER = setTimeout(pollStatus, document.hidden ? 60000 : (trying ? 600 : 4000));
+    STATUS_TIMER = setTimeout(pollStatus, document.hidden ? 60000 : trying ? 600 : STARTING || RESTARTING ? 1000 : 4000);
   });
 }
 async function startOdicto() {
+  if (STARTING) return;   // aria-disabled, not disabled: the focus stays on the button
   var btn = el('start_button');
   var permission = SETUP_PERMISSION;
   if (HERO_VIEW === 'controls') { openSheet('keys'); return; }
@@ -4569,9 +4575,11 @@ async function startOdicto() {
     return;
   }
   if (permission && permission.code === 'macos_accessibility_unavailable') { pollStatus(); return; }
-  btn.disabled = true;
-  btn.textContent = permission ? 'Opening settings…' : 'Starting…';
+  STARTING = permission ? 'Opening settings…' : 'Starting…';
+  btn.setAttribute('aria-disabled', 'true');
+  setStatusText('start_button', STARTING);
   setStatusText('setup_result', '');
+  pollStatus();
   try {
     var resp = permission
       ? await fetch('/permission', { method: 'POST', body: new URLSearchParams({ code: permission.code }) })
@@ -4585,12 +4593,14 @@ async function startOdicto() {
     if (!data.ok && (!permission || (SETUP_PERMISSION && SETUP_PERMISSION.code === permission.code))) {
       setStatusText('setup_result', data.message);
     }
+    FIRST_WORDS = data.ok && !permission && document.activeElement === btn;
   } catch (e) {
     document.getElementById('offline_banner').hidden = false;
     setStatusText('setup_result', 'Could not reach Setup.');
   }
-  btn.disabled = false;
-  btn.textContent = setupActionLabel();
+  STARTING = '';
+  btn.removeAttribute('aria-disabled');
+  setStatusText('start_button', setupActionLabel());
   pollStatus();
 }
 
@@ -4601,6 +4611,7 @@ async function restartOdicto() {
   btn.setAttribute('aria-disabled', 'true');
   btn.textContent = 'Restarting\u2026';
   setStatusText('setup_result', '');
+  pollStatus();
   var answer;
   try {
     answer = await (await fetch('/restart', { method: 'POST' })).json();
@@ -4724,10 +4735,10 @@ function boardRows() {
   function each(prefix, signs) { return signs.split(' ').map(function (sign) { return [prefix + sign, 1, sign]; }); }
   function mod(name, side, width) { return [MODIFIER_PLACES[name] + side, width, keyName(name)]; }
   return [
-    [['Escape', 1.4, 'Esc']].concat(each('', 'F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12'), [['Delete', 1.6, 'Del']]),
-    [['Backquote', 1, '`']].concat(each('Digit', '1 2 3 4 5 6 7 8 9 0'), [['Minus', 1, '-'], ['Equal', 1, '='], ['Backspace', 2, 'Backspace']]),
+    [['Escape', 1.4, 'Esc']].concat(each('', 'F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12'), [['Delete', 1.6, IS_MAC ? '' : 'Del']]),
+    [['Backquote', 1, '`']].concat(each('Digit', '1 2 3 4 5 6 7 8 9 0'), [['Minus', 1, '-'], ['Equal', 1, '='], ['Backspace', 2, IS_MAC ? 'Delete' : 'Backspace']]),
     [['Tab', 1.5, 'Tab']].concat(each('Key', 'Q W E R T Y U I O P'), [['BracketLeft', 1, '['], ['BracketRight', 1, ']'], ['Backslash', 1.5, '\\']]),
-    [['CapsLock', 1.8, 'Caps']].concat(each('Key', 'A S D F G H J K L'), [['Semicolon', 1, ';'], ['Quote', 1, "'"], ['Enter', 2.2, 'Enter']]),
+    [['CapsLock', 1.8, 'Caps']].concat(each('Key', 'A S D F G H J K L'), [['Semicolon', 1, ';'], ['Quote', 1, "'"], ['Enter', 2.2, IS_MAC ? 'Return' : 'Enter']]),
     (extraKeyHere() ? [mod('shift', 'Left', 1.3), ['IntlBackslash', 1, '\\']] : [mod('shift', 'Left', 2.3)])
       .concat(each('Key', 'Z X C V B N M'), [['Comma', 1, ','], ['Period', 1, '.'], ['Slash', 1, '/'], mod('shift', 'Right', 2.7)]),
     IS_MAC
@@ -4877,7 +4888,7 @@ function initHome() {
   document.addEventListener('keyup', pressOnBoard);
   window.addEventListener('blur', pressOnBoard);
   try { FIRST_WORDS = Boolean(sessionStorage.getItem('odicto_first_words')); sessionStorage.removeItem('odicto_first_words'); } catch (e) {}
-  document.addEventListener('focusin', function () { FIRST_WORDS = false; }, { once: true });
+  document.addEventListener('focusin', function () { FIRST_WORDS = false; });
   var sample = el('dictation_sample'), hint = sample.placeholder;
   sample.addEventListener('focus', function () { sample.placeholder = hint.replace('Click here, press', 'Press'); pollStatus(); });
   sample.addEventListener('blur', function () { sample.placeholder = hint; });
@@ -5018,8 +5029,8 @@ var SHEET_STEPS = {
     title: function () { return 'Connect ' + PROVIDER_LABELS[SHEET.service]; }, lede: 'You do this once.', yes: 'Use this key',
     enter: function () { el('sheet_key').value = ''; },
     draw: function () {
-      var page = el('sheet_key_page'), key = el(PROVIDER_KEY_IDS[SHEET.service]);
-      page.href = key.closest('.row').querySelector('.key-get').href;  // the link of the page Connections
+      var page = el('sheet_key_page');
+      page.href = keyPage(SHEET.service).href;
       page.textContent = 'Open ' + (SHEET.service === 'gemini' ? 'Google AI Studio' : PROVIDER_LABELS[SHEET.service]);
       setStatusText('sheet_key_note', 'Odicto keeps the key on this computer and sends it only to ' + serviceWords(SHEET.service) + '.');
     },
@@ -5276,7 +5287,7 @@ function initSheet() {
   el('sheet_find').addEventListener('input', findLanguage);
   // "Get a key" leads through it step by step. With a held key it stays the link that it is.
   Object.keys(PROVIDER_KEY_IDS).forEach(function (service) {
-    var link = el(PROVIDER_KEY_IDS[service]).closest('.row').querySelector('.key-get');
+    var link = keyPage(service);
     if (link) link.addEventListener('click', function (e) {
       if (e.ctrlKey || e.metaKey || e.shiftKey) return;
       e.preventDefault();
@@ -6298,8 +6309,8 @@ function subRenderOptions() {
   for (var i = 0; i < models.length; i++) {
     var o = document.createElement('option');
     o.value = models[i].id;
-    o.textContent = models[i].label + ' · ' + models[i].family + ' · ' + fmtBytes(models[i].approx_bytes)
-      + (models[i].downloaded ? '' : ' · downloads first');
+    o.textContent = models[i].label + ' · ' + fmtBytes(models[i].approx_bytes);
+    o.setAttribute('data-detail', models[i].family + (models[i].downloaded ? '' : ' · downloads first'));
     if (models[i].id === SUB.modelId) o.selected = true;
     sel.appendChild(o);
   }

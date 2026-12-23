@@ -252,7 +252,7 @@ def _whisper_model_options(current: str) -> str:
         selected = " selected" if value == chosen else ""
         size = _download_size_text(value)
         label = f"{name} \u00b7 {size}" if size else name
-        detail = f"{value} \u00b7 {note} \u00b7 {gpu} of GPU memory"
+        detail = f"{value} \u00b7 {note} \u00b7 {gpu} on a graphics card"
         lines.append(
             f'<option value="{html.escape(value)}" data-detail="{html.escape(detail)}"{selected}>{html.escape(label)}</option>'
         )
