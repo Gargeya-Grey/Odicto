@@ -16,7 +16,7 @@ from http_clients import (
     warm_httpx_origin,
     warm_requests_origin,
 )
-from provider_health import classify_provider_error, connection_problem, provider_health
+from provider_health import WRONG_KEY, can_be_key, classify_provider_error, connection_problem, provider_health
 from openrouter_catalog import (
     clamp_openrouter_effort,
     ensure_openrouter_catalog,
@@ -1650,6 +1650,9 @@ def test_provider(
         provider = "meta"
     if provider in ("gemini", "gemini_api", "google", "google_api"):
         provider = "gemini"
+    key = api_key.strip()
+    if key and provider not in ("none", "ollama") and not can_be_key(key):
+        return WRONG_KEY
 
     try:
         if provider == "none":
@@ -1676,7 +1679,7 @@ def test_provider(
             if "gpt-oss" in kwargs["model"]:
                 kwargs["reasoning_effort"] = "low"
             response = client.chat.completions.create(**kwargs, timeout=full_timeout(3.0, 20.0))
-            return "ok" if _choice_content(response) else "Groq returned no answer text"
+            return "ok" if _choice_content(response) else "Groq gave an empty answer. Try again, or choose another model."
         if provider == "openrouter":
             _require_openai()
             if not api_key.strip():
@@ -1745,4 +1748,4 @@ def test_provider(
             return "ok"
         return f"Unknown provider: {provider}"
     except Exception as e:
-        return connection_problem(e, provider)
+        return connection_problem(e, provider, key)

@@ -63,7 +63,10 @@ Set-Location $RepoRoot
 #      assertIn("gemini-3.5-transcribe") to exact equality with "gemini-transcribe-1". Stronger; count unchanged.
 # (18) The setup page of v1.17.0 names the two ways to dictate in plain words. The checks for "Long ride" and
 #      "Short ride" look for "Press, speak, press again" and "Hold while you speak". No assertion removed; count unchanged.
-$ExpectedTestUnitsHash = '1DABB62BD763AE78C5228771F48CE9F9CB4DA557F609F577AEE07190DB53788A'
+# (19) A key test shows the sentence of the service and never the text of an exception. The stand-in for a refused
+#      request now carries the status and the body, as the real library's error does, and the check is for the whole
+#      sentence, not for "400" somewhere in it. Count unchanged.
+$ExpectedTestUnitsHash = 'D4831E2EBC4B5778CC33E71B187CFFEFF3E537A8EB9BA8C00CA58EE3608C3F06'
 
 $Script:Failures = @()
 

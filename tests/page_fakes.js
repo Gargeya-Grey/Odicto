@@ -12,7 +12,7 @@ const timers = new Map(), byId = new Map();
 
 class Event_ {
   constructor(type, init) { Object.assign(this, { type, bubbles: false, defaultPrevented: false }, init); }
-  preventDefault() { this.defaultPrevented = true; }
+  preventDefault() { if (this.cancelable) this.defaultPrevented = true; }
   stopPropagation() { this.stopped = true; }
   stopImmediatePropagation() { this.stopped = true; this.stoppedNow = true; }
 }
@@ -326,10 +326,14 @@ async function fetch_(url, options) {
   const form = Object.fromEntries([...new URLSearchParams(query), ...new URLSearchParams(body instanceof Blob ? '' : body)]);
   if (path !== '/status') CALLS.push([path, form, method]);
   onTheWay++; await new Promise(later); onTheWay--; paint();
+  const stopped = options && options.signal;
   let answer = ANSWERS[method + ' ' + path in ANSWERS ? method + ' ' + path : path];
   if (Array.isArray(answer)) answer = answer.length > 1 ? answer.shift() : answer[0];
   if (typeof answer === 'function') answer = await answer(form);
-  if (answer && answer.$after) await new Promise((done) => provided.setTimeout(done, answer.$after));
+  if (answer && answer.$after) await new Promise((done, fail) => {
+    provided.setTimeout(done, answer.$after);
+    if (stopped) stopped.addEventListener('abort', () => fail(stopped.reason));
+  });
   if (!answer || answer instanceof Error) throw answer || new Error('no answer from ' + path);
   const status = answer.$status || 200;
   return { ok: status < 400, status, headers: { get: () => null }, json: async () => JSON.parse(JSON.stringify(answer)), text: async () => JSON.stringify(answer) };

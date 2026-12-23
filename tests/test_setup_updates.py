@@ -374,7 +374,7 @@ class InstallAndRestartTests(_ManagedHome, _Server):
         self.stage()
         answer = self.post("/updates/install")
         self.install.assert_called_once_with(str(self.home), self.port)
-        self.assertEqual((answer["ok"], answer["restarting"], answer["run"]), (True, True, "run-one"))
+        self.assertEqual((answer["ok"], answer["restarting"], answer["run"], answer["version"]), (True, True, "run-one", "1.9.2"))
         self.assertIn("Odicto", answer["hint"])
         self.assertTrue(self.closed(), "Setup stayed open, so nothing could be installed")
 
@@ -455,7 +455,7 @@ class InstallAndRestartTests(_ManagedHome, _Server):
 
 _AVAILABLE = {"ok": True, "state": "available", "latest": "1.9.2", "message": "Odicto 1.9.2 is available."}
 _PREPARED = {"ok": True, "state": "ready", "latest": "1.9.2", "message": "Odicto 1.9.2 is ready.", "$after": 3600}
-_RESTARTING = {"ok": True, "restarting": True, "run": "old", "hint": "This page did not come back."}
+_RESTARTING = {"ok": True, "restarting": True, "run": "old", "version": "1.9.2", "hint": "This page did not come back."}
 
 # Setup as the page sees it during an install: it answers, it is away for a while, and then another one answers.
 _SETUP = """(function (comesBack, answer) {
@@ -588,8 +588,24 @@ out.push(text('#update_status'), reloads());""", comes_back=False)
         self.assertEqual(install, ["Install 1.9.2 and restart", "Could not reach Setup. Reopen Setup and try again.", ["/updates"]])
         start = self.page("ANSWERS['/start'] = ANSWERS['POST /updates/install']; showView('overview'); await press('#start_button');"
                           "ANSWERS['/start'] = null; await wait(200000); showView('overview'); await press('#start_button'); await wait(100);"
-                          "out = [text('#start_button'), text('#setup_result'), posts().filter(function (path) { return path === '/start'; }).length];", comes_back=False)
-        self.assertEqual(start, ["Start Odicto", "Could not reach Setup.", 2])
+                          "out = [text('#start_button'), text('#setup_result'), posts().filter(function (path) { return path === '/start'; }).length];"
+                          "showView('updates'); out.push(text('#check_updates')); await press('#check_updates'); await wait(100); out.push(posts().pop());", comes_back=False)
+        self.assertEqual(start, ["Start Odicto", "Could not reach Setup.", 2, "Install 1.9.2 and restart", "/updates"])
+
+    def test_a_setup_that_comes_back_late_brings_the_page_back_too(self) -> None:
+        """The person opened Setup by hand, as the page told them, and the first page took no press any more."""
+        late = "ANSWERS['/status'] = Object.assign({}, %s, { run: 'new' }); await wait(6000);" % json.dumps(OFF)
+        shown = self.install("await press('#check_updates'); await wait(200000);" + late + "out = [reloads(), shows(el('renewed_banner'))];", comes_back=False)
+        self.assertEqual(shown[0], 1)
+        typed = self.install("await press('#check_updates'); await wait(200000); el('POLISH_HOTKEY').value = ''; markDirty();" + late +
+                             "out = [reloads(), text('#renewed_banner'), shows(el('savebar'))]; await press('#renewed_reload'); out.push(reloads());", comes_back=False)
+        self.assertEqual(typed, [0, "Setup was opened again, so this page is out of date. Copy what you typed first. Reload the page", False, 1])
+
+    def test_a_page_that_waits_for_nothing_is_never_loaded_again_by_itself(self) -> None:
+        """A transcript or a text can stand on it."""
+        shown = self.page("ANSWERS['/status'] = Object.assign({}, %s, { run: 'new' }); await wait(6000); out = [reloads(), text('#renewed_banner'), shows(el('renewed_banner'))];"
+                          "el('POLISH_HOTKEY').value = ''; markDirty(); await wait(5000); out.push(shows(el('savebar')), text('#renewed_copy'));" % json.dumps(OFF))
+        self.assertEqual(shown, [0, "Setup was opened again, so this page is out of date. Reload the page", True, False, "Copy what you typed first."])
 
     def test_start_that_installs_waits_for_setup_to_come_back(self) -> None:
         shown = self.page("ANSWERS['/start'] = ANSWERS['POST /updates/install']; showView('overview'); await press('#start_button');"

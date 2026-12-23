@@ -21,6 +21,8 @@ reload; the address hash names the current view.
 - `shell-keyboard` whatever takes the keyboard focus is scrolled clear of the header, the sticky preview and the save bar,
   and so is the line that is written in a text box. No press loses the focus.
 - `shell-reset-dialog` System, "Reset…" opens an in-page dialog (never the browser's `confirm()`); it lists what the reset does.
+- `shell-renewed` Setup was opened again while this page was open: within about 4 s a card at the bottom says so and offers
+  **Reload the page**; an open question says it in its own place. To see it, stop the isolated Setup and start it again on the same port.
 
 ## How to get to it (user POV)
 

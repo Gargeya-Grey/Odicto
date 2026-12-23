@@ -62,7 +62,7 @@ var fields = [
 ];
 var bar = { hidden: true };
 function el(id) { return id === 'setupForm' ? { elements: fields } : (id === 'savebar' ? bar : null); }
-""" + functions("formState", "formDiffers", "snapshotForm", "changedFields", "markDirty") + "\nvar DIRTY = false; var FORM_BASELINE = null;\n"
+""" + functions("formState", "formDiffers", "snapshotForm", "changedFields", "markDirty") + "\nvar DIRTY = false; var FORM_BASELINE = null; var RUN = { renewed: false };\n"
 
     def scenario(self, body: str):
         # ``var`` re-declares are harmless: they come after the functions but before any call.
@@ -115,7 +115,7 @@ console.log(JSON.stringify([bar.hidden, DIRTY]));""")
 
     def test_the_page_says_the_bar_only_hides_after_it_compares(self):
         self.assertIn("if (!DIRTY) snapshotForm();", SCRIPT)
-        self.assertIn("bar.hidden = !DIRTY;", SCRIPT)
+        self.assertIn("bar.hidden = !DIRTY || RUN.renewed;", SCRIPT)
 
     def test_what_a_loader_puts_in_a_field_is_no_edit(self):
         # The OpenRouter list arrives after the page has opened, or fails, and changes an effort that the model does not allow.
@@ -423,9 +423,9 @@ class TestTheOllamaDownloadEnds(unittest.TestCase):
                 self.assertEqual(self.after(self.RUNS, last), [
                     "Download again", False, "Setup lost sight of the download. Press Download again. What is on the disk already is used."])
 
-    def test_a_short_silence_is_no_end(self):
+    def test_short_silences_are_no_end(self):
         done = {"running": False, "done": True, "exit_code": 0, "log": ""}
-        label, dead, says = self.after(self.RUNS, None, self.RUNS, None, done)
+        label, dead, says = self.after(self.RUNS, None, None, self.RUNS, None, None, done)
         self.assertEqual((label, dead), ("Download complete", False))
         self.assertIn("The model is ready", says)
 
@@ -448,6 +448,14 @@ await test({ ok: true, message: 'Connected successfully.', $after: 900 }); await
                           ["Failed", "This key does not work. Copy the whole key and paste it again.", "", None],
                           ["Failed", "Setup did not answer. Reload the page to see whether this changed.", "", None],
                           ["Testing", "", "", "true"], ["Connected", ""]])
+
+    def test_a_service_that_takes_too_long(self):
+        for service, name, way in (("groq", "Groq", "Check your internet connection, then try again."), ("ollama", "Ollama", "Open it on this computer, then try again.")):
+            with self.subTest(service=service):
+                self.assertEqual(use_page("showView('ai'); await wait(0); await press('#test_button'); await wait(31000); out = text('#status');",
+                                          env={"LLM_PROVIDER": service, "GROQ_API_KEY": "k", "WHISPER_MODEL_SIZE": "small"},
+                                          answers={"/test": {"ok": True, "message": "OK", "$after": 60000}}),
+                                 f"{name} did not answer in 30 seconds. {way}")
 
 
 @needs_node

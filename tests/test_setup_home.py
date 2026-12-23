@@ -112,7 +112,7 @@ class TestHomeStates(unittest.TestCase):
         for name, layout, language, said in (
                 ("American", AMERICAN, "en-US", top), ("a European Mac", {**without, "Backquote": "\u00a7", "IntlBackslash": "`"}, "en-GB", shift),
                 ("a key elsewhere", {**without, "Backquote": "^", "BracketRight": "`"}, "en-US", unknown),
-                ("a browser that does not tell, with a language of American keyboards", None, "hi-IN", top),
+                ("a browser that does not tell, whatever the language", None, "hi-IN", unknown),
                 ("a browser that does not tell, with another", None, "de-DE", unknown)):
             with self.subTest(name):
                 self.assertIn(said, home("await press('#word_keys'); out = [].map.call(document.querySelectorAll('.pick-text'), text);",

@@ -28,12 +28,12 @@ comes back without a row here gets a row and a test in the same change.
 | Rule | What fails without it |
 |---|---|
 | **Each fact has one home.** The installer, the manager, Odicto and the page read the same table or function; where they cannot, a test compares them. `.env` is read and written only through `app/settings_file.py`. | `test_settings_file`, `test_setup_page_truth.TestThePageAndOdictoAgree`, `test_easy_install.TestEasyInstallerBuild`, `test_leaf_preview_parity` |
-| **A message says only what the code knows.** A lost answer, or an error after the write, proves nothing. The status of a service decides the sentence, not the words in its answer. | `test_setup_page_truth.TestALostAnswerProvesNothing`, `test_managed_apply`, `test_key_check` |
+| **A message says only what the code knows.** A lost answer, or an error after the write, proves nothing. The status of a service decides the sentence, not the words in its answer. Never show the text of an exception in the answer to a key test: it is a programmer's sentence, a web page, or an address with a password. | `test_setup_page_truth.TestALostAnswerProvesNothing`, `test_managed_apply`, `test_key_check` |
 | **Any step can be the last one.** Ask of each write what a power cut, a second click or an error right after it leaves behind. A new step of an install, a start or an update is a new event in the random walk. | `test_managed_trial.TestAnyOrderOfEvents`, `test_comes_back.TestAStopWins` |
 | **Old and new releases meet.** The manager of the older release can run the first start of a newer one, and after a rollback the older release finds the files of the newer. | `test_managed_open`, `test_managed_distribution` |
 | **An extra never stops the main thing.** Dictation, the start, Setup and an update go on without AI, an icon, a shortcut or a readable settings line. | `test_config_validation.TestEverySavedLineCanBeRead`, `test_startup_waiting` |
-| **What a person wrote, changed or deleted stays theirs.** A choice that works never gives way to a recommendation, and an answer counts in a window that is older than the settings. | `test_settings_file.TestASaveLeavesTheRest`, `test_linux_menu`, `test_easy_install.TestWindowsStartMenuShortcuts`, `test_setup_sheet` |
-| **What runs has one owner and an end,** also when Setup closes, the network goes or nobody answers. A stop leaves nothing of it. | `test_model_jobs`, `test_setup_sheet`, `test_setup_updates`, `test_setup_page_truth.TestTheOllamaDownloadEnds` |
+| **What a person wrote, changed or deleted stays theirs.** A choice that works never gives way to a recommendation, and an answer counts in a window that is older than the settings. A question saves only what it showed. | `test_settings_file.TestASaveLeavesTheRest`, `test_linux_menu`, `test_easy_install.TestWindowsStartMenuShortcuts`, `test_setup_sheet` |
+| **What runs has one owner and an end,** also when Setup closes, the network goes or nobody answers. A stop leaves nothing of it. A page can outlive its Setup: the next one at the same address has another token (`followRun`). | `test_model_jobs`, `test_setup_sheet`, `test_setup_updates`, `test_setup_page_truth.TestTheOllamaDownloadEnds` |
 | **Every service walks through every step.** A step tried with one service is not proven for the others: a new service is one row of the table `SERVICES` in the test. | `test_setup_sheet.TestAKey`, `test_key_check` |
 | **Measure the thing itself.** An F7 line is as wide as it is drawn: the sum of its words is up to 15 px short in Hindi. A rule about what floats over the Setup page is for every element: a list of tags misses the next one. | `test_hud_motion.TestLiveCaption`, `test_setup_structure.TestAppearanceView` |
 | **A press arrives and keeps the focus.** A control of the Setup page that works gets `setWorking`, never `disabled`. A list that is drawn anew uses `keepFocus`. A drawing takes no click. A picture shows none of this. | `test_setup_focus`, `page_sweep.mjs` of the verify skill (needs Chrome) |
@@ -367,7 +367,8 @@ supplied it) with:
   goes through the family, warns when dictation uses the model, and is refused while a job or download holds
   the model's lease: a Subtitles job holds it until its worker has exited, a download until its process has; a
   lease has one holder with its own token and is not re-entrant, so a second delete is refused too).
-  A stopped download deletes all of that unfinished model (`delete_unfinished`). A failed one deletes only its parts:
+  A stopped download deletes all of that unfinished model (`delete_unfinished`), unless another process loads it now or
+  has just finished it. A failed one deletes only its parts:
   the complete files stay for the next try, and the row names their size and offers Delete.
   A delete plan is made from the selected repository alone and checked before it runs, and the outcome is read
   back from that repository's own folder (not the scanner's view), so a locked file, or a folder that cannot be
@@ -589,7 +590,9 @@ CPU when its bounded CUDA probe fails, and always on macOS. `SAMPLE_RATE` is alw
   form is `inert`. After the write every answer says `saved: true`, and a lost answer never claims a result (`NO_ANSWER`). A restart that
   fails is one sentence with its reason; `restart_odicto` raises `RuntimeError` with that reason only.
   `/status` carries `settings` (`setup_web.settings_stamp()`): a question in a window that is older than the settings sends
-  every answer, also one that this page has as saved.
+  every answer, also one that this page has as saved. An answer holds only what its question showed.
+  `/status` also carries `run`, which is new with each Setup. When it changes, this page can do nothing any more (its token is
+  old): it says so and offers Reload. Only a page that waited for an update loads itself again.
 - **Start at sign-in (managed install):** off after an install. The switch on System and its word in the letter on Home
   (`POST /autostart`), `odicto autostart` and `odicto remove-autostart` all call `managed_autostart.switch`. An entry
   that Odicto did not make is named and kept. Windows gets a minimised `.lnk`; a `.cmd` of an older release is replaced after a start.

@@ -1176,7 +1176,8 @@ cloud providers, API keys), public API (new Setup routes), delete (model files).
   and a killed process leaves its own for ever. Three stops of a 145 MB model left 97, 191, then 337 MB.
   `FasterWhisperFamily.delete_parts` deletes the parts of this model, except one that another process loads now (the
   hub holds a lock per file). A model of two files (Cohere) also left its complete first file, 152 MB that no row named.
-  So a stop deletes all of the unfinished model (`delete_unfinished`). A failure deletes only the parts: the complete files
+  So a stop deletes all of the unfinished model (`delete_unfinished`), while it holds every lock of that model, because another
+  process has no part on the disk between two files. A failure deletes only the parts: the complete files
   save the next try their download, and the row says how much they take and offers Delete. Measured with Cohere's real
   model: stopped, 0 bytes; killed, 153.6 MB that the row names; then Delete, 0 bytes.
 - **Honest memory text.** The Subtitles worker is a process: it loads a model while a file runs and returns
@@ -2037,13 +2038,21 @@ rejected.
   and offers other keys. Rejected: another built-in shortcut, because nobody's keys may change with an update.
 
 - **An answer counts in an older window.** `/status` carries a stamp of the settings. A question sends only what its page does
-  not have as saved. When the stamp has moved, another window saved, and the question sends every answer. Rejected: a reload
-  by itself, because the person may have typed something.
+  not have as saved. When the stamp has moved, another window saved, and the question sends every answer. An answer is what the question
+  showed: with the keys it also sent the AI shortcut and with "On this computer" the size of the model, so an older window put
+  its own values over newer ones. Rejected: a reload by itself, because the person may have typed something.
+- **A page can outlive its Setup.** Setup was opened again at the same address, and the older page got answers to `/status` but
+  a refusal for everything else, because its token is old: a download bar stood still, and after an update that took more
+  than three minutes the page never came back. The page now compares `run` in `/status` (`followRun`). It loads itself again
+  only when it waited for an update and holds nothing unsaved. Else it says so and offers Reload, also inside a question.
 - **What runs has one owner and an end.** Each wait of the page (a download, an update, a start, Ollama) has a limit, and
   says what to do when it is over. The server looks for the exit of a child process itself, not only when a page asks.
 - **The status of a service decides the sentence of a key test** (`provider_health.connection_problem`). The words in the
   answer decided before, so a missing connection or missing credit was told as a wrong key. A test now asks real servers
-  through the real libraries of each service.
+  through the real libraries of each service. The text of the exception is never shown. It was the last resort, and showed
+  `'ascii' codec can't encode characters` for a key with a curly quote, a web page of a proxy, or an address with its password.
+  Only a sentence from a JSON answer is added, without the key in it. A text that can be no key (a space, a letter outside
+  ASCII) is not even sent.
 - **A new OpenRouter key is asked about itself** (`GET /key`) when no model is chosen. A chat with the standard model fails for
   an account without credit, although its key is right.
 

@@ -10,7 +10,8 @@ A user can download a model, cancel a download, and delete a model. Subtitles ca
   "Used by dictation", size and memory text, and the total (`#lm_total`).
 - `lm-download` Download starts one child process (`local_models.py download <id>`); a second download
   waits. The row shows a bar and "<n> MB of about <m> MB.", and both follow the bytes on the disk.
-- `lm-cancel` Cancel ends that process and deletes everything of that unfinished model.
+- `lm-cancel` Cancel ends that process and deletes everything of that unfinished model,
+  unless another process loads the same model at this moment.
 - `lm-unfinished` A download that failed keeps its complete files. The row says how much is on the disk "from a download that
   has not finished" and offers Delete, which asks nothing, beside Download.
 - `lm-delete` Delete of a finished model asks first ("Deleting frees <n> MB." plus the dictation warning when it applies), then deletes

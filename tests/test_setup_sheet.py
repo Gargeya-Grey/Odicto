@@ -200,6 +200,21 @@ ANSWERS['/local-models'] = %s; await wait(4000); out.push(sheet().says, sheet().
             json.dumps(models(job=LOADS)), json.dumps(models(job=LOADS))))
         self.assertEqual(out, ["Setup does not answer. Open Odicto Setup again.", "Try again", False, "", None, True])
 
+    def test_a_setup_that_was_opened_again_ends_the_wait_with_a_way_on(self):
+        """The new Setup refuses the token of this page, and the bar stood still for ever."""
+        out = self.first("""
+ANSWERS['/local-models'] = %s; await press(yes); await press(yes); await wait(1500);
+ANSWERS['/local-models'] = { $status: 403, ok: false }; ANSWERS['/status'] = Object.assign({}, ANSWERS['/status'], { run: 'two' });
+await wait(9000); out = [sheet().says, sheet().yes, shows(el('sheet_bar')), asked('reload').length]; await press(yes); out.push(asked('reload').length);"""
+                         % json.dumps(models(job=LOADS)), status={**OFF, "run": "one"})
+        self.assertEqual(out, ["Setup was opened again. Reload the page to go on.", "Reload the page", False, 0, 1])
+
+    def test_one_answer_that_got_lost_ends_no_download(self):
+        out = self.first("""
+ANSWERS['/local-models'] = %s; await press(yes); await press(yes); await wait(1500);
+ANSWERS['/local-models'] = [null, %s]; await wait(1200); out = [sheet().says, shows(el('sheet_bar'))];""" % ((json.dumps(models(job=LOADS)),) * 2))
+        self.assertEqual(out, ["", True])
+
     def test_a_save_that_fails_after_the_download_keeps_its_reason(self):
         out = self.first("""
 ANSWERS['/local-models'] = %s; await press(yes); await press(yes);
@@ -360,6 +375,15 @@ class TestTheWordsOfTheLetter(unittest.TestCase):
                     answers_code="")
         self.assertEqual(out, ["Where should Odicto listen?", "What listens now does not know Hindi. Choose again.", []])
 
+    def test_what_works_already_asks_for_no_download_and_no_account(self):
+        """Odicto runs, so its model is there, also when the list of the files does not show it."""
+        out = sheet("await press('#word_listen'); out = [cards(), sheet().yes];", env={**CHOSEN, "GROQ_API_KEY": "gsk_x"})
+        cards = {card.split(".")[0]: card for card in out[0]}
+        self.assertNotIn("download", " ".join(out[0]))
+        self.assertEqual(out[1], "Use this")
+        self.assertEqual([name for name in ("Google Gemini", "Groq") if "Free account." in next(card for title, card in cards.items() if title.startswith(name))],
+                         ["Google Gemini"])
+
     def test_what_listens_now_stays_when_it_is_chosen_again(self):
         """Cohere runs and no language is listed. The first card once meant another model: a download of 484 MB that nobody asked for."""
         out = sheet("await press('#word_listen'); out = [cards()[0], sheet().yes]; await press(yes); await wait(0); out.push(sheet().open, asked('/save'));",
@@ -377,9 +401,10 @@ class TestTheWordsOfTheLetter(unittest.TestCase):
         self.assertEqual(out, [False, []])
 
     def test_an_answer_counts_in_a_window_that_is_older_than_the_settings(self):
-        """Another window saved meanwhile, so the same answer as before is news to Odicto."""
-        for word, answer in (("languages", {"GEMINI_TRANSCRIBE_LANGUAGE": "English"}), ("listen", {"STT_PROVIDER": "whisper", "WHISPER_MODEL_SIZE": "small"}),
-                             ("keys", {"HOTKEY_TOGGLE": "true", "HOTKEY": "ctrl+grave", "AI_HOTKEY": "ctrl+shift+grave"}), ("ai", {"LLM_PROVIDER": "none"})):
+        """Another window saved meanwhile, so the same answer as before is news to Odicto. What the question did not show
+        (the AI shortcut, the size of the model) is no answer: this window holds an older value of it."""
+        for word, answer in (("languages", {"GEMINI_TRANSCRIBE_LANGUAGE": "English"}), ("listen", {"STT_PROVIDER": "whisper"}),
+                             ("keys", {"HOTKEY_TOGGLE": "true", "HOTKEY": "ctrl+grave"}), ("ai", {"LLM_PROVIDER": "none"})):
             steps = f"await press('#word_{word}'); if ('{word}' === 'ai') await pick('No AI'); await press(yes); await wait(0); out = asked('/save');"
             env = {**CHOSEN, "GEMINI_TRANSCRIBE_LANGUAGE": "English"}
             with self.subTest(word=word):

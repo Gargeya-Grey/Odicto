@@ -175,26 +175,26 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # 2026-12-23, v1.17.0, the page as a keyboard in soft light (DESIGN.md): a new stylesheet, three places in the header, Home
 # with the drawn keyboard, the letter and the first two questions, the questions of the sheet, Settings as a list, technical
 # choices behind "More choices", Subtitles one thing at a time. The released v1.16.0 tree gave every recorded hash. Every state
-# changed by the same 4808 lines (2198 out, 2610 in), apart from the values that the state itself sets; the three messages lost
+# changed by the same 4836 lines (2199 out, 2637 in), apart from the values that the state itself sets; the three messages lost
 # the class "show", because the page hides a part only with `hidden` (or as empty).
-_GOLDEN_PAGE_HASHES = {'admin_on': 'ee35f866d34bcc2d0779c22ee5f52a6141c7d76c65bfab823027253fa5787989',
- 'admin_unavailable': '5c22690df5ac428a6a25818e529827bd6e3da37873112a5e54522c931968d5e1',
- 'fresh_empty_env': 'ebee802a8f8dd66d9968c237754d6165dcab89e0ca9eab691c7a2f24d935d3f5',
- 'history_and_custom': '004f844e84bc5d86c788afb959568ae30203050a8ec67b92c046a2fae8c6d3b1',
- 'hotkey_short': '1ea847d29089d73f907523d6e809fd261e6232c0b695793f1ecc29641b27bafc',
- 'msg_err': '9ad6dcee95b061f3b60983675cf21f253dff603bb046157e3096ab13591e3e05',
- 'msg_neutral': '2cacb1bf40983367b84387d7baf2454f02d02a5187d27eee2135b20d82f26461',
- 'msg_ok': 'af35adbdd397e0c51c1efb4b26b996fb18dd37856a2517af15a8b296e7a3486e',
- 'polish_enabled': '7c6a48c0107d780a248db6801c8dcedd25a335adc2ebc1d93a24d72fdd5d46b1',
- 'prompt_from_file': '98968443daef2d2aaea48e672406c40cfff0d8434ed3f9f2b0be71d7e5bee413',
- 'prompt_from_inline_env': 'af8c1b06f77a89909e1b2ca78f551283fc9d3fb6e07ea9216dcc5aa31c4b13fe',
- 'provider_gemini': '58e2508c9288450b48ef241023a9f6d27b6c611cf1624368c08830366bf25524',
- 'provider_groq': '62e7185000e161973ba5a8ec2856da332d2e8af49c24c6694b408aa8da57ba40',
- 'provider_meta': '613cf56f0e68f0d6549f740c4e65af4bdd7f3a3e90e22bd1a534cdd241fd05e3',
- 'provider_none': 'ebee802a8f8dd66d9968c237754d6165dcab89e0ca9eab691c7a2f24d935d3f5',
- 'provider_ollama': '40eccb09fbce43e79af7625595a94ae52a26253b78a96c7bbb12ee1d362c2cb6',
- 'provider_openrouter': 'a250a548e6dad848fc2dd6dfc95641edffb0f08d289291979a29656aa507869a',
- 'stt_gemini': 'f83856aac2e1de7d2ca5667247089e5fd91255a24a6833b3577a242a7ce3542d'}
+_GOLDEN_PAGE_HASHES = {'admin_on': '758116ec4bfda8c9cf9ca62f578a9ad7f0e9f7e8729f59f13152e56ed342045f',
+ 'admin_unavailable': '98781b67c337acccde3cdbf48701d15fb99452ac48319b1214a1b37dd705db66',
+ 'fresh_empty_env': 'c7ba77c5f084abf292c37bd872b1c161bc2f3413cb113e262185556c3bc042bc',
+ 'history_and_custom': '6c13b15009ba5addf384440e7fd4a2962023fca0bcf2b0f6a6dc5ce32aa69dea',
+ 'hotkey_short': '1a31e7716edfa204933cf68a048ad8108b4585521e14c990cdca07b5448bd968',
+ 'msg_err': '60a44a19d33b62d15ed7f5dc68570b7af60db72c3f90b0de36db762288923062',
+ 'msg_neutral': '4c202421cee4a9548e4c642a032a5145ea61fae9d4db7d727967998c098e9c56',
+ 'msg_ok': '22eb95331eda0563f9eb3a97b9d12cd8e76c2bdedba1a7c6dd2ee252c5665e4b',
+ 'polish_enabled': '6f1d8ecc104079d5c2bb0bebfdea118a42d5e593c358be13744875e35fd58066',
+ 'prompt_from_file': 'a09abd22e093720cbd6b322237aa5e304f4f8802c980820b0641d302846cd7d8',
+ 'prompt_from_inline_env': 'd1f74a8d306c863447f6f29fe0f5994d7be315a79e3fc6473a9af92d0429d3cc',
+ 'provider_gemini': '7709778c46b6f62b3b7b99c2eb2432194b7becf5c751f024abec974ca92e151e',
+ 'provider_groq': '8803091d649c9fa09ebebe325dd7687c3b3b9cdedc0e21898d375edcd9ad79cc',
+ 'provider_meta': '5608320f3a34936ae8b05c27e739271f39aca980419f17575a3539ab15367f97',
+ 'provider_none': 'c7ba77c5f084abf292c37bd872b1c161bc2f3413cb113e262185556c3bc042bc',
+ 'provider_ollama': '09f07b7863acc2c8305e23b52321788a8b7a4818ccbd32bf4ec950345d4bd9e0',
+ 'provider_openrouter': '796a308ee80e2b067169182afb206fe3e08f24ec02c351395527117b2bdb7db2',
+ 'stt_gemini': '88c6411961537e91b0f0dfcaea26a65adaef796c3af62152451faaf207de73f2'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

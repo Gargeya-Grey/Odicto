@@ -144,10 +144,11 @@ await press(button('Download Standard, 145 MB')); out = [at()];
 await press(button('Cancel the download of Standard')); out.push(at());
 await press(button('Delete Higher')); out.push(at()); await press(button('Keep Higher')); out.push(at());
 await press(button('Download Standard, 145 MB')); await press(button('Delete Higher')); button('Delete Higher, frees 484 MB').focus();
-RUNNING = {}; await wait(1100); out.push(rows().every(function (row) { return !row.querySelector('[role="progressbar"]'); }), at());""",
+RUNNING = {}; await wait(1100); out.push(rows().every(function (row) { return !row.querySelector('[role="progressbar"]'); }), at());
+out.push(CALLS.filter(function (call) { return call[0] === '/local-models/cancel'; }).map(function (call) { return call[1]; }));""",
                          answers=ANSWERS, answers_code=server)
         self.assertEqual(shown, ["Cancel the download of Standard", "Download Standard, 145 MB", "Keep Higher", "Delete Higher",
-                                 True, "Delete Higher, frees 484 MB"])
+                                 True, "Delete Higher, frees 484 MB", [{"model": "base"}]])
 
 
 if __name__ == "__main__":

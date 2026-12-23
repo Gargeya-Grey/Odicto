@@ -1556,7 +1556,7 @@ def start_odicto(reopen_port: int | None = None) -> dict:
         if blockers:
             return {"ok": False, "message": blockers[0]}
         if not os.path.isfile(os.path.join(managed_home, "launcher.py")):
-            return {"ok": False, "message": "The Odicto launcher is missing. Repair the installation."}
+            return {"ok": False, "message": "A part of Odicto is missing. Run the installer again."}
         waiting = managed_updates.waiting_release(managed_home, app_version())
         if reopen_port and waiting and not waiting[1] and waiting[2]:
             answer = install_update(reopen_port)
@@ -1679,7 +1679,8 @@ def install_update(port: int) -> dict:
     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     if not managed_home:
         return {"ok": False, "message": "Updates in Setup require a managed install."}
-    if managed_updates.waiting_release(managed_home, app_version()) is None:
+    waiting = managed_updates.waiting_release(managed_home, app_version())
+    if waiting is None:
         return {"ok": False, "message": f"Odicto {app_version()} is up to date."}
     if _jobs_running():
         return {"ok": False, "message": "Wait for the subtitles or the model download to finish, then try again."}
@@ -1689,7 +1690,7 @@ def install_update(port: int) -> dict:
         return {"ok": False, "message": "Odicto could not start the update. Try again."}
     where = ("Open Odicto Setup from the Start menu." if sys.platform == "win32"
              else "Choose Setup from the Odicto icon.")
-    return {"ok": True, "restarting": True, "message": "Installing the update.",
+    return {"ok": True, "restarting": True, "version": waiting[0], "message": "Installing the update.",
             "hint": f"This page did not come back. {where}"}
 
 

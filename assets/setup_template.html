@@ -803,9 +803,10 @@ input[readonly] { color: var(--muted); }
 @keyframes toast-in { from { opacity: 0; transform: translateY(-8px); } }
 .offline { position: fixed; inset: auto 0 0 0; z-index: 99; display: flex; justify-content: center; padding: 20px 16px; pointer-events: none; }
 .offline-inner {
-  display: flex; align-items: center; gap: 14px; max-width: 640px; padding: 16px 20px; border-radius: 18px; background: var(--float); pointer-events: auto;
-  box-shadow: var(--shadow-float);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 14px; max-width: 640px; padding: 16px 20px; border-radius: 18px;
+  background: var(--float); pointer-events: auto; box-shadow: var(--shadow-float);
 }
+.offline-inner > :nth-child(2) { flex: 1 1 220px; }
 
 /* ============================================================ subtitles */
 .dropzone {
@@ -2452,6 +2453,7 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
   </div>
 </div>
 <div class="offline" id="offline_banner" hidden><div class="offline-inner"><span class="dot"></span><span>Setup lost its connection. Open <strong>Setup</strong> again from the Odicto icon, or on Windows from the Start menu.</span></div></div>
+<div class="offline" id="renewed_banner" hidden><div class="offline-inner"><span class="dot"></span><span>Setup was opened again, so this page is out of date.<span id="renewed_copy" hidden> Copy what you typed first.</span></span><button type="button" class="btn small" id="renewed_reload" onclick="location.reload()">Reload the page</button></div></div>
 
 <script>
 var DEFAULT_SYSTEM_PROMPT = __DEFAULT_SYSTEM_PROMPT_JSON__;
@@ -3779,6 +3781,19 @@ function followSettings(stamp) {
   if (SETTINGS.seen === null) SETTINGS.seen = stamp;
   SETTINGS.moved = SETTINGS.moved || stamp !== SETTINGS.seen;
 }
+// Another Setup at this address takes nothing from this page. After an update the page waits for exactly that one, and comes
+// back by itself. Else a text or a transcript can stand here, so the person loads it again.
+var RUN = { seen: '', awaited: false, renewed: false }, RENEWED = 'Setup was opened again. Reload the page to go on.';
+function followRun(run) {
+  RUN.seen = RUN.seen || run;
+  if (!run || run === RUN.seen || SAVING || UPDATE.restarting) return;
+  if (RUN.awaited && !DIRTY && !SHEET) { RUN.awaited = false; location.reload(); return; }
+  RUN.renewed = true;
+  el('savebar').hidden = true;   // this page can save nothing any more
+  el('renewed_banner').hidden = false;
+  el('renewed_copy').hidden = !DIRTY;
+  if (SHEET) { SHEET.busy = ''; sheetSay(RENEWED); sheetButtons(); }
+}
 // Save sends only these. Another page, the tray or the settings file can hold something newer than a field that was not
 // touched here, and sending it would put the older value back.
 function changedFields() {
@@ -3791,7 +3806,7 @@ function markDirty() {
   if (changed === DIRTY) return;
   DIRTY = changed;
   var bar = el('savebar');
-  if (bar) bar.hidden = !DIRTY;
+  if (bar) bar.hidden = !DIRTY || RUN.renewed;
 }
 function discardChanges() {
   DIRTY = false;
@@ -4375,7 +4390,7 @@ async function testConnection() {
     }
   } catch (e) {
     setTestTag('err', 'Failed', e && e.name === 'AbortError'
-      ? serviceWords(provider) + ' did not answer in 30 seconds. Check your internet connection, then try again.' : NO_ANSWER);
+      ? serviceWords(provider) + ' did not answer in 30 seconds. ' + (provider === 'ollama' ? 'Open it on this computer' : 'Check your internet connection') + ', then try again.' : NO_ANSWER);
   } finally {
     clearTimeout(timer);
     setWorking(btn, false);
@@ -4638,6 +4653,7 @@ function pollStatus() {
     followUpdate(s.update);
     followSavedEngine(s.speech_engine);
     followSettings(s.settings);
+    followRun(s.run);
   }).catch(function () {
     STATUS_FAILS += 1;
     if (STATUS_FAILS >= 2 && !UPDATE.restarting) el('offline_banner').hidden = false;  // Setup is away on purpose
@@ -4673,7 +4689,7 @@ async function startOdicto() {
     var data = await resp.json();
     if (data.restarting) {  // a release was waiting: it is installed on the way, and Setup comes back
       showView('updates');
-      await waitForNewSetup(data, UPDATE.version);
+      await waitForNewSetup(data);
     } else if (!data.ok && (!permission || (SETUP_PERMISSION && SETUP_PERMISSION.code === permission.code))) {
       setStatusText('setup_result', data.message);
     }
@@ -4995,8 +5011,8 @@ function sameKeys(one, other) {
   return places(one) === places(other);
 }
 function keySets() {
-  var place = (KEYS_HERE ? KEYS_HERE.get('Backquote') === '`' : boardKnown()) ? 'at the top left, beside 1'
-    : KEYS_HERE && KEYS_HERE.get('IntlBackslash') === '`' ? 'beside the left Shift key' : '';
+  var place = !KEYS_HERE ? '' : KEYS_HERE.get('Backquote') === '`' ? 'at the top left, beside 1'
+    : KEYS_HERE.get('IntlBackslash') === '`' ? 'beside the left Shift key' : '';
   var grave = { keys: 'ctrl+grave', text: place ? 'The ` key is ' + place + '.' : 'Hold Ctrl and press `.' };
   var space = { keys: 'ctrl+space', text: 'Ctrl and the long key at the bottom.' };
   var sets = IS_MAC
@@ -5053,7 +5069,9 @@ var SHEET_STEPS = {
     },
     take: function () {
       var now = el('HOTKEY').value, ask = el('AI_HOTKEY').value, same = sameKeys(chosen(), now);
-      return { set: { HOTKEY_TOGGLE: String(SHEET.twice), HOTKEY: same ? now : chosen(), AI_HOTKEY: same ? ask : askKeysFor(chosen(), ask) } };
+      var set = { HOTKEY_TOGGLE: String(SHEET.twice), HOTKEY: same ? now : chosen() }, moves = same ? ask : askKeysFor(chosen(), ask);
+      if (moves !== ask) set.AI_HOTKEY = moves;   // the question does not show it, so it goes along only when it has to change
+      return { set: set };
     }
   },
   languages: {
@@ -5090,7 +5108,7 @@ var SHEET_STEPS = {
         return { set: { STT_PROVIDER: SHEET.service }, next: providerKeySaved(SHEET.service) ? '' : 'account' };
       }
       var here = listenHere(sheetCodes()), set = { STT_PROVIDER: here.engine };
-      if (here.engine === 'whisper') set.WHISPER_MODEL_SIZE = here.size;
+      if (here.engine === 'whisper' && here.size !== el('WHISPER_MODEL_SIZE').value) set.WHISPER_MODEL_SIZE = here.size;
       return { set: set, next: here.engine === 'cohere' && here.bytes ? 'download' : '' };
     }
   },
@@ -5241,6 +5259,7 @@ function stopDownload(asked) {
   asked.mine = false;
 }
 function downloadProblem(own, job) {
+  if (RUN.renewed) return RENEWED;
   if (SHEET.problem || SHEET.starting || own.downloaded) return SHEET.problem;
   if (LM.fails > 1) return 'Setup does not answer. Open Odicto Setup again.';
   if (job.model !== own.id) return 'The download was stopped.';
@@ -5253,7 +5272,7 @@ function drawDownload() {
   fillBar(el('sheet_bar'), known ? job.bytes / job.total : null);
   setStatusText('sheet_download_text', problem ? '' : known ? fmtBytes(job.bytes) + ' of about ' + fmtBytes(job.total) + '.' + timeLeft(job) : 'About ' + fmtBytes(own.approx_bytes) + '.');
   sheetSay(problem);
-  if (own.downloaded && !SHEET.starting) {
+  if (own.downloaded && !SHEET.starting && !RUN.renewed) {
     SHEET.complete = true;
     // Odicto listened with something else until now. Only a start changes that, so the engine is sent even when it was chosen before.
     if (FORM_BASELINE.STT_PROVIDER === 'cohere') FORM_BASELINE.STT_PROVIDER = '';
@@ -5278,9 +5297,9 @@ function sheetSay(text) { setStatusText('sheet_err', text); el('sheet_key').setA
 function sheetButtons() {
   var step = SHEET_STEPS[sheetStep()], yes = el('sheet_yes');
   setWorking(yes, SHEET.busy);
-  yes.textContent = SHEET.busy || (typeof step.yes === 'function' ? step.yes() : step.yes);
+  yes.textContent = RUN.renewed ? 'Reload the page' : SHEET.busy || (typeof step.yes === 'function' ? step.yes() : step.yes);
   if (SHEET.busy) yes.insertBefore(mk('span', 'spinner'), yes.firstChild);
-  if (sheetStep() !== 'download') yes.hidden = false;
+  if (sheetStep() !== 'download' || RUN.renewed) yes.hidden = false;
   el('sheet_back').hidden = SHEET.path.length < 2;
 }
 function drawSheet() {
@@ -5291,7 +5310,7 @@ function drawSheet() {
   setStatusText('sheet_title', typeof step.title === 'function' ? step.title() : step.title);
   setStatusText('sheet_lede', SHEET.why[name] || step.lede);
   setStatusText('sheet_step', !SHEET.first ? '' : questions < 3 ? 'Question ' + questions + ' of 2' : 'Last step');
-  sheetSay('');
+  sheetSay(RUN.renewed ? RENEWED : '');
   step.draw();
   sheetButtons();
   el('sheet').scrollTop = 0;
@@ -5314,6 +5333,7 @@ function sheetBack() {
 }
 async function sheetYes() {
   var asked = SHEET, name = sheetStep(), answer;
+  if (RUN.renewed) { location.reload(); return; }
   if (asked.busy) return;
   sheetSay('');
   asked.busy = name === 'account' ? 'Checking' : 'One moment';
@@ -8121,7 +8141,12 @@ function loadAudioDevices() {
 function loadLocalModels() {
   clearTimeout(LM.timer);
   return postJson('/local-models').then(function (reply) {
-    if (!reply.ok) { LM.shape = ''; el('lm_list').textContent = ''; el('lm_list').appendChild(mk('li', 'row', 'The local models could not be loaded.')); return; }
+    if (!reply.ok) {
+      LM.shape = '';
+      el('lm_list').textContent = '';
+      el('lm_list').appendChild(mk('li', 'row', 'The local models could not be loaded.'));
+      throw new Error('refused');
+    }
     var before = (LM.data || {}).job || {};
     LM.data = reply;
     LM.fails = 0;
@@ -8385,7 +8410,7 @@ async function installUpdate() {
     } else if (ready.ok && !DIRTY) {
       sayUpdate('Restarting Odicto');
       var answer = await updateJson('/updates/install', true);
-      if (answer.restarting) await waitForNewSetup(answer, ready.latest);
+      if (answer.restarting) await waitForNewSetup(answer);
       else { showUpdateState('ready', ready.latest); sayUpdate(answer.message); }
     } else if (ready.ok) {
       showUpdateState('ready', ready.latest);
@@ -8403,7 +8428,7 @@ async function installUpdate() {
 }
 // Setup has closed to let the new version in. The Setup that opens on this address has another run id
 // and another page token, so the page loads itself again.
-async function waitForNewSetup(answer, version) {
+async function waitForNewSetup(answer) {
   UPDATE.busy = UPDATE.restarting = true;
   updateBusy('Installing…');
   sayUpdate('Restarting Odicto', 'This page comes back by itself.');
@@ -8415,7 +8440,8 @@ async function waitForNewSetup(answer, version) {
     } catch (e) {}
   }
   UPDATE.busy = UPDATE.restarting = false;
-  showUpdateState('ready', version);
+  RUN.awaited = true;   // it can still come, by hand
+  showUpdateState('ready', answer.version);
   sayUpdate(answer.hint);
 }
 // Home says when a downloaded release waits.

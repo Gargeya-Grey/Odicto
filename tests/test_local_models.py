@@ -24,8 +24,18 @@ FW = lm.FAMILIES["faster-whisper"]
 needs_symlinks = unittest.skipIf(sys.platform == "win32", "needs symbolic links")
 
 
-def _cache_repo(cache: str, repo: str, files=None, commit="abc123") -> Path:
-    """A real Hugging Face cache layout (blobs, snapshot symlinks, refs) for one model repository."""
+def _link_to_folder(folder: Path, link: Path) -> None:
+    """A link that a person can make: a junction on Windows, which needs no privilege."""
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(str(folder), str(link))
+    else:
+        os.symlink(folder, link)
+
+
+def _cache_repo(cache: str, repo: str, files=None, commit="abc123", linked=True) -> Path:
+    """A real Hugging Face cache layout (blobs, snapshot symlinks, refs) for one model repository. Without ``linked`` the
+    snapshot holds the files themselves, as the hub makes it on Windows without the privilege for links."""
     folder = Path(cache) / ("models--" + repo.replace("/", "--"))
     (folder / "blobs").mkdir(parents=True)
     (folder / "snapshots" / commit).mkdir(parents=True)
@@ -33,8 +43,11 @@ def _cache_repo(cache: str, repo: str, files=None, commit="abc123") -> Path:
     (folder / "refs" / "main").write_text(commit)
     for name, data in (files or {"model.bin": b"x" * 1000, "config.json": b"{}", "tokenizer.json": b"{}",
                                  "vocabulary.txt": b"a"}).items():
-        (folder / "blobs" / (name + "-blob")).write_bytes(data)
-        os.symlink("../../blobs/" + name + "-blob", folder / "snapshots" / commit / name)
+        if linked:
+            (folder / "blobs" / (name + "-blob")).write_bytes(data)
+            os.symlink("../../blobs/" + name + "-blob", folder / "snapshots" / commit / name)
+        else:
+            (folder / "snapshots" / commit / name).write_bytes(data)
     return folder
 
 
@@ -150,6 +163,11 @@ class TestFasterWhisperFamily(unittest.TestCase):
             with self.assertRaises(lm.ModelBusy):
                 FW.delete_unfinished(self.tiny)
             self.assertTrue(part.exists() and (part.parent / "complete").exists())
+            part.rename(part.with_name("aaa"))   # one file is in its place, and the next has not begun
+            with self.assertRaises(lm.ModelBusy):
+                FW.delete_unfinished(self.tiny)
+            self.assertTrue((part.parent / "aaa").exists())
+            part.with_name("aaa").rename(part)
             other.stdin.close()
         FW.delete_parts(self.tiny)
         self.assertFalse(part.exists())
@@ -162,19 +180,26 @@ class TestFasterWhisperFamily(unittest.TestCase):
         FW.delete_unfinished(self.tiny)
         self.assertEqual((folder.exists(), beside.exists()), (False, True))
 
-    @needs_symlinks
     def test_nor_of_a_model_with_some_files_of_a_revision(self):
-        folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny", {"config.json": b"{}"})
-        (folder / "blobs" / "aaa.1234abcd.incomplete").write_bytes(b"x" * 500)
-        FW.delete_unfinished(self.tiny)
-        self.assertFalse(folder.exists())
+        for linked in (False,) if sys.platform == "win32" else (False, True):
+            with self.subTest(linked=linked):
+                folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny", {"config.json": b"{}"}, linked=linked)
+                (folder / "blobs" / "aaa.1234abcd.incomplete").write_bytes(b"x" * 500)
+                FW.delete_unfinished(self.tiny)
+                self.assertFalse(folder.exists())
 
-    @needs_symlinks
+    def test_nor_is_a_model_deleted_that_another_process_has_just_finished(self):
+        folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny", linked=False)
+        self.assertTrue(FW.inspect(self.tiny).downloaded)
+        with self.assertRaises(lm.ModelBusy):
+            FW.delete_unfinished(self.tiny)
+        self.assertTrue(folder.exists())
+
     def test_a_folder_of_the_person_behind_a_link_is_not_emptied(self):
         own = Path(self.tmp.name) / "own"
         own.mkdir()
         (own / "keep.txt").write_text("keep")
-        os.symlink(own, Path(self.cache) / "models--Systran--faster-whisper-tiny")
+        _link_to_folder(own, Path(self.cache) / "models--Systran--faster-whisper-tiny")
         with self.assertRaises(lm.ModelBusy):
             FW.delete_unfinished(self.tiny)
         self.assertTrue((own / "keep.txt").exists())

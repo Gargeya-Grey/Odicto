@@ -956,7 +956,7 @@ The words are part of the design. Odicto talks like a calm friend who knows comp
   microphone**.
 - **An error says what happened, why, and what helps.** "This key does not work. Copy the whole key and paste it again."
   The status that a service answers decides the sentence (no answer, a wrong key, no credit, a limit, a problem there).
-  Its own words only add to it, after "Groq answered:".
+  Its own sentence only adds to it, after "Groq answered:". Anything else in an error (a web page, a program's text) is never shown.
 - **A message says only what the code knows.** A lost answer proves nothing, so the page says "Setup did not answer. Reload the
   page to see whether this changed."
 - **Say what it costs and where it goes**, before the press: "Free account. Your voice goes to Groq." "One download of 722 MB."
