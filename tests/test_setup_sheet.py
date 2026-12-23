@@ -15,7 +15,7 @@ from unittest import mock
 import config
 import shortcuts
 import spoken_languages
-from tests.page_fakes import CHOSEN, READY, models, needs_node, use_page
+from tests.page_fakes import CHOSEN, OFF, READY, models, needs_node, use_page
 
 SAVED = {"saved": True, "message": "Settings saved. Odicto is ready with the new settings.", "kind": "ok", "shortcuts": {}}
 STEPS = """
@@ -104,17 +104,25 @@ out.push(shows(el('try_done')), shows(el('try_next')));""" % (json.dumps({**READ
         self.assertIn("One download of 484 MB. It hears Hindi less well than the online services.", out[3][0])
         self.assertEqual(out[4], "Which languages do you speak?")
 
-    def test_every_language_that_this_computer_knows_or_does_not_know(self):
-        """For each pair of languages: "On this computer" is a model that knows both."""
-        cohere = next(row for row in models()["models"] if row["id"] == "cohere-nano")["languages"]
-        pairs = [list(pair) for pair in itertools.product(("en", "de", "ja", "hi", "ta", "ur"), repeat=2)]
-        out = sheet("openSheet('languages', true); await SHEET.models; out = %s.map(function (codes) { var here = listenHere(codes); return [here.engine, here.size || '']; });"
-                    % json.dumps(pairs), env={})
-        for pair, (engine, size) in zip(pairs, out):
-            if engine == "cohere":
-                self.assertTrue(set(pair) <= set(cohere), pair)
-            else:
-                self.assertEqual(size, "small", pair)
+    def test_what_listens_on_this_computer_for_every_language(self):
+        """What a person chose for this computer stays while it knows the languages. Only a draft gives way to a better one."""
+        cohere = set(next(row for row in models()["models"] if row["id"] == "cohere-nano")["languages"])
+        spoken = [[], *([code] for code in ("en", "de", "ja", "hi", "ta", "ur")),
+                  *(list(pair) for pair in itertools.combinations(("en", "de", "ja", "hi", "ta", "ur"), 2))]
+        small, large, own = ["whisper", "small"], ["whisper", "large-v3-turbo"], ["cohere", ""]
+        for name, env, stays, english_only in (
+                ("nothing chosen", {}, False, False), ("a draft", {"WHISPER_MODEL_SIZE": "base"}, False, False),
+                ("Higher", {"WHISPER_MODEL_SIZE": "small"}, small, False),
+                ("Best", {"WHISPER_MODEL_SIZE": "large-v3-turbo"}, large, False),
+                ("Best, and Groq now", {"WHISPER_MODEL_SIZE": "large-v3-turbo", "STT_PROVIDER": "groq", "GROQ_API_KEY": "gsk_x"}, large, False),
+                ("Best for English", {"WHISPER_MODEL_SIZE": "medium.en"}, ["whisper", "medium.en"], True),
+                ("Cohere", {"STT_PROVIDER": "cohere"}, own, False)):
+            out = sheet("openSheet('listen'); await SHEET.models; out = %s.map(function (codes) { var here = listenHere(codes); return [here.engine, here.size || '']; });"
+                        % json.dumps(spoken), {"/local-models": models("cohere-nano")}, env=env)
+            for codes, found in zip(spoken, out):
+                knows = set(codes) <= (cohere if stays == own else {"en"} if english_only else set(codes))
+                expected = stays if stays and knows else own if codes and set(codes) <= cohere else small
+                self.assertEqual(found, expected, (name, codes))
 
     def test_no_language_is_asked_for_and_nothing_goes_on(self):
         out = self.first("el('sheet_tongues').children[0].click(); await press(yes); out = sheet();")
@@ -272,6 +280,40 @@ class TestTheWordsOfTheLetter(unittest.TestCase):
                     {"/local-models": models("cohere-nano")}, env={"STT_PROVIDER": "cohere", "GEMINI_TRANSCRIBE_LANGUAGE": "English"},
                     answers_code="")
         self.assertEqual(out, ["Where should Odicto listen?", "What listens now does not know Hindi. Choose again.", []])
+
+    def test_what_listens_now_stays_when_it_is_chosen_again(self):
+        """Cohere runs and no language is listed. The first card once meant another model: a download of 484 MB that nobody asked for."""
+        out = sheet("await press('#word_listen'); out = [cards()[0], sheet().yes]; await press(yes); await wait(0); out.push(sheet().open, asked('/save'));",
+                    {"/local-models": models("cohere-nano")}, env={"STT_PROVIDER": "cohere"})
+        self.assertEqual(out, ["On this computerBest for youPrivate and free. Your voice stays here.", "Use this", False, []])
+
+    def test_a_list_of_models_that_does_not_come_changes_no_choice(self):
+        out = sheet("await press('#word_listen'); await press(yes); await wait(0); out = [sheet().open, asked('/save')];",
+                    {"/local-models": None}, env={"STT_PROVIDER": "cohere"})
+        self.assertEqual(out, [False, []])
+
+    def test_the_same_languages_are_no_change_however_they_were_written(self):
+        out = sheet("await press('#word_languages'); await press(yes); await wait(0); out = [sheet().open, asked('/save')];",
+                    env={**CHOSEN, "GEMINI_TRANSCRIBE_LANGUAGE": "hi,en"})
+        self.assertEqual(out, [False, []])
+
+    def test_an_answer_counts_in_a_window_that_is_older_than_the_settings(self):
+        """Another window saved meanwhile, so the same answer as before is news to Odicto."""
+        for word, answer in (("languages", {"GEMINI_TRANSCRIBE_LANGUAGE": "English"}), ("listen", {"STT_PROVIDER": "whisper", "WHISPER_MODEL_SIZE": "small"}),
+                             ("keys", {"HOTKEY_TOGGLE": "true", "HOTKEY": "ctrl+grave", "AI_HOTKEY": "ctrl+shift+grave"}), ("ai", {"LLM_PROVIDER": "none"})):
+            steps = f"await press('#word_{word}'); if ('{word}' === 'ai') await pick('No AI'); await press(yes); await wait(0); out = asked('/save');"
+            env = {**CHOSEN, "GEMINI_TRANSCRIBE_LANGUAGE": "English"}
+            with self.subTest(word=word):
+                self.assertEqual(sheet(steps, status={**OFF, "settings": "1"}, env=env), [])
+                self.assertEqual(sheet("ANSWERS['/status'] = Object.assign({}, ANSWERS['/status'], { settings: '2' }); await wait(5000);" + steps,
+                                       status={**OFF, "settings": "1"}, env=env), [answer])
+
+    def test_a_click_on_the_mode_of_this_page_is_no_news(self):
+        out = sheet("ANSWERS['/page-scheme'] = function () { ANSWERS['/status'].settings = '2'; return { ok: true }; };"
+                    "showView('appearance'); await press('[data-scheme-choice=\"dark\"]'); await wait(5000); showView('home');"
+                    "await press('#word_languages'); await press(yes); await wait(0); out = [SETTINGS.seen, asked('/save')];",
+                    status={**OFF, "settings": "1"}, env={**CHOSEN, "GEMINI_TRANSCRIBE_LANGUAGE": "English"})
+        self.assertEqual(out, ["2", []])
 
     def test_the_ai_is_connected_or_turned_off_here(self):
         out = sheet("""

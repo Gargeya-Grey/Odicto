@@ -2561,7 +2561,10 @@ function rememberScheme(choice) {
   SCHEME_SAVE = SCHEME_SAVE.then(function () {
     return fetch('/page-scheme', { method: 'POST', body: new URLSearchParams({ scheme: choice }) })
       .then(function (r) { return r.json(); })
-      .then(function (reply) { if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'failed'); });
+      .then(function (reply) {
+        if (!reply || !reply.ok) throw new Error((reply && reply.message) || 'failed');
+        SETTINGS.seen = SETTINGS.moved ? SETTINGS.seen : null;   // this write is its own
+      });
   }).catch(function () {
     toast('err', 'This page changed, but Setup may not remember the choice.');
   });
@@ -3770,6 +3773,12 @@ function followSavedEngine(saved) {
   if (untouched) { choice.value = saved; syncSttProvider(); }
   markDirty();
 }
+// Another window can save the rest. Then an answer that this page has as saved already may be news to Odicto, and is sent.
+var SETTINGS = { seen: null, moved: false };
+function followSettings(stamp) {
+  if (SETTINGS.seen === null) SETTINGS.seen = stamp;
+  SETTINGS.moved = SETTINGS.moved || stamp !== SETTINGS.seen;
+}
 // Save sends only these. Another page, the tray or the settings file can hold something newer than a field that was not
 // touched here, and sending it would put the older value back.
 function changedFields() {
@@ -4627,6 +4636,7 @@ function pollStatus() {
     renderStatus(s);
     followUpdate(s.update);
     followSavedEngine(s.speech_engine);
+    followSettings(s.settings);
   }).catch(function () {
     STATUS_FAILS += 1;
     if (STATUS_FAILS >= 2 && !UPDATE.restarting) el('offline_banner').hidden = false;  // Setup is away on purpose
@@ -5004,14 +5014,16 @@ function sheetCodes() {
   var codes = SHEET.words.map(languageCode).filter(Boolean);
   return codes.length || !hearsOnlyEnglish() ? codes : ['en'];
 }
-// What "On this computer" is for these languages: what runs here now when that is good, else the best that can run here.
+// What "On this computer" is for these languages: what was chosen for it, when that knows them and is no draft, else the best
+// that can run here.
 function listenHere(codes) {
-  var size = el('WHISPER_MODEL_SIZE').value, own = engineModel('cohere');
-  if (engineInUse() === 'whisper' && !/^(tiny|base)/.test(size) && hears('whisper', size, codes)) return { engine: 'whisper', size: size, bytes: 0 };
-  if (own && own.available && codes.length && hears('cohere', '', codes)) return { engine: 'cohere', bytes: own.downloaded ? 0 : own.approx_bytes };
-  size = el('WHISPER_DEVICE_CUDA').hidden ? 'small' : 'large-v3-turbo';
+  var size = el('WHISPER_MODEL_SIZE').value, own = engineModel('cohere'), mine = el('STT_PROVIDER').value === 'cohere';
+  var stays = !/^(tiny|base)/.test(size) && hears('whisper', size, codes), runs = stays && engineInUse() === 'whisper';
+  if (mine && !own) return { engine: 'cohere', bytes: 0 };   // the list of models did not come
+  if (own && own.available && (mine || !stays && codes.length) && hears('cohere', '', codes)) return { engine: 'cohere', bytes: own.downloaded ? 0 : own.approx_bytes };
+  if (!stays) size = el('WHISPER_DEVICE_CUDA').hidden ? 'small' : 'large-v3-turbo';
   var model = (LM.data ? LM.data.models : []).filter(function (row) { return row.id === size; })[0];
-  return { engine: 'whisper', size: size, bytes: model && !model.downloaded ? model.approx_bytes : 0 };
+  return { engine: 'whisper', size: size, bytes: model && !model.downloaded && !runs ? model.approx_bytes : 0 };
 }
 function listenCards(codes) {
   var here = listenHere(codes), best = here.engine === 'cohere' ? 'here' : codes.length > 1 ? 'gemini' : 'groq';
@@ -5041,12 +5053,8 @@ var SHEET_STEPS = {
       drawStyle();
     },
     take: function () {
-      var set = { HOTKEY_TOGGLE: String(SHEET.twice) };
-      if (!sameKeys(chosen(), el('HOTKEY').value)) {
-        set.HOTKEY = chosen();
-        set.AI_HOTKEY = askKeysFor(chosen(), el('AI_HOTKEY').value);
-      }
-      return { set: set };
+      var now = el('HOTKEY').value, ask = el('AI_HOTKEY').value, same = sameKeys(chosen(), now);
+      return { set: { HOTKEY_TOGGLE: String(SHEET.twice), HOTKEY: same ? now : chosen(), AI_HOTKEY: same ? ask : askKeysFor(chosen(), ask) } };
     }
   },
   languages: {
@@ -5056,7 +5064,8 @@ var SHEET_STEPS = {
     take: async function () {
       if (!SHEET.words.length && SHEET.first) return { say: 'Choose at least one language.', at: 'sheet_find' };
       await SHEET.models;
-      var set = { GEMINI_TRANSCRIBE_LANGUAGE: SHEET.words.join(', ') };
+      var same = languageWords().sort().join() === SHEET.words.slice().sort().join();   // in their own writing, "hi,en"
+      var set = { GEMINI_TRANSCRIBE_LANGUAGE: same ? el('GEMINI_TRANSCRIBE_LANGUAGE').value : SHEET.words.join(', ') };
       if (SHEET.first) return { set: set, next: 'listen' };
       var unknown = SHEET.words.map(languageCode).filter(function (code) {
         return code && !hears(engineInUse(), el('WHISPER_MODEL_SIZE').value, [code]);
@@ -5329,7 +5338,7 @@ async function saveSheet() {
   asked.path.forEach(function (step) {
     var set = asked.answers[step] || {};
     Object.keys(set).forEach(function (name) {
-      if (set[name] === FORM_BASELINE[name]) delete values[name];
+      if (set[name] === FORM_BASELINE[name] && !SETTINGS.moved) delete values[name];
       else values[name] = set[name];
     });
   });

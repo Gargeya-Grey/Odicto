@@ -345,6 +345,14 @@ def read_env_raw() -> dict:
     return settings_file.values(settings_file.read_text(ENV_PATH))
 
 
+def settings_stamp() -> str:
+    """Another text after each write of the settings file, so an open page notices that it is not the newest."""
+    try:
+        return str(os.stat(ENV_PATH).st_mtime_ns)
+    except OSError:
+        return ""
+
+
 def read_env() -> dict:
     """The saved settings for the page: a mask stands for each key."""
     return {name: _MASKED if value and _mask_key(name) else value for name, value in read_env_raw().items()}
@@ -1797,6 +1805,7 @@ class _Handler(BaseHTTPRequestHandler):
             status["retiring"] = getattr(self.server, "odicto_elevated_refused_at", None) is not None
             # The tray can save another speech engine while a page is open.
             status["speech_engine"] = normalize_stt_provider(read_env_raw().get("STT_PROVIDER") or ENV_DEFAULTS["STT_PROVIDER"])
+            status["settings"] = settings_stamp()
             status["run"] = getattr(self.server, "odicto_run", "")  # changes when Setup is restarted
             status["graphics_card"] = graphics_card_found()
             self._send_json(status, no_store=True)

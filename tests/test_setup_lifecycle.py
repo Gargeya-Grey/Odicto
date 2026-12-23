@@ -88,9 +88,19 @@ class StatusRouteTests(_ServerCase):
             set(payload), {"service", "version", "running", "ready", "state", "microphone", "admin",
                            "install_id", "waiting_for", "waiting_detail", "permission",
                            "mac_permissions_ready", "retiring", "speech_engine", "graphics_card", "notices",
-                           "crashed_at", "run", "update"}
+                           "crashed_at", "run", "update", "settings"}
         )
         self.assertEqual(payload["install_id"], setup_web._install_id())
+
+    def test_every_write_of_the_settings_changes_the_status(self) -> None:
+        """So an open page notices that another window, the tray or Odicto saved something."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(setup_web, "ENV_PATH", os.path.join(folder, ".env")):
+            stamps = [json.loads(self._req("GET", "/status")[2])["settings"]]
+            for scheme in ("dark", "light"):
+                setup_web.set_env_key("SETUP_SCHEME", scheme)
+                time.sleep(0.02)  # the clock of a file system has steps
+                stamps.append(json.loads(self._req("GET", "/status")[2])["settings"])
+        self.assertEqual((stamps[0], len(set(stamps))), ("", 3), stamps)
 
     def test_reads_check_the_host_header(self) -> None:
         for path in ("/status", "/", "/assets/fonts/InstrumentSans-VF.ttf"):
