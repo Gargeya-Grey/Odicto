@@ -310,15 +310,17 @@ class Date_ extends RealDate { constructor(...parts) { if (parts.length) super(.
 
 const CALLS = [], ANSWERS = input.answers;
 async function fetch_(url, options) {
-  const path = String(url).split('?')[0], body = (options || {}).body, form = body ? Object.fromEntries(new URLSearchParams(body)) : {};
-  if (path !== '/status') CALLS.push([path, form]);
-  let answer = path in ANSWERS ? ANSWERS[path] : new Error('no answer from ' + path);
+  const [path, query] = String(url).split('?'), { method = 'GET', body } = options || {}, form = Object.fromEntries(new URLSearchParams(body || query));
+  if (path !== '/status') CALLS.push([path, form, method]);
+  let answer = ANSWERS[method + ' ' + path in ANSWERS ? method + ' ' + path : path];
+  if (Array.isArray(answer)) answer = answer.length > 1 ? answer.shift() : answer[0];
   if (typeof answer === 'function') answer = await answer(form);
-  if (answer instanceof Error) throw answer;
+  if (answer && answer.$after) await new Promise((done) => provided.setTimeout(done, answer.$after));
+  if (!answer || answer instanceof Error) throw answer || new Error('no answer from ' + path);
   const status = answer.$status || 200;
   return { ok: status < 400, status, headers: { get: () => null }, json: async () => JSON.parse(JSON.stringify(answer)), text: async () => JSON.stringify(answer) };
 }
-const location = { hash: input.hash || '', href: 'http://127.0.0.1:8765/', pathname: '/', search: '', reload: () => { CALLS.push(['reload', {}]); } };
+const location = { hash: input.hash || '', href: 'http://127.0.0.1:8765/', pathname: '/', search: '', reload: () => { CALLS.push(['reload', {}, '']); } };
 const provided = {
   window: globalThis, document, location, fetch: fetch_, FormData: FormData_, Date: Date_, localStorage: store(input.local), sessionStorage: store(input.session),
   history: { replaceState: (_, __, url) => { location.hash = (String(url).match(/#.*/) || [''])[0]; } }, crypto: require('crypto').webcrypto,
@@ -328,7 +330,8 @@ const provided = {
   matchMedia: (query) => ({ matches: (input.media || []).some((word) => query.includes(word)), addEventListener() {}, addListener() {}, removeEventListener() {} }),
   getComputedStyle: () => new Proxy({}, { get: () => '' }),
   setTimeout: (run, ms, ...rest) => { timers.set(++timerId, { at: CLOCK + (ms || 0), run: () => run(...rest) }); return timerId; },
-  clearTimeout: (id) => { timers.delete(id); }, requestAnimationFrame: (run) => provided.setTimeout(() => run(provided.performance.now()), 16), cancelAnimationFrame: (id) => { timers.delete(id); },
+  setInterval: (run, ms) => { const id = ++timerId, again = () => { timers.set(id, { at: CLOCK + ms, run: () => { again(); run(); } }); }; again(); return id; },
+  clearTimeout: (id) => { timers.delete(id); }, clearInterval: (id) => { timers.delete(id); }, requestAnimationFrame: (run) => provided.setTimeout(() => run(provided.performance.now()), 16), cancelAnimationFrame: (id) => { timers.delete(id); },
   addEventListener: (...given) => top.addEventListener(...given), removeEventListener: (...given) => top.removeEventListener(...given),
   // ---------------------------------------------------- the words of a test
   CALLS, ANSWERS, shows, wait,

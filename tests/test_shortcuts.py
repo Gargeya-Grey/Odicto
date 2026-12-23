@@ -500,7 +500,7 @@ class TestTheSharedKeyRule(unittest.TestCase):
         # The row itself, not the note under it: only the Mac text of that note said the rule.
         controls = view("controls")
         row = controls[controls.index('<label for="AI_HOTKEY">'):controls.index('<label for="LIVE_HOTKEY">')]
-        self.assertIn("Its main key is the same as Dictate\u2019s.", visible_text(row))
+        self.assertIn("It ends with the same key as Dictate.", visible_text(row))
 
 
 class TestTheRecorderStops(unittest.TestCase):

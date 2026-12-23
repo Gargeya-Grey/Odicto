@@ -23,7 +23,7 @@ from pathlib import Path
 from unittest import mock
 
 import setup_web
-from tests.test_setup_structure import functions, run_node
+from tests.page_fakes import OFF, needs_node, use_page
 
 TOKEN = "test-token-lifecycle"
 
@@ -558,23 +558,17 @@ class RuntimeStatusTests(unittest.TestCase):
                 act()
                 self.assertEqual(run.call_args_list[0].args[0][-1], command)
 
+    @needs_node
     def test_the_page_says_which_switch_to_turn_on(self) -> None:
-        shown = run_node("""
-          var fields = {}, SETUP_PERMISSION = null, HERO_VIEW = '', RESTARTING = false, STARTUP_WAIT_MESSAGES = {};
-          function el(id) { return fields[id] = fields[id] || { textContent: '', hidden: false, setAttribute() {},
-            hasAttribute() { return false; }, toggleAttribute() {} }; }
-          function leafPreviewSync() {} function renderNotices() {} function heroLeafState() {} function setHeroLeaf() {}
-        """ + functions("setStatusText", "setupActionLabel", "renderStatus") + """
-          function look(permission) {
-            renderStatus({ permission: permission, notices: [] });
-            return [el('permission_program').textContent, el('permission_quit').hidden, el('permission_reopen').hidden];
-          }
-          var ask = { code: 'macos_input_monitoring', label: 'Input Monitoring', message: '' };
-          console.log(JSON.stringify([
-            look(Object.assign({ program: 'Odicto', quit_and_reopen: true }, ask)),
-            look(Object.assign({ program: 'Terminal', quit_and_reopen: false, reopen: 'odicto setup' }, ask))]));
-        """)
-        self.assertEqual(shown, [["Odicto", False, True], ["Terminal", True, False]])
+        for more, program, quit_line, command in (
+                ({"program": "Odicto", "quit_and_reopen": True}, "Odicto", True, None),
+                ({"program": "Terminal", "quit_and_reopen": False, "reopen": "odicto setup"}, "Terminal", False, "odicto setup")):
+            ask = {"code": "macos_input_monitoring", "label": "Input Monitoring", "message": "", **more}
+            shown = use_page("""
+var quit = shows(el('permission_quit')), more = shows(el('permission_reopen')); el('permission_reopen').open = true;
+out = [text('#hero_title'), text('#permission_pane'), text('#permission_program'), quit, more ? text('#permission_command') : null];""",
+                             platform="MacIntel", status={**OFF, "permission": ask})
+            self.assertEqual(shown, ["Allow Input Monitoring.", "Input Monitoring", program, quit_line, command])
 
     def test_accessibility_grant_reaches_setup_without_restarting_the_server(self) -> None:
         from platforms import preflight

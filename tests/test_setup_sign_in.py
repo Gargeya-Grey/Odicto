@@ -1,4 +1,4 @@
-"""The switch on Home that starts Odicto at sign-in, and what the page and the command say about it.
+"""The switch that starts Odicto at sign-in, its word on Home, and what the page and the command say about it.
 
 The startup entry is a file in a temporary folder here, never the one of this computer.
 """
@@ -15,9 +15,8 @@ from unittest.mock import patch
 
 import managed_autostart
 import odicto
-from tests.test_setup_home import FAKE
+from tests.page_fakes import READY, needs_node, use_page
 from tests.test_setup_lifecycle import _ServerCase
-from tests.test_setup_structure import functions, run_node
 
 ON, OFF = "Odicto now starts when you sign in.", "Odicto no longer starts when you sign in."
 
@@ -108,30 +107,43 @@ class TestTheCommands(unittest.TestCase):
         self.assertIn(str(entry), err)
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
 class TestThePage(unittest.TestCase):
-    def run_steps(self, steps):
-        return run_node(FAKE + "var SIGN_IN_BUSY = false;\n" + functions("setSignInStart")
-                        + "\n(async function () {\nvar box = { checked: true };\n" + steps
-                        + "\nconsole.log(JSON.stringify(out));\n})();")
+    def page(self, steps, *answers, on=False):
+        return use_page("""
+function state() { return [el('sign_in_toggle').checked, el('word_autostart').textContent, text('#toast_region').replace(' ×', '')]; }
+function asked() { return CALLS.filter(function (call) { return call[0] === '/autostart'; }).map(function (call) { return call[1].enabled; }); }
+""" + steps, page={"managed": True, "sign_in": on}, status=READY, answers={"/autostart": list(answers)})
 
-    def test_the_switch_follows_the_answer(self):
-        out = self.run_steps("""
-var done = setSignInStart(box); ANSWER({ ok: false, enabled: false, message: 'Something is in the way.' }); await done;
-var out = [box.checked, TOASTS];
-done = setSignInStart(box); ANSWER({ ok: true, enabled: true, message: 'Odicto now starts when you sign in.' }); await done;
-out.push(box.checked, FETCHED);""")
-        self.assertEqual(out, [False, [["err", "Something is in the way."], ["ok", ON]], True,
-                               [["/autostart", "POST"], ["/autostart", "POST"]]])
+    def test_the_switch_and_the_word_on_home_follow_the_answer(self):
+        out = self.page("""
+out = [state()]; showView('system'); await press('#sign_in_toggle'); out.push(state()); el('toast_region').textContent = '';
+await press('#sign_in_toggle'); out.push(state()); showView('overview'); await press('#word_autostart'); out.push(asked(), focused(), state()[0]);""",
+                        {"ok": False, "enabled": False, "message": "Something is in the way."},
+                        {"ok": True, "enabled": True, "message": ON}, {"ok": True, "enabled": False, "message": OFF})
+        self.assertEqual(out, [[False, "only when I open it", ""], [False, "only when I open it", "Something is in the way."],
+                               [True, "when I turn on the computer", ON], ["true", "true", "false"], "word_autostart", False])
 
     def test_a_second_click_waits_for_the_first_answer(self):
-        out = self.run_steps("""
-var done = setSignInStart(box);
-box.checked = false; setSignInStart(box);
-var out = [box.checked, FETCHED.length];
-ANSWER({ ok: true, enabled: true, message: 'on' }); await done;
-out.push(box.checked);""")
-        self.assertEqual(out, [True, 1, True])
+        out = self.page("""
+showView('system'); await press('#sign_in_toggle'); await press('#sign_in_toggle'); out = [state()[0], asked().length];
+await wait(3000); out.push(state()[0], asked().length);""", {"ok": True, "enabled": True, "message": ON, "$after": 2000})
+        self.assertEqual(out, [True, 1, True, 1])
+
+    def test_a_lost_answer_is_not_told_as_a_result(self):
+        out = self.page("await press('#word_autostart'); out = state();", None, on=True)
+        self.assertEqual(out, [True, "when I turn on the computer", "Setup did not answer. Reload the page to see whether this changed."])
+
+    def test_after_the_first_own_words_home_offers_it_once(self):
+        first_words = """
+await press('#dictation_sample'); LAST_HEARD = Date.now(); el('dictation_sample').value = 'I can write with my voice.';
+var paste = document.createEvent('HTMLEvents'); paste.initEvent('input', true); paste.inputType = 'insertFromPaste';
+el('dictation_sample').dispatchEvent(paste); out = [shows(el('try_next'))];"""
+        out = self.page(first_words + "await press('#try_next button'); out.push(shows(el('try_next')), focused(), state()[0]);",
+                        {"ok": True, "enabled": True, "message": ON})
+        self.assertEqual(out, [True, False, "dictation_sample", True])
+        self.assertEqual(self.page(first_words, on=True), [False], "it starts by itself already")
+
 
 if __name__ == "__main__":
     unittest.main()

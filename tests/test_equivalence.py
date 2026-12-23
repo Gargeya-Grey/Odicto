@@ -294,7 +294,8 @@ def _render_page_in(state: dict, tmp: str) -> str:
         # Reproduce the source-install default even if tests route runtime data
         # elsewhere. The prompt directory below still contains only this fixture.
         stack.enter_context(mock.patch.object(config, "DATA_ROOT", config.ROOT))
-        stack.enter_context(mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": ""}))
+        stack.enter_context(mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": tmp if state.get("managed") else ""}))
+        stack.enter_context(mock.patch.object(setup_web.managed_autostart, "is_on", lambda home: state.get("sign_in", False)))
         stack.enter_context(mock.patch.object(config, "_prompt_dir", lambda: prompt_dir))
         stack.enter_context(mock.patch.object(setup_web, "ENV_PATH", env_path))
         # The VERSION file and the Windows admin marker differ per checkout and machine.

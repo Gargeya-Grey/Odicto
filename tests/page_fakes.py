@@ -3,7 +3,9 @@
 `use_page` opens the page as Setup would send it and runs a few lines of JavaScript with it. The lines set `out`.
 They speak in `press('#start_button')`, `write('#sheet_find', 'hin')`, `await key('Enter')`, `text('#hero')`,
 `shows(node)`, `focused()` and `await wait(ms)`; `CALLS` is what the page asked its server for, `ANSWERS` what the
-server says next. page_fakes.js is the browser: it has no layout and no styles, so how the page looks is no part of it.
+server says next: a value, a list (one after the other, the last one stays), None for no answer, or a function.
+`$status` in an answer is its HTTP status and `$after` how many milliseconds it takes. page_fakes.js is the browser:
+it has no layout and no styles, so how the page looks is no part of it.
 """
 
 from __future__ import annotations
@@ -34,8 +36,8 @@ AMERICAN = {**{"Key" + letter: letter.lower() for letter in "ABCDEFGHIJKLMNOPQRS
 
 
 @functools.lru_cache(maxsize=None)
-def _page(env: str) -> str:
-    return _render_page({"env": json.loads(env)})
+def _page(state: str) -> str:
+    return _render_page(json.loads(state))
 
 
 def model(name: str, label: str, size: float, downloaded: bool = False, **more) -> dict:
@@ -56,13 +58,16 @@ def models(*downloaded: str, job=None) -> dict:
             "bytes_on_disk": sum(row["bytes_on_disk"] for row in rows)}
 
 
-def use_page(steps: str, *, env=None, status=None, answers=None, answers_code="", platform="Win32", layout=AMERICAN,
-             **browser):
-    """Open the page with these saved settings, run the steps, give back what they put into `out`."""
+def use_page(steps: str, *, env=None, page=None, status=None, answers=None, answers_code="", platform="Win32",
+             layout=AMERICAN, **browser):
+    """Open the page with these saved settings, run the steps, give back what they put into `out`.
+
+    `page` is what else Setup knows when it sends the page: managed, sign_in, admin, message, message_kind, prompt_txt.
+    """
     replies = {"/status": status or OFF, "/audio/devices": {"ok": True, "devices": [], "selected": ""},
                "/local-models": models(), "/shortcuts/check": {"ok": True, "message": ""}, **(answers or {})}
-    page = _page(json.dumps(CHOSEN if env is None else env))
-    told = {"page": page, "steps": steps, "answers": replies, "answers_code": answers_code, "platform": platform,
+    markup = _page(json.dumps({"env": CHOSEN if env is None else env, **(page or {})}))
+    told = {"page": markup, "steps": steps, "answers": replies, "answers_code": answers_code, "platform": platform,
             "layout": layout, **browser}
     done = subprocess.run([NODE, str(BROWSER)], input=json.dumps(told), capture_output=True, text=True,
                           encoding="utf-8", timeout=60)
