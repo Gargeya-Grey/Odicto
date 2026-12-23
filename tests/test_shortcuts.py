@@ -204,6 +204,9 @@ class TestOneKeyOneShortcut(unittest.TestCase):
             "HOTKEY": "Dictate cannot use Ctrl+F2, because it must end with the same key as Ask AI."})
         self.assertEqual(reasons(AI_HOTKEY="ctrl+`"), {
             "AI_HOTKEY": "Ask AI cannot use Ctrl+`, because Dictate already uses it."})
+        # A key that is written twice is still one key.
+        self.assertEqual(reasons(HOTKEY="ctrl+alt", AI_HOTKEY="ctrl+alt+alt"), {
+            "AI_HOTKEY": "Ask AI cannot use Ctrl+Alt+Alt, because Dictate already uses it."})
         # Two keys on the keyboard, and Odicto listens to one.
         self.assertEqual(reasons(HOTKEY="ctrl+left win", AI_HOTKEY="ctrl+shift+right win"), {
             "AI_HOTKEY": "Ask AI cannot use Ctrl+Shift+Right Win, because it must end with the same key as Dictate."})
@@ -436,7 +439,9 @@ let timers = [], reloads = 0, status = 200, reply = () => Promise.resolve({ refu
 var CURRENT_VIEW = 'controls';
 const nowhere = { focus() {} };
 function node(value) {
-  return { value: value || '', textContent: '', hidden: true, disabled: false, innerHTML: '',
+  const said = {};
+  return { value: value || '', textContent: '', hidden: true, innerHTML: '', getAttribute: name => name in said ? said[name] : null,
+    setAttribute(name, text) { said[name] = text; }, removeAttribute(name) { delete said[name]; },
     focus() { document.activeElement = this; } };
 }
 function el(id) { return nodes[id] || (nodes[id] = node()); }
@@ -491,7 +496,7 @@ def page(scenario: str):
     rule = "// ------------------------------------------------------------"
     code = (part(rule + "- dirty flag", "// ---------------------------------------------------------------- key reveal")
             + part(rule + " hotkey capture", rule + " status + test"))
-    return run_node(_PAGE_STAND_IN + code + "\nsnapshotForm();\n(async () => {" + scenario
+    return run_node(_PAGE_STAND_IN + functions("setWorking") + code + "\nsnapshotForm();\n(async () => {" + scenario
                     + "})().then(result => console.log(JSON.stringify(result)));")
 
 
@@ -687,8 +692,8 @@ class TestSaveLosesNothing(unittest.TestCase):
                                             shortcuts: { POLISH_HOTKEY: 'No G.' } });
             await saveSettings();
             return [el('POLISH_HOTKEY').value, el('reason_POLISH_HOTKEY').textContent, seen, toasts,
-                    reloads, DIRTY, el('save_button').disabled];
-        """), ["g", "No G.", ["view controls"], [["err", "Nothing was saved."]], 0, True, False])
+                    reloads, DIRTY, el('save_button').getAttribute('aria-disabled')];
+        """), ["g", "No G.", ["view controls"], [["err", "Nothing was saved."]], 0, True, None])
 
     def test_a_good_save_loads_the_main_address_and_says_so_once(self):  # bugs 54, 55
         self.assertEqual(page("""
@@ -702,16 +707,15 @@ class TestSaveLosesNothing(unittest.TestCase):
     def test_nothing_can_be_typed_while_a_save_works(self):
         # A good Save reloads the page, and what was typed in the meantime would be gone.
         self.assertEqual(page("""
-            const form = el('setupForm'), closed = [];
+            const form = el('setupForm'), now = [], look = () => now.push([form.inert, el('save_button').getAttribute('aria-disabled')]);
             choose('POLISH_HOTKEY', 'f10');
             for (const saved of [false, true]) {
-              reply = () => { closed.push(form.inert);
-                              return Promise.resolve({ saved, kind: 'ok', message: 'Read this.', shortcuts: {} }); };
+              reply = () => { look(); return Promise.resolve({ saved, kind: 'ok', message: 'Read this.', shortcuts: {} }); };
               await saveSettings();
-              closed.push(form.inert);
+              look();
             }
-            return [closed, posted.length, reloads];
-        """), [[True, False, True, True], 2, 1])
+            return [now, posted.length, reloads];
+        """), [[[True, "true"], [False, None], [True, "true"], [True, "true"]], 2, 1])
 
     def test_a_refused_save_gives_the_focus_back(self):
         self.assertEqual(page("""
@@ -751,8 +755,8 @@ class TestSaveLosesNothing(unittest.TestCase):
                     choose('POLISH_HOTKEY', 'f10');
                     {trouble};
                     await saveSettings();
-                    return [toasts, reloads, DIRTY, el('save_button').disabled, el('POLISH_HOTKEY').value];
-                """), [[["err", said]], 0, True, False, "f10"])
+                    return [toasts, reloads, DIRTY, el('save_button').getAttribute('aria-disabled'), el('POLISH_HOTKEY').value];
+                """), [[["err", said]], 0, True, None, "f10"])
 
     def test_an_unusable_number_is_refused_with_words_on_every_page(self):
         # The browser's own check blocks Save without a word when the number is on a page that is not open.

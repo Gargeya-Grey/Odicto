@@ -201,7 +201,7 @@ def _check_one(field: str, text: str, system: str, taken: dict) -> tuple[_Chord 
                 if theirs.key != key:
                     return None, (f"{name} cannot use {shown}, because it must end with the "
                                   f"same key as {NAMES[other]}.")
-                if set(theirs.modifiers) == set(modifiers):
+                if {*theirs.modifiers, key} == held:
                     return None, f"{name} cannot use {shown}, because {NAMES[other]} already uses it."
             elif _place(theirs.key, system) == _place(key, system):
                 # The old AI_MODIFIER setting is the held key of Ask AI.
