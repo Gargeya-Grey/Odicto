@@ -17,7 +17,8 @@ a reload; the address hash names the current view.
   picture of each. The picture under the pointer or the keyboard focus plays; the others stand still. The preview plays
   speech, then Transcribing and Done, and shows the pill close up ("Dictate") or long, as F7 opens it ("Live"). It stands
   still while it is scrolled away, and a minute after the last pointer, key or scroll (at a loud word; any of them starts it).
-- `shell-keyboard` a control that takes the keyboard focus is scrolled clear of the sticky preview and of the save bar.
+- `shell-keyboard` whatever takes the keyboard focus is scrolled clear of the sticky preview and of the save bar, and so is the
+  line that is written in a text box.
 - `shell-reset-dialog` System, "Reset…" opens an in-page dialog (never the browser's `confirm()`); it lists what the reset does.
 
 ## How to get to it (user POV)
@@ -49,7 +50,8 @@ Preconditions:
   appears. Choose `Plain`: the veins go and only a faint grain is left. Press `Live`: the leaf is long. Set Motion (the same
   page) to `Off`: every picture and the preview stand still. Discard returns to the saved choices. Do not press Save.
 - **Keyboard.** On `#appearance` choose the other `Edge`, so that the save bar is up. Press `Tab` from Motion down to Size, then
-  `Shift+Tab` back up, and the arrow keys in Voice and Shape: no choice ends under the preview or the save bar. Discard.
+  `Shift+Tab` back up, and the arrow keys in Voice and Shape: no choice ends under the preview or the save bar. On `#polish`
+  write eight lines in the text box while it is at the bottom of the window: the line you write stays above the save bar. Discard.
 - **Reset dialog (look only).** On `#system` click `Reset…`: the dialog opens with "Keep my settings" focused; `Tab` stays
   inside it; `Esc` closes it and hands the focus back. **Never press "Reset everything"** (it rewrites `.env` and deletes
   `prompt.txt`; prove it with `tests/test_setup_lifecycle.py`).

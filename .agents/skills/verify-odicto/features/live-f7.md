@@ -8,6 +8,7 @@ again to finalize and insert once.
 - Interim words on the leaf while speaking: the newest line stays at one height, at most one older line above it.
 - Before the first word the leaf says "Speak, then tap F7 to insert". After the second tap a light runs over the words
   until the text is inserted.
+- No letter is cut at the end of a line, in any language. Hindi, and Hindi mixed with English, are the hard cases.
 - Stop waits up to ~2.5 s for the authoritative final; a final or draft skips batch STT.
 - Outside terminals the final text stays on the clipboard.
 - With Cohere as the engine, captions come from this computer. They are captions only: at stop the
