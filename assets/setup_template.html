@@ -2414,8 +2414,8 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
     </div>
 
     <ol class="steps" data-step="account">
-      <li>Open this page and sign in. An account is free.<br><a class="btn small" id="sheet_key_page" target="_blank" rel="noopener noreferrer"></a></li>
-      <li>Press “Create API key” there, then copy the key.</li>
+      <li>Open this page and sign in. <span id="sheet_free">An account is free.</span><br><a class="btn small" id="sheet_key_page" target="_blank" rel="noopener noreferrer"></a></li>
+      <li id="sheet_copy_key">Press “Create API key” there, then copy the key.</li>
       <li><label for="sheet_key">Paste the key here.</label>
         <div class="key-input"><input type="password" id="sheet_key" placeholder=" " autocomplete="off" spellcheck="false" aria-describedby="sheet_key_note sheet_err"><button type="button" class="reveal-btn" data-reveal="sheet_key" aria-label="Show key">Show</button></div>
         <p class="note" id="sheet_key_note"></p></li>
@@ -2481,7 +2481,7 @@ function setWorking(control, on) {
   else control.removeAttribute('aria-disabled');
 }
 document.addEventListener('click', function (e) {
-  if (e.target.closest('.btn[aria-disabled="true"], input[aria-disabled="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (e.target.closest('.btn[aria-disabled="true"], .sheet-close[aria-disabled="true"], input[aria-disabled="true"]')) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 // Call this before a list is drawn anew, and its answer afterwards: the control in the same place of the same row gets the focus.
 function keepFocus(list) {
@@ -3021,14 +3021,12 @@ function updateProviderCards() {
   setStatusText('connect_how', keyPage(current) ? 'Odicto shows you how, step by step.' : '');
   setStatusText('connect_button', 'Connect ' + PROVIDER_LABELS[current]);
 }
-// The link to the page where a service gives its key. Without one there is nothing to lead through.
-function keyPage(service) { return el(PROVIDER_KEY_IDS[service]).closest('.row').querySelector('.key-get'); }
-function connectAI() {
-  var provider = el('LLM_PROVIDER').value;
-  if (keyPage(provider)) { openSheet('account', false, provider); return; }
-  showView('connections');
-  el(PROVIDER_KEY_IDS[provider]).focus();
-}
+// What the row of a service on Connections knows: the link to the page that gives its key (Meta has none), and its free plan.
+function keyRow(service) { return el(PROVIDER_KEY_IDS[service]).closest('.row'); }
+function keyPage(service) { return keyRow(service).querySelector('.key-get'); }
+function isFree(service) { return Boolean(keyRow(service).querySelector('.tier-tag')); }
+function freeAccount(service) { return isFree(service) && !providerKeySaved(service) ? 'Free account. ' : ''; }
+function connectAI() { openSheet('account', false, el('LLM_PROVIDER').value); }
 function selectProvider(value) {
   var hidden = el('LLM_PROVIDER');
   if (hidden && hidden.value !== value) {
@@ -3905,24 +3903,23 @@ function initKeyReveal() {
 }
 
 // -------------------------------------------------------------- ollama pull
-var _pullTimer = null;
-function pollPullStatus() {
-  fetch('/pull-status').then(function(r) { return r.json(); }).then(function(s) {
-    var node = el('pull_status');
-    if (s.running || s.done) {
-      node.hidden = false;
-      node.textContent = s.log || 'Preparing...';
-    }
-    if (s.running) {
-      _pullTimer = setTimeout(pollPullStatus, 800);
-    } else if (s.done) {
-      clearTimeout(_pullTimer);
-      var btn = el('pull_button');
-      setWorking(btn, false);
-      btn.textContent = s.exit_code === 0 ? 'Download complete' : 'Download failed - retry';
-      node.textContent = (s.log ? s.log + '\n' : '') + (s.exit_code === 0 ? 'Done. The model is ready for local AI.' : 'The download failed. Check that Ollama is running and retry.');
-    }
-  }).catch(function() { _pullTimer = setTimeout(pollPullStatus, 1500); });
+var PULL = { timer: null, silent: 0 };
+async function pollPullStatus() {
+  var node = el('pull_status'), btn = el('pull_button');
+  var s = await fetch('/pull-status').then(function (r) { return r.json(); }).catch(function () { return {}; });
+  if (s.running) {
+    PULL.silent = 0;
+    node.textContent = s.log || 'Preparing...';
+    PULL.timer = setTimeout(pollPullStatus, 800);
+    return;
+  }
+  if (!s.done && ++PULL.silent < 4) { PULL.timer = setTimeout(pollPullStatus, 1500); return; }   // one lost answer is no end
+  var ready = s.done && s.exit_code === 0;
+  setWorking(btn, false);
+  btn.textContent = ready ? 'Download complete' : s.done ? 'Download failed - retry' : 'Download again';
+  node.textContent = (s.log ? s.log + '\n' : '') + (ready ? 'Done. The model is ready for local AI.'
+    : s.done ? 'The download failed. Check that Ollama is running and retry.'
+    : 'Setup lost sight of the download. Press Download again. What is on the disk already is used.');
 }
 async function startPull() {
   var btn = el('pull_button');
@@ -3943,8 +3940,9 @@ async function startPull() {
       return;
     }
     btn.textContent = 'Downloading...';
-    clearTimeout(_pullTimer);
-    _pullTimer = setTimeout(pollPullStatus, 600);
+    clearTimeout(PULL.timer);
+    PULL.silent = 0;
+    PULL.timer = setTimeout(pollPullStatus, 600);
   } catch (e) {
     setWorking(btn, false);
     node.textContent = 'Could not reach the setup page server.';
@@ -4370,11 +4368,12 @@ async function testConnection() {
       setTestTag('ok', 'Connected');
       if(provider!=='none' && modelForHistory) rememberModel(provider, modelForHistory);
     } else {
-      setTestTag('err', 'Failed', serviceProblem(data.message || '', provider));
+      setTestTag('err', 'Failed', data.message || NO_ANSWER);
       el('test_tag').classList.add('shake');
     }
   } catch (e) {
-    setTestTag('err', 'Failed', e && e.name === 'AbortError' ? serviceProblem('timed out', provider) : NO_ANSWER);
+    setTestTag('err', 'Failed', e && e.name === 'AbortError'
+      ? serviceWords(provider) + ' did not answer in 30 seconds. Check your internet connection, then try again.' : NO_ANSWER);
   } finally {
     clearTimeout(timer);
     setWorking(btn, false);
@@ -4672,10 +4671,8 @@ async function startOdicto() {
     var data = await resp.json();
     if (data.restarting) {  // a release was waiting: it is installed on the way, and Setup comes back
       showView('updates');
-      waitForNewSetup(data);
-      return;
-    }
-    if (!data.ok && (!permission || (SETUP_PERMISSION && SETUP_PERMISSION.code === permission.code))) {
+      await waitForNewSetup(data, UPDATE.version);
+    } else if (!data.ok && (!permission || (SETUP_PERMISSION && SETUP_PERMISSION.code === permission.code))) {
       setStatusText('setup_result', data.message);
     }
     FIRST_WORDS = data.ok && !permission && document.activeElement === btn;
@@ -5028,14 +5025,13 @@ function listenHere(codes) {
 function listenCards(codes) {
   var here = listenHere(codes), best = here.engine === 'cohere' ? 'here' : codes.length > 1 ? 'gemini' : 'groq';
   var weak = here.engine === 'whisper' && codes.filter(function (code) { return code !== 'en'; }).map(function (code) { return LANGUAGE_NAMES[code]; });
-  function account(provider) { return providerKeySaved(provider) ? '' : ' Free account.'; }
   var cards = [
     { value: 'here', name: 'On this computer', text: 'Private and free. Your voice stays here.'
       + (here.bytes ? ' One download of ' + fmtBytes(here.bytes) + '.' : '')
       + (weak && weak.length ? ' It hears ' + listWords(weak) + ' less well than the online services.' : '') },
-    { value: 'gemini', name: 'Google Gemini, online', text: 'Best when you mix languages in one sentence.' + account('gemini')
-      + ' On the free plan, Google may use your voice to improve its products.' },
-    { value: 'groq', name: 'Groq, online', text: 'The quickest.' + account('groq') + ' Your voice goes to Groq.' }
+    { value: 'gemini', name: 'Google Gemini, online', text: 'Best when you mix languages in one sentence. ' + freeAccount('gemini')
+      + 'On the free plan, Google may use your voice to improve its products.' },
+    { value: 'groq', name: 'Groq, online', text: 'The quickest. ' + freeAccount('groq') + 'Your voice goes to Groq.' }
   ];
   if (engineInUse() === 'openrouter') cards.push({ value: 'openrouter', name: 'OpenRouter, online', text: 'What you use now. Your voice goes to OpenRouter.' });
   cards.forEach(function (card) { card.best = card.value === best; });
@@ -5058,12 +5054,11 @@ var SHEET_STEPS = {
     }
   },
   languages: {
-    title: 'Which languages do you speak?', lede: 'Choose every language that you use with Odicto.',
+    title: 'Which languages do you speak?', lede: 'Choose every language that you use with Odicto.', needsModels: true,
     yes: function () { return SHEET.first ? 'Next' : 'Use these'; },
     draw: function () { drawLanguages(); },
-    take: async function () {
+    take: function () {
       if (!SHEET.words.length && SHEET.first) return { say: 'Choose at least one language.', at: 'sheet_find' };
-      await SHEET.models;
       var same = languageWords().sort().join() === SHEET.words.slice().sort().join();   // in their own writing, "hi,en"
       var set = { GEMINI_TRANSCRIBE_LANGUAGE: same ? el('GEMINI_TRANSCRIBE_LANGUAGE').value : SHEET.words.join(', ') };
       if (SHEET.first) return { set: set, next: 'listen' };
@@ -5076,7 +5071,7 @@ var SHEET_STEPS = {
     }
   },
   listen: {
-    title: 'Where should Odicto listen?', lede: 'You can change this at any time.',
+    title: 'Where should Odicto listen?', lede: 'You can change this at any time.', needsModels: true,
     yes: function () {
       if (chosen() !== 'here') return providerKeySaved(chosen()) ? 'Use this' : 'Next';
       return listenHere(sheetCodes()).bytes ? 'Download and use it' : 'Use this';
@@ -5086,12 +5081,11 @@ var SHEET_STEPS = {
       var best = cards.filter(function (card) { return card.best; })[0].value;
       drawCards(cards, SHEET.path.length > 1 ? best : ENGINE_WORDS[now] ? now : 'here');
     },
-    take: async function () {
+    take: function () {
       if (chosen() !== 'here') {
         SHEET.service = chosen();
         return { set: { STT_PROVIDER: SHEET.service }, next: providerKeySaved(SHEET.service) ? '' : 'account' };
       }
-      await SHEET.models;
       var here = listenHere(sheetCodes()), set = { STT_PROVIDER: here.engine };
       if (here.engine === 'whisper') set.WHISPER_MODEL_SIZE = here.size;
       return { set: set, next: here.engine === 'cohere' && here.bytes ? 'download' : '' };
@@ -5107,23 +5101,25 @@ var SHEET_STEPS = {
       startDownload();
       return { wait: true };
     },
-    leave: lmCancel
+    leave: function () { SHEET.left = true; stopDownload(SHEET); }
   },
   account: {
     title: function () { return 'Connect ' + PROVIDER_LABELS[SHEET.service]; }, lede: 'You do this once.', yes: 'Use this key',
     enter: function () { el('sheet_key').value = ''; },
     draw: function () {
-      var page = el('sheet_key_page');
-      page.href = keyPage(SHEET.service).href;
+      var page = el('sheet_key_page'), link = keyPage(SHEET.service);
+      page.parentNode.hidden = el('sheet_copy_key').hidden = !link;
+      el('sheet_free').hidden = !isFree(SHEET.service);
+      if (link) page.href = link.href;
       page.textContent = 'Open ' + (SHEET.service === 'gemini' ? 'Google AI Studio' : PROVIDER_LABELS[SHEET.service]);
       setStatusText('sheet_key_note', 'Odicto keeps the key on this computer and sends it only to ' + serviceWords(SHEET.service) + '.');
     },
     take: async function () {
-      var key = el('sheet_key').value.trim(), id = PROVIDER_KEY_IDS[SHEET.service], set = {}, reply;
+      var key = el('sheet_key').value.trim(), service = SHEET.service, set = {}, reply;
       if (!key) return { say: 'Paste the key first.', at: 'sheet_key' };
-      set[id] = key;
-      try { reply = await postJson('/test', Object.assign({ LLM_PROVIDER: SHEET.service }, set)); } catch (e) { return { say: NO_ANSWER }; }
-      return reply.ok ? { set: set } : { say: serviceProblem(reply.message || '', SHEET.service), at: 'sheet_key' };
+      set[PROVIDER_KEY_IDS[service]] = key;
+      try { reply = await postJson('/test', Object.assign({ LLM_PROVIDER: service }, set)); } catch (e) { return { say: NO_ANSWER }; }
+      return reply.ok ? { set: set } : { say: reply.message || NO_ANSWER, at: 'sheet_key' };
     }
   },
   ai: {
@@ -5134,7 +5130,7 @@ var SHEET_STEPS = {
       if (now !== 'none' && services.indexOf(now) < 0) services.push(now);
       var cards = services.map(function (service) {
         return { value: service, name: PROVIDER_LABELS[service], text: service === 'ollama' ? 'It runs on this computer.'
-          : (providerKeySaved(service) ? '' : 'Free account. ') + 'Your question and the text that you selected go to ' + serviceWords(service) + '.' };
+          : freeAccount(service) + 'Your question and the text that you selected go to ' + serviceWords(service) + '.' };
       });
       cards.push({ value: 'none', name: 'No AI', text: 'Odicto writes only what you say.' });
       drawCards(cards, now !== 'none' ? now : providerKeySaved('groq') && !providerKeySaved('gemini') ? 'groq' : 'gemini');
@@ -5145,18 +5141,6 @@ var SHEET_STEPS = {
     }
   }
 };
-// Why a service did not take the test request, in plain words. An answer that is not known here is shown as it came.
-function serviceProblem(text, provider) {
-  var service = serviceWords(provider);
-  if (/connection error|connect(ion)? (refused|reset|timeout)|timed out|\[(errno|winerror) -?\d+\]/i.test(text)) {
-    return provider === 'ollama' ? 'Ollama does not answer. Open it on this computer, then try again.'
-      : 'Odicto could not reach ' + service + '. Check your internet connection, then try again.';
-  }
-  if (/\b429\b|quota|rate limit/i.test(text)) return service + ' says that this account has reached its limit. Try again later, or choose another service.';
-  if (/\b(401|403)\b|api.?key|unauthori[sz]ed/i.test(text)) return 'This key does not work. Copy the whole key and paste it again.';
-  if (/\b5\d\d\b|overloaded/i.test(text)) return service + ' has a problem at the moment. Try again in a few minutes.';
-  return text ? service + ' answered with an error: ' + text.slice(0, 200) : NO_ANSWER;
-}
 function chosen() { return SHEET.choices[sheetStep()]; }
 function drawCards(cards, first) {
   var box = el('sheet_pick'), focused = box.contains(document.activeElement);
@@ -5231,31 +5215,42 @@ function findLanguage() {
 }
 
 // The download of the speech that runs here. The answers are saved by themselves when it is complete.
+// The sheet stops only a download that it started itself, for the same can be wanted on the Speech page or in another window.
 function startDownload() {
-  var own = engineModel('cohere'), job = LM.data.job || {}, asked = SHEET;
+  var asked = SHEET;
   asked.problem = '';
   asked.starting = true;
-  function answered(problem) {
-    asked.starting = false;
-    asked.problem = problem;
-    loadLocalModels();
-    if (SHEET === asked) drawDownload();
-  }
+  asked.left = false;
   drawDownload();
-  if (job.state === 'downloading' && job.model === own.id) { answered(''); return; }
-  postJson('/local-models/download', { model: own.id })
-    .then(function (reply) { answered(reply.ok ? '' : reply.message || 'The download could not start.'); })
-    .catch(function () { answered(NO_ANSWER); });
+  Promise.resolve(asked.stop).then(function () {   // the one that was stopped here a moment ago has to end first
+    return postJson('/local-models/download', { model: engineModel('cohere').id });
+  }).catch(function () { return { ok: false, started: true, message: NO_ANSWER }; }).then(function (reply) {
+    asked.mine = asked.mine || Boolean(reply.started);
+    asked.starting = false;
+    asked.problem = reply.ok ? '' : reply.message || 'The download could not start.';
+    if (reply.job) LM.data.job = reply.job;
+    if (asked.left) stopDownload(asked);
+    else if (SHEET === asked) { drawDownload(); loadLocalModels(); }
+  });
+}
+function stopDownload(asked) {
+  if (asked.mine) asked.stop = lmCancel(engineModel('cohere').id);
+  asked.mine = false;
+}
+function downloadProblem(own, job) {
+  if (SHEET.problem || SHEET.starting || own.downloaded) return SHEET.problem;
+  if (LM.fails > 1) return 'Setup does not answer. Open Odicto Setup again.';
+  if (job.model !== own.id) return 'The download was stopped.';
+  return job.state === 'error' ? 'The download did not finish. Check your internet connection, then try again.' : '';
 }
 function drawDownload() {
-  var own = engineModel('cohere'), job = LM.data.job || {}, mine = job.model === own.id;
-  var problem = SHEET.problem || (!SHEET.starting && mine && job.state === 'error' ? 'The download did not finish. Check your internet connection, then try again.' : '');
+  var own = engineModel('cohere'), job = LM.data.job || {}, problem = downloadProblem(own, job), known = job.model === own.id && job.bytes;
   el('sheet_bar').hidden = Boolean(problem);
   el('sheet_yes').hidden = !problem;
-  fillBar(el('sheet_bar'), mine && job.bytes ? job.bytes / job.total : null);
-  setStatusText('sheet_download_text', problem ? '' : mine && job.bytes ? fmtBytes(job.bytes) + ' of about ' + fmtBytes(job.total) + '.' + timeLeft(job) : 'About ' + fmtBytes(own.approx_bytes) + '.');
+  fillBar(el('sheet_bar'), known ? job.bytes / job.total : null);
+  setStatusText('sheet_download_text', problem ? '' : known ? fmtBytes(job.bytes) + ' of about ' + fmtBytes(job.total) + '.' + timeLeft(job) : 'About ' + fmtBytes(own.approx_bytes) + '.');
   sheetSay(problem);
-  if (own.downloaded && !SHEET.starting && !SHEET.complete) {
+  if (own.downloaded && !SHEET.starting) {
     SHEET.complete = true;
     // Odicto listened with something else until now. Only a start changes that, so the engine is sent even when it was chosen before.
     if (FORM_BASELINE.STT_PROVIDER === 'cohere') FORM_BASELINE.STT_PROVIDER = '';
@@ -5272,7 +5267,7 @@ function timeLeft(job) {
 }
 // What this computer has was asked again: the step in sight may say something else now.
 function sheetModels() {
-  if (SHEET && !SHEET.busy && (sheetStep() === 'listen' || sheetStep() === 'download')) { SHEET_STEPS[sheetStep()].draw(); sheetButtons(); }
+  if (SHEET && !SHEET.busy && !SHEET.complete && (sheetStep() === 'listen' || sheetStep() === 'download')) { SHEET_STEPS[sheetStep()].draw(); sheetButtons(); }
 }
 
 function sheetStep() { return SHEET.path[SHEET.path.length - 1]; }
@@ -5320,8 +5315,10 @@ async function sheetYes() {
   sheetSay('');
   asked.busy = name === 'account' ? 'Checking' : 'One moment';
   sheetButtons();
-  answer = await SHEET_STEPS[name].take();
+  if (SHEET_STEPS[name].needsModels) await asked.models;
   if (SHEET !== asked) return;   // closed meanwhile
+  answer = await SHEET_STEPS[name].take();
+  if (SHEET !== asked) return;
   asked.busy = '';
   sheetButtons();
   if (answer.wait) return;
@@ -5343,11 +5340,11 @@ async function saveSheet() {
     });
   });
   if (!Object.keys(values).length) { el('sheet').close(); return; }
-  SAVING = true;
-  function say(words) { asked.busy = words; sheetButtons(); }
+  function say(words) { asked.busy = words; if (SHEET === asked) sheetButtons(); }
   say('Saving');
+  holdSheet(true);
   var sent = await postSave(values, say);
-  SAVING = false;
+  holdSheet(false);
   if (sent.answer && sent.answer.saved) {
     if (asked.first && sent.answer.kind === 'ok') {   // Home itself says it, and the field there waits for the first words
       try { sessionStorage.setItem('odicto_first_words', '1'); } catch (e) {}
@@ -5356,11 +5353,20 @@ async function saveSheet() {
     reloadSaved(sent.answer);
     return;
   }
+  var reasons = sent.answer ? sent.answer.shortcuts : {}, refused = Object.keys(reasons)[0];
+  var problem = refused ? reasons[refused] : saveProblem(sent);
+  if (SHEET !== asked) { toast('err', problem); return; }
   asked.busy = '';
   el('sheet_yes').hidden = false;
   sheetButtons();
-  var reasons = sent.answer ? sent.answer.shortcuts : {}, refused = Object.keys(reasons)[0];
-  sheetSay(refused ? reasons[refused] : saveProblem(sent));
+  sheetSay(problem);
+}
+// The sheet stays while its answers are being saved, so that the result has a place. `closedby` is what stops a second Esc
+// in Chrome. A browser that does not know it has the event `cancel`.
+function holdSheet(on) {
+  SAVING = on;
+  setWorking(el('sheet_close'), on);
+  el('sheet').setAttribute('closedby', on ? 'none' : 'closerequest');
 }
 function initSheet() {
   var sheet = el('sheet');
@@ -8054,7 +8060,7 @@ function initSubtitles() {
 }
 
 // ------------------------------------------------------------ local models (Speech page)
-var LM = { data: null, timer: 0, confirm: '', opened: false, shape: '' };
+var LM = { data: null, timer: 0, fails: 0, confirm: '', opened: false, shape: '' };
 function loadAudioDevices() {
   var sel = el('AUDIO_INPUT_DEVICE');
   var status = el('mic_live_status');
@@ -8115,6 +8121,7 @@ function loadLocalModels() {
     if (!reply.ok) { LM.shape = ''; el('lm_list').textContent = ''; el('lm_list').appendChild(mk('li', 'row', 'The local models could not be loaded.')); return; }
     var before = (LM.data || {}).job || {};
     LM.data = reply;
+    LM.fails = 0;
     drawModels();
     if (reply.job && reply.job.state === 'downloading') { LM.timer = setTimeout(loadLocalModels, 1000); return; }
     var own = engineModel(el('STT_PROVIDER').value) || engineModel(el('LIVE_STT_PROVIDER').value);
@@ -8124,7 +8131,11 @@ function loadLocalModels() {
       FORM_BASELINE.STT_PROVIDER = '';
       markDirty();
     }
-  }).catch(function () { LM.timer = setTimeout(loadLocalModels, 3000); });
+  }).catch(function () {
+    LM.timer = setTimeout(loadLocalModels, 3000);
+    LM.fails += 1;
+    sheetModels();
+  });
 }
 function showBytes(bar, job) {
   fillBar(bar, job.bytes / job.total);
@@ -8197,7 +8208,7 @@ function lmRow(m, job) {
   else if (downloading) {
     var cancel = mk('button', 'btn small', 'Cancel');
     cancel.type = 'button'; cancel.setAttribute('aria-label', 'Cancel the download of ' + m.label);
-    cancel.addEventListener('click', lmCancel); ctl.appendChild(cancel);
+    cancel.addEventListener('click', function () { lmCancel(m.id); }); ctl.appendChild(cancel);
   } else if (confirming) {
     var keep = mk('button', 'btn small', 'Keep');
     keep.type = 'button'; keep.setAttribute('aria-label', 'Keep ' + m.label);
@@ -8252,9 +8263,7 @@ function lmDownload(m) {
     loadLocalModels();
   }).catch(function () { toast('err', NO_ANSWER); });
 }
-function lmCancel() {
-  postJson('/local-models/cancel').then(function () { loadLocalModels(); }).catch(function () {});
-}
+function lmCancel(id) { return postJson('/local-models/cancel', { model: id }).then(loadLocalModels).catch(function () {}); }
 function lmDelete(m, confirmed) {
   postJson('/local-models/delete', { model: m.id, confirm: confirmed ? '1' : '' }).then(function (reply) {
     LM.confirm = '';
@@ -8365,9 +8374,8 @@ async function installUpdate() {
     } else if (ready.ok && !DIRTY) {
       sayUpdate('Restarting Odicto');
       var answer = await updateJson('/updates/install', true);
-      if (answer.restarting) { waitForNewSetup(answer); return; }
-      showUpdateState('ready', ready.latest);
-      sayUpdate(answer.message);
+      if (answer.restarting) await waitForNewSetup(answer, ready.latest);
+      else { showUpdateState('ready', ready.latest); sayUpdate(answer.message); }
     } else if (ready.ok) {
       showUpdateState('ready', ready.latest);
       sayUpdate('Save or discard your changes first, then install.');
@@ -8384,24 +8392,20 @@ async function installUpdate() {
 }
 // Setup has closed to let the new version in. The Setup that opens on this address has another run id
 // and another page token, so the page loads itself again.
-function waitForNewSetup(answer) {
+async function waitForNewSetup(answer, version) {
   UPDATE.busy = UPDATE.restarting = true;
   updateBusy('Installing…');
   sayUpdate('Restarting Odicto', 'This page comes back by itself.');
-  var until = Date.now() + UPDATE_WAIT_MS;
-  function again() {
-    if (Date.now() < until) { setTimeout(look, 2000); return; }
-    UPDATE.restarting = false;
-    el('check_updates').textContent = 'Install and restart';
-    sayUpdate(answer.hint);
+  for (var until = Date.now() + UPDATE_WAIT_MS; Date.now() < until;) {
+    await new Promise(function (done) { setTimeout(done, 2000); });
+    try {
+      var now = await (await fetch('/status', { cache: 'no-store' })).json();
+      if (now.run && now.run !== answer.run) { location.reload(); return new Promise(function () {}); }   // this page ends here
+    } catch (e) {}
   }
-  function look() {
-    fetch('/status', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (s) {
-      if (s.run && s.run !== answer.run) { location.reload(); return; }
-      again();
-    }).catch(again);
-  }
-  setTimeout(look, 2000);
+  UPDATE.busy = UPDATE.restarting = false;
+  showUpdateState('ready', version);
+  sayUpdate(answer.hint);
 }
 // Home says when a downloaded release waits.
 function followUpdate(update) {

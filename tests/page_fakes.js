@@ -361,7 +361,11 @@ const provided = {
     const node = document.activeElement, init = Object.assign({ key: name, code: name, bubbles: true, cancelable: true, ctrlKey: false, shiftKey: false, altKey: false, metaKey: false }, more);
     if (node.dispatchEvent(new Event_('keydown', init))) {
       if (name === 'Enter' && node.localName === 'input') node.settle_();
-      if (name === 'Escape' && modal && modal.dispatchEvent(new Event_('cancel', { cancelable: true }))) modal.close();
+      if (name === 'Escape' && modal && modal.getAttribute('closedby') !== 'none') {   // as in Chrome, where a page can keep a dialog open only once
+        const kept = !modal.dispatchEvent(new Event_('cancel', { cancelable: !modal.set_.kept }));
+        modal.set_.kept = kept;
+        if (!kept) modal.close();
+      }
       if ((name === 'Enter' || name === ' ') && node.matches('button, summary, a')) node.click();
       if (name === 'Enter' && node.matches('input') && node.closest('form')) node.closest('form').dispatchEvent(new Event_('submit', { bubbles: true, cancelable: true }));
     }

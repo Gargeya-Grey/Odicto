@@ -204,9 +204,11 @@ class TestLocalModelsRoute(SpeechModelRouteTests):
 
     def test_a_download_starts_one_child_and_a_second_waits(self):
         status, reply = self.post("/local-models/download", {"model": "fake-1"})
-        self.assertEqual((status, reply["ok"], reply["job"]["state"], reply["job"]["model"]),
-                         (200, True, "downloading", "fake-1"))
+        self.assertEqual((status, reply["ok"], reply["started"], reply["job"]["state"], reply["job"]["model"]),
+                         (200, True, True, "downloading", "fake-1"))
         self.assertEqual([m for m, _ in self.downloads.started], ["fake-1"])
+        _s, again = self.post("/local-models/download", {"model": "fake-1"})
+        self.assertEqual((again["ok"], again["started"], again["job"]["model"]), (True, False, "fake-1"), "it runs already")
         _s, busy = self.post("/local-models/download", {"model": "fake-2"})
         self.assertEqual((busy["ok"], busy["error"]), (False, "busy"))
         self.assertEqual(len(self.downloads.started), 1)
@@ -219,10 +221,22 @@ class TestLocalModelsRoute(SpeechModelRouteTests):
         self.assertIsNotNone(proc.poll())
         self.assertEqual(self.post("/local-models")[1]["job"]["state"], "idle")
 
+    def test_a_page_that_leaves_its_own_download_does_not_stop_another_one(self):
+        self.post("/local-models/download", {"model": "fake-1"})
+        reply = self.post("/local-models/cancel", {"model": "fake-2"})[1]
+        self.assertEqual((reply["ok"], reply["job"]["model"]), (False, "fake-1"))
+        self.assertIsNone(self.downloads.started[0][1].poll())
+
+    def test_a_download_that_still_ends_is_told_so(self):
+        with mock.patch.object(self.model_jobs, "start", return_value="stopping"):
+            reply = self.post("/local-models/download", {"model": "fake-1"})[1]
+        self.assertEqual((reply["ok"], reply["error"], reply["message"]),
+                         (False, "stopping", "The last download is still ending. Try again in a moment."))
+
     def test_downloading_a_model_that_is_already_there_starts_nothing(self):
         self.family.complete.add("fake-1")
         _s, reply = self.post("/local-models/download", {"model": "fake-1"})
-        self.assertTrue(reply["ok"])
+        self.assertEqual((reply["ok"], reply["started"]), (True, False))
         self.assertEqual(self.downloads.started, [])
 
     def test_unknown_and_unavailable_models_are_refused(self):

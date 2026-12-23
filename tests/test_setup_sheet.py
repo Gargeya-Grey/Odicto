@@ -31,9 +31,13 @@ var yes = '#sheet_yes';
 """
 
 
+LOADS = {"state": "downloading", "model": "cohere-nano", "bytes": 10e6, "total": 722e6}
+STARTED = {"/local-models/download": {"ok": True, "started": True, "job": LOADS}}
+
+
 def sheet(steps: str, answers=None, **page):
-    return use_page(STEPS + steps, answers={"/save": SAVED, "/test": {"ok": True, "message": "OK"},
-                                            "/local-models/cancel": {"ok": True}, **(answers or {})}, **page)
+    return use_page(STEPS + steps, answers={"/save": SAVED, "/test": {"ok": True, "message": "OK"}, **STARTED,
+                                            "/local-models/cancel": {"ok": True, "job": {}}, **(answers or {})}, **page)
 
 
 @needs_node
@@ -61,7 +65,6 @@ class TestTheFirstMinute(unittest.TestCase):
         out = self.first("""
 out = [sheet(), SHEET.words.slice()];
 await press(yes); out.push(sheet(), cards());
-ANSWERS['/local-models/download'] = { ok: true };
 ANSWERS['/local-models'] = %s; await press(yes); out.push(sheet(), text('#sheet_download_text'), asked('/save'));
 ANSWERS['/local-models'] = %s; await wait(1100); out.push(asked('/local-models/download'), asked('/save'), CALLS[CALLS.length - 1][0], sessionStorage.getItem('odicto_first_words'));
 """ % (json.dumps(models(job={"state": "downloading", "model": "cohere-nano", "bytes": 361e6, "total": 722e6})), json.dumps(models("cohere-nano"))))
@@ -135,27 +138,81 @@ out.push(shows(el('try_done')), shows(el('try_next')));""" % (json.dumps({**READ
 
     def test_closing_it_saves_nothing_and_stops_the_download(self):
         out = self.first("""
-ANSWERS['/local-models/download'] = { ok: true }; ANSWERS['/local-models'] = %s;
+ANSWERS['/local-models'] = %s;
 await press(yes); await press(yes); await wait(1500); await key('Escape'); await wait(0);
 out = [sheet().open, focused(), asked('/local-models/cancel').length, asked('/save'), DIRTY, el('STT_PROVIDER').value];"""
-                         % json.dumps(models(job={"state": "downloading", "model": "cohere-nano", "bytes": 10e6, "total": 722e6})))
+                         % json.dumps(models(job=LOADS)))
         self.assertEqual(out, [False, "first_go", 1, [], False, "whisper"])
 
     def test_a_download_that_fails_says_so_and_can_be_tried_again(self):
         out = self.first("""
-ANSWERS['/local-models/download'] = { ok: true }; await press(yes);
+await press(yes);
 ANSWERS['/local-models'] = %s; await press(yes); out = [sheet()];
 ANSWERS['/local-models'] = %s; await press(yes); out.push(sheet().says, asked('/local-models/download').length);""" % (
-            json.dumps(models(job={"state": "error", "model": "cohere-nano", "error": "x"})),
-            json.dumps(models(job={"state": "downloading", "model": "cohere-nano", "bytes": 10e6, "total": 722e6}))))
+            json.dumps(models(job={"state": "error", "model": "cohere-nano", "error": "x"})), json.dumps(models(job=LOADS))))
         self.assertEqual((out[0]["says"], out[0]["yes"]),
                          ("The download did not finish. Check your internet connection, then try again.", "Try again"))
         self.assertEqual(out[1:], ["", 2])
 
+    def test_the_sheet_stops_only_the_download_that_it_started(self):
+        """The Speech page or another window can have started the same download. Closing a question must not end that one."""
+        loads = {**models(job=LOADS), "$after": 5}
+        for name, reply, cancels in (("started here", {"ok": True, "started": True, "job": LOADS}, [{"model": "cohere-nano"}]),
+                                     ("started elsewhere", {"ok": True, "started": False, "job": LOADS}, []),
+                                     ("refused", {"ok": False, "message": "Another model is downloading. Wait for it, or cancel it."}, []),
+                                     ("no answer", None, [{"model": "cohere-nano"}])):
+            for leave in ("await key('Escape');", "await press('#sheet_close');", "await press('#sheet_back');"):
+                with self.subTest(name=name, leave=leave):
+                    out = self.first("await press(yes); ANSWERS['/local-models'] = %s; ANSWERS['/local-models/download'] = %s; await press(yes); await wait(1500);"
+                                     "%s await wait(100); out = asked('/local-models/cancel');" % (json.dumps(loads), json.dumps(reply), leave))
+                    self.assertEqual(out, cancels)
+
+    def test_a_download_whose_start_is_answered_after_the_person_left_is_stopped_too(self):
+        out = self.first("""
+await press(yes); ANSWERS['/local-models/download'] = { $after: 2000, ok: true, started: true, job: %s }; await press(yes);
+await key('Escape'); await wait(100); out = [asked('/local-models/cancel')]; await wait(3000); out.push(asked('/local-models/cancel'));""" % json.dumps(LOADS))
+        self.assertEqual(out, [[], [{"model": "cohere-nano"}]])
+
+    def test_back_and_again_waits_for_the_end_of_the_first_download(self):
+        """The first was still ending, so the second was refused or taken for the first, and the sheet waited for ever."""
+        out = self.first("""
+var job = {}, order = [];
+ANSWERS['/local-models'] = function () { return Object.assign(%s, { job: job }); };
+ANSWERS['/local-models/download'] = function () { order.push('start'); job = %s; return { ok: true, started: true, job: job }; };
+ANSWERS['/local-models/cancel'] = async function () { order.push('stop'); await new Promise(function (done) { setTimeout(done, 2500); }); job = {}; order.push('gone'); return { ok: true, job: job }; };
+await press(yes); await press(yes); await wait(1200); await press('#sheet_back'); await press(yes); await wait(100); out = [order.slice(), sheet().title];
+await wait(4000); out.push(order, shows(el('sheet_bar')), sheet().says);
+job = {}; ANSWERS['/local-models'] = %s; await wait(1100); out.push(asked('/save').length);""" % (json.dumps(models()), json.dumps(LOADS), json.dumps(models("cohere-nano"))))
+        self.assertEqual(out, [["start", "stop"], "Odicto learns to listen", ["start", "stop", "gone", "start"], True, "", 1])
+
+    def test_a_download_that_ends_elsewhere_says_so_and_can_go_on(self):
+        out = self.first("""
+ANSWERS['/local-models'] = %s; await press(yes); await press(yes); await wait(1500);
+ANSWERS['/local-models'] = %s; await wait(1100); out = [sheet().says, sheet().yes, shows(el('sheet_bar')), sheet().open];""" % (
+            json.dumps(models(job=LOADS)), json.dumps(models())))
+        self.assertEqual(out, ["The download was stopped.", "Try again", False, True])
+
+    def test_a_setup_that_is_gone_does_not_leave_a_bar_that_never_moves(self):
+        out = self.first("""
+ANSWERS['/local-models'] = %s; await press(yes); await press(yes); await wait(1500);
+ANSWERS['/local-models'] = null; await wait(9000); out = [sheet().says, sheet().yes, shows(el('sheet_bar'))];
+ANSWERS['/local-models'] = %s; await wait(4000); out.push(sheet().says, sheet().yes, shows(el('sheet_bar')));""" % (
+            json.dumps(models(job=LOADS)), json.dumps(models(job=LOADS))))
+        self.assertEqual(out, ["Setup does not answer. Open Odicto Setup again.", "Try again", False, "", None, True])
+
+    def test_a_save_that_fails_after_the_download_keeps_its_reason(self):
+        out = self.first("""
+ANSWERS['/local-models'] = %s; await press(yes); await press(yes);
+ANSWERS['/save'] = { saved: false, message: 'Not saved.', kind: 'err', shortcuts: {} }; ANSWERS['/local-models'] = %s; await wait(1100); out = [sheet().says, sheet().yes];
+await loadLocalModels(); await wait(0); out.push(sheet().says, sheet().yes);
+ANSWERS['/save'] = { saved: true, message: '', kind: 'ok', shortcuts: {} }; await press(yes); out.push(asked('reload').length);""" % (
+            json.dumps(models(job=LOADS)), json.dumps(models("cohere-nano"))))
+        self.assertEqual(out, ["Not saved.", "Try again", "Not saved.", "Try again", 1])
+
     def test_a_download_says_how_long_it_still_takes(self):
         busy = {"state": "downloading", "model": "cohere-nano", "total": 722e6}
         out = self.first("""
-ANSWERS['/local-models/download'] = { ok: true }; await press(yes); var bytes = 0;
+await press(yes); var bytes = 0;
 ANSWERS['/local-models'] = function () { bytes += 2e6; return Object.assign(%s, { job: Object.assign(%s, { bytes: bytes }) }); };
 await press(yes); out = [text('#sheet_download_text')]; await wait(5000); out.push(text('#sheet_download_text')); bytes = 700e6; await wait(1100); out.push(text('#sheet_download_text'));"""
                          % (json.dumps(models()), json.dumps(busy)))
@@ -174,7 +231,7 @@ class TestAKey(unittest.TestCase):
         out = sheet(self.TO_THE_KEY + """
 out = [sheet(), el('sheet_key_page').textContent, text('#sheet_key_note')];
 await press(yes); out.push(sheet().says, asked('/test').length);
-ANSWERS['/test'] = { ok: false, message: 'Gemini API error: Error code: 400 - API key not valid. Please pass a valid API key.' };
+ANSWERS['/test'] = { ok: false, message: 'This key does not work. Copy the whole key and paste it again.' };
 await write('#sheet_key', ' AIza-wrong '); await press(yes); out.push(sheet().says, focused(), asked('/save'));
 ANSWERS['/test'] = { ok: true, message: 'OK' }; await write('#sheet_key', 'AIza-right'); await press(yes);
 out.push(asked('/test')[1], asked('/save'));""", env={})
@@ -195,11 +252,10 @@ out.push(asked('/test')[1], asked('/save'));""", env={})
         out = sheet("""
 showView('connections'); await press(keyPage('groq')); out = [sheet().title]; await key('Escape'); await wait(0);
 showView('ai'); el('LLM_PROVIDER').value = 'gemini'; updateProviderCards(); out.push(text('#connect_note'), shows(el('sec-ai')));
-await press('#connect_button'); out.push(sheet().title); await key('Escape'); await wait(0);
-el('LLM_PROVIDER').value = 'meta'; updateProviderCards(); await press('#connect_button'); out.push(sheet().open, CURRENT_VIEW, focused());""")
+await press('#connect_button'); out.push(sheet().title);""")
         self.assertEqual(out[0], "Connect Groq")
         self.assertEqual(out[1:3], ["Google Gemini is not connected yet. It needs a key from your account there. Odicto shows you how, step by step. Connect Google Gemini", False])
-        self.assertEqual(out[3:], ["Connect Google Gemini", False, "connections", "META_API_KEY"])
+        self.assertEqual(out[3:], ["Connect Google Gemini"])
 
     def test_with_a_held_key_the_link_stays_a_link(self):
         out = sheet("showView('connections'); var link = keyPage('groq'), event = document.createEvent('HTMLEvents'); event.initEvent('click', true); event.metaKey = true;"
@@ -210,26 +266,31 @@ el('LLM_PROVIDER').value = 'meta'; updateProviderCards(); await press('#connect_
         out = sheet("showView('ai'); out = [shows(el('connect_note')), shows(el('sec-ai'))];", env={**CHOSEN, "LLM_PROVIDER": "groq", "GROQ_API_KEY": "gsk_x"})
         self.assertEqual(out, [False, True])
 
-    # The words that the services really answer (their own test request with a made-up key, and without the internet).
-    ANSWERS = (
-        ("groq", "Error code: 401 - Invalid API Key", "This key does not work. Copy the whole key and paste it again."),
-        ("gemini", "Gemini API error: Error code: 400 - [{'error': {'code': 400, 'message': 'API key not valid. Please pass a valid API key.'}}]",
-         "This key does not work. Copy the whole key and paste it again."),
-        ("openrouter", "Error code: 401 - Missing Authentication header", "This key does not work. Copy the whole key and paste it again."),
-        ("meta", "Meta API error: 401 Client Error: Unauthorized for url: https://api.example/v1/chat", "This key does not work. Copy the whole key and paste it again."),
-        ("groq", "Connection error.", "Odicto could not reach Groq. Check your internet connection, then try again."),
-        ("gemini", "Gemini API error: [Errno 8] nodename nor servname provided, or not known", "Odicto could not reach Google. Check your internet connection, then try again."),
-        ("gemini", "Gemini API error: [Errno 11001] getaddrinfo failed", "Odicto could not reach Google. Check your internet connection, then try again."),
-        ("gemini", "Gemini API error: [Errno -3] Temporary failure in name resolution", "Odicto could not reach Google. Check your internet connection, then try again."),
-        ("ollama", "Connection error.", "Ollama does not answer. Open it on this computer, then try again."),
-        ("groq", "Error code: 429 - Rate limit reached for model", "Groq says that this account has reached its limit. Try again later, or choose another service."),
-        ("openrouter", "Error code: 503 - Provider returned error", "OpenRouter has a problem at the moment. Try again in a few minutes."),
-        ("groq", "Error code: 418 - teapot", "Groq answered with an error: Error code: 418 - teapot"),
-    )
+    # Every service, from every place that leads to its key: has it a page for keys, and is an account free?
+    SERVICES = (("groq", "Groq", True, True), ("gemini", "Google Gemini", True, True), ("openrouter", "OpenRouter", True, True),
+                ("meta", "Meta", False, False))
 
-    def test_what_a_service_answers_is_told_in_plain_words(self):
-        out = sheet("out = %s.map(function (one) { return serviceProblem(one[1], one[0]); });" % json.dumps(self.ANSWERS))
-        self.assertEqual(out, [plain for _, _, plain in self.ANSWERS])
+    def test_every_service_is_connected_in_the_same_step(self):
+        steps = "[].filter.call(document.querySelectorAll('[data-step=\"account\"] > li'), shows).map(text)"
+        for service, name, page, free in self.SERVICES:
+            saved = {**CHOSEN, "LLM_PROVIDER": service}
+            ways = {"the AI page": (saved, "showView('ai'); await press('#connect_button');"),
+                    "the letter": (saved, "await press('#word_ai'); out.text = cards(); await press(yes);")}
+            if page:
+                ways["Get a key"] = (CHOSEN, f"showView('connections'); await press(keyPage('{service}'));")
+            if service in ("groq", "gemini"):
+                ways["what listens"] = (CHOSEN, f"openSheet('listen'); await wait(0); await pick('{name}'); await press(yes);")
+            for way, (env, there) in ways.items():
+                with self.subTest(service=service, way=way):
+                    out = sheet("out = {}; " + there + f"""
+Object.assign(out, sheet(), {{ steps: {steps}, link: shows(el('sheet_key_page')) && el('sheet_key_page').href }});
+await write('#sheet_key', 'a-key'); await press(yes); out.asked = asked('/test'); out.saved = asked('/save');""", env=env)
+                    self.assertEqual((out["title"], len(out["steps"]), bool(out["link"])), (f"Connect {name}", 3 if page else 1, page))
+                    self.assertEqual("An account is free." in " ".join(out["steps"]), free)
+                    self.assertEqual(out["asked"], [{"LLM_PROVIDER": service, f"{service.upper()}_API_KEY": "a-key"}])
+                    self.assertEqual([one[f"{service.upper()}_API_KEY"] for one in out["saved"]], ["a-key"])
+                    if way == "the letter":
+                        self.assertEqual("Free account." in next(card for card in out["text"] if card.startswith(name)), free)
 
 
 @needs_node
@@ -270,6 +331,24 @@ class TestTheWordsOfTheLetter(unittest.TestCase):
     def test_a_lost_answer_to_the_save_is_not_told_as_a_result(self):
         out = sheet("ANSWERS['/save'] = new Error('gone'); await press('#word_keys'); await pick('long key at the bottom'); await press(yes); out = [sheet().open, sheet().says, SAVING];")
         self.assertEqual(out, [True, "Setup did not answer, so your changes may not be saved. Try again, or open Setup again.", False])
+
+    def test_the_sheet_stays_until_its_save_has_an_answer(self):
+        """A second Escape closed it in Chrome, and nobody heard that nothing was saved."""
+        slow = {"/save": {"$after": 2000, "saved": False, "message": "Not saved.", "kind": "err", "shortcuts": {}}}
+        start = "await press('#word_keys'); await pick('long key at the bottom'); await press(yes);"
+        out = sheet(start + "await key('Escape'); await key('Escape'); await press('#sheet_close'); out = [sheet().open, sheet().yes]; await wait(2100); out.push(sheet().says);"
+                    "await key('Escape'); await wait(0); out.push(sheet().open);", slow)
+        self.assertEqual(out, [True, "Saving", "Not saved.", False])
+        gone = sheet(start + "el('sheet').close(); await wait(4000); out = [sheet().open, text('#toast_region'), SAVING];", slow)
+        self.assertEqual((gone[0], gone[2]), (False, False))
+        self.assertIn("Not saved.", gone[1])
+
+    def test_a_sheet_that_is_closed_while_it_thinks_changes_nothing(self):
+        for steps in ("await press('#word_languages'); ANSWERS['/local-models'] = { $after: 900, ok: true, models: [], job: {} }; SHEET.models = loadLocalModels(); el('sheet_yes').click();",
+                      "openSheet('account', false, 'groq'); await write('#sheet_key', 'gsk_x'); ANSWERS['/test'] = { $after: 900, ok: false, message: 'x' }; await press(yes);"):
+            with self.subTest(steps=steps):
+                out = sheet(steps + "await key('Escape'); await wait(1500); out = [sheet().open, asked('/save'), text('#toast_region')];")
+                self.assertEqual(out, [False, [], ""])
 
     def test_other_edits_that_wait_for_save_go_along(self):
         out = sheet("el('POLISH_HOTKEY').value = ''; markDirty(); await press('#word_keys'); await pick('long key at the bottom'); await press(yes); out = asked('/save');")

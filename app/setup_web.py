@@ -2109,7 +2109,8 @@ class _Handler(BaseHTTPRequestHandler):
                     no_store=True)
             return
         if self.path == "/local-models/cancel":
-            self._send_json({"ok": jobs.cancel(), "job": jobs.status()}, no_store=True)
+            stopped = jobs.cancel((form.get("model") or [""])[0])
+            self._send_json({"ok": stopped, "job": jobs.status()}, no_store=True)
             return
         # Download and delete change files, and the family reads and writes them as this account.
         if caller_is_elevated():
@@ -2126,19 +2127,18 @@ class _Handler(BaseHTTPRequestHandler):
             refuse("unavailable", reason or "That model is not available.")
             return
         if self.path == "/local-models/download":
-            if family.inspect(model).downloaded:
-                self._send_json({"ok": True, "job": jobs.status()}, no_store=True)
-                return
-            outcome = jobs.start(model)
+            outcome = "there" if family.inspect(model).downloaded else jobs.start(model)
             if outcome == "busy":
                 refuse("busy", "Another model is downloading. Wait for it, or cancel it.")
+            elif outcome == "stopping":
+                refuse("stopping", "The last download is still ending. Try again in a moment.")
             elif outcome == "in_use":
                 refuse("in_use", "A recording or another change is using this model right now. Wait for it to "
                                  "finish, then try again.")
             elif outcome == "failed":
                 refuse("failed", "The download could not start. Try again.")
             else:
-                self._send_json({"ok": True, "job": jobs.status()}, no_store=True)
+                self._send_json({"ok": True, "started": outcome == "started", "job": jobs.status()}, no_store=True)
             return
         # /local-models/delete. The lease is the one answer to "is anything using this model": a Subtitles job
         # (until its worker has exited), a download (until its process has exited) and another delete all hold it.
@@ -2376,7 +2376,8 @@ class _Handler(BaseHTTPRequestHandler):
             api_base = pick("META_API_BASE", ENV_DEFAULTS["META_API_BASE"])
         elif provider == "openrouter":
             api_key = pick("OPENROUTER_API_KEY")
-            model = pick("OPENROUTER_MODEL", OPENROUTER_FALLBACK_MODEL)
+            # The page that connects the account asks before a model is chosen: then the question is about the key alone.
+            model = pick("OPENROUTER_MODEL", OPENROUTER_FALLBACK_MODEL) if "OPENROUTER_MODEL" in form else ""
             api_base = pick("OPENROUTER_API_BASE", ENV_DEFAULTS["OPENROUTER_API_BASE"])
             reasoning_effort = pick("OPENROUTER_REASONING_EFFORT")
         elif provider == "groq":

@@ -405,6 +405,32 @@ await wait(0); out = [CALLS.filter(function (call) { return call[0] === '%s'; })
                                  [1, said])
 
 
+@needs_node
+class TestTheOllamaDownloadEnds(unittest.TestCase):
+    RUNS = {"running": True, "done": False, "exit_code": None, "log": "pulling 40%"}
+
+    def after(self, *answers):
+        """What the button and the line under it say a while after the press, and whether the button works again."""
+        return use_page("""
+            showView('ai', true); await press('#pull_button'); await wait(20000);
+            out = [text('#pull_button'), el('pull_button').getAttribute('aria-disabled') === 'true', text('#pull_status')];
+        """, env={"LLM_PROVIDER": "ollama"}, answers={"/pull-ollama": {"ok": True}, "/pull-status": list(answers)})
+
+    def test_it_ends_when_setup_is_gone_or_was_started_again(self):
+        fresh = {"running": False, "done": False, "exit_code": None, "log": ""}
+        for name, last in (("Setup is gone", None), ("a new Setup knows of no download", fresh)):
+            with self.subTest(name):
+                self.assertEqual(self.after(self.RUNS, last), [
+                    "Download again", False, "Setup lost sight of the download. Press Download again. What is on the disk already is used."])
+
+    def test_a_short_silence_is_no_end(self):
+        done = {"running": False, "done": True, "exit_code": 0, "log": ""}
+        label, dead, says = self.after(self.RUNS, None, self.RUNS, None, done)
+        self.assertEqual((label, dead), ("Download complete", False))
+        self.assertIn("The model is ready", says)
+
+
+@needs_node
 class TestAConnectionTest(unittest.TestCase):
     def test_it_says_once_what_came_out_and_why_when_it_did_not_work(self):
         self.assertEqual(use_page("""
@@ -414,7 +440,7 @@ var test = async function (answer) {
   out.push([text('#test_tag'), text('#status'), text('#toast_region'), el('test_button').getAttribute('aria-disabled')]);
 };
 await test({ ok: true, message: 'Connected successfully.' });
-await test({ ok: false, message: 'Error code: 401 - Invalid API Key' });
+await test({ ok: false, message: 'This key does not work. Copy the whole key and paste it again.' });
 await test(null);
 await test({ ok: true, message: 'Connected successfully.', $after: 900 }); await wait(1000); out.push([text('#test_tag'), text('#status')]);""",
                                   env={"LLM_PROVIDER": "groq", "GROQ_API_KEY": "k", "WHISPER_MODEL_SIZE": "small"}),

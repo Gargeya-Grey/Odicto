@@ -581,6 +581,16 @@ out.push(text('#update_status'), reloads());""", comes_back=False)
                                status=ready)
         self.assertEqual(pressed, ["updates", "Downloading", "h_updates"])
 
+    def test_a_setup_that_does_not_come_back_leaves_no_dead_button(self) -> None:
+        """The wait ended, and "Install" and "Start" took no press for as long as the page was open."""
+        install = self.install("await press('#check_updates'); await wait(200000); var before = posts().length; ANSWERS['POST /updates'] = null; await press('#check_updates');"
+                               "await wait(100); out = [text('#check_updates'), text('#update_status'), posts().slice(before)];", comes_back=False)
+        self.assertEqual(install, ["Install 1.9.2 and restart", "Could not reach Setup. Reopen Setup and try again.", ["/updates"]])
+        start = self.page("ANSWERS['/start'] = ANSWERS['POST /updates/install']; showView('overview'); await press('#start_button');"
+                          "ANSWERS['/start'] = null; await wait(200000); showView('overview'); await press('#start_button'); await wait(100);"
+                          "out = [text('#start_button'), text('#setup_result'), posts().filter(function (path) { return path === '/start'; }).length];", comes_back=False)
+        self.assertEqual(start, ["Start Odicto", "Could not reach Setup.", 2])
+
     def test_start_that_installs_waits_for_setup_to_come_back(self) -> None:
         shown = self.page("ANSWERS['/start'] = ANSWERS['POST /updates/install']; showView('overview'); await press('#start_button');"
                           "out = [CURRENT_VIEW, text('#update_status'), reloads()]; await wait(26000); out.push(reloads());")

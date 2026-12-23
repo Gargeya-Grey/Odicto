@@ -14,7 +14,9 @@ from unittest import mock
 
 import local_models
 import model_jobs as mj
+import supervised_child
 from tests import speech_fakes as fakes
+from tests.test_engines_round2 import StubbornProc
 
 
 def _wait(predicate, timeout=10.0):
@@ -72,8 +74,28 @@ class TestModelJobs(unittest.TestCase):
     def test_only_one_download_runs_at_a_time(self):
         jobs = self.jobs(SLEEP)
         self.assertEqual(jobs.start(self.one), "started")
+        self.assertEqual(jobs.start(self.one), "running", "the same download again is no second one")
         self.assertEqual(jobs.start(local_models.get_model("fake-2")), "busy")
         self.assertEqual(len(jobs.launcher.procs), 1)
+
+    def test_a_cancel_that_names_a_model_leaves_the_download_of_another_one(self):
+        jobs = self.jobs(SLEEP)
+        jobs.start(self.one)
+        self.assertFalse(jobs.cancel("fake-2"))
+        self.assertEqual(jobs.active_model(), "fake-1")
+        self.assertTrue(jobs.cancel("fake-1"))
+        self.assertIsNone(jobs.active_model())
+        self.assertFalse(jobs.cancel("fake-1"), "it is gone already")
+
+    def test_a_download_that_was_stopped_and_still_lives_is_not_taken_for_a_new_one(self):
+        proc = StubbornProc()
+        jobs = mj.ModelJobs(lambda _model: proc)
+        self.assertEqual(jobs.start(self.one), "started")
+        with mock.patch.object(supervised_child, "STOP_WAIT_S", 0.01):
+            jobs.cancel()
+            self.assertEqual(jobs.start(self.one), "stopping")
+        proc.die()
+        self.assertTrue(_wait(lambda: jobs.active_model() is None))
 
     def test_a_finished_download_returns_to_idle_when_the_model_is_there(self):
         jobs = self.jobs(OK)
@@ -198,7 +220,7 @@ class TestDownloadChild(unittest.TestCase):
                 "def load(*_):\n"
                 "    from huggingface_hub import constants; print(constants.HF_HUB_DISABLE_XET)\n"
                 "lm.get_model = lambda _: N(family='x'); lm.family_of = lambda _: N(delete_parts=lambda _: None, download=load)\n"
-                "sys.exit(lm._download_main(['download', 'any']))")
+                "lm._download_main(['download', 'any']); sys.stdout.flush(); import os; os._exit(0)")
         env = {name: value for name, value in os.environ.items() if name != "HF_HUB_DISABLE_XET"}
         done = subprocess.Popen([sys.executable, "-c", code], cwd=str(Path(mj.CHILD).parent), env=env,
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
