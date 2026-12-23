@@ -67,7 +67,14 @@ retires old release folders (renamed to `.trash-` under `manager.lock`, deleted 
 lock is released). `migration.py` represents a source handoff with typed
 plans and reciprocal transaction receipts. It leases both roots, copies only
 known configuration files without interpreting them, and retires only proven
-startup ownership. `app/migration_guard.py` blocks pending source launches and
+startup ownership. The manager loads three small modules from the active release: `mac_app.py` (the
+Odicto app of a Mac and the commands that run inside it), `linux_menu.py` (the entries in the
+applications menu) and `watch.py` (one process per start that starts Odicto again after a crash).
+Reasons: `docs/engineering-notes.md`, "An icon, a start at sign-in, and a way back after a crash".
+`app/managed_updates.py` is what Setup and the running app know about
+updates: it reads the manager's files and starts its commands through `launcher.py`
+(see `docs/engineering-notes.md`, "Updates that need no second start").
+`app/migration_guard.py` blocks pending source launches and
 forwards completed handoffs through the stable managed launcher. The source
 guard also runs after acquiring the runtime lock, before hooks can bind.
 
@@ -75,7 +82,8 @@ On Windows, `tools/distribution/managed_admin.py` and
 `scripts/windows/managed_admin.ps1` manage a home-specific elevation task targeting
 the stable `bin/odicto.ps1 admin-task` command. A private reservation and startup
 pipe bind elevated readiness to the initiating launch. The task has no login
-trigger; `app/managed_autostart.py` owns the single stable login entry. Enabling
+trigger; `app/managed_autostart.py` owns the single stable login entry (the switch on Home,
+`odicto autostart` and `odicto remove-autostart`). Enabling
 admin mode requires compatible release capabilities during update and rollback.
 The elevated task rechecks readiness before spawning, since a medium-integrity
 caller can be denied access to an existing elevated owner's command line.
@@ -125,9 +133,11 @@ The launcher waits for a fresh heartbeat from the verified owner and recent
 microphone callbacks before reporting ready (`odicto.py wait-ready`). A managed start that
 does not follow an update also counts a verified owner that is still starting but runs: it
 waits for a microphone (`mic`), its speech model did not load (`speech`) or it downloads the
-model (`speech-download`). `wait-ready --report-waiting` names that state (`ODICTO-WAITING
-<state>`, exit 20 or 21), and the start succeeds with a one-line notice. A start after an
-update stays strict: only a fully ready owner counts, or the update rolls back. A Windows
+model (`speech-download`), or a shortcut cannot be bound (`hotkeys`). `wait-ready
+--report-waiting` names that state (`ODICTO-WAITING <state>`, exit 20, 21 or 22), and the start
+succeeds with a one-line notice. A start after an update is strict: a fully ready owner counts,
+or one that waits for a microphone or downloads its speech model, and anything else rolls the
+update back. A Windows
 virtual environment normally has a launcher PID and a child interpreter PID;
 stop output counts processes, not independent app instances. Any failed or
 unconfirmed termination cancels restart and retains ownership metadata.
@@ -210,9 +220,12 @@ PID, readiness, capture state, microphone closure state and callback age.
 Published readiness is false when callbacks are stale or input is closed; the
 internal initialized state still permits the next hotkey to reconnect input.
 The heartbeat publishes that state as `initialized`, and what start-up waits for as
-`init` (`stage`: `mic`, `speech`, `speech-download`, `ai` or `hotkeys` while a step runs;
-`reason`: the code of the last failed attempt, cleared when that step works). `odicto run
-status` prints one `Start-up:` line from it. Device name, host API and input peak/RMS are included; last completed capture
+`init` (`stage`: `mic`, `speech`, `speech-download` or `hotkeys` while a step runs;
+`reason`: the code of the last failed attempt, cleared when that step works; `detail`: one
+plain sentence, only for a shortcut that cannot be bound). `notices` lists what Home says
+below its hero (`config.notice`, taken back with `config.clear_notice`). The AI service is
+not a start-up step: `_prepare_ai` runs after the app is ready, and again at the next Ask AI
+or Polish while it has no client. `odicto run status` prints one `Start-up:` line from it. Device name, host API and input peak/RMS are included; last completed capture
 duration and RMS survive ordinary pipeline cleanup. These are magnitude
 statistics, not recorded audio or a speech-quality verdict. Status reads never change
 the stream; only a hotkey press can reconnect a dead-quiet one. The obsolete status-command-local lock flag is
@@ -220,8 +233,9 @@ omitted because it did not describe ownership in the running app. A
 PID mismatch or heartbeat older than ten seconds is reported as stale. This
 proves monitor liveness, not Qt/hook/provider responsiveness. It contains no
 audio, transcript or credentials. Existing running versions need a restart to
-publish it. There is no automatic whole-process watchdog: an explicit stop or
-Quit must stay stopped, and a timed-out worker must never paste a late result.
+publish it. A managed install starts Odicto again after a crash (`tools/distribution/watch.py`).
+Nothing ends a process that hangs. An explicit stop or Quit must stay stopped, and a
+timed-out worker must never paste a late result.
 
 Audio status logging runs outside the real-time callback; assembling a finished
 capture also runs outside its buffer lock. `tools/verify.ps1` runs clean-config
@@ -305,14 +319,17 @@ The Home hero, the Appearance preview and the pictures of the voices and shapes 
 | Module | Responsibility | Public API other modules call |
 |---|---|---|
 | `app/main.py` | Process entry, orchestration, `DictationApp` state machine, hotkey handlers, pipeline, the speech engine switch | `DictationApp` (`speech_engines`, `use_speech_engine` for the tray), `acquire/release_single_instance_lock`, `ensure_can_bind_hotkeys` |
-| `app/config.py` | `.env` loading, `ENV_DEFAULTS`, cascade resolvers, validation, hotkey parsing, prompt resolution | `Config`, `ENV_DEFAULTS`, `parse_hold_hotkey`, `validate_hotkey_pair`, `config_warnings`, `prompt_live_path` |
-| `app/indicator.py` | PySide6 always-on-top, click-through HUD widget. Owns what the painter does not: state and stem, clock, the pace of the frames (`_Pace`: 60, 30, 20 or 10 a second, so that they take at most a fifth of one processor core), the springs of the leaf's size, voice envelope, F7 words on the leaf, window. Also the tray icon and its menu: recent dictations, speech engine, log, Setup, Quit | `DictationIndicator`, `GuiState`, `status_label` |
+| `app/config.py` | `ENV_DEFAULTS`, cascade resolvers, the readers that make every saved line usable, hotkey parsing, which AI prompt counts | `Config`, `ENV_DEFAULTS`, `read_number`, `ai_prompt`, `parse_hold_hotkey`, `validate_hotkey_pair`, `config_warnings`, `prompt_live_path` |
+| `app/settings_file.py` | The text of `.env`: how it is read (python-dotenv's grammar, any encoding) and how a line of it is written. Odicto, Setup, the tray and Subtitles all use it, so a line means the same to each, and a change of one setting leaves the others as they are | `load`, `read_text`, `values`, `settings`, `with_value`, `with_marks`, `marked`, `unreadable_lines` |
+| `app/shortcuts.py` | Every rule about which keys Odicto takes as a shortcut: the key table per system, the refusal sentences, and what the app binds in place of a refused one. No Qt, no platform import; Setup and the start both read it | `refusals`, `usable`, `chosen`, `label`, `KEYS`, `FIELDS`, `NAMES` |
+| `app/indicator.py` | PySide6 always-on-top, click-through HUD widget. Owns what the painter does not: state and stem, clock, the pace of the frames (`_Pace`: 60, 30, 20 or 10 a second, so that they take at most a fifth of one processor core), the springs of the leaf's size, voice envelope, F7 words on the leaf, window. Also the tray icon and its menu: recent dictations, speech engine, log, Install update (managed install with a release waiting), Setup, Quit | `DictationIndicator`, `GuiState`, `status_label` |
 | `app/hud_leaf.py` | The leaf HUD painter. Pure: no widget, no timer, no config. Entry and exit timelines, voice envelope, geometry, shadow, body, pixel rows (Reach, Stream), label, AI mark | `LeafPainter`, `LeafFrame`, `HudStyle`, `VoiceEnvelope`, `Stem`, `STEM_FOR_ORB`, `label_font`, `label_width`, `leaf_path`, `enter_opening`, `leave_opening` |
 | `app/hud_shapes.py` | The six outlines of the HUD as numbers (numpy, no Qt), and where the walls of the voice side are | `SHAPES`, `LeafGeometry`, `outline`, `vessel`, `text_side`, `overhang` |
 | `app/hud_voices.py` | The living voices: water, fire, silk, ripple. Each has a past, so it is an object that the widget moves once per tick and the painter lets draw | `field_for`, `LivingVoice`, `VOICES` |
 | `app/theme.py` | The `THEME_COLOR` maths. No Qt. Presets, OKLab/OKLCH with a gamut clamp that lowers chroma, `hud_palette` (the leaf colours of a theme) and `page_theme` (`--h`, `--k` for the setup page). Forest is today's constants, not a computed colour | `parse_theme`, `hud_palette`, `page_theme`, `theme_hue_k`, `PRESETS`, `FOREST`, `Palette` |
 | `app/refiner.py` | LLM clients and the refine call, conversation history, provider ping | `TextRefiner`, `test_provider`, `openrouter_effort_for_model`, `build_system_prompt_with_context` |
 | `app/setup_web.py` | Loopback setup page server; reads/writes `.env` and `prompt.txt` atomically. Every writer of `.env` holds one lock (`.env.lock`) from its read to its replacement, because the running app writes the file too | `run_server`, `_page`, `merge_env`, `set_env_key` (also the tray's writer), `validate_provider_requirements` |
+| `app/managed_updates.py` | A managed install's updates, for Setup and the running app: reads `pending.json`, the marker and `update-result.json`, starts `launcher.py update ...` outside its own process tree, and looks once an hour whether a check is due. Imports nothing from the manager | `waiting_release`, `take_result`, `install`, `Watch` |
 | `app/subtitles.py` | Subtitle cues from timed words (two lines of 42 characters, 6 s, split at pauses and sentence ends), the SRT, WebVTT and text files, and the shared result types: `TranscribeResult` (segments, plain text, timing `word`/`segment`/`none`), `EngineError` (a code, an optional wait, what finished) and `merge_results`. Pure, stdlib only | `build_cues`, `format_srt`, `format_vtt`, `format_txt`, `format_timed_txt`, `Cue`, `Segment`, `Word`, `TranscribeResult`, `EngineError`, `merge_results` |
 | `app/file_transcription.py` | The Subtitles worker process: bounded PyAV decode (demuxer and protocol allow-list, 2 h cap), then one `run_engine` call, then cues; reads its job as one JSON line on stdin, answers in JSON events on stdout, exits when its stdin closes | `run_job`, `decode_audio`, `main` |
 | `app/transcription_jobs.py` | Setup's one Subtitles slot: the private upload spool, the worker process, its state (engine, model, part, timing, a failure's wait and kept lines); cancel and shutdown stop it and delete the upload; a job holds its model's lease until its worker's exit was seen; the approved destination origin goes to the worker in its job line; `job_for_upload` finds a job for a page that lost the upload's answer; `maintain()` is Setup's once-a-second tick (exit seen, a wanted stop repeated, failed deletes retried every 5 s at most) | `TranscriptionJobs`, `start_worker` |
@@ -393,13 +410,17 @@ graph LR
     main --> recorder
     main --> refiner
     main --> setup_web
+    main --> shortcuts
     main --> transcriber
     main --> typer
     odicto --> config
     odicto --> platforms
     odicto --> setup_web
     config --> paths
+    config --> settings_file
+    config --> shortcuts
     config --> theme
+    shortcuts --> config
     transcriber --> config
     refiner --> config
     refiner --> openrouter_catalog
@@ -428,8 +449,11 @@ graph LR
     setup_web --> platforms
     setup_web --> recorder
     setup_web --> refiner
+    setup_web --> settings_file
+    setup_web --> shortcuts
     setup_web --> speech_engines
     setup_web --> theme
+    setup_web --> transcriber
     setup_web --> transcription_jobs
     transcription_jobs --> local_models
     transcription_jobs --> subtitles
@@ -443,6 +467,7 @@ graph LR
     speech_engines --> config
     speech_engines --> local_models
     speech_engines --> paths
+    speech_engines --> settings_file
     speech_engines --> subtitles
     speech_engines --> transcriber
     model_jobs --> local_models
@@ -564,7 +589,8 @@ cannot distinguish identical selections in different fields of the same window.
 `POLISH_MODEL` defaults to the AI answers model. Raw and live dictation never run Polish.
 AI answer failure similarly shows "AI failed · raw text" instead of "Done". Screenshot
 context requires explicit `AI_CLIPBOARD_IMAGE=true`; the HUD marshals Qt image access to
-the GUI thread. Remote AI providers do not generate a startup warmup reply; Ollama does.
+the GUI thread. Remote AI providers do not generate a startup warmup reply; Ollama does,
+right after the app is ready.
 
 ## 6. Application and HUD states
 
@@ -715,10 +741,11 @@ Three tiers, highest first. This is a **cascade**, not a merge:
 | Tier | Example key | Wins when |
 |---|---|---|
 | 1. Provider-specific override | `META_MODEL` | the key was non-blank at import, or the class attribute was changed after import (this is how `patch.object(Config, ...)` counts as an override) |
-| 2. Generic | `LLM_MODEL`, `LLM_MAX_TOKENS`, `LLM_REASONING_EFFORT` | non-blank |
+| 2. Generic | `LLM_MODEL`, `LLM_MAX_TOKENS`, `LLM_REASONING_EFFORT` | saved with a value (the built-in `LLM_MODEL` is an Ollama model and counts for Ollama only) |
 | 3. Built-in default | `ENV_DEFAULTS` in `config.py` | always |
 
-A **blank value behaves like a commented-out line**: the next tier applies. The override step
+A **blank value behaves like a commented-out line**: the next tier applies (a blank shortcut is off).
+The override step
 is table-driven now (`Config._MODEL_ATTR`, `Config._REASONING_ATTR`, `Config._provider_override`)
 so adding a provider is a one-row change.
 
@@ -789,7 +816,8 @@ serve` (only when `LLM_PROVIDER=ollama`), plus `powershell` from the start scrip
 | add a speech provider | `app/config.py` (`ENV_DEFAULTS`, `STT_PROVIDER_NAMES`, `normalize_stt_provider`, `stt_has_credentials`), `app/transcriber.py` (the class, `engine_name`), `app/main.py` (`_build_speech_engine`, and its row in `_speech_engine_names` for the tray), `app/setup_web.py`, `assets/setup_template.html`, `.env.example` |
 | change the tray's speech engine switch | the rules in `DictationApp.speech_engines` / `use_speech_engine` (`app/main.py`), the menu in `DictationIndicator._refresh_engines` and the pill's words in `ENGINE_STATES` (`app/indicator.py`). Proof: `tests/test_engine_switch.py` |
 | add a language to the list, or change how a wrong one is corrected | the table and `better_fit` in `app/spoken_languages.py`; `CloudTranscriber._ask` asks again, `_listed_instead` serves local Whisper. Proof: `tests/test_spoken_languages.py` |
-| add a hotkey | `ENV_DEFAULTS`, `config.validate_hotkey_pair`, `main._match_active_chord` and `_bind_hotkeys` |
+| add a hotkey | `ENV_DEFAULTS`, a name in `shortcuts.NAMES`, `main._match_active_chord` and `_bind_hotkeys`, and its row on the Shortcuts view with `reason_<SETTING>`. Proof: `tests/test_shortcuts.py` |
+| change which keys may be a shortcut | `app/shortcuts.py` only. A key added to `KEYS` must be one the backend of each listed system can bind (`platforms/_x11.py`, `platforms/macos.py`, the `keyboard` library on Windows) |
 | change the HUD look | `app/hud_leaf.py` (colours, shadow, materials, pixel rows, label, AI mark, entry and exit curves). The widget's `_Theme` colours must equal the setup page tokens (`TestBrandLook`), and the painter's must equal `_Theme` (`tests/test_hud_leaf.py`). Change the page's drawing (`leafDraw` in `assets/setup_template.html`) with it: `tests/test_leaf_preview_picture.py` compares the two pictures. No test knows how it should look: render each state offscreen and check it by eye (engineering notes §3.5) |
 | change a living voice or a shape of the HUD, or add one | a voice is one class in `app/hud_voices.py` and its row in `VOICES`; a shape is one function in `app/hud_shapes.py` and its row in `SHAPES`. Change the port in `const HUD` (`assets/setup_template.html`) with it: `tests/test_leaf_preview_parity.py` plays the same speech through both sides and compares them. Then the choice itself (the row "HUD style choice" below), `DESIGN.md` 4.3 or 4.4, and a look at it by eye |
 | change when the HUD moves: state, timing, window, F7 words | `app/indicator.py` (`_transition_to`, `_on_tick`, `_Pace`, `_is_static`, the springs `_w_tw` and `_h_tw`, `_canvas_size`, `_paint_words`) |
@@ -816,7 +844,8 @@ serve` (only when `LLM_PROVIDER=ollama`), plus `powershell` from the start scrip
 4. **`prompt.txt.example` == `DEFAULT_SYSTEM_PROMPT`** byte for byte.
 5. **`_IMPORT_SNAPSHOT` membership is part of the behaviour contract.** Adding or removing a name
    changes when a `patch.object(Config, ...)` counts as an override.
-6. **Blank means unset.** A blank value must fall through to the next cascade tier.
+6. **Blank means unset, and no saved line stops anything.** A blank value must fall through to the next
+   cascade tier; a blank shortcut is off. A reader in `config.py` turns a wrong value into one that works.
 7. **`.env` is the only secret store** and is written `0600` on POSIX. Never log key material;
    `Config.explain()` and the setup page mask it.
 8. **`test_units.py` is the equivalence oracle.** Read it to learn the behaviour contract; do not
@@ -883,9 +912,10 @@ not deterministic substitutions.
 Managed releases use a private startup pipe and token-bound health record before
 releasing `launch.lock`. Setup hands off to `data/setup.lock`; a failed or unknown
 owner keeps activation deferred until its exit is established (a waiting owner left by a
-killed launcher counts as handed off only when it still runs after that launcher is gone). A start that follows an
-activation (`strict`) hands off only a fully ready owner and otherwise rolls back; any
-other start also hands off an owner that waits for a microphone or its speech model, through
+killed launcher counts as handed off only when it still runs after that launcher is gone). A newer version is on
+trial until it has started once (`trial` in `active.json`): its start is `strict`, so it counts only when the owner
+is ready or waits for a microphone or a model download, and otherwise the old release comes back. Any
+other start also hands off an owner that waits for its speech model or for a shortcut, through
 the same hand-off. The admin request records `strict`; a request without it stays strict.
 `odicto install` prepares the launcher and dependencies. The first start that uses local
 Whisper downloads the speech model if it is missing. On the start that updates from

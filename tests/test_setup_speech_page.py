@@ -178,16 +178,13 @@ console.log(JSON.stringify([select.value, DIRTY, synced]));""" % (functions("fol
 
     def test_save_sends_an_engine_only_when_it_was_chosen_here(self):
         # The page looks every 4 s, and less often in the background: until then it holds the engine from before.
-        for chosen, sent in (("groq", False), ("whisper", True)):
+        for chosen, sent in (("groq", {"MODEL": "b"}), ("whisper", {"STT_PROVIDER": "whisper", "MODEL": "b"})):
             with self.subTest(chosen):
-                got = run_node("""
-var SAVED_ENGINE = 'groq', form = new Map([['STT_PROVIDER', '%s'], ['GROQ_API_KEY', 'key']]);
+                self.assertEqual(run_node("""
+var FORM_BASELINE = { STT_PROVIDER: 'groq', MODEL: 'a' };
+function formState() { return { STT_PROVIDER: '%s', MODEL: 'b' }; }
 %s
-sendOnlyAChosenEngine({ formData: form });
-console.log(JSON.stringify([form.has('STT_PROVIDER'), form.has('GROQ_API_KEY')]));""" % (
-                    chosen, functions("sendOnlyAChosenEngine")))
-                self.assertEqual(got, [sent, True])
-        self.assertIn("form.addEventListener('formdata', sendOnlyAChosenEngine);", functions("initDirtyTracking"))
+console.log(JSON.stringify(changedFields()));""" % (chosen, functions("changedFields"))), sent)
 
     def test_the_status_poll_asks_for_it(self):
         self.assertIn("followSavedEngine(s.speech_engine);", re.search(r"function pollStatus\(.*?\n}\n", SCRIPT, re.S).group(0))

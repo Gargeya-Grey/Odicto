@@ -17,6 +17,7 @@ import html
 import json
 import os
 import posixpath
+from pathlib import Path
 from paths import ROOT, DATA_ROOT
 import re
 import subprocess
@@ -25,35 +26,45 @@ import secrets
 import shlex
 import socket
 import sys
+import tempfile
 import threading
 import time
+import traceback
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
 from urllib.parse import parse_qs, quote, unquote
 
+import shortcuts
+import managed_autostart
+import managed_updates
+import settings_file
 import spoken_languages
 from state_lock import StateLease
 from theme import DEFAULT_THEME, PRESETS as THEME_PRESETS, hud_palette, page_theme, parse_theme, theme_hue_k
 from version import app_version
 from config import (
+    AI_CHOICES,
     OPENROUTER_FALLBACK_MODEL,
     DEFAULT_SYSTEM_PROMPT,
     ENV_DEFAULTS,
     HUD_CHOICES,
+    LOWEST_NUMBER,
     SETUP_SCHEMES,
     Config,
     PROMPT_LIVE_NAME,
+    ai_key_setting,
+    ai_off_sentence,
+    ai_prompt,
+    is_standard_prompt,
+    normalize_llm_provider,
     normalize_stt_provider,
     normalize_transcribe_mode,
     parse_bool,
     prompt_live_path,
+    read_number,
+    setup_port,
 )
-
-try:
-    from dotenv import dotenv_values
-except Exception:  # pragma: no cover
-    dotenv_values = None
 
 ENV_PATH = os.path.join(str(DATA_ROOT), ".env")
 ENV_EXAMPLE_PATH = os.path.join(str(ROOT), ".env.example")
@@ -172,9 +183,13 @@ _SECRET_KEYS = frozenset({
 
 # A blank effort is the automatic option shown in the selector, and a blank shortcut is a
 # disabled one. Retain them across partial form saves, even when .env.example ships a value.
-_EMPTY_SETTINGS = {"POLISH_HOTKEY", "RECOVER_HOTKEY", "CANCEL_HOTKEY", "AUDIO_INPUT_DEVICE",
+_EMPTY_SETTINGS = {*(name for name in shortcuts.FIELDS if name != "HOTKEY"), "AUDIO_INPUT_DEVICE",
                    "META_REASONING_EFFORT", "GEMINI_THINKING_LEVEL",
                    "OPENROUTER_REASONING_EFFORT", "OPENROUTER_PROVIDER_SORT"}
+
+# A line for one AI service wins over the line that an older file can have for all of them.
+_FOR_EVERY_SERVICE = {**dict.fromkeys(Config._MODEL_ATTR.values(), "LLM_MODEL"),
+                      **dict.fromkeys(Config._REASONING_ATTR.values(), "LLM_REASONING_EFFORT")}
 
 # faster-whisper size ids, with the plain name the Local models list uses for the same model. The label is
 # "<name> · <download size>" (the size comes from the Local models registry, so the two lists agree); the
@@ -261,30 +276,20 @@ def _clean_submitted_value(key: str, value: str) -> str:
     return v
 
 
-_PROVIDER_KEY_REQUIREMENTS = {
-    "meta": ("META_API_KEY", "META_API_KEY is required when LLM_PROVIDER=meta. Paste your Meta API key and save."),
-    "openrouter": ("OPENROUTER_API_KEY", "OPENROUTER_API_KEY is required when LLM_PROVIDER=openrouter."),
-    "groq": ("GROQ_API_KEY", "GROQ_API_KEY is required when LLM_PROVIDER=groq."),
-    "gemini": ("GEMINI_API_KEY", "GEMINI_API_KEY is required when LLM_PROVIDER=gemini."),
-}
-
-
 def validate_provider_requirements(provider: str, updates: dict, merged: dict) -> str:
-    """Return '' when satisfied, otherwise the error message to show.
+    """Return '' when satisfied, otherwise what the missing key switches off.
 
     Extracted so unit tests exercise it without a live HTTP handler.
     """
-    row = _PROVIDER_KEY_REQUIREMENTS.get((provider or "none").strip().lower())
-    if not row:
+    provider = (provider or "none").strip().lower()
+    env_key = ai_key_setting(provider)
+    if not env_key:
         return ""
-    env_key, message = row
     src = updates.get(env_key)
     if src == _MASKED:
         return ""
     key = src if src is not None else merged.get(env_key, "")
-    if not (key or "").strip():
-        return message
-    return ""
+    return "" if (key or "").strip() else ai_off_sentence(provider)
 
 
 _ENV_WRITE_LOCK = threading.RLock()
@@ -335,50 +340,17 @@ def _replace_env(text: str, newline: str | None = None) -> None:
         raise
 
 
-def read_env() -> dict:
-    """Read current .env values; masks secret values for display."""
-    if dotenv_values is None:
-        return {}
-    values = dotenv_values(ENV_PATH) or {}
-    out = {}
-    for k, v in values.items():
-        if _mask_key(k) and v:
-            out[k] = _MASKED
-        else:
-            out[k] = v
-    return out
-
-
 def read_env_raw() -> dict:
-    """Read current .env values unmasked (used only for provider testing)."""
-    if dotenv_values is None:
-        return {}
-    return dotenv_values(ENV_PATH) or {}
+    """The saved settings as Odicto uses them, with the keys in them."""
+    return settings_file.values(settings_file.read_text(ENV_PATH))
 
 
-def _format_env_assignment(key: str, value: str) -> str:
-    """Write a .env assignment. Multiline SYSTEM_PROMPT is double-quoted with \\n."""
-    if key in ("SYSTEM_PROMPT", "GEMINI_TRANSCRIBE_VOCABULARY"):
-        escaped = (
-            value.replace("\\", "\\\\")
-            .replace('"', '\\"')
-            .replace("\r\n", "\n")
-            .replace("\n", "\\n")
-        )
-        return f'{key}="{escaped}"'
-    return f"{key}={value}"
+def read_env() -> dict:
+    """The saved settings for the page: a mask stands for each key."""
+    return {name: _MASKED if value and _mask_key(name) else value for name, value in read_env_raw().items()}
 
 
-def _parse_env_text(text: str) -> dict:
-    """Parse raw .env text into a key→value dict (preserves unedited keys)."""
-    result = {}
-    for line in text.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        result[key.strip()] = value.strip()
-    return result
+_parse_env_text = settings_file.values  # the name that tests/test_units.py knows
 
 
 def _valid_scheme(value):
@@ -396,21 +368,18 @@ def _template_lines() -> list:
     return [f"{k}=" for k in sorted(EDITABLE_KEYS)]
 
 
+def _slot(line: str) -> str:
+    """The setting that this line of .env.example holds, "" for a comment and a blank line."""
+    return "" if line.lstrip().startswith("#") else line.partition("=")[0].strip()
+
+
 @_one_env_writer()
 def merge_env(updates: dict) -> None:
-    """Rewrite .env anchored on .env.example so slots stay categorized.
+    """Change the settings in ``updates`` and lay the file out as ``.env.example`` is.
 
-    Every EDITABLE_KEYS entry has a positioned line in .env.example (now mostly
-    empty ``KEY=`` slots). A save fills those slots in place instead of
-    appending at the end — an old .env migrates into the canonical layout on
-    the next save, with unknown keys appended under a marker section.
+    Every other setting keeps its own text and its meaning for Odicto. One that ``.env.example`` does not have goes
+    under a marker at the end, and after them the lines that Odicto cannot read.
     """
-    # Stored values before this save (raw, unmasked — but never written).
-    stored: dict[str, str] = {}
-    if os.path.exists(ENV_PATH):
-        with open(ENV_PATH, "r", encoding="utf-8") as f:
-            stored = _parse_env_text(f.read())
-
     cleaned: dict[str, str] = {}
     for key, value in updates.items():
         if key not in EDITABLE_KEYS:
@@ -434,91 +403,119 @@ def merge_env(updates: dict) -> None:
             continue
         cleaned[key] = _clean_submitted_value(key, value)
 
-    template = _template_lines()
-    # Keys the template already positions.
-    template_keys: set = set()
-    for line in template:
-        stripped = line.strip()
-        if stripped and not stripped.startswith("#") and "=" in stripped:
-            template_keys.add(stripped.split("=", 1)[0].strip())
+    text = settings_file.with_marks(settings_file.read_text(ENV_PATH))
+    saved = settings_file.values(text)
+    # The page has no button for these, so a value that cannot work gives way to the key in its place.
+    in_use = _shortcuts_in_use({**saved, **cleaned})[1]
+    repaired = {name: in_use[name] for name in shortcuts.FIXED
+                if name in saved and in_use[name] not in ("", saved[name].strip().lower())}
+    for name, value in {**repaired, **cleaned}.items():
+        text = settings_file.with_value(text, name, value)
 
-    out: list[str] = []
-    seen: set = set()
-    for line in template:
-        stripped = line.strip()
-        if stripped and not stripped.startswith("#") and "=" in stripped:
-            key = stripped.split("=", 1)[0].strip()
-            if key in cleaned:
-                val = cleaned[key]
-                if val or key in _EMPTY_SETTINGS:
-                    out.append(_format_env_assignment(key, val))
-                else:
-                    # Intentional clear (user blanked the field): restore the pristine slot.
-                    out.append(line)
-                seen.add(key)
-            elif key in stored and ((stored[key] or "").strip() or key in _EMPTY_SETTINGS):
-                # Unsubmitted this round (sentinel or hidden field): preserve.
-                out.append(f"{key}={stored[key].strip()}")
-                seen.add(key)
-            else:
-                out.append(line)
-                seen.add(key)
-        else:
-            out.append(line)
+    template = [(line, _slot(line)) for line in _template_lines()]
+    slots = {slot for _, slot in template}
+    lines = settings_file.settings(text)
+    unreadable = settings_file.marked(text)
 
-    # Unknown/legacy keys from the old file, after the template.
-    unknown = [(k, v) for k, v in stored.items() if k not in template_keys]
-    if unknown:
-        # Avoid duplicating the marker if it already exists in the template.
-        if not any("kept from your previous" in l for l in out):
-            out.append("")
-            out.append("# --- kept from your previous .env ---")
-        for k, v in sorted(unknown):
-            out.append(_format_env_assignment(k, v))
+    def says(name: str) -> bool:
+        """A blank line is no line for Odicto, except where blank is a choice."""
+        return name in lines and bool(lines[name].value.strip() or name in _EMPTY_SETTINGS)
 
-    # Keys submitted this round whose line never existed in the template (defensive).
-    for key in sorted(cleaned):
-        if key not in seen and (cleaned[key] or key in _EMPTY_SETTINGS):
-            out.append(_format_env_assignment(key, cleaned[key]))
+    def laid_out() -> str:
+        new = []
+        for line, slot in template:
+            if says(slot):
+                line = lines[slot].text
+            elif slot not in cleaned and says(_FOR_EVERY_SERVICE.get(slot, "")):
+                line = f"{slot}="  # the template's value would win over the saved one
+            new.append(line)
+        rest = [setting.text for name, setting in lines.items() if name not in slots]
+        if rest or unreadable:
+            new += ["", "# --- kept from your previous .env ---", *rest]
+        if unreadable:
+            new += ["# Odicto cannot read the lines after a #? here. Is a quote missing?", *unreadable]
+        return "\n".join(new).rstrip() + "\n"
 
-    _replace_env("\n".join(out).rstrip() + "\n")
+    # A line can take a value from a line above it, and here the order changes. Setup has loaded the file into its own
+    # environment, which a start does not have, so those names count as missing.
+    outside = {name: value for name, value in os.environ.items() if name not in lines}
+    meant = settings_file.values(text, outside)
+    as_value: set[str] = set()
+    while True:
+        new = laid_out()
+        read = settings_file.values(new, outside)
+        changed = {name for name in lines if (says(name) or name not in slots) and read[name] != meant[name]} - as_value
+        if not changed:
+            break
+        as_value |= changed
+        for name in changed:
+            lines[name] = settings_file.Setting(meant[name], settings_file.assignment(name, meant[name]))
+    _replace_env(new)
 
 
 @_one_env_writer()
 def set_env_key(key: str, value: str) -> None:
-    """Change one assignment in ``.env`` and nothing else.
+    """Change one setting in ``.env`` and nothing else.
 
     Every other line (values, comments, order, unknown keys) is kept byte for byte, and a missing file becomes a
     file of this one line. Unlike ``merge_env`` it does not re-lay the file out, so remembering a page choice can
     never rewrite a saved key or a prompt setting. Written atomically, owner-only.
     """
-    pattern = re.compile(r"^\s*(?:export\s+)?%s\s*=" % re.escape(key))
-    lines = []
-    if os.path.exists(ENV_PATH):
-        with open(ENV_PATH, "r", encoding="utf-8", newline="") as f:
-            lines = f.read().splitlines(keepends=True)
-    replaced = False
-    for i, line in enumerate(lines):
-        if pattern.match(line):
-            ending = line[len(line.rstrip("\r\n")):] or "\n"
-            lines[i] = f"{key}={value}{ending}"
-            replaced = True
-    if not replaced:
-        if lines and not lines[-1].endswith(("\n", "\r")):
-            lines[-1] += "\n"
-        lines.append(f"{key}={value}\n")
-    _replace_env("".join(lines), newline="")
+    text = settings_file.read_text(ENV_PATH, keep_line_ends=True)
+    _replace_env(settings_file.with_value(text, key, value), newline="")
+
+
+@contextlib.contextmanager
+def _old_prompt_comes_back_on_failure():
+    """Around a change of ``prompt.txt`` and the write of ``.env`` after it: both happen, or neither."""
+    target = prompt_live_path()
+    with _ENV_WRITE_LOCK:
+        try:
+            with open(target, "rb") as f:
+                before = f.read()
+        except FileNotFoundError:
+            before = None
+        try:
+            yield
+        except Exception:
+            if before is None:
+                delete_live_prompt()
+            else:
+                with open(target + ".tmp", "wb") as f:
+                    f.write(before)
+                os.replace(target + ".tmp", target)
+            raise
+
+
+def _save_settings(updates: dict) -> None:
+    """Write what the page sent. The AI prompt goes to ``prompt.txt``, also one that an old ``.env`` still holds."""
+    if "SYSTEM_PROMPT" not in updates:
+        prompt, source = ai_prompt(read_env_raw())
+        if not source.startswith(".env"):
+            merge_env(updates)
+            return
+        updates = {**updates, "SYSTEM_PROMPT": prompt}
+    prompt = updates["SYSTEM_PROMPT"].strip()
+    own = prompt and not is_standard_prompt(prompt)
+    with _old_prompt_comes_back_on_failure():
+        problem = apply_prompt_save(prompt)
+        if problem:
+            raise OSError(problem)
+        merge_env({**updates, "SYSTEM_PROMPT": "", "SYSTEM_PROMPT_FILE": PROMPT_LIVE_NAME if own else ""})
 
 
 @_one_env_writer()
 def reset_env() -> None:
-    """Reset ``.env`` to the shipped ``.env.example`` (blank placeholders)."""
+    """Reset ``.env`` to the shipped ``.env.example`` (blank placeholders) and the AI prompt to the standard one."""
     if not os.path.exists(ENV_EXAMPLE_PATH):
-        raise FileNotFoundError("Missing .env.example; cannot reset settings")
+        raise FileNotFoundError("the file .env.example is missing")
     with open(ENV_EXAMPLE_PATH, "r", encoding="utf-8") as f:
         example = f.read()
-    _replace_env(example)
-    delete_live_prompt()
+    with _old_prompt_comes_back_on_failure():
+        problem = delete_live_prompt()
+        if problem:
+            raise OSError(problem)
+        _replace_env(example)
 
 
 def write_prompt_file(file_ref: str, text: str) -> str:
@@ -547,7 +544,7 @@ def write_prompt_file(file_ref: str, text: str) -> str:
             f.write(body + "\n")
         os.replace(tmp, target)
     except OSError as e:
-        return f"Could not write prompt file '{ref}': {e}"
+        return f"could not write {ref}: {e.strerror or e}"
     return ""
 
 
@@ -558,7 +555,7 @@ def delete_live_prompt() -> str:
         if os.path.exists(target):
             os.remove(target)
     except OSError as e:
-        return f"Could not remove {PROMPT_LIVE_NAME}: {e}"
+        return f"could not remove {PROMPT_LIVE_NAME}: {e.strerror or e}"
     return ""
 
 
@@ -569,32 +566,70 @@ class RestartMessage(str):
         return result
 
 
+def _mac_app() -> str:
+    """Who started this Setup on a Mac: "inside" the open Odicto app, one that has "closed", or "" for a terminal."""
+    if not os.environ.get("ODICTO_MAC_APP"):
+        return ""
+    if str(ROOT) not in sys.path:
+        sys.path.insert(0, str(ROOT))
+    from tools.distribution import mac_app
+
+    return "inside" if mac_app.inside() else "closed"
+
+
+def _start_blockers() -> list[str]:
+    """What this computer must allow before Odicto can start."""
+    from platforms.preflight import environment_problems
+
+    if _mac_app() == "closed":
+        return []  # macOS answers for another program here. The start opens the app, which asks for itself.
+    return [problem.message for problem in environment_problems(fresh_accessibility=True)
+            if problem.severity == "error"]
+
+
+def _run_launcher(managed_home: str, *arguments: str) -> tuple[int, str]:
+    """Run a start or restart of the managed launcher: its exit code, and why a start was refused ("" if unsaid)."""
+    # A file, not pipes: the Odicto it starts inherits them, and run() would wait for it to end.
+    with tempfile.TemporaryFile() as output:
+        code = subprocess.run([sys.executable, os.path.join(managed_home, "launcher.py"), "run", *arguments],
+                              stdout=output, stderr=output, timeout=90).returncode
+        output.seek(0)
+        printed = output.read().decode("utf-8", "replace")
+    if printed and sys.stderr is not None:
+        print(printed, end="", file=sys.stderr, flush=True)  # Setup's own log keeps what it showed before
+    why = re.search(r"Cannot start Odicto \[[\w-]+\]: (.+)", printed)
+    return code, why.group(1).strip() if why else ""
+
+
 def restart_odicto() -> RestartMessage:
     """Stop any running Odicto for this install, then start a fresh instance.
 
     Setup itself is ``odicto.py setup`` and is never a stop target. A Setup started by an
     older owner's tray runs inside that owner's process tree; the stop spares the branch
     that leads back to Setup (``platforms.base.caller_branch``), so this page stays up.
-    Returns a short status line for the save banner.
+    Returns a short status line for the save banner. Raises RuntimeError with only the
+    reason, without a full stop: each caller puts its own sentence around it.
     """
     if sys.platform.startswith("linux") or sys.platform == "darwin":
-        from platforms.preflight import environment_problems
-        blockers = [problem.message for problem in environment_problems(fresh_accessibility=True)
-                    if problem.severity == "error"]
+        blockers = _start_blockers()
         if blockers:
-            raise RuntimeError("Settings saved, but Odicto cannot start: " + " ".join(blockers))
+            raise RuntimeError(" ".join(blockers).rstrip("."))
     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     if managed_home:
         launcher = os.path.join(managed_home, "launcher.py")
         if not os.path.isfile(launcher):
-            raise RuntimeError("Settings saved, but the stable managed launcher is missing; rerun the managed installer.")
+            raise RuntimeError("the installation is incomplete, so install Odicto again")
         try:
-            result = subprocess.run(
-                [sys.executable, launcher, "run", "--no-auto-updates", "restart"], timeout=90)
+            code, why = _run_launcher(managed_home, "--no-auto-updates", "restart")
         except (OSError, subprocess.SubprocessError) as error:
-            raise RuntimeError("Settings saved, but managed restart could not be confirmed; run odicto status.") from error
-        if result.returncode:
-            raise RuntimeError(f"Settings saved, but managed restart failed (exit code {result.returncode}); run odicto status.")
+            raise RuntimeError("it did not answer in time, so restart your computer") from error
+        if code == 75:
+            raise RuntimeError("another copy of Odicto is running, so quit that copy and try again")
+        if code == 76:
+            raise RuntimeError("another Odicto command is still running, for example an update, "
+                               "so try again in a few minutes")
+        if code:
+            raise RuntimeError(why.rstrip(".") or "the new start failed, so restart your computer")
         # The restart succeeds while Odicto still waits for a microphone or its speech model.
         # One more look says which; "ready" is said only when that look confirms it.
         answer = None
@@ -612,17 +647,25 @@ def restart_odicto() -> RestartMessage:
         if answer == 21:
             return RestartMessage("Settings saved. Odicto is running and still downloads its speech model.",
                                   started=True)
-        return RestartMessage("Settings saved. Odicto restarted, but it did not confirm that it is ready. "
-                              "Run odicto status if dictation does not work.", started=True)
+        if answer == 22:
+            return RestartMessage("Settings saved. Odicto is running, but one of its shortcuts does not work "
+                                  "yet. Home says why.", started=True)
+        return RestartMessage("Settings saved. Odicto restarted, but it is not ready yet. "
+                              "Home shows when it is.", started=True)
     from windows_admin import run_if_needed
 
     # An opted-in install restarts through the elevated helper; a Medium process
     # must not try to kill the elevated owner itself.
-    elevated = run_if_needed(str(ROOT), "Start")
+    try:
+        elevated = run_if_needed(str(ROOT), "Start")
+    except RuntimeError as error:
+        print(f"Warning: {error}")
+        raise RuntimeError("the administrator setup is damaged, so install Odicto again") from error
     if elevated == 0:
         return RestartMessage("Settings saved. Odicto is restarting with the new settings.", started=True)
     if elevated is not None:
-        raise RuntimeError(f"elevated Odicto restart failed (exit code {elevated})")
+        raise RuntimeError("Windows did not finish the administrator step, so try again and "
+                           "choose Yes when Windows asks")
     if _SPAWN_BLOCKED.is_set():
         return RestartMessage("Settings saved. Start Odicto with start_dictation.bat to apply them.", started=False)
 
@@ -633,12 +676,9 @@ def restart_odicto() -> RestartMessage:
     try:
         platforms.kill_other_odicto_processes(pid_file)
     except Exception as e:
-        if sys.platform.startswith("linux") or sys.platform == "darwin":
-            raise RuntimeError(
-                f"Could not stop the existing Odicto owner ({e}). Quit that instance using "
-                "its tray menu or the privileges that started it, then start Odicto again."
-            ) from e
-        return RestartMessage(f"Settings saved, but could not stop Odicto ({e}). Start it yourself.", started=False)
+        print(f"Warning: could not stop Odicto: {e}")
+        raise RuntimeError("the running copy could not be stopped, so quit it from its icon "
+                           "and open Odicto again") from e
 
     if sys.platform == "win32":
         pyw = os.path.join(root, ".venv", "Scripts", "pythonw.exe")
@@ -652,18 +692,19 @@ def restart_odicto() -> RestartMessage:
     try:
         platforms.spawn_detached([exe, main_py])
     except Exception as e:
-        return RestartMessage(f"Settings saved, but Odicto did not start ({e}).", started=False)
+        reason = getattr(e, "strerror", None) or str(e)
+        return RestartMessage(f"Settings saved, but Odicto did not start: {reason.rstrip('.')}.", started=False)
     return RestartMessage("Settings saved. Odicto is restarting with the new settings.", started=True)
 
 
 def apply_prompt_save(text: str) -> str:
     """Persist the setup textarea to prompt.txt, or restore the shipped default.
 
-    Matching the built-in default deletes ``prompt.txt``. Anything else writes
+    A standard prompt of any version deletes ``prompt.txt``. Anything else writes
     the private file. Returns "" on success or an error message.
     """
     body = (text or "").strip()
-    if not body or body == DEFAULT_SYSTEM_PROMPT.strip():
+    if not body or is_standard_prompt(body):
         return delete_live_prompt()
     return write_prompt_file(PROMPT_LIVE_NAME, body)
 
@@ -776,20 +817,63 @@ def _scheme_tokens(scheme: str) -> dict:
     }
 
 
+def _shortcuts_in_use(current: dict) -> tuple[dict, dict]:
+    """(what these saved settings say, what Odicto binds) for every shortcut, read as Config reads them."""
+    saved = {
+        name: str(current[name] or "").strip() if name in current
+        else os.environ.get(name, ENV_DEFAULTS[name]).strip()
+        for name in (*shortcuts.FIELDS, "AI_MODIFIER")
+    }
+    return saved, shortcuts.usable(saved)[0]
+
+
+def _refused_shortcuts(asked: dict, changed: str = "") -> dict:
+    """{setting name: reason} for the shortcuts a page asks for, over what is saved."""
+    saved, bound = _shortcuts_in_use(read_env())
+    asked = {name: str(asked[name]).strip() for name in shortcuts.FIELDS if name in asked}
+    if not changed:
+        changed = [name for name, value in asked.items() if value not in (saved[name], bound[name])]
+    return {refusal.field: refusal.reason for refusal in shortcuts.refusals(
+        {**bound, **asked}, changed=changed, keep=shortcuts.FIXED)}
+
+
+_GRAPHICS_CARD = {"found": False, "asked": False}
+
+
+def graphics_card_found() -> bool:
+    """False until a check in the background finds an NVIDIA card: no page waits for it."""
+    if not _GRAPHICS_CARD["asked"]:
+        _GRAPHICS_CARD["asked"] = True
+
+        def check() -> None:
+            from transcriber import nvidia_card_found
+
+            _GRAPHICS_CARD["found"] = nvidia_card_found()
+
+        threading.Thread(target=check, daemon=True, name="odicto-graphics-card").start()
+    return _GRAPHICS_CARD["found"]
+
+
 def _page(message: str = "", message_kind: str = "neutral") -> str:
     current = read_env()
 
     # Form initial values come from .env when set, otherwise from the single
     # built-in defaults table — never a second copy of a default literal.
     def env_or(key: str) -> str:
-        if key == "POLISH_HOTKEY" and key in current:
-            return (current[key] or "").strip()
         value = (current.get(key) or "").strip()
         return value if value else ENV_DEFAULTS[key]
 
     def env_true(key: str) -> bool:
-        """A boolean key read the way the app reads it (true, 1 or yes)."""
+        """A boolean key read the way the app reads it."""
         return parse_bool(env_or(key))
+
+    def number_shown(key: str) -> str:
+        return str(read_number(key, env_or(key), int, LOWEST_NUMBER[key])[0])
+
+    def word_shown(key: str, for_every_service: str = "") -> str:
+        """The saved word when Odicto knows it, else blank: the first row of each list is the default."""
+        word = (env_raw(key) or for_every_service).lower()
+        return word if word in AI_CHOICES[key] else ""
 
     def env_raw(key: str) -> str:
         """Explicitly configured value only — no default substitution.
@@ -813,32 +897,12 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         """Saved theme colour when it is a valid one, else the built-in default."""
         return parse_theme(current.get("THEME_COLOR")) or DEFAULT_THEME
 
-    polish_hotkey = env_raw("POLISH_HOTKEY")
-    if "POLISH_HOTKEY" not in current:
-        polish_hotkey = Config.resolve_polish_hotkey(
-            ENV_DEFAULTS["POLISH_HOTKEY"], env_or("HOTKEY"), env_or("LIVE_HOTKEY"),
-            env_or("RESET_CONTEXT_HOTKEY"), env_or("CANCEL_HOTKEY"),
-            *(part.strip() for part in env_or("CTRL_KEEP_CONTEXT_KEYS").split(",") if part.strip()),
-            explicit=False)
+    saved_shortcuts, bound_shortcuts = _shortcuts_in_use(current)
 
-    recover_hotkey = env_raw("RECOVER_HOTKEY") if "RECOVER_HOTKEY" in current else ENV_DEFAULTS["RECOVER_HOTKEY"]
-    if "RECOVER_HOTKEY" not in current and recover_hotkey:
-        recover_reserved = [
-            env_or("HOTKEY"), env_or("AI_HOTKEY"), env_or("LIVE_HOTKEY"),
-            env_or("RESET_CONTEXT_HOTKEY"), env_or("CANCEL_HOTKEY"), polish_hotkey,
-            *(part.strip() for part in env_or("CTRL_KEEP_CONTEXT_KEYS").split(",") if part.strip()),
-        ]
-        if not env_raw("AI_HOTKEY") and env_raw("AI_MODIFIER"):
-            recover_reserved.append(env_raw("AI_MODIFIER"))
-        try:
-            Config.validate_recover_hotkey(recover_hotkey, *recover_reserved)
-        except ValueError:
-            recover_hotkey = ""
-
-    def env_shown(key: str) -> str:
-        """A key the page only shows, as the app resolves it: the saved value (a blank means off),
-        else this process's environment, else the built-in default."""
-        return env_raw(key) if key in current else os.environ.get(key, ENV_DEFAULTS[key]).strip()
+    def shortcut_shown(key: str) -> str:
+        """A shortcut the user chose as they saved it, else what Odicto binds."""
+        value = saved_shortcuts[key]
+        return value if value and shortcuts.chosen(key, value) else bound_shortcuts[key]
 
     audio_input_device = env_raw("AUDIO_INPUT_DEVICE")
     audio_device_extra = (
@@ -848,7 +912,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         else ""
     )
 
-    provider = env_or("LLM_PROVIDER")
+    provider = normalize_llm_provider(env_or("LLM_PROVIDER"))
     meta_key = current.get("META_API_KEY", "")
     or_key = current.get("OPENROUTER_API_KEY", "")
     gemini_key = current.get("GEMINI_API_KEY", "")
@@ -858,14 +922,9 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     meta_model = env_raw("META_MODEL")
     or_model_raw = env_raw("OPENROUTER_MODEL")
     gemini_model_raw = env_raw("GEMINI_MODEL")
-    meta_reasoning = env_raw("META_REASONING_EFFORT")
-    gemini_thinking_raw = env_raw("GEMINI_THINKING_LEVEL")
-    or_reasoning = env_raw("OPENROUTER_REASONING_EFFORT")
-    or_sort = env_raw("OPENROUTER_PROVIDER_SORT")
-    # Legacy seed: a hand-set LLM_MODEL/LLM_REASONING_EFFORT is shown once so
-    # the next save migrates it visibly into the per-backend slot.
+    # One line for every AI service, from an older file or by hand. It counts where a service has no line of its own.
     legacy_model = env_raw("LLM_MODEL")
-    legacy_reasoning = env_raw("LLM_REASONING_EFFORT")
+    legacy_reasoning = word_shown("LLM_REASONING_EFFORT")
     # Shorthands for the env-derived model slots + history helpers.
     def _history_tokens(raw: str) -> list:
         seen: set = set()
@@ -888,8 +947,6 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     or_hist = _history_tokens(env_raw("OPENROUTER_MODEL_HISTORY"))
     gemini_hist = _history_tokens(env_raw("GEMINI_MODEL_HISTORY"))
     ollama_hist = _history_tokens(env_raw("OLLAMA_MODEL_HISTORY"))
-    # A model that came from the legacy LLM_MODEL seed is also remembered once the
-    # user next saves — don't inject it here; the save path does the book-keeping.
     def _catalog(provider: str, builtin: list, hist: list) -> list:
         # Deduplicated, stable-ordered: builtins first, then verified extras.
         seen: set = set()
@@ -903,21 +960,23 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     GEMINI_CATALOG = _catalog("gemini", GEMINI_KNOWN_ALL, gemini_hist)
     OPENROUTER_CATALOG = _catalog("openrouter", OPENROUTER_CATALOG_BUILTIN, or_hist)
     OLLAMA_CATALOG = _catalog("ollama", OLLAMA_CATALOG_BUILTIN, ollama_hist)
-    # Seed: explicit slot wins; fallback to legacy hand-edit; else blank (default placeholder in the card).
+    # What the app uses: the service's own line, else the one for every service, else blank (the card names the default).
     meta_model_seed = meta_model or legacy_model
     or_model_seed = or_model_raw or legacy_model
     gemini_model_seed = gemini_model_raw or legacy_model
     ollama_model_seed = ollama_model or legacy_model
-    meta_reasoning_seed = meta_reasoning or legacy_reasoning
-    gemini_thinking_seed = gemini_thinking_raw or legacy_reasoning
-    or_reasoning_seed = or_reasoning or legacy_reasoning
-    or_sort_seed = or_sort
+    groq_model_seed = env_raw("GROQ_MODEL") or legacy_model or ENV_DEFAULTS["GROQ_MODEL"]
+    meta_reasoning_seed = word_shown("META_REASONING_EFFORT", legacy_reasoning)
+    gemini_thinking_seed = word_shown("GEMINI_THINKING_LEVEL", legacy_reasoning)
+    or_reasoning_seed = word_shown("OPENROUTER_REASONING_EFFORT", legacy_reasoning)
+    or_sort_seed = word_shown("OPENROUTER_PROVIDER_SORT")
     model_defaults_json = json.dumps(
         {
             "meta": ENV_DEFAULTS["META_MODEL"],
             "openrouter": OPENROUTER_FALLBACK_MODEL,
             "gemini": ENV_DEFAULTS["GEMINI_MODEL"],
             "ollama": ENV_DEFAULTS["LLM_MODEL"],
+            "groq": ENV_DEFAULTS["GROQ_MODEL"],
             "none": "",
         }
     )
@@ -929,8 +988,6 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
             "ollama": OLLAMA_CATALOG,
         }
     )
-    llm_max_tokens = env_or("LLM_MAX_TOKENS")
-    llm_num_ctx = env_or("LLM_NUM_CTX")
     whisper = env_or("WHISPER_MODEL_SIZE")
     whisper_device = env_or("WHISPER_DEVICE")
     stt_provider = normalize_stt_provider(env_or("STT_PROVIDER"))
@@ -938,27 +995,28 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     transcribe_mode = normalize_transcribe_mode(env_or("GEMINI_TRANSCRIBE_MODE"))
     transcribe_lang = env_or("GEMINI_TRANSCRIBE_LANGUAGE")
     transcribe_vocab = env_or("GEMINI_TRANSCRIBE_VOCABULARY")
-    live_hotkey = env_or("LIVE_HOTKEY")
-    hotkey = env_or("HOTKEY")
-    ai_hotkey = env_or("AI_HOTKEY")
-    hotkey_toggle_raw = env_or("HOTKEY_TOGGLE").strip().lower()
-    hotkey_toggle_on = hotkey_toggle_raw not in ("false", "0", "no", "off")
-    system_prompt = Config.effective_system_prompt()
-    prompt_source = Config.prompt_source_label()
+    live_hotkey = shortcut_shown("LIVE_HOTKEY")
+    hotkey = shortcut_shown("HOTKEY")
+    ai_hotkey = shortcut_shown("AI_HOTKEY")
+    hotkey_toggle_on = env_true("HOTKEY_TOGGLE")
+    system_prompt, prompt_source = ai_prompt(current)
 
     # Server-rendered status (after Save / Reset). The Test button uses inline
     # JS instead, so its status is not rendered here.
     server_status = ""
     if message:
         server_status = (
-            f'<div class="status show {html.escape(message_kind)}" role="status">'
+            f'<div class="status show {html.escape(message_kind)}" role="{"alert" if message_kind == "err" else "status"}">'
             f"{html.escape(message)}</div>"
         )
 
     admin_available, admin_enabled = _admin_mode_state()
+    managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     replacements = {
         "__APP_VERSION__": html.escape(app_version()),
-        "__UPDATES_HIDDEN__": "" if os.environ.get("ODICTO_MANAGED_HOME") else " hidden",
+        "__UPDATES_HIDDEN__": "" if managed_home else " hidden",
+        "__SIGN_IN_HIDDEN__": "" if managed_home else " hidden",
+        "__SIGN_IN_CHECKED__": " checked" if managed_home and managed_autostart.is_on(Path(managed_home)) else "",
         "__ADMIN_HIDDEN__": '' if admin_available else ' hidden',
         "__ADMIN_CHECKED__": ' checked' if admin_enabled else '',
         "__HOTKEY_GEAR_CLASS__": 'long' if hotkey_toggle_on else 'short',
@@ -991,8 +1049,8 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__OLLAMA_MODEL_SEED__": html.escape(ollama_model_seed),
         "__OLLAMA_HISTORY_CSV__": html.escape(','.join(ollama_hist)),
         "__OLLAMA_BASE__": html.escape(ollama_base),
-        "__LLM_NUM_CTX__": html.escape(llm_num_ctx),
-        "__LLM_MAX_TOKENS__": html.escape(llm_max_tokens),
+        "__LLM_NUM_CTX__": number_shown("LLM_NUM_CTX"),
+        "__LLM_MAX_TOKENS__": number_shown("LLM_MAX_TOKENS"),
         "__PROMPT_SOURCE__": html.escape(prompt_source),
         # Your own prompt: the private prompt.txt, or one the settings file points at. Anything else is the built-in one.
         "__PROMPT_OWN__": "true" if prompt_source == "prompt.txt" or prompt_source.startswith(".env") else "false",
@@ -1020,6 +1078,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__WHISPER_DEVICE__": html.escape(whisper_device),
         "__WHISPER_DEVICE_AUTO_SELECTED__": ' selected' if whisper_device == 'auto' else '',
         "__WHISPER_DEVICE_CUDA_SELECTED__": ' selected' if whisper_device == 'cuda' else '',
+        "__WHISPER_DEVICE_CUDA_HIDDEN__": '' if whisper_device == 'cuda' or _GRAPHICS_CARD["found"] else ' hidden',
         "__WHISPER_DEVICE_CPU_SELECTED__": ' selected' if whisper_device == 'cpu' else '',
         "__WHISPER_DEVICE_EXTRA__": (
             ''
@@ -1029,8 +1088,8 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__STT_WHISPER_HIDDEN_SECOND__": ' hidden' if stt_provider == 'whisper' else '',
         "__GROQ_KEY__": html.escape(current.get("GROQ_API_KEY", "")),
         "__GROQ_KEY_SAVED__": 'true' if current.get("GROQ_API_KEY") else 'false',
-        "__GROQ_MODEL__": html.escape(env_or("GROQ_MODEL")),
-        "__POLISH_HOTKEY__": html.escape(polish_hotkey),
+        "__GROQ_MODEL__": html.escape(groq_model_seed),
+        "__POLISH_HOTKEY__": html.escape(shortcut_shown("POLISH_HOTKEY")),
         "__POLISH_MODEL__": html.escape(env_raw("POLISH_MODEL")),
         "__POLISH_PROMPT__": html.escape(unquote(env_raw("POLISH_PROMPT_ENCODED"))),
         "__POLISH_ON__": " selected" if env_true("POLISH_DICTATION") else "",
@@ -1045,10 +1104,10 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__GROQ_STT_MODEL__": html.escape(env_or("GROQ_STT_MODEL")),
         "__OPENROUTER_STT_MODEL__": html.escape(env_or("OPENROUTER_STT_MODEL")),
         "__AUDIO_INPUT_DEVICE_EXTRA__": audio_device_extra,
-        "__RECOVER_HOTKEY__": html.escape(recover_hotkey),
-        "__CANCEL_HOTKEY__": html.escape(env_shown("CANCEL_HOTKEY")),
-        "__RESET_CONTEXT_HOTKEY__": html.escape(env_shown("RESET_CONTEXT_HOTKEY")),
-        "__KEEP_CONTEXT_KEYS__": html.escape(env_shown("CTRL_KEEP_CONTEXT_KEYS")),
+        "__RECOVER_HOTKEY__": html.escape(shortcut_shown("RECOVER_HOTKEY")),
+        "__CANCEL_HOTKEY__": html.escape(bound_shortcuts["CANCEL_HOTKEY"]),
+        "__RESET_CONTEXT_HOTKEY__": html.escape(bound_shortcuts["RESET_CONTEXT_HOTKEY"]),
+        "__KEEP_CONTEXT_KEYS__": html.escape(bound_shortcuts["CTRL_KEEP_CONTEXT_KEYS"]),
         "__HOTKEY__": html.escape(hotkey),
         "__AI_HOTKEY__": html.escape(ai_hotkey),
         "__LIVE_HOTKEY__": html.escape(live_hotkey),
@@ -1186,11 +1245,11 @@ def _shutdown_transcriptions() -> None:
 
 _MODEL_NAME_RE = re.compile(r"^[A-Za-z0-9._:/-]{1,128}$")
 # Injected into the served page (not into _page(), which stays deterministic).
-# Adds the per-launch token to every POST fetch and to the form's own submit.
+# Adds the per-launch token to every request the page makes to its own server, and to the form's own submit.
 _TOKEN_SNIPPET = """<meta name="odicto-token" content="__TOKEN__">
 <script>(function(){var t=document.querySelector('meta[name="odicto-token"]').content;
 var f=window.fetch;window.fetch=function(u,o){o=o||{};
-if(String(o.method||'GET').toUpperCase()==='POST'||String(u||'')==='/updates'){var h=new Headers(o.headers||{});h.set('X-Odicto-Token',t);o.headers=h;}
+if(new URL(u,location.href).origin===location.origin){var h=new Headers(o.headers||{});h.set('X-Odicto-Token',t);o.headers=h;}
 return f.call(this,u,o);};
 document.addEventListener('DOMContentLoaded',function(){var fm=document.getElementById('setupForm');
 if(fm&&!fm.querySelector('input[name="_odicto_token"]')){var i=document.createElement('input');
@@ -1210,6 +1269,7 @@ def _install_id():
 
 SETUP_IDLE_EXIT_S = 30 * 60  # no request at all for this long: the page is gone
 SETUP_BYE_GRACE_S = 8.0  # a reload or Save says goodbye, then asks again within this
+SETUP_REOPEN_WAIT_S = 5 * 60  # a Setup opened again after an install waits this long for its page
 # Each open page polls /status with its own id: every few seconds when visible, once
 # a minute when hidden (browsers can stretch that). Goodbye from one tab must not stop
 # the server while another tab still polls.
@@ -1270,14 +1330,18 @@ _WINDOWS_MIC_HELP = (
 def _setup_permission(waiting_for: str) -> dict | None:
     """The next check the user can act on. Reading status never opens Settings."""
     if sys.platform == "darwin":
-        from platforms.preflight import environment_problems
+        from platforms.preflight import environment_problems, macos_program
 
+        app = _mac_app()
+        if app == "closed":
+            return None
         for problem in environment_problems(fresh_accessibility=True):
             if problem.code == "macos_accessibility_unavailable":
                 return {"code": problem.code, "label": "Accessibility", "message": problem.message}
             label = _MAC_PERMISSION_LABELS.get(problem.code)
             if label is not None:
-                permission = {"code": problem.code, "label": label, "message": problem.message}
+                permission = {"code": problem.code, "label": label, "message": problem.message,
+                              "program": macos_program(), "quit_and_reopen": app == "inside"}
                 if problem.code != "macos_microphone":
                     permission["message"] = (
                         "Odicto needs this permission to insert text."
@@ -1285,7 +1349,7 @@ def _setup_permission(waiting_for: str) -> dict | None:
                         else "Odicto needs this permission to detect your shortcuts."
                     )
                     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
-                    if managed_home:
+                    if managed_home and not app:
                         permission["reopen"] = shlex.join([posixpath.join(managed_home, "bin", "odicto"), "setup"])
                 return permission
     elif sys.platform == "win32" and waiting_for == "mic":
@@ -1320,6 +1384,34 @@ def open_setup_permission(code: str) -> dict:
     return {"ok": False, "message": "This permission is not available."}
 
 
+def _crashed_at(health: dict) -> float | None:
+    """When the last Odicto was last seen alive, if it neither quit, nor was stopped, nor went down with the computer.
+
+    A quit and a stop both remove ``dictation.pid``. A crash leaves it behind.
+    """
+    try:
+        import psutil
+
+        with open(os.path.join(str(DATA_ROOT), "dictation.pid"), encoding="ascii") as handle:
+            pid = int(handle.read())
+        seen = float(health["updated_at"])
+        died = health["pid"] == pid and not _pid_alive(pid)
+        return seen if died and seen > psutil.boot_time() else None
+    except (ImportError, OSError, KeyError, TypeError, ValueError):
+        return None
+
+
+def _came_back_from(pid: int) -> float | None:
+    """When the last Odicto crashed, if this one was started because of it (tools/distribution/watch.py)."""
+    try:
+        with open(os.path.join(str(DATA_ROOT), "restarted.json"), encoding="utf-8") as handle:
+            note = json.load(handle)
+        crashed = float(note["crashed_at"])
+        return crashed if note["pid"] == pid and time.time() - crashed < 24 * 3600 else None
+    except (OSError, KeyError, TypeError, ValueError):
+        return None
+
+
 def runtime_status() -> dict:
     """What the page shows about the running Odicto, read from its health file.
 
@@ -1337,9 +1429,17 @@ def runtime_status() -> dict:
         "microphone": "",
         "admin": admin_enabled,
         "waiting_for": "",
+        "waiting_detail": "",
         "permission": None,
         "mac_permissions_ready": False,
+        "notices": [],
+        "crashed_at": None,
+        "update": None,
     }
+    managed_home = os.environ.get("ODICTO_MANAGED_HOME")
+    waiting = managed_updates.waiting_release(managed_home, app_version()) if managed_home else None
+    if waiting:
+        out["update"] = {"version": waiting[0], "state": "blocked" if waiting[1] else "ready"}
     try:
         with open(os.path.join(str(DATA_ROOT), "dictation-health.json"), "r", encoding="utf-8") as handle:
             data = json.load(handle)
@@ -1355,9 +1455,12 @@ def runtime_status() -> dict:
     )
     if not fresh or not _pid_alive(data.get("pid")):
         out["permission"] = _setup_permission("")
-        out["mac_permissions_ready"] = sys.platform == "darwin" and out["permission"] is None
+        out["mac_permissions_ready"] = (sys.platform == "darwin" and out["permission"] is None
+                                        and _mac_app() != "closed")
+        out["crashed_at"] = _crashed_at(data)
         return out
     out["running"] = True
+    out["crashed_at"] = _came_back_from(data["pid"])
     out["ready"] = data.get("ready") is True
     state = data.get("state")
     out["state"] = state[:24] if isinstance(state, str) else ""
@@ -1365,6 +1468,7 @@ def runtime_status() -> dict:
     device = microphone.get("device") if isinstance(microphone, dict) else None
     name = device.get("name") if isinstance(device, dict) else ""
     out["microphone"] = name[:80] if isinstance(name, str) else ""
+    out["notices"] = data.get("notices") or []
     if not out["ready"]:
         init = data.get("init")
         init = init if isinstance(init, dict) else {}
@@ -1375,6 +1479,10 @@ def runtime_status() -> dict:
             out["waiting_for"] = "mic"
         elif reason == "speech":
             out["waiting_for"] = "speech"
+        elif reason == "hotkeys":
+            out["waiting_for"] = "hotkeys"
+            detail = init.get("detail")
+            out["waiting_detail"] = detail[:200] if isinstance(detail, str) else ""
         out["permission"] = _setup_permission(out["waiting_for"])
     return out
 
@@ -1402,11 +1510,18 @@ def set_admin_mode(enabled: bool) -> dict:
     return {"ok": bool(ok), "enabled": now, "message": str(message)}
 
 
-def start_odicto() -> dict:
+def set_sign_in_start(managed_home: str, enabled: bool) -> dict:
+    worked, message = managed_autostart.switch(Path(managed_home), enabled)
+    return {"ok": worked, "enabled": managed_autostart.is_on(Path(managed_home)), "message": message}
+
+
+def start_odicto(reopen_port: int | None = None) -> dict:
     """Start Odicto from the page. The button shows only while Odicto is stopped.
 
-    Managed Start uses the supervisor's start path. Setup Save still explicitly
-    restarts to apply edits.
+    Managed Start uses the supervisor's start path. A release that waits is installed on
+    the way, as at every other start; that needs Setup closed, so it goes through
+    install_update, unless reopen_port is None (the page has changes that are not saved).
+    Setup Save still explicitly restarts to apply edits.
     """
     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     try:
@@ -1418,79 +1533,153 @@ def start_odicto() -> dict:
     if elevated is not None:
         if elevated == 0:
             return {"ok": True, "message": "Odicto is starting."}
-        return {"ok": False, "message": f"Odicto did not start (exit code {elevated})."}
+        return {"ok": False, "message": "Odicto did not start. Try again."}
     if _SPAWN_BLOCKED.is_set():
         message = ("This setup page runs as administrator. Open Odicto again from a normal session."
                    if managed_home else _SPAWN_BLOCKED_MESSAGE)
         return {"ok": False, "message": message}
     if managed_home:
-        from platforms.preflight import environment_problems
-
-        blockers = [problem.message for problem in environment_problems(fresh_accessibility=True)
-                    if problem.severity == "error"]
+        blockers = _start_blockers()
         if blockers:
             return {"ok": False, "message": blockers[0]}
-        launcher = os.path.join(managed_home, "launcher.py")
-        if not os.path.isfile(launcher):
+        if not os.path.isfile(os.path.join(managed_home, "launcher.py")):
             return {"ok": False, "message": "The Odicto launcher is missing. Repair the installation."}
+        waiting = managed_updates.waiting_release(managed_home, app_version())
+        if reopen_port and waiting and not waiting[1] and waiting[2]:
+            answer = install_update(reopen_port)
+            if answer["ok"]:
+                return answer
         try:
-            result = subprocess.run(
-                [sys.executable, launcher, "run", "--no-auto-updates", "start"], timeout=90)
+            code, why = _run_launcher(managed_home, "start")
         except (OSError, subprocess.SubprocessError):
             return {"ok": False, "message": "Odicto did not confirm its start. Check its status and try again."}
-        if result.returncode == 75:
+        if code == 75:
             return {"ok": False, "message": "Another copy of Odicto is running. Quit that copy and try again."}
-        if result.returncode:
-            return {"ok": False, "message": f"Odicto could not start (exit code {result.returncode}). Try again."}
+        if code == 76:
+            return {"ok": False, "message": "Another Odicto command is still running, for example an update. "
+                                            "Try again in a few minutes."}
+        if code:
+            return {"ok": False, "message": why or "Odicto did not start. Try again."}
         return {"ok": True, "message": "Odicto is starting."}
+    ok, message = _restart_answer("start")
+    return {"ok": ok, "message": "Odicto is starting." if ok else message}
+
+
+def _restart_answer(verb: str) -> tuple[bool, str]:
+    """restart_odicto() for a button on Home: whether it started, and its words without Save's."""
     try:
         message = restart_odicto()
-    except Exception as error:  # an elevated restart reports failure by raising
-        return {"ok": False, "message": f"Odicto did not start ({error})."}
-    ok = message.started if isinstance(message, RestartMessage) else message.endswith("restarting with the new settings.")
-    if ok:
-        message = "Odicto is starting."
-    elif message.startswith("Settings saved, but "):
-        message = message[len("Settings saved, but "):]
-        message = message[:1].upper() + message[1:]
-    elif message.startswith("Settings saved. "):
-        message = message[len("Settings saved. "):]
+    except Exception as error:
+        return False, f"Odicto did not {verb}: {error}."
+    ok = (message.started if isinstance(message, RestartMessage)
+          else message.endswith("restarting with the new settings."))
+    for prefix in ("Settings saved, but ", "Settings saved. "):
+        if message.startswith(prefix):
+            message = message[len(prefix):]
+            message = message[:1].upper() + message[1:]
+    return ok, message
+
+
+def restart_now() -> dict:
+    """Home's Restart button, answered as /start answers."""
+    if _SPAWN_BLOCKED.is_set() and os.environ.get("ODICTO_MANAGED_HOME"):
+        return {"ok": False, "message": "This setup page runs as administrator. Open Odicto again from a "
+                                        "normal session."}
+    ok, message = _restart_answer("restart")
+    if message.endswith("new settings."):
+        message = "Odicto restarted."
+    elif message.endswith("to apply them."):  # an elevated source page starts no Odicto
+        message = _SPAWN_BLOCKED_MESSAGE
     return {"ok": ok, "message": message}
 
 
+_UPDATE_STEP = ""  # what the download that prepare_update runs is on: check, download, install or verify
+_PREPARE_TIMEOUT_S = 2400
+
+
+def update_step() -> str:
+    return _UPDATE_STEP
+
+
+def _update_failed(reason: str) -> str:
+    """Why a release could not be prepared, from the reason the manager names."""
+    if reason == "busy":
+        return "Odicto is already preparing an update. Try again in a few minutes."
+    said = {"offline": "Odicto could not reach GitHub. Check your internet connection, then try again.",
+            "space": "There is not enough free space on this computer. Free some space, then try again."}
+    fallback = f"The new version could not be prepared. Odicto {app_version()} still works."
+    return f"{said.get(reason, fallback)} Details are in this file: {_update_log()}"
+
+
+def _update_log() -> str:
+    return os.path.join(str(DATA_ROOT), "update.log")
+
+
 def prepare_update() -> dict:
+    """Download and check the newest release without touching the running one (`update --stage-only`)."""
+    global _UPDATE_STEP
     reset_update_check_cache()
     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     if not managed_home:
         return {"ok": False, "message": "Updates in Setup require a managed install."}
     launcher = os.path.join(managed_home, "launcher.py")
+    reason = ""
     try:
-        result = subprocess.run(
-            [sys.executable, launcher, "update", "--stage-only"],
-            capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=2400,
-            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-        )
-        status = json.loads(result.stdout)
+        with subprocess.Popen(
+                [sys.executable, launcher, "update", "--stage-only"],
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, encoding="utf-8", errors="replace",
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) as process:
+            limit = threading.Timer(_PREPARE_TIMEOUT_S, process.kill)
+            limit.start()
+            try:
+                # stderr is read as it comes; stdout holds one short line, so it cannot fill its pipe.
+                for line in process.stderr:
+                    words = line.split()
+                    if words[:1] == ["ODICTO-STEP"]:
+                        _UPDATE_STEP = words[-1]
+                    elif words[:1] == ["ODICTO-FAIL"]:
+                        reason = words[-1]
+                output = process.stdout.read()
+            finally:
+                limit.cancel()
+        if process.returncode:
+            raise ValueError("the launcher failed")
+        status = json.loads(output)
         version = status["version"]
         if not status["ready"]:
-            return {"ok": True, "message": f"Odicto {version} is up to date."}
-        next_step = _update_next_step(blocked=status["blocked"], automatic=status["automatic"])
-        return {"ok": True, "message": f"Odicto {version} is ready. {next_step}"}
+            return {"ok": True, "state": "current", "latest": version, "message": f"Odicto {version} is up to date."}
+        return {"ok": True, "state": "ready", "latest": version, "message": f"Odicto {version} is ready."}
     except (OSError, subprocess.SubprocessError, ValueError, KeyError, TypeError):
-        return {"ok": False, "message": "Could not prepare an update. Try again, or run odicto update for details."}
+        return {"ok": False, "state": "error", "message": _update_failed(reason)}
+    finally:
+        _UPDATE_STEP = ""
 
 
-def _update_next_step(*, blocked: bool, automatic: bool) -> str:
-    """What to do with a staged release; prepare_update and check_update_status share it."""
-    if blocked:
-        return "This version was rolled back. To retry it, close Setup, quit Odicto, and run odicto update."
-    if automatic:
-        return "Close Setup and quit Odicto. The update will install when you start Odicto from its usual launcher."
-    return "Automatic updates are off. Close Setup and quit Odicto, then run odicto update."
+def _jobs_running() -> bool:
+    return bool((_TRANSCRIPTIONS is not None and _TRANSCRIPTIONS.active_target())
+                or (_MODEL_JOBS is not None and _MODEL_JOBS.active_model()))
 
 
-_SEMVER_RE = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", re.ASCII)
-_STAGED_DIR_RE = re.compile(r"v\d+\.\d+\.\d+-[a-f0-9]{12}-[a-f0-9]{8}", re.ASCII)
+def install_update(port: int) -> dict:
+    """Start `update --apply`. "restarting" tells the route to close Setup, which the install waits for;
+    the operation then opens Setup on the same port."""
+    managed_home = os.environ.get("ODICTO_MANAGED_HOME")
+    if not managed_home:
+        return {"ok": False, "message": "Updates in Setup require a managed install."}
+    if managed_updates.waiting_release(managed_home, app_version()) is None:
+        return {"ok": False, "message": f"Odicto {app_version()} is up to date."}
+    if _jobs_running():
+        return {"ok": False, "message": "Wait for the subtitles or the model download to finish, then try again."}
+    try:
+        managed_updates.install(managed_home, port)
+    except (OSError, RuntimeError, subprocess.SubprocessError):
+        return {"ok": False, "message": "Odicto could not start the update. Try again."}
+    where = ("Open Odicto Setup from the Start menu." if sys.platform == "win32"
+             else "Choose Setup from the Odicto icon.")
+    return {"ok": True, "restarting": True, "message": "Installing the update.",
+            "hint": f"This page did not come back. {where}"}
+
+
 _UPDATE_CHECK_LOCK = threading.Lock()
 _UPDATE_CHECK_TTL_S = 300.0
 _UPDATE_CHECK_CACHE: dict = {}
@@ -1502,83 +1691,12 @@ def reset_update_check_cache() -> None:
         _UPDATE_CHECK_CACHE.clear()
 
 
-def _semver(value) -> tuple[int, int, int] | None:
-    """MAJOR.MINOR.PATCH as a tuple, with surrounding space and one leading "v" removed; None when malformed."""
-    if not isinstance(value, str):
-        return None
-    text = value.strip()
-    if text[:1] in ("v", "V"):
-        text = text[1:]
-    match = _SEMVER_RE.fullmatch(text)
-    return tuple(int(part) for part in match.groups()) if match else None
-
-
-def _read_managed_json(path: str) -> dict:
-    """A managed-install metadata file, read the way the manager reads it: no symlink, 64 KiB at most."""
-    if os.path.islink(path) or os.path.getsize(path) > 64 * 1024:
-        raise ValueError("unsafe managed metadata")
-    with open(path, encoding="utf-8") as handle:
-        value = json.load(handle)
-    if not isinstance(value, dict):
-        raise ValueError("managed metadata is not an object")
-    return value
-
-
-def _read_managed_marker(managed_home: str) -> dict:
-    try:
-        return _read_managed_json(os.path.join(managed_home, ".odicto-managed.json"))
-    except (OSError, ValueError):
-        return {}
-
-
-def _staged_update(managed_home: str) -> tuple[str, bool, bool] | None:
-    """The staged release (version, blocked, automatic) when one is ready; reads only, takes no lock.
-
-    The layout is the one tools/distribution/manager.py writes: pending.json names the staged
-    release, its folder holds .odicto-ready.json with the same record, and .odicto-managed.json
-    holds automatic_updates and blocked_version.
-    """
-    try:
-        pending = _read_managed_json(os.path.join(managed_home, "pending.json"))
-        version, directory = pending.get("version"), pending.get("directory")
-        if (not isinstance(version, str) or not version.startswith("v") or _semver(version) is None
-                or not isinstance(directory, str) or not _STAGED_DIR_RE.fullmatch(directory)):
-            return None
-        releases_dir = os.path.join(managed_home, "releases")
-        release_dir = os.path.join(releases_dir, directory)
-        if os.path.islink(releases_dir) or os.path.islink(release_dir):
-            return None
-        if os.path.dirname(os.path.realpath(release_dir)) != os.path.realpath(releases_dir):
-            return None
-        ready = _read_managed_json(os.path.join(release_dir, ".odicto-ready.json"))
-        if ready.get("version") != version or ready.get("directory") != directory:
-            return None
-    except (OSError, ValueError):
-        return None
-    marker = _read_managed_marker(managed_home)
-    return version[1:], marker.get("blocked_version") == version, marker.get("automatic_updates") is not False
-
-
-def check_update_status() -> dict:
-    """Whether a newer release is staged or published. Changes nothing on disk; GET /updates calls it."""
-    current_v = app_version()
-    managed_home = os.environ.get("ODICTO_MANAGED_HOME")
-    if not managed_home:
-        return {"ok": False, "state": "unmanaged", "available": False, "current": current_v, "latest": "",
-                "message": "Updates in Setup require a managed install."}
-    current = _semver(current_v) or (0, 0, 0)
-    staged = _staged_update(managed_home)
-    if staged is not None and _semver(staged[0]) > current:
-        staged_v, blocked, automatic = staged
-        next_step = _update_next_step(blocked=blocked, automatic=automatic)
-        return {"ok": True, "state": "blocked" if blocked else "ready", "available": not blocked,
-                "current": current_v, "latest": staged_v,
-                "message": f"Odicto {staged_v} is ready. {next_step}"}
-    cache_key = (managed_home, current_v)
+def _latest_release(managed_home: str) -> tuple[int, int, int] | None:
+    """The newest published version by `launcher.py check`, asked at most once in _UPDATE_CHECK_TTL_S."""
     with _UPDATE_CHECK_LOCK:
-        cached = _UPDATE_CHECK_CACHE.get(cache_key)
+        cached = _UPDATE_CHECK_CACHE.get(managed_home)
         if cached is not None and time.monotonic() - cached[0] < _UPDATE_CHECK_TTL_S:
-            return dict(cached[1])
+            return cached[1]
         launcher = os.path.join(managed_home, "launcher.py")
         try:
             result = subprocess.run(
@@ -1586,26 +1704,41 @@ def check_update_status() -> dict:
                 capture_output=True, encoding="utf-8", errors="replace", check=True, timeout=12,
                 creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
-            latest = _semver(result.stdout)
-            if latest is None:
-                raise ValueError("launcher check printed no release tag")
-        except (OSError, subprocess.SubprocessError, ValueError):
-            return {"ok": False, "state": "error", "available": False, "current": current_v, "latest": "",
-                    "message": "Could not check for updates right now."}
-        latest_v = "%d.%d.%d" % latest
-        marker = _read_managed_marker(managed_home)
-        if latest > current:
-            if marker.get("blocked_version") == f"v{latest_v}":
-                reply = {"ok": True, "state": "blocked", "available": False, "current": current_v, "latest": latest_v,
-                         "message": f"Odicto {latest_v} was rolled back. {_update_next_step(blocked=True, automatic=False)}"}
-            else:
-                reply = {"ok": True, "state": "available", "available": True, "current": current_v, "latest": latest_v,
-                         "message": f"Odicto {latest_v} is available. Click Download update to prepare it without interrupting dictation."}
-        else:
-            reply = {"ok": True, "state": "current", "available": False, "current": current_v, "latest": latest_v,
-                     "message": f"Odicto {current_v} is up to date."}
-        _UPDATE_CHECK_CACHE[cache_key] = (time.monotonic(), dict(reply))
-        return reply
+        except (OSError, subprocess.SubprocessError):
+            return None
+        latest = managed_updates.semver(result.stdout)
+        if latest is not None:
+            _UPDATE_CHECK_CACHE[managed_home] = (time.monotonic(), latest)
+        return latest
+
+
+def check_update_status() -> dict:
+    """Whether a newer release is downloaded or published. Changes nothing on disk; GET /updates calls it."""
+    current_v = app_version()
+    managed_home = os.environ.get("ODICTO_MANAGED_HOME")
+    if not managed_home:
+        return {"ok": False, "state": "unmanaged", "available": False, "current": current_v, "latest": "",
+                "message": "Updates in Setup require a managed install."}
+    current = managed_updates.semver(current_v) or (0, 0, 0)
+    waiting = managed_updates.waiting_release(managed_home, current_v)
+    downloaded = managed_updates.semver(waiting[0]) if waiting else None
+    latest = _latest_release(managed_home)  # also with a download waiting: a newer one wins
+    if latest is None and downloaded is None:
+        return {"ok": False, "state": "error", "available": False, "current": current_v, "latest": "",
+                "message": "Could not check for updates right now."}
+    newest = max(version for version in (latest, downloaded) if version is not None)
+    newest_v = "%d.%d.%d" % newest
+    if newest <= current:
+        state, message = "current", f"Odicto {current_v} is up to date."
+    elif managed_updates.read_marker(managed_home).get("blocked_version") == f"v{newest_v}":
+        state = "blocked"
+        message = f"Odicto {newest_v} was tried and then taken back. Odicto {current_v} still works."
+    elif newest == downloaded:
+        state, message = "ready", f"Odicto {newest_v} is ready."
+    else:
+        state, message = "available", f"Odicto {newest_v} is available."
+    return {"ok": True, "state": state, "available": state in ("ready", "available"), "current": current_v,
+            "latest": newest_v, "message": message}
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -1632,12 +1765,22 @@ class _Handler(BaseHTTPRequestHandler):
             self.send_error(403, "Forbidden: unexpected Host")
             return
         path, _, query = self.path.partition("?")
-        if path == "/updates":
+        if path in ("/updates", "/updates/progress"):
             if not self._token_ok({}):
                 self.send_error(403, "Forbidden: missing or invalid token")
                 return
             self._touch()
-            self._send_json(check_update_status(), no_store=True)
+            if path == "/updates/progress":
+                self._send_json({"step": update_step()}, no_store=True)
+                return
+            if (parse_qs(query).get("again") or [""])[0]:
+                reset_update_check_cache()
+            answer = check_update_status()
+            managed_home = os.environ.get("ODICTO_MANAGED_HOME")
+            result = managed_updates.take_result(managed_home) if managed_home else None
+            if result:
+                answer["result"] = result | {"log": _update_log()}
+            self._send_json(answer, no_store=True)
             return
         self._touch((parse_qs(query).get("c") or [""])[0] if path == "/status" else "")
         if path == "/pull-status":
@@ -1649,6 +1792,8 @@ class _Handler(BaseHTTPRequestHandler):
             status["retiring"] = getattr(self.server, "odicto_elevated_refused_at", None) is not None
             # The tray can save another speech engine while a page is open.
             status["speech_engine"] = normalize_stt_provider(read_env_raw().get("STT_PROVIDER") or ENV_DEFAULTS["STT_PROVIDER"])
+            status["run"] = getattr(self.server, "odicto_run", "")  # changes when Setup is restarted
+            status["graphics_card"] = graphics_card_found()
             self._send_json(status, no_store=True)
             return
         if path == "/openrouter-models":
@@ -1662,6 +1807,7 @@ class _Handler(BaseHTTPRequestHandler):
         if path != "/":
             self.send_error(404)
             return
+        graphics_card_found()  # starts the check, so the answer is there when the menu is opened
         body = self._inject_token(_page())
         self._send(body)
 
@@ -1764,6 +1910,15 @@ class _Handler(BaseHTTPRequestHandler):
             return snippet + body
         return body[:idx] + snippet + body[idx:]
 
+    def _send_restarting(self, answer: dict) -> None:
+        """Send answer; when it says restarting, close this Setup, which the install waits for."""
+        restarting = answer.get("restarting")
+        if restarting:
+            answer["run"] = getattr(self.server, "odicto_run", "")
+        self._send_json(answer, no_store=True)
+        if restarting:
+            threading.Thread(target=self.server.shutdown, daemon=True).start()
+
     def do_POST(self) -> None:
         if not self._validate_origin():
             self.send_error(403, "Forbidden: Cross-origin requests not permitted")
@@ -1792,7 +1947,7 @@ class _Handler(BaseHTTPRequestHandler):
         except (UnicodeDecodeError, OSError):
             self.send_error(400, "Bad request body")
             return
-        form = parse_qs(raw, keep_blank_values=self.path == "/save")
+        form = parse_qs(raw, keep_blank_values=self.path in ("/save", "/shortcuts/check"))
         if not self._token_ok(form):
             self.send_error(403, "Forbidden: missing or invalid token")
             return
@@ -1812,11 +1967,18 @@ class _Handler(BaseHTTPRequestHandler):
         self._touch()
 
         if self.path == "/start":
-            self._send_json(start_odicto())
+            self._send_restarting(start_odicto(None if form.get("unsaved") else self._server_port()))
+            return
+        if self.path == "/restart":
+            self._send_json(restart_now())
             return
 
         if self.path == "/updates":
             self._send_json(prepare_update(), no_store=True)
+            return
+
+        if self.path == "/updates/install":
+            self._send_restarting(install_update(self._server_port()))
             return
 
         if self.path == "/permission":
@@ -1826,6 +1988,11 @@ class _Handler(BaseHTTPRequestHandler):
         if self.path == "/admin-mode":
             wanted = (form.get("enabled") or [""])[0].strip().lower() == "true"
             self._send_json(set_admin_mode(wanted))
+            return
+
+        managed_home = os.environ.get("ODICTO_MANAGED_HOME")
+        if managed_home and self.path == "/autostart":
+            self._send_json(set_sign_in_start(managed_home, (form.get("enabled") or [""])[0] == "true"))
             return
 
         if self.path == "/pull-ollama":
@@ -1877,6 +2044,11 @@ class _Handler(BaseHTTPRequestHandler):
 
         if self.path == "/page-scheme":
             self._handle_page_scheme(form)
+            return
+
+        if self.path == "/shortcuts/check":
+            asked = {name: values[0] for name, values in form.items()}
+            self._send_json({"refusals": _refused_shortcuts(asked, asked.get("changed", ""))}, no_store=True)
             return
 
         if self.path == "/save":
@@ -2223,8 +2395,6 @@ class _Handler(BaseHTTPRequestHandler):
         self._send_json({"ok": ok, "message": message})
 
     def _handle_save(self, form: dict) -> None:
-        from config import validate_hotkey_pair
-
         updates = {}
         for key in EDITABLE_KEYS:
             # The page scheme has its own route (/page-scheme): Save neither carries nor changes it.
@@ -2238,83 +2408,44 @@ class _Handler(BaseHTTPRequestHandler):
             guidance = form["POLISH_PROMPT"][0].replace("\r\n", "\n").strip()
             updates["POLISH_PROMPT_ENCODED"] = quote(guidance, safe="")
 
-        cap = updates.get("LLM_MAX_TOKENS", "").strip()
-        if cap and not re.fullmatch(r"[0-9]+", cap):
-            self._send(self._inject_token(_page("Enter zero or a positive whole number for the longest answer.", "err")))
-            return
-
-        hotkey = updates.get("HOTKEY") or Config.HOTKEY
-        ai_hotkey = updates.get("AI_HOTKEY") or Config.AI_HOTKEY
-        try:
-            validate_hotkey_pair(hotkey, ai_hotkey)
-            current = read_env()
-            live_hotkey = updates.get("LIVE_HOTKEY", current.get("LIVE_HOTKEY", Config.LIVE_HOTKEY))
-            Config.validate_live_hotkey(live_hotkey, hotkey, Config.RESET_CONTEXT_HOTKEY)
-            polish = updates.get("POLISH_HOTKEY", current.get("POLISH_HOTKEY", ENV_DEFAULTS["POLISH_HOTKEY"]))
-            resolved = Config.resolve_polish_hotkey(polish,
-                hotkey, live_hotkey,
-                Config.RESET_CONTEXT_HOTKEY, Config.CANCEL_HOTKEY,
-                *Config.CTRL_KEEP_CONTEXT_KEYS,
-                explicit="POLISH_HOTKEY" in updates or "POLISH_HOTKEY" in current)
-            if polish != resolved:
-                updates["POLISH_HOTKEY"] = resolved
-            recover = updates.get("RECOVER_HOTKEY", current.get("RECOVER_HOTKEY", ENV_DEFAULTS["RECOVER_HOTKEY"]))
-            recover_explicit = "RECOVER_HOTKEY" in updates or "RECOVER_HOTKEY" in current
-            recover_reserved = [
-                hotkey, ai_hotkey, live_hotkey,
-                Config.RESET_CONTEXT_HOTKEY, Config.CANCEL_HOTKEY, resolved,
-                *Config.CTRL_KEEP_CONTEXT_KEYS,
-            ]
-            if not ai_hotkey and Config.AI_MODIFIER:
-                recover_reserved.append(Config.AI_MODIFIER)
-            if recover:
-                try:
-                    Config.validate_recover_hotkey(recover, *recover_reserved)
-                except ValueError:
-                    if recover_explicit:
-                        raise
-                    updates["RECOVER_HOTKEY"] = ""
-        except Exception as e:
-            body = self._inject_token(_page(f"Hotkey invalid: {e}", "err"))
-            self._send(body)
-            return
-
-        # prompt.txt is the only live prompt. Matching the shipped default
-        # deletes it; any other textarea content writes the private file.
-        if "SYSTEM_PROMPT" in updates:
-            prompt_body = updates["SYSTEM_PROMPT"].strip()
-            err = apply_prompt_save(prompt_body)
-            if err:
-                self._send(self._inject_token(_page(err, "err")))
+        for name, needs in (("LLM_MAX_TOKENS", "zero or a positive whole number for the longest answer"),
+                            ("LLM_NUM_CTX", f"a whole number of {LOWEST_NUMBER['LLM_NUM_CTX']} or more for the context window")):
+            number = updates.get(name, "").strip()
+            if number and not (re.fullmatch(r"[0-9]{1,9}", number) and int(number) >= LOWEST_NUMBER[name]):
+                self._send_save(False, f"Nothing was saved. Enter {needs}.")
                 return
-            custom = prompt_body and prompt_body != DEFAULT_SYSTEM_PROMPT.strip()
-            updates["SYSTEM_PROMPT_FILE"] = PROMPT_LIVE_NAME if custom else ""
-            updates["SYSTEM_PROMPT"] = ""
 
         try:
-            merge_env(updates)
+            refused = _refused_shortcuts(updates)
+            if not refused:
+                _save_settings(updates)
         except OSError as e:
-            self._send(self._inject_token(_page(f"Not saved ({e.strerror or e}). Try again.", "err")))
+            self._send_save(False, f"Not saved ({e.strerror or e}). Try again.")
             return
-        merged = read_env_raw()
-        provider = (
-            updates.get("LLM_PROVIDER") or merged.get("LLM_PROVIDER") or "none"
-        ).strip().lower()
-        if provider not in ("meta", "ollama", "openrouter", "gemini", "groq", "none"):
-            body = self._inject_token(_page(f"Saved, but LLM_PROVIDER '{provider}' is invalid.", "err"))
-            self._send(body)
+        if refused:
+            self._send_save(False, "Nothing was saved. See the reason under the shortcut.", shortcuts_=refused)
             return
-        err_msg = validate_provider_requirements(provider, updates, merged)
-        if err_msg:
-            body = self._inject_token(_page(f"Saved, but {err_msg}", "err"))
-            self._send(body)
-            return
+        # The settings are in the file now. Whatever fails below, the answer has to say so.
+        ai_off, kind = "", "err"
         try:
-            restart_message, restart_kind = restart_odicto(), "ok"
-        except RuntimeError as e:
-            restart_message, restart_kind = f"Settings saved, but Odicto did not restart ({e}).", "err"
-        body = self._inject_token(_page(restart_message, restart_kind))
-        self._send(body)
+            merged = read_env_raw()
+            provider = normalize_llm_provider(updates.get("LLM_PROVIDER") or merged.get("LLM_PROVIDER"))
+            ai_off = validate_provider_requirements(provider, updates, merged)
+            message = restart_odicto()
+            if getattr(message, "started", True):
+                kind = "neutral" if ai_off else "ok"
+        except Exception as error:
+            why = str(error)
+            if not isinstance(error, RuntimeError):
+                traceback.print_exc()
+                why = f"an unexpected error ({type(error).__name__}). Quit Odicto and start it again"
+            message = f"Settings saved, but Odicto did not restart: {why}."
+        self._send_save(True, f"{message} {ai_off}".strip(), kind)
+
+    def _send_save(self, saved: bool, message: str, kind: str = "err", shortcuts_: dict | None = None) -> None:
+        """What a Save did. ``saved`` says whether the settings were written."""
+        self._send_json({"saved": saved, "message": message, "kind": kind,
+                         "shortcuts": shortcuts_ or {}}, no_store=True)
 
     def _handle_page_scheme(self, form: dict) -> None:
         """Remember the page's colour scheme. Only that key is written; Odicto is not restarted."""
@@ -2332,8 +2463,8 @@ class _Handler(BaseHTTPRequestHandler):
     def _handle_reset(self) -> None:
         try:
             reset_env()
-        except Exception as e:
-            self._send_json({"ok": False, "message": str(e)})
+        except OSError as e:
+            self._send_json({"ok": False, "message": f"Nothing was reset ({e.strerror or e}). Try again."})
             return
         self._send_json({"ok": True, "message": "Settings reset to defaults."})
 
@@ -2482,9 +2613,9 @@ def _lifetime_thread(server, stop: threading.Event, poll_s: float = 1.0) -> thre
     )
 
 
-def run_server(port: int = 8765, open_browser: bool = True) -> None:
+def run_server(port: int | None = None, open_browser: bool = True) -> None:
     lease = StateLease(DATA_ROOT / "setup.lock")
-    reuse = take_setup_lease(lease, int(os.getenv("SETUP_PORT", str(port))))
+    reuse = take_setup_lease(lease, setup_port(port))
     if reuse is not None:
         if not reuse[0]:
             raise RuntimeError("This installation's Setup is busy; close its existing page before trying again")
@@ -2500,9 +2631,9 @@ def run_server(port: int = 8765, open_browser: bool = True) -> None:
         lease.__exit__(None, None, None)
 
 
-def _run_server(port: int = 8765, open_browser: bool = True, *,
-                on_listening: Callable[[int, bool], None] | None = None) -> None:
-    port = int(os.getenv("SETUP_PORT", str(port)))
+def _run_server(port: int | None = None, open_browser: bool = True, *,
+                on_listening: Callable[[int, bool], None] | None = None, reopened: bool = False) -> None:
+    port = setup_port(port)
     server = None
     for candidate in range(port, port + 10):
         try:
@@ -2522,7 +2653,10 @@ def _run_server(port: int = 8765, open_browser: bool = True, *,
     if server is None:
         raise SystemExit(f"No free port for the setup page ({port}-{port + 9}).")
     server.odicto_token = secrets.token_urlsafe(32)
+    server.odicto_run = secrets.token_hex(8)
     server.odicto_last_request = time.monotonic()
+    if reopened:  # nobody may be waiting any more, and an open Setup holds back the next install
+        server.odicto_last_request -= SETUP_IDLE_EXIT_S - SETUP_REOPEN_WAIT_S
     server.odicto_bye_at = None
     server.odicto_clients = {}
     bound_port = server.server_address[1]

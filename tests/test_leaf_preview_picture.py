@@ -62,7 +62,7 @@ const pictures = job.scenes.map((s) => {
     if (!s.look.includes(i)) return;
     const c = canvas({}, 600 * s.dpr, 150 * s.dpr), ctx = c.getContext('2d');
     ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
-    leafDraw(ctx, { look, state, now, stateAt, voice, field, words, height, share:s.shares[i], frame:() => f }, 300, 105, s.dpr);
+    leafDraw(ctx, { look, state, stem:state, now, stateAt, voice, field, words, height, share:s.shares[i], frame:() => f }, 300, 105, s.dpr);
     seen.push(c.log);
   });
   return seen;

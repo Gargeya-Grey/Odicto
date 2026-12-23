@@ -160,28 +160,36 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # engine. Every state changed by those two lines only.
 # 2026-12-22, second speech review (v1.14.0): Save sends the speech engine only when it was chosen on the page. Every state
 # changed by the same five script lines only.
+# 2026-12-22, v1.15.0: a Home that says what is wrong (one state, notices, Restart, the sign-in switch, the update row),
+# one shortcut check while a shortcut is recorded and at Save, a Save that keeps the page and sends only what was
+# changed, updates that install from Setup, a graphics card that shows only when it is found, the page token at every
+# address of Setup, and the VERSION badge. Before rebasing, the released v1.14.0 tree reproduced every old golden. Every
+# state changed by the same 643 lines and nothing else, msg_err also by its role, alert, and history_and_custom also by
+# an effort that no service knows, which the page no longer shows.
+# 2026-12-22, second review (v1.15.0): the recorder stores the key left of 1 of this keyboard, and what a late list puts in
+# a field is no edit. Every state changed by the same 46 script lines only.
 # 2026-12-22, living voices and shapes of the pill: Voice and Shape are radios with a picture each, the preview is a port of the
 # new painter with a switch between a dictation and F7, and the form leaves an unchecked radio out. The focus never goes under
 # the stage or the save bar, and forced colours show choices, switches and the focus. The page before it gave every recorded
-# hash; every state changed by the same 1482 lines (431 out, 1051 in) only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '2f8d70788abdee9fab8b0b62c67075e2afbdf196fbf2c9692b932133f362ef3c',
- 'admin_unavailable': '749e7e3d4aa9606fbc56aad195830bcb19f42130c3f6ff449be976ded04fe731',
- 'fresh_empty_env': '74465536efb11dedb0e693acbd59a16e4ffd97933ad4da1c2cca0eb9b4a5d063',
- 'history_and_custom': '9cb6ec2b3b1bc291dc9e6c7b0fc2b5ada2ff4bafd743ddd2faced55ba2383d53',
- 'hotkey_short': 'ea6e9edddcda5ab627eb809d0aaf5f879010f61407b24eaf586bd6209577ffa9',
- 'msg_err': '3e54480cd5d1ed7e397bee3765e0c61303a797d7df86b21a0c160818646c5fa7',
- 'msg_neutral': '120066142a96c83a80d5ce6bfb17ca2fde550a7b8a61742580ea1e1cfad5fdbe',
- 'msg_ok': '5ecae56a89fc34f78030334a2aebea824969a6a1e0a0a2ac133049eaa3cf5aaa',
- 'polish_enabled': '9d544be97f91c5a538a9fb7e849f4b943fee3cc0fa3e45a778fad567182a329a',
- 'prompt_from_file': '0dc6624290203e1cdda472aa7d9bd0d6f63c1db32fca9f30286a67d356218fba',
- 'prompt_from_inline_env': 'aea108914fec35ce48b2440995b940544d491f69be9b9c778eca4e80d1e9e2d1',
- 'provider_gemini': '2af6af95080c015c347e42c757d1b9de2e4d90aa702bc42b02f1d90347231ee9',
- 'provider_groq': '058d19e8b4957f33fa49da1c64bf13aafbaaf15474e6ac68b5ef61e2a7b9b189',
- 'provider_meta': '34893a2333bdd3827c9b090e3e53ce6d77293d0223f4357d2cb901e943878d22',
- 'provider_none': '74465536efb11dedb0e693acbd59a16e4ffd97933ad4da1c2cca0eb9b4a5d063',
- 'provider_ollama': '24c7f234a8f57e360fd21de0c7ead3b502d4c6719ba10e0d17900a02c7cf03e0',
- 'provider_openrouter': '7bbce8d9b6bd6e3c5463a969125e81c48f82ef793fbf19bf1aca926e25f99d83',
- 'stt_gemini': '82655c54bb402e7de72dd529abd2b851558a7d0fd90ae0df42c39f6390221053'}
+# hash; every state changed by the same 1496 lines (440 out, 1056 in) only.
+_GOLDEN_PAGE_HASHES = {'admin_on': 'b8624d71c2b525c68f9679ec200580ed9fb1ed72cf40ca7e89614b5242d18360',
+ 'admin_unavailable': 'db7f253ffeb259baa92a317604831b6a3a79550028642f44fe09e94fb696c3f3',
+ 'fresh_empty_env': '67200d7ff9d769de3ae9b6c4f3ff32264cde6e8a84369badb14e1dcbbffaed24',
+ 'history_and_custom': '2a115242147509888be4b7315d39665f5dd028d8467b5c2849237616fa0871f9',
+ 'hotkey_short': 'b369d5da1949f811921800f84ebf3ee99c9cdf00cf3cef0899f30e89a3770221',
+ 'msg_err': '98686a83c7382ffc2f6f42a3e3cbf8d57bd2d012e3cb621650396b198aa3c8aa',
+ 'msg_neutral': '81ba12bb230ffa5adfd0c9b5f5c028ed8ca06295c57327c35417b059a0d71ab4',
+ 'msg_ok': '45c45b54336d1946d55283e8f56eb2d7b9edbdb52c190bc626f7921b55034cfe',
+ 'polish_enabled': 'bf136e9510a83253f4f67768b00683901e81ffb8b179551740bcbc1a9d1f01f7',
+ 'prompt_from_file': '14e9537d84992cf8d5395aa04e3378b3c8f55593c09f876a6c2b82de356480b7',
+ 'prompt_from_inline_env': '879f63e3160a8cffd505644b478dbd00592b4174466e91de11ee206a7c2d71a7',
+ 'provider_gemini': '072a4855475c0685302358d7445ec4a0186fe57a79ae896e721c20f8f2ebd45e',
+ 'provider_groq': '50b5160b97d980b4220f4da680d1711d39eaa6b51444cdb39be7af891e4caf46',
+ 'provider_meta': 'a54d7793a5499c53b61d1454468ffa6afc1c372ebdfa359e66373da9f35048d2',
+ 'provider_none': '67200d7ff9d769de3ae9b6c4f3ff32264cde6e8a84369badb14e1dcbbffaed24',
+ 'provider_ollama': 'c996fb3ec858b7f3bb383e1a69d350131c90ccdf26678d20c8705f0565c3bd11',
+ 'provider_openrouter': 'd634d37b08dc847172a94b324d87d6d18c0b516f7643ed7c44de5dc8e53548b4',
+ 'stt_gemini': 'b18ccd5d536980df3932539cce213c5d14b875fb43beff388310025215d4111a'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
@@ -236,11 +244,7 @@ _PAGE_STATES = {
         "env": {"STT_PROVIDER": "gemini", "GEMINI_TRANSCRIBE_MODE": "verbatim", "LLM_PROVIDER": "none"}
     },
     "prompt_from_file": {"env": {"LLM_PROVIDER": "none"}, "prompt_txt": "PROMPT-FROM-FILE-MARKER"},
-    "prompt_from_inline_env": {
-        "env": {"LLM_PROVIDER": "none"},
-        "system_prompt": "INLINE-PROMPT-MARKER",
-        "present": ("SYSTEM_PROMPT",),
-    },
+    "prompt_from_inline_env": {"env": {"LLM_PROVIDER": "none", "SYSTEM_PROMPT": "INLINE-PROMPT-MARKER"}},
     "msg_ok": {"env": {"LLM_PROVIDER": "none"}, "message": "Saved.", "message_kind": "ok"},
     "msg_err": {"env": {"LLM_PROVIDER": "none"}, "message": "Could not write.", "message_kind": "err"},
     "msg_neutral": {"env": {"LLM_PROVIDER": "none"}, "message": "Hello there", "message_kind": "neutral"},
@@ -297,11 +301,6 @@ def _render_page_in(state: dict, tmp: str) -> str:
         stack.enter_context(mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": ""}))
         stack.enter_context(mock.patch.object(config, "_prompt_dir", lambda: prompt_dir))
         stack.enter_context(mock.patch.object(setup_web, "ENV_PATH", env_path))
-        stack.enter_context(
-            mock.patch.object(config, "_PRESENT_AT_IMPORT", frozenset(state.get("present", ())))
-        )
-        stack.enter_context(mock.patch.object(config.Config, "SYSTEM_PROMPT", state.get("system_prompt", "")))
-        stack.enter_context(mock.patch.object(config.Config, "SYSTEM_PROMPT_FILE", ""))
         # The VERSION file and the Windows admin marker differ per checkout and machine.
         stack.enter_context(mock.patch.object(setup_web, "app_version", lambda: "9.9.9"))
         admin = state.get("admin", (True, False))
@@ -537,13 +536,7 @@ class TestTokenSubstitutionIsSinglePass(unittest.TestCase):
 
     def test_prompt_containing_a_token_name_survives(self) -> None:
         literal = "__MODEL_DEFAULTS_JSON__"
-        page = _render_page(
-            {
-                "env": {"LLM_PROVIDER": "none"},
-                "system_prompt": "keep %s literal" % literal,
-                "present": ("SYSTEM_PROMPT",),
-            }
-        )
+        page = _render_page({"env": {"LLM_PROVIDER": "none", "SYSTEM_PROMPT": "keep %s literal" % literal}})
         self.assertIn("keep %s literal" % literal, page)
 
     def test_status_message_containing_a_token_name_survives(self) -> None:

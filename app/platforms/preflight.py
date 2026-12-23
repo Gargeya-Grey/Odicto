@@ -138,6 +138,16 @@ def _linux_portaudio() -> list[Problem]:
 
 # ---- macOS probes -----------------------------------------------------------
 
+def macos_program() -> str:
+    """The name beside the switch in System Settings. Never raises: a probe may run without the app folder."""
+    try:
+        from platforms import macos
+
+        return macos.responsible_program_name()
+    except Exception:
+        return "the app that started Odicto"
+
+
 def _macos_accessibility(*, fresh: bool = False) -> list[Problem]:
     if fresh:
         # AXIsProcessTrusted can cache its first answer for the life of Setup.
@@ -177,7 +187,7 @@ def _macos_accessibility(*, fresh: bool = False) -> list[Problem]:
     return [Problem(
         "error", "macos_accessibility",
         "Accessibility permission is missing, so paste and key synthesis do nothing; open System "
-        "Settings > Privacy & Security > Accessibility, enable your terminal or Python, then restart Odicto.",
+        f"Settings > Privacy & Security > Accessibility, turn on {macos_program()}, then restart Odicto.",
     )]
 
 
@@ -198,7 +208,7 @@ def _macos_input_monitoring() -> list[Problem]:
     return [Problem(
         "error", "macos_input_monitoring",
         "Input Monitoring permission is missing, so the global hotkeys never fire; open System "
-        "Settings > Privacy & Security > Input Monitoring, enable your terminal or Python, then restart Odicto.",
+        f"Settings > Privacy & Security > Input Monitoring, turn on {macos_program()}, then restart Odicto.",
     )]
 
 
@@ -214,8 +224,7 @@ def _macos_microphone() -> list[Problem]:
         return [Problem(
             "warning", "macos_microphone",
             "Microphone access is off, so Odicto would record silence; open System Settings > "
-            "Privacy & Security > Microphone, turn on the switch for your terminal or Python, "
-            "then start Odicto again.",
+            f"Privacy & Security > Microphone, turn on {macos_program()}, then start Odicto again.",
         )]
     if status == macos.AUTH_RESTRICTED:
         return [Problem(
@@ -261,11 +270,10 @@ def guide_to_consent(problems, out=None, *, after_grant="then start Odicto again
     acted: list[str] = []
     try:
         from platforms import macos
-
-        write = out if out is not None else (lambda line: print(line, file=sys.stderr, flush=True))
-        program = macos.responsible_program_name()
     except Exception:
         return acted
+    write = out if out is not None else (lambda line: print(line, file=sys.stderr, flush=True))
+    program = macos_program()
     for problem in problems:
         entry = _MACOS_CONSENT.get(getattr(problem, "code", None))
         if entry is None:

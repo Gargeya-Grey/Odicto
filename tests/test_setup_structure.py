@@ -532,7 +532,8 @@ class TestSystemAndUpdatesViews(unittest.TestCase):
         self.assertRegex(updates, r'<section class="sect" aria-labelledby="h_version">')
 
     def test_a_check_shows_a_spinner_and_checking(self):
-        self.assertIn("'<span class=\"spinner\" aria-hidden=\"true\"></span>Checking…'", SCRIPT)
+        self.assertIn("'<span class=\"spinner\" aria-hidden=\"true\"></span>'", functions("updateBusy"))
+        self.assertIn("updateBusy('Checking…');", SCRIPT)
 
 
 class TestResetDialog(unittest.TestCase):

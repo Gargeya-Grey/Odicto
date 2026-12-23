@@ -15,6 +15,8 @@ import urllib.request
 from unittest.mock import patch
 import zipfile
 
+from ci_install_restart_check import check as install_restart_check
+
 
 def setup_handoff(manager, update, BusyError, launcher=None):
     children = []
@@ -131,9 +133,9 @@ def main():
         (manager.data / name).write_bytes(contents)
     assert manager.run(["version"], automatic_updates=False) == 0
     update = manager.stage(releases[1])
+    manager.install_launchers()
     mac_launcher = None
     if sys.platform == "darwin":
-        manager.install_launchers()
         bin_dir = manager.home.parent / "Odicto linked bin"
         bin_dir.mkdir()
         mac_launcher = bin_dir / "odicto"
@@ -160,19 +162,26 @@ def main():
     assert manager.run(["version"], automatic_updates=False) == 0
     manager.rollback()
     assert manager.active()["directory"] == original["directory"]
+    args.evidence.mkdir(parents=True, exist_ok=True)
+    install_restart_check(manager, original, update, args.evidence / "install-restart.txt")
     for name, contents in settings.items():
         assert (manager.data / name).read_bytes() == contents, f"Update changed {name}"
-    args.evidence.mkdir(parents=True, exist_ok=True)
     (args.evidence / "managed-update.json").write_text(json.dumps({"pass": True,
         "source_sha": os.environ.get("GITHUB_SHA"), "actual_dependency_install": True,
         "versioned_venv_locations": [original["directory"], update["directory"]],
         "checks": ["initial activation", "installed version CLI", "managed Setup HTTP after launch handoff",
                    "launcher prints the actual Setup address even with child output hidden",
                    "second managed Setup reuses existing server", "actual Setup blocks update", "runtime lease blocks update",
-                   "Setup lease blocks update", "activation", "rollback", "settings and unknown-file preservation"],
+                   "Setup lease blocks update", "activation", "rollback",
+                   "Setup installs the waiting release, restarts Odicto and comes back on its address",
+                   "Odicto comes back after a crash and stays stopped after a stop",
+                   "settings and unknown-file preservation"],
         "mac_linked_launcher": "version and Setup handoff passed" if mac_launcher else "not applicable",
         "limits": ["Future-version fixture changes VERSION only in the committed archive",
-                   "No physical microphone, permissions or global-hook start"]}, indent=2), encoding="utf-8")
+                   "No physical microphone, permissions or global-hook start",
+                   "A stand-in for the dictation, without shortcuts and microphone, in the install and restart check",
+                   "On Windows that check assumes a person's normal rights, because the runner is an administrator"]},
+                  indent=2), encoding="utf-8")
     return 0
 
 

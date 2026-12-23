@@ -10,6 +10,7 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
+import shortcuts
 import speech_recovery
 import transcriber
 from app_state import AppState
@@ -535,15 +536,15 @@ class TestRecoveryKeyConfig(unittest.TestCase):
                         CTRL_KEEP_CONTEXT_KEYS=("f6",))
         defaults.update(extra)
         with patch.multiple(Config, **defaults):
-            return Config.effective_recover_hotkey()
+            return shortcuts.usable(Config.shortcut_values())[0]["RECOVER_HOTKEY"]
 
     def test_valid_keys_bind(self):
         for value in ("f9", "f12", "ctrl+alt+r"):
             self.assertEqual(self.check(value), value)
 
-    def test_typing_keys_unknown_modifiers_and_conflicts_disable_the_key(self):
+    def test_typing_keys_unknown_modifiers_and_conflicts_give_the_standard_key(self):
         for value in ("bogus+f9", "a", "grave", "space", "enter", "not-a-real-key", "f7", "ctrl+f8"):
-            self.assertEqual(self.check(value), "", value)
+            self.assertEqual(self.check(value), "f9", value)
 
     def test_legacy_ai_modifier_conflict_disables_recovery_key(self):
         self.assertEqual(self.check("f9", AI_HOTKEY="", AI_MODIFIER="f9"), "")

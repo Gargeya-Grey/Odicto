@@ -241,8 +241,9 @@ class TestManagedLaunch(unittest.TestCase):
                 patch.object(platforms, "spawn_detached") as detached:
             message = setup_web.restart_odicto()
         # The restart first; then one look at whether Odicto still waits for a microphone or model.
-        self.assertEqual(restart.call_args_list[0], call(
-            [sys.executable, str(launcher), "run", "--no-auto-updates", "restart"], timeout=90))
+        self.assertEqual(restart.call_args_list[0].args[0],
+                         [sys.executable, str(launcher), "run", "--no-auto-updates", "restart"])
+        self.assertEqual(restart.call_args_list[0].kwargs["timeout"], 90)
         self.assertEqual(restart.call_args_list[1].args[0], [
             sys.executable, str(launcher), "run", "--no-auto-updates", "wait-ready", "--timeout", "5",
             "--report-waiting"])
@@ -265,7 +266,7 @@ class TestManagedLaunch(unittest.TestCase):
                                  return_value=result), \
                     patch.object(platforms, "kill_other_odicto_processes") as kill, \
                     patch.object(platforms, "spawn_detached") as detached:
-                with self.assertRaisesRegex(RuntimeError, "managed restart"):
+                with self.assertRaisesRegex(RuntimeError, "the new start failed|did not answer in time"):
                     setup_web.restart_odicto()
                 kill.assert_not_called()
                 detached.assert_not_called()
@@ -274,7 +275,7 @@ class TestManagedLaunch(unittest.TestCase):
     def test_cli_run_can_disable_automatic_updates(self):
         with patch.object(dist, "Manager", return_value=self.manager), patch.object(self.manager, "bind_dependencies"), patch.object(self.manager, "run", return_value=0) as run:
             self.assertEqual(dist.main(["--home", str(self.manager.home), "run", "--no-auto-updates", "restart"]), 0)
-        run.assert_called_once_with(["restart"], automatic_updates=False)
+        run.assert_called_once_with(["restart"], automatic_updates=False, install_waiting=False, after_crash=False)
 
     def test_setup_closure_cannot_release_a_save_created_start_before_handoff(self):
         import setup_web
@@ -944,7 +945,7 @@ class TestManagedChildProtocol(unittest.TestCase):
 
         environment = {"ODICTO_MANAGED_HOME": "synthetic-home", "ODICTO_LAUNCH_TOKEN": "synthetic-token"}
 
-        def bound(*, on_listening):
+        def bound(*, on_listening, **options):
             receipt.assert_not_called()
             with self.assertRaises(OSError), state_lock.StateLease(self.data_root / "setup.lock"):
                 self.fail("Setup's lease was not held while exposing the listener")

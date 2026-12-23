@@ -5,6 +5,7 @@ import unittest
 from unittest.mock import MagicMock, patch
 
 from platforms import _x11
+from platforms.base import ShortcutTakenError
 
 
 def bitmap(*codes):
@@ -44,6 +45,11 @@ class TestX11Backend(unittest.TestCase):
         thread.return_value.start.assert_called_once()
         self.assertEqual(backend.handlers[74], (callback, True, "f8"))
 
+    def test_grave_is_found_where_a_keyboard_has_it_only_as_an_accent(self):
+        backend = self.fixture()
+        backend.display.keysym_to_keycode.side_effect = {0xFE50: 34}.get  # the key right of P on a Spanish keyboard
+        self.assertEqual((backend.codes("grave"), backend.codes("f8")), ((34,), ()))
+
     def test_shared_primary_registers_only_configured_chords_and_lock_variants(self):
         backend = self.fixture()
         with patch.object(_x11.threading, "Thread"):
@@ -70,7 +76,7 @@ class TestX11Backend(unittest.TestCase):
     def test_grab_conflict_is_reported_and_partial_grabs_released(self):
         backend = self.fixture()
         backend.root.grab_key.side_effect = lambda *args, **kwargs: kwargs["onerror"](RuntimeError(), None)
-        with self.assertRaisesRegex(RuntimeError, "Another application owns"):
+        with self.assertRaisesRegex(ShortcutTakenError, "Another application owns"):
             backend.bind("f8", MagicMock(), True)
         backend.root.ungrab_key.assert_called_once_with(74, backend.X.AnyModifier)
         self.assertFalse(backend.handlers)

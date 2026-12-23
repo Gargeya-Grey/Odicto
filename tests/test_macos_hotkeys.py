@@ -18,6 +18,7 @@ import urllib.parse
 from http.server import ThreadingHTTPServer
 
 import config
+import shortcuts
 from config import Config, normalize_modifier_name
 from tests.test_reliability import app_fixture
 
@@ -95,18 +96,16 @@ class TestLiveHotkeyModifiers(unittest.TestCase):
                 self.assertEqual(dispatch.call_count, int(accepted))
 
     def test_live_hotkey_validation_rejects_bad_modifiers_bare_letters_and_save_conflicts(self):
-        Config.validate_live_hotkey("f7", "ctrl+grave")
-        Config.validate_live_hotkey("ctrl+q", "ctrl+grave")
-        Config.validate_live_hotkey("", "ctrl+grave")
+        def refused(value):
+            found = shortcuts.refusals({"HOTKEY": "ctrl+grave", "LIVE_HOTKEY": value}, "darwin")
+            return [refusal.reason for refusal in found]
 
-        with self.assertRaisesRegex(ValueError, "Unsupported shortcut modifier"):
-            Config.validate_live_hotkey("f6+q", "ctrl+grave")
-        with self.assertRaisesRegex(ValueError, "both exclusive modifier sides"):
-            Config.validate_live_hotkey("left ctrl+right ctrl+q", "ctrl+grave")
-        with self.assertRaisesRegex(ValueError, "modifier"):
-            Config.validate_live_hotkey("q", "ctrl+grave")
-        with self.assertRaisesRegex(ValueError, "different primary key"):
-            Config.validate_live_hotkey("ctrl+grave", "ctrl+grave")
+        for value in ("f7", "ctrl+q", ""):
+            self.assertEqual(refused(value), [], value)
+        self.assertIn("only one key", refused("f6+q")[0])
+        self.assertIn("both the left and the right key", refused("left ctrl+right ctrl+q")[0])
+        self.assertIn("would then stop typing", refused("q")[0])
+        self.assertIn("Dictate already uses that key", refused("ctrl+grave")[0])
 
         import setup_web
         with tempfile.TemporaryDirectory() as tmp:
@@ -139,7 +138,7 @@ class TestLiveHotkeyModifiers(unittest.TestCase):
                             },
                         )
                         resp = conn.getresponse()
-                        html_body = resp.read().decode("utf-8")
+                        answer = json.loads(resp.read())
                     finally:
                         conn.close()
                 finally:
@@ -147,7 +146,8 @@ class TestLiveHotkeyModifiers(unittest.TestCase):
                     server.server_close()
                     thread.join(timeout=5)
                 restart.assert_not_called()
-                self.assertIn("Hotkey invalid:", html_body)
+                self.assertFalse(answer["saved"])
+                self.assertIn("LIVE_HOTKEY", answer["shortcuts"])
 
 
 class TestExactPrimaryChordMatching(unittest.TestCase):

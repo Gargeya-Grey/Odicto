@@ -5,34 +5,27 @@ The logic runs in Node with the page's own functions; the markup checks read the
 
 from __future__ import annotations
 
+import contextlib
+import io
 import json
 import re
 import shutil
-import subprocess
+import tempfile
 import unittest
 from html.parser import HTMLParser
 from pathlib import Path
+from unittest import mock
 
+from dotenv import dotenv_values
+
+import config
+import setup_web
+import shortcuts
 from tests.test_equivalence import _render_page
+from tests.test_polish_upgrade import private_config
 from tests.test_setup_page_look import contrast, over, page_tokens, surfaces
-
-TEMPLATE = (Path(__file__).resolve().parent.parent / "assets" / "setup_template.html").read_text(encoding="utf-8")
-SCRIPT = TEMPLATE[TEMPLATE.index("<script>"):]
-
-
-def functions(*names: str) -> str:
-    parts = []
-    for name in names:
-        match = re.search(r"function %s\(.*?\n}\n" % name, SCRIPT, re.S)
-        assert match, name
-        parts.append(match.group(0))
-    return "\n".join(parts)
-
-
-def run_node(source: str):
-    out = subprocess.run(["node", "-e", source], capture_output=True, text=True, encoding="utf-8", timeout=30)
-    assert out.returncode == 0, out.stderr
-    return json.loads(out.stdout.strip().splitlines()[-1])
+from tests.test_setup_structure import SCRIPT, TEMPLATE, functions, run_node
+from tests.test_shortcuts import SetupServer
 
 
 class _Tags(HTMLParser):
@@ -62,13 +55,14 @@ var fields = [
   { name: '', type: 'text', value: 'a field with no name', getAttribute: function () { return null; } },
   { name: 'SEARCH', type: 'text', value: '', getAttribute: function (a) { return a === 'data-nodirty' ? 'true' : null; } },
   { name: '_odicto_token', type: 'hidden', value: 'late', getAttribute: function () { return null; } },
+  { name: 'OPENROUTER_REASONING_EFFORT', type: 'hidden', value: 'high', getAttribute: function () { return null; } },
   { name: 'HUD_SHAPE', type: 'radio', checked: true, value: 'leaf', getAttribute: function () { return null; } },
   { name: 'HUD_SHAPE', type: 'radio', checked: false, value: 'drop', getAttribute: function () { return null; } },
   { name: 'HUD_SHAPE', type: 'radio', checked: false, value: 'slate', getAttribute: function () { return null; } }
 ];
 var bar = { hidden: true };
 function el(id) { return id === 'setupForm' ? { elements: fields } : (id === 'savebar' ? bar : null); }
-""" + functions("formState", "formDiffers", "snapshotForm", "markDirty") + "\nvar DIRTY = false; var FORM_BASELINE = null;\n"
+""" + functions("formState", "formDiffers", "snapshotForm", "changedFields", "markDirty") + "\nvar DIRTY = false; var FORM_BASELINE = null;\n"
 
     def scenario(self, body: str):
         # ``var`` re-declares are harmless: they come after the functions but before any call.
@@ -123,35 +117,32 @@ console.log(JSON.stringify([bar.hidden, DIRTY]));""")
         self.assertIn("if (!DIRTY) snapshotForm();", SCRIPT)
         self.assertIn("bar.hidden = !DIRTY;", SCRIPT)
 
-    def test_a_loader_that_fills_a_field_after_load_moves_the_baseline_when_nothing_is_unsaved(self):
-        # The OpenRouter catalog and the microphone list set a value after the page opened. Typing then putting
-        # the value back must hide the bar: "as loaded" is what the field held once the loader had finished.
-        got = run_node(self.HARNESS + functions("rebaseIfClean") + """
+    def test_what_a_loader_puts_in_a_field_is_no_edit(self):
+        # The OpenRouter list arrives after the page has opened, or fails, and changes an effort that the model does not allow.
+        for ok in ("true", "false"):
+            for before, after, unsaved in (
+                    ("", "", {}),
+                    ("fields[6].value = 'max'; markDirty();", "", {"OPENROUTER_REASONING_EFFORT": "none"}),
+                    ("fields[6].value = 'none'; snapshotForm(); fields[6].value = 'max'; markDirty();", "", {}),
+                    # Unsaved work in another field stays, and Save sends only that.
+                    ("fields[0].value = '9'; markDirty();", "", {"LLM_MAX_TOKENS": "9"}),
+                    ("fields[0].value = '9'; markDirty();", "fields[0].value = '0'; markDirty();", {}),
+                    # A shortcut is empty while a new one is being recorded.
+                    ("fields[1].value = '';", "fields[1].value = 'forest'; markDirty();", {})):
+                with self.subTest(ok=ok, before=before, after=after):
+                    self.assertEqual(run_node(self.HARNESS + functions("withoutEdit", "loadOpenrouterCatalog") + """
+var MODEL_CATALOGS = {}, OPENROUTER_REASONING;
+function openrouterFreeCount() {}
+function initModelSelects() {}
+function refreshPolishModels() {}
+function initEffortSelects() {}
+function filterOpenrouterEffort() { fields[6].value = 'none'; }
+function fetch() { return Promise.resolve({ ok: %s, json: function () { return { ok: true }; } }); }
 snapshotForm();
-fields[0].value = '2048';            // a loader normalised the field after the first snapshot
-rebaseIfClean();                      // nothing unsaved: this is the new baseline
-var seen = [];
-fields[0].value = '9'; markDirty(); seen.push(bar.hidden);
-fields[0].value = '2048'; markDirty(); seen.push(bar.hidden);
-console.log(JSON.stringify(seen));""")
-        self.assertEqual(got, [False, True])
-
-    def test_a_loader_does_not_hide_a_change_the_user_already_made(self):
-        got = run_node(self.HARNESS + functions("rebaseIfClean") + """
-snapshotForm();
-fields[0].value = '9'; markDirty();   // the user edited
-fields[1].value = 'ocean';            // a loader then changed another field
-rebaseIfClean();                      // unsaved work: the baseline must not move
-fields[0].value = '0'; markDirty();
-console.log(JSON.stringify([bar.hidden, DIRTY]));""")
-        self.assertEqual(got, [False, True])  # the loader's own change still differs, so the bar stays
-
-    def test_the_loaders_that_set_fields_call_it(self):
-        for name in ("loadOpenrouterCatalog", "loadAudioDevices"):
-            body = re.search(r"function %s\(.*?\n}\n" % name, SCRIPT, re.S).group(0)
-            self.assertIn("rebaseIfClean();", body, name)
-        catalog = re.search(r"function loadOpenrouterCatalog\(.*?\n}\n", SCRIPT, re.S).group(0)
-        self.assertEqual(catalog.count("rebaseIfClean();"), 2)  # when it loads and when it fails
+%s
+loadOpenrouterCatalog();
+setTimeout(function () { %s console.log(JSON.stringify([changedFields(), DIRTY])); }, 0);""" % (ok, before, after)),
+                                     [unsaved, bool(unsaved)])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
@@ -279,51 +270,223 @@ class TestControlBordersAreVisible(unittest.TestCase):
                 self.assertGreaterEqual(contrast(ring, ground[name]), 3.0, (hue, k, name))
 
 
+def shown(page: str) -> dict:
+    """What each named field of the form holds when the page opens."""
+    values, select = {}, ""
+    for tag, attrs in tags(page):
+        if tag == "input" and attrs.get("name") and (attrs.get("type") != "radio" or "checked" in attrs):
+            values[attrs["name"]] = attrs.get("value") or ""
+        elif tag == "select":
+            select = attrs.get("name") or ""
+        elif tag == "option" and select and (select not in values or "selected" in attrs):
+            values[select] = attrs.get("value") or ""
+    return values
+
+
+class TestThePageAndOdictoAgree(unittest.TestCase):
+    """Save sends only what was changed on the page. That is safe while a field shows what Odicto uses, and while a
+    Save leaves every setting that it does not get as Odicto uses it. Older files have other lines and other words."""
+
+    FILES = (
+        {"LLM_MODEL": "old/model"},  # one line for every AI service
+        {"LLM_REASONING_EFFORT": "high"},
+        {"LLM_MODEL": "old/model", "LLM_REASONING_EFFORT": "low", "GEMINI_MODEL": "own", "META_REASONING_EFFORT": "High"},
+        {"LLM_REASONING_EFFORT": "high", "META_REASONING_EFFORT": "fast", "GEMINI_THINKING_LEVEL": "fast",
+         "OPENROUTER_REASONING_EFFORT": "fast", "OPENROUTER_PROVIDER_SORT": "fast"},  # words that no list has
+        {"LLM_REASONING_EFFORT": "fast", "OPENROUTER_PROVIDER_SORT": "Price"},
+        {"LLM_MAX_TOKENS": "300", "GEMINI_MAX_OUTPUT_TOKENS": "200"},  # no line for the model at all
+        {"STT_PROVIDER": "local", "LIVE_STT_PROVIDER": "google_api", "HOTKEY_TOGGLE": "on", "AI_CLIPBOARD_IMAGE": "yes"},
+        {"LLM_REASONING_EFFORT": "xhigh"},  # a word that one service has and the line for every service does not
+        {"HOTKEY_TOGGLE": "Y", "AI_CLIPBOARD_IMAGE": "enabled", "LOCAL_SPEECH_BACKUP": "On"},
+        {"LLM_MAX_TOKENS": "many", "LLM_NUM_CTX": "100", "HUD_SIZE": "2x", "WHISPER_DEVICE": "CUDA"},
+        {"HUD_WAVEFORM": "bars", "HUD_SHAPE": "Drop"},
+        {"LLM_MAX_TOKENS": "-5", "LLM_NUM_CTX": "4k", "GEMINI_TRANSCRIBE_MODE": "Smart", "THEME_COLOR": "Pink"},
+        {"AI_HOTKEY": "", "LIVE_HOTKEY": "", "RESET_CONTEXT_HOTKEY": "", "CTRL_KEEP_CONTEXT_KEYS": ""},  # off by hand
+    )
+
+    def files(self):
+        for saved in self.FILES:
+            for service in ("none", "ollama", "openrouter", "meta", "gemini", "groq", "google", "Meta-API"):
+                yield {**saved, "LLM_PROVIDER": service}
+
+    def odicto(self, saved: dict):
+        with contextlib.redirect_stdout(io.StringIO()):
+            return private_config({name: value or "" for name, value in saved.items()}).Config
+
+    def used(self, saved: dict) -> list:
+        config = self.odicto(saved)
+        with contextlib.redirect_stdout(io.StringIO()):
+            return [(row["label"], row["value"]) for row in config.explain()]
+
+    def test_a_save_leaves_the_rest_as_odicto_uses_it(self):
+        for saved in self.files():
+            with self.subTest(saved), tempfile.TemporaryDirectory() as folder:
+                file = Path(folder, ".env")
+                file.write_text("".join(f"{name}={value}\n" for name, value in saved.items()), encoding="utf-8")
+                with mock.patch.object(setup_web, "ENV_PATH", str(file)):
+                    setup_web.merge_env({"THEME_COLOR": "ocean"})
+                self.assertEqual(self.used(dotenv_values(file)), self.used({**saved, "THEME_COLOR": "ocean"}))
+
+    def test_a_model_that_was_cleared_on_the_page_is_the_standard_one(self):
+        for service, name in config.Config._MODEL_ATTR.items():
+            with self.subTest(service), tempfile.TemporaryDirectory() as folder:
+                file = Path(folder, ".env")
+                file.write_text(f"LLM_PROVIDER={service}\nLLM_MODEL=old/model\n", encoding="utf-8")
+                with mock.patch.object(setup_web, "ENV_PATH", str(file)):
+                    setup_web.merge_env({name: ""})
+                self.assertEqual(self.odicto(dotenv_values(file)).effective_llm_model(),
+                                 self.odicto({"LLM_PROVIDER": service}).effective_llm_model())
+
+    def test_a_field_shows_what_odicto_uses(self):
+        for saved in self.files():
+            with self.subTest(saved):
+                config, page = self.odicto(saved), _render_page({"env": saved})
+                fields = shown(page)
+                standard = json.loads(re.search(r"var MODEL_DEFAULTS = (.*?);", page).group(1))
+                service = config.LLM_PROVIDER
+                blank_names_the_standard = {*config._MODEL_ATTR.values(), *config._REASONING_ATTR.values(),
+                                            "OPENROUTER_PROVIDER_SORT"}
+                without_effect = {"POLISH_DICTATION"}
+                same = {name for name in fields if hasattr(config, name)} - blank_names_the_standard - without_effect
+                self.assertLess(25, len(same))
+                used = {name: getattr(config, name) for name in same}
+                self.assertEqual({name: fields[name] for name in same},
+                                 {name: str(value).lower() if isinstance(value, bool) else str(value)
+                                  for name, value in used.items()})
+                if service in config._MODEL_ATTR:  # an empty field names the standard model beside it
+                    self.assertEqual(fields[config._MODEL_ATTR[service]] or standard[service], config.effective_llm_model())
+                if service in config._REASONING_ATTR:
+                    name = config._REASONING_ATTR[service]
+                    self.assertEqual(fields[name] or setup_web.ENV_DEFAULTS[name], config.effective_reasoning_effort())
+                name = "OPENROUTER_PROVIDER_SORT"
+                self.assertEqual(fields[name] or setup_web.ENV_DEFAULTS[name], config.openrouter_provider_sort())
+
+
+class TestThePageAndOdictoKnowTheSameWords(unittest.TestCase):
+    """The page's lists are typed by hand. A word that only one side knows would count as the default, unsaid."""
+
+    def test_every_list_holds_the_words_of_odicto(self):
+        lists, open_list = {}, ""
+        for tag, attrs in tags(_render_page({"env": {}})):
+            if tag in ("select", "datalist"):
+                open_list = attrs["id"]
+            elif tag == "option" and attrs.get("value"):
+                lists.setdefault(open_list, set()).add(attrs["value"])
+            elif "data-stt" in attrs:
+                lists.setdefault("speech engine cards", set()).add(attrs["data-stt"])
+            elif tag == "button" and "provider-card" in attrs.get("class", ""):
+                lists.setdefault("AI service cards", set()).add(attrs["data-value"])
+        speech, words = config.STT_PROVIDER_NAMES, config.AI_CHOICES
+        for name, known in (("STT_PROVIDER", speech), ("LIVE_STT_PROVIDER", speech), ("speech engine cards", speech),
+                            ("AI service cards", config.LLM_PROVIDER_NAMES),
+                            ("meta_reasoning_select", words["META_REASONING_EFFORT"]),
+                            ("gemini_thinking_select", words["GEMINI_THINKING_LEVEL"]),
+                            ("openrouter_reasoning_select", words["OPENROUTER_REASONING_EFFORT"]),
+                            ("openrouter_sort_select", words["OPENROUTER_PROVIDER_SORT"])):
+            with self.subTest(name):
+                self.assertEqual(lists[name], set(known))
+
+    def test_the_lists_in_the_script_too(self):
+        chosen_on_the_page = [name for name in shortcuts.FIELDS if name not in shortcuts.FIXED]
+        for name, known in (("OPENROUTER_ALL_EFFORTS", list(config.AI_CHOICES["OPENROUTER_REASONING_EFFORT"])),
+                            ("SHORTCUT_IDS", chosen_on_the_page)):
+            with self.subTest(name):
+                written = re.search(rf"^var {name} = (\[.*?\]);$", SCRIPT, re.M).group(1)
+                self.assertEqual(json.loads(written.replace("'", '"')), known)
+
+
+@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+class TestALostAnswerProvesNothing(unittest.TestCase):
+    """Setup can end after it did the work and before it answers. The page then says that it does not know."""
+
+    STAND_IN = """
+const said = [], RESET = {}, LM = {}, document = {}, URLSearchParams = Object;
+let SIGN_IN_BUSY = false, SCHEME_SAVE = Promise.resolve();
+function fetch() { return Promise.reject(new TypeError('Failed to fetch')); }
+function toast(kind, text) { said.push([kind, text]); }
+function pollStatus() {}
+function closeResetDialog() {}
+function loadLocalModels() {}
+function el(id) { return { classList: { add() {}, remove() {} }, set textContent(text) { if (id === 'admin_note_text') said.push(['note', text]); } }; }
+""" + re.search(r"^var NO_ANSWER = .*$", SCRIPT, re.M).group() + "\n"
+
+    def said(self, call: str) -> list:
+        return run_node(self.STAND_IN + functions("postJson", call.partition("(")[0]) + """
+(async () => { %s; await new Promise(setImmediate); await SCHEME_SAVE; console.log(JSON.stringify(said.pop())); })();""" % call)
+
+    def test_every_request_that_changes_something(self):
+        unknown = "Setup did not answer. Reload the page to see whether this changed."
+        for call, kind in (("setSignInStart({ checked: true })", "err"), ("setAdminMode({ checked: true })", "note"),
+                           ("confirmReset()", "err"), ("lmDownload({ id: 'a' })", "err"),
+                           ("lmDelete({ id: 'a', label: 'A' }, true)", "err")):
+            with self.subTest(call=call):
+                self.assertEqual(self.said(call), [kind, unknown])
+        self.assertEqual(self.said("rememberScheme('dark')"), [
+            "err", "This page changed, but Setup may not remember the choice."])
+
+
 class TestRefusedSave(unittest.TestCase):
-    def save(self, fields, merge_env=None):
-        import http.client
-        import os
-        import tempfile
-        import threading
-        import urllib.parse
-        from http.server import ThreadingHTTPServer
-        from unittest import mock
-
-        import setup_web
-
-        with tempfile.TemporaryDirectory() as tmp:
-            env_path = os.path.join(tmp, ".env")
-            with mock.patch.object(setup_web, "ENV_PATH", env_path), \
-                    mock.patch.object(setup_web, "merge_env", merge_env or setup_web.merge_env), \
-                    mock.patch.object(setup_web, "restart_odicto") as restart:
-                server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)
-                server.odicto_token = "tok"
-                thread = threading.Thread(target=server.serve_forever, daemon=True)
-                thread.start()
-                try:
-                    conn = http.client.HTTPConnection("127.0.0.1", server.server_address[1], timeout=10)
-                    conn.request("POST", "/save", urllib.parse.urlencode(fields).encode(), {
-                        "Host": "127.0.0.1:%d" % server.server_address[1], "X-Odicto-Token": "tok",
-                        "Content-Type": "application/x-www-form-urlencoded"})
-                    body = conn.getresponse().read().decode("utf-8")
-                    conn.close()
-                finally:
-                    server.shutdown()
-                    server.server_close()
-                    thread.join(timeout=5)
-                restart.assert_not_called()
-        return body
+    """A Save or a Reset that answers no leaves both files as they were: the settings and the AI prompt."""
 
     def test_a_bad_limit_is_refused_in_the_words_the_page_uses(self):
-        body = self.save({"LLM_MAX_TOKENS": "-5"})
-        self.assertIn("Enter zero or a positive whole number for the longest answer.", body)
-        self.assertNotIn("maximum output tokens", body)
+        for name, values, needs in (
+                ("LLM_MAX_TOKENS", ("-5", "2k"), "zero or a positive whole number for the longest answer"),
+                ("LLM_NUM_CTX", ("8k", "100", "-1"), "a whole number of 256 or more for the context window")):
+            for value in values:
+                with self.subTest(f"{name}={value}"):
+                    server = SetupServer(self)
+                    answer = server.post("/save", {name: value})[1]
+                    self.assertEqual((answer["saved"], answer["message"]), (False, f"Nothing was saved. Enter {needs}."))
+                    server.restart.assert_not_called()
+
+    def test_a_good_limit_is_saved(self):
+        for name, value in (("LLM_MAX_TOKENS", "0"), ("LLM_MAX_TOKENS", " 2048 "), ("LLM_NUM_CTX", "256")):
+            with self.subTest(f"{name}={value}"):
+                server = SetupServer(self)
+                self.assertIs(server.post("/save", {name: value})[1]["saved"], True)
+                self.assertEqual(dotenv_values(server.env)[name], value.strip())
 
     def test_a_save_that_cannot_write_the_file_says_so(self):
-        def busy(updates):
-            raise TimeoutError("the settings file is in use")
+        server = SetupServer(self)
+        with mock.patch.object(setup_web, "merge_env", side_effect=TimeoutError("the settings file is in use")):
+            answer = server.post("/save", {"HUD_SIZE": "1x"})[1]
+        self.assertEqual((answer["saved"], answer["message"]), (
+            False, "Not saved (the settings file is in use). Try again."))
+        server.restart.assert_not_called()
 
-        self.assertIn("Not saved (the settings file is in use). Try again.", self.save({"HUD_SIZE": "1x"}, merge_env=busy))
+    def test_a_settings_file_that_cannot_be_read_is_left_alone(self):
+        for prompt in ({}, {"SYSTEM_PROMPT": "another prompt"}):
+            with self.subTest(prompt=prompt):
+                server = SetupServer(self, "HUD_SIZE=1.3x\n")
+                with mock.patch.object(setup_web, "read_env_raw", side_effect=PermissionError(13, "Permission denied")):
+                    self.assert_refused(server, "/save", {"LIVE_HOTKEY": "f7", **prompt}, None)
+
+    def test_settings_that_cannot_be_written_leave_the_prompt(self):
+        for prompt in (b"my own prompt\r\n\r\nwith a second line", None):
+            for path, fields in (("/save", {"SYSTEM_PROMPT": "another prompt"}), ("/save", {"SYSTEM_PROMPT": ""}),
+                                 ("/reset", {})):
+                with self.subTest(prompt=prompt, path=path, fields=fields):
+                    server = SetupServer(self, "HUD_SIZE=1.3x\n")
+                    if prompt is not None:
+                        server.prompt.write_bytes(prompt)
+                    server.env.with_name(".env.tmp").mkdir()
+                    self.assert_refused(server, path, fields, prompt)
+
+    def test_a_prompt_that_cannot_be_changed_leaves_the_settings(self):
+        for path, fields, in_the_way in (("/save", {"SYSTEM_PROMPT": "another prompt"}, "prompt.txt.tmp"),
+                                         ("/save", {"SYSTEM_PROMPT": ""}, "prompt.txt"), ("/reset", {}, "prompt.txt")):
+            with self.subTest(path=path, fields=fields):
+                server = SetupServer(self, "HUD_SIZE=1.3x\n")
+                server.env.with_name(in_the_way).mkdir()
+                self.assert_refused(server, path, fields, None)
+
+    def assert_refused(self, server, path, fields, prompt):
+        answer = server.post(path, {**fields, "HUD_SIZE": "1.5x"} if fields else fields)[1]
+        self.assertFalse(answer["saved" if path == "/save" else "ok"])
+        self.assertRegex(answer["message"], r"^(Not saved|Nothing was reset) \([^/\\]+\)\. Try again\.$")
+        self.assertEqual(server.env.read_text(encoding="utf-8"), "HUD_SIZE=1.3x\n")
+        self.assertEqual(server.prompt.read_bytes() if server.prompt.is_file() else None, prompt)
+        server.restart.assert_not_called()
 
 
 if __name__ == "__main__":

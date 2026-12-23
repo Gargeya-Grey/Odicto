@@ -8,6 +8,7 @@ tests/test_leaf_preview_parity.py (the numbers) and tests/test_leaf_preview_pict
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -17,13 +18,14 @@ from pathlib import Path
 import hud_leaf
 import hud_shapes
 from tests.test_equivalence import _render_page
-from tests.test_setup_structure import view
+from tests.test_setup_structure import functions, view
 
 PAGE = (Path(__file__).resolve().parent.parent / "assets" / "setup_template.html").read_text(encoding="utf-8")
 KEYS = (PAGE[PAGE.index("var IS_MAC = "):PAGE.index("// What a screen reader should say for a key.")]
         + PAGE[PAGE.index("function keyLabel("):PAGE.index("function renderKeycaps(")])
-SCRIPT = KEYS + PAGE[PAGE.index("// ------------------------------------------------------------------- theme\n"):
-                     PAGE.index("function initThemePicker(")]
+HOME = "\n".join(re.findall(r"^var HERO_LEAF(?:_MOVES)? = .*?;", PAGE, re.M)) + "\n" + functions("setHeroLeaf") + "\n"
+SCRIPT = KEYS + HOME + PAGE[PAGE.index("// ------------------------------------------------------------------- theme\n"):
+                            PAGE.index("function initThemePicker(")]
 
 CANVAS = r"""
 class Path2D {
@@ -84,6 +86,7 @@ async function open(markup, { motion = 'full', reduced = false, dpr = 1, leaf = 
   const canvases = body.querySelectorAll('canvas'), main = el('leaf_preview'), hero = el('hero_leaf'), looks = canvases.filter((c) => c !== main && c !== hero);
   return { body, root, window, main, hero, looks, canvases, HUD, LEAF_SPOKEN,
     get changed() { return changed; }, get idle() { return next === null; },
+    odicto(state) { setHeroLeaf(state); return this; }, // as Home's status says it
     motion(level) { root.attrs['data-motion'] = level; watchers.forEach((f) => f()); },
     reduce() { system.matches = true; system.changed(); },
     scroll(near, away) { eyes.forEach((f) => f([...near.map((c) => ({ target:c, isIntersecting:true })), ...away.map((c) => ({ target:c, isIntersecting:false }))])); return this; },
@@ -207,7 +210,7 @@ say({ ...out, live:words(page.main), spoken:page.LEAF_SPOKEN.join(' ') });""" % 
 
     def test_only_two_leaves_move_and_a_picture_plays_while_it_is_pointed_at(self) -> None:
         got = run("""
-const page = await open(fresh), label = page.body.querySelectorAll('.look')[1], input = label.querySelector('input'), seen = [page.count(2)];
+const page = (await open(fresh)).odicto('listen'), label = page.body.querySelectorAll('.look')[1], input = label.querySelector('input'), seen = [page.count(2)];
 label.state = ':hover'; seen.push(page.count(1.4)); label.state = ''; seen.push(page.count(9), page.count(2)); input.state = ':focus-visible'; seen.push(page.count(2));
 say(seen);""", fresh=markup())
         resting, hovered, left, later, focused = got
@@ -227,7 +230,7 @@ say(seen);""", fresh=markup())
             got = run("""
 const out = [];
 for (const [hertz, leaf, voice] of rows) { // two leaves move: Home's and the preview
-  const page = await open(fresh, { leaf, voice });
+  const page = (await open(fresh, { leaf, voice })).odicto('listen');
   let done = null;
   page.run(9, (t) => { if (done === null && words(page.main).includes('Done')) done = t; }, hertz);
   const before = page.hero.pictures;
@@ -263,7 +266,7 @@ say(out);""", fresh=markup(HUD_WAVEFORM="reach"))
 
     def test_a_leaf_that_is_scrolled_away_stands_still(self) -> None:
         got = run("""
-const page = (await open(fresh)).run(2), out = {}, { hero, main, looks } = page;
+const page = (await open(fresh)).odicto('listen').run(2), out = {}, { hero, main, looks } = page;
 page.scroll([hero], [main, ...looks]); out.away = page.count(1);
 page.scroll([], [hero]).run(0.1); out.idle = page.idle;
 page.choose('HUD_TEXTURE', 'plain'); out.chosen = page.count(1); out.still = page.idle;
@@ -284,6 +287,33 @@ page.canvases.forEach((c, i) => { c.clientWidth = sizes[i]; });
 page.window.on.resize(); page.run(0.1); out.opens = words(page.main); page.run(1); out.open = words(page.main);
 say(out);""", fresh=markup())
         self.assertEqual(got, {"idle": True, "opens": [], "open": ["Listening"]})
+
+    def test_home_says_what_odicto_does_and_is_still_while_nothing_happens(self) -> None:
+        got = run("""
+const seen = [], page = await open(fresh), quiet = await open(fresh, { motion:'off' });
+for (const { canvases, hero } of [page, quiet]) canvases.forEach((c) => { if (c !== hero) c.clientWidth = 0; }); // Home is open
+for (const state of states) {
+  const before = quiet.hero.pictures, turning = !page.odicto(state).run(0.5).idle;
+  page.run(6); quiet.odicto(state).run(6);
+  seen.push([state, words(page.hero)[0], turning, !page.idle, words(quiet.hero), quiet.hero.pictures - before, !quiet.idle]);
+}
+say(seen);""", fresh=markup(), states=["check", "off", "starting", "waiting", "ready", "listen", "work", "ready"])
+        self.assertEqual(got, [[state, word, True, moves, [word], 1, False] for state, word, moves in (
+            ("check", "Checking", False), ("off", "Off", False), ("starting", "Starting", True), ("waiting", "Waiting", False),
+            ("ready", "Ready", False), ("listen", "Listening", True), ("work", "Transcribing", True), ("ready", "Ready", False))])
+
+    def test_homes_leaf_rests_too_and_a_dictation_does_not_wake_the_preview(self) -> None:
+        got = run("""
+const only = async (name) => { const page = await open(fresh); page.canvases.forEach((c) => { if (c !== page[name]) c.clientWidth = 0; }); return page; };
+const home = (await only('hero')).odicto('starting'), out = { home:[] }, look = (seconds) => { home.run(seconds); out.home.push([words(home.hero)[0], !home.idle]); };
+look(59); look(5);
+home.odicto('work'); look(1); look(5);
+home.window.on.pointermove(); look(20);
+const page = (await only('main')).run(70), before = page.main.pictures;
+page.odicto('listen').run(5); out.preview = page.main.pictures - before;
+say(out);""", fresh=markup())
+        self.assertEqual(got["home"], [["Starting", True], ["Starting", False], ["Transcribing", True], ["Transcribing", False], ["Transcribing", True]])
+        self.assertEqual(got["preview"], 0)
 
     def test_the_preview_goes_round_and_shows_the_f7_words(self) -> None:
         got = run("""
@@ -329,6 +359,21 @@ say(out);""", fresh=markup(), shapes=list(hud_shapes.SHAPES))
                 self.assertAlmostEqual((x1 - x0) / (right - left), factor, delta=0.02, msg=other)
                 self.assertAlmostEqual((x0 + x1) / 2, (left + right) / 2, delta=near, msg=other)
                 self.assertAlmostEqual(y1, bottom, delta=near, msg=other)
+
+    def test_homes_leaf_fits_its_stage_with_every_word(self) -> None:
+        got = run("""
+const out = [];
+for (const shape of shapes) for (const wide of [239, 200]) for (const state of ['off', 'listen', 'work']) {
+  const page = (await open(fresh, { motion:'off' })).odicto(state);
+  page.canvases.forEach((c) => { c.clientWidth = c === page.hero ? wide : 0; });
+  page.choose('HUD_SHAPE', shape).run(1);
+  const [, [path], { m }] = page.hero.log.find(([call]) => call === 'clip'), x = path.points.map((p) => p[0] * m[0] + m[4]), y = path.points.map((p) => p[1] * m[3] + m[5]);
+  out.push([[shape, wide, state], wide, Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)]);
+}
+say(out);""", fresh=markup(), shapes=list(hud_shapes.SHAPES))
+        self.assertEqual(len(got), 6 * 2 * 3)
+        for case, wide, x0, y0, x1, y1 in got:
+            self.assertTrue(0 <= x0 and 0 <= y0 and x1 <= wide and y1 <= 71, (case, x0, y0, x1, y1))
 
 
 if __name__ == "__main__":

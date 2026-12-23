@@ -30,8 +30,8 @@ _PROBE = r"""
 import json, os, sys
 sys.path.insert(0, {app!r})
 # Skip .env so the developer's real file cannot override the variables the probe sets.
-import dotenv
-dotenv.load_dotenv = lambda *a, **k: False
+import settings_file
+settings_file.load = lambda path: None
 {body}
 loaded = sorted({{m.split('.')[0] for m in sys.modules}} & set({sdks!r}))
 print(json.dumps({{"loaded": loaded, "env": os.environ.get("OPENBLAS_NUM_THREADS"), "extra": {extra}}}))

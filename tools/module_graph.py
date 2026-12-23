@@ -29,6 +29,8 @@ APP_MODULES = [
     "main",
     "odicto",
     "config",
+    "settings_file",
+    "shortcuts",
     "app_state",
     "recorder",
     "transcriber",

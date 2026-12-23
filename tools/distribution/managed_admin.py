@@ -1,6 +1,7 @@
 """Windows managed ownership, independent of any active release directory."""
 from __future__ import annotations
 
+from contextlib import suppress
 import hashlib
 import json
 import ntpath
@@ -50,6 +51,8 @@ def stop(manager, directory: Path) -> int:
         # A missing PID cannot authorize a sweep of an elevated unknown owner.
         with manager_lock(manager.data / "dictation.lock"):
             assert_inactive(manager.data, directory, allow_setup=True)
+            with suppress(OSError):  # the number of an Odicto that crashed: with it watch.py starts Odicto again
+                (manager.data / "dictation.pid").unlink(missing_ok=True)
         return 0
     return 0 if admin.request_quit(manager.data, 15) else 1
 

@@ -315,7 +315,7 @@ def _reload_with(env: dict):
     clean = {k: v for k, v in os.environ.items() if k not in _KEYS}
     with mock.patch.dict(os.environ, clean, clear=True), \
             mock.patch.dict(os.environ, env), \
-            mock.patch("dotenv.load_dotenv", lambda *a, **k: False), \
+            mock.patch("settings_file.load"), \
             redirect_stdout(io.StringIO()):
         spec.loader.exec_module(module)
     return module

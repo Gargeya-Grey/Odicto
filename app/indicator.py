@@ -22,6 +22,7 @@ import dataclasses
 import math
 import threading
 import os
+import subprocess
 import sys
 import time
 from enum import Enum, auto
@@ -56,11 +57,13 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QMenu, QSystemTrayIcon, QWidget
 
 import hud_leaf as hl
+import managed_updates
 from config import Config
 from hud_leaf import STEM_FOR_ORB, HudStyle, LeafFrame, LeafPainter, VoiceEnvelope
 from hud_voices import field_for
 from platforms import apply_window_exstyles
 from paths import ROOT
+from version import app_version
 
 
 # The Odicto logo, tried in order: the vector first, then the raster copy.
@@ -474,7 +477,7 @@ def live_failure_message(status: Optional[str], provider: str, live_hotkey: Opti
     key_label = _format_hotkey_label(Config.LIVE_HOTKEY if live_hotkey is None else live_hotkey)
     if status == "live_key_rejected":
         if not provider:
-            recover = hotkey_label(Config.effective_recover_hotkey() if recover_hotkey is None
+            recover = hotkey_label(Config.RECOVER_HOTKEY if recover_hotkey is None
                                    else recover_hotkey)
             # Kept audio lives in RAM only, so the restart a Setup save does drops it.
             kept = f"{recover} retries your kept words" if recover else "Your words are kept"
@@ -488,7 +491,6 @@ def live_failure_message(status: Optional[str], provider: str, live_hotkey: Opti
 INIT_REASON_LABELS = {
     "mic": "Mic unavailable",
     "speech": "Speech engine failed",
-    "ai": "AI setup failed",
     "hotkeys": "Hotkeys failed",
     "linux_not_root": "Needs root · see log",
     "linux_missing_clipboard_tool": "Clipboard tool missing",
@@ -647,6 +649,7 @@ class DictationIndicator(QWidget):
     _copy_result = Signal(str, str)
     _image_request = Signal(object)
     _wake = Signal()
+    _news = Signal(str)
     _hide_req = Signal()
     _reset_flash = Signal()
 
@@ -754,6 +757,7 @@ class DictationIndicator(QWidget):
         self._setup_tray()
 
         self._wake.connect(self._sync_from_app, Qt.ConnectionType.QueuedConnection)
+        self._news.connect(self._show_news, Qt.ConnectionType.QueuedConnection)
         self._hide_req.connect(self._do_hide, Qt.ConnectionType.QueuedConnection)
         self._reset_flash.connect(
             self._do_flash_reset, Qt.ConnectionType.QueuedConnection
@@ -816,6 +820,11 @@ class DictationIndicator(QWidget):
         open_log.triggered.connect(self._open_log)
         menu.addAction(open_log)
 
+        self._update_action = QAction(self)  # shown while a downloaded release waits
+        self._update_action.setVisible(False)
+        self._update_action.triggered.connect(self._install_update)
+        menu.addAction(self._update_action)
+
         setup_action = QAction("Setup…", self)
         setup_action.triggered.connect(self._open_setup_page)
         menu.addAction(setup_action)
@@ -852,6 +861,7 @@ class DictationIndicator(QWidget):
         if menu is None:
             return
         self._refresh_engines()
+        self._refresh_update()
         entries = self._recent_entries()
         kept = self._kept_speech_count() > 0  # audio kept for a retry is history too
         self._copy_last_action.setEnabled(bool(entries))
@@ -956,6 +966,32 @@ class DictationIndicator(QWidget):
         fallback = QIcon()
         fallback.addPixmap(pm)
         return fallback
+
+    def _refresh_update(self) -> None:
+        home = os.environ.get("ODICTO_MANAGED_HOME")
+        waiting = managed_updates.waiting_release(home, app_version()) if home else None
+        offered = waiting is not None and not waiting[1]  # not one that was rolled back
+        if offered:
+            self._update_action.setText(f"Install update {waiting[0]}")
+        self._update_action.setVisible(offered)
+
+    def _install_update(self) -> None:
+        def start() -> None:
+            try:
+                managed_updates.install(os.environ["ODICTO_MANAGED_HOME"])
+            except (OSError, RuntimeError, subprocess.SubprocessError):
+                self.show_news("Odicto could not start the update. Open Setup and try again there.")
+
+        # Off the GUI thread, like Setup: the short-lived launcher takes a moment.
+        threading.Thread(target=start, daemon=True, name="odicto-install-update").start()
+
+    def show_news(self, message: str) -> None:
+        """Thread-safe: a tray message, where the system has a tray."""
+        self._news.emit(message)
+
+    def _show_news(self, message: str) -> None:
+        if self._tray is not None:
+            self._tray.showMessage("Odicto", message)
 
     def _open_setup_page(self) -> None:
         # Off the GUI thread: the short-lived launcher takes a moment to start.
@@ -1275,6 +1311,8 @@ class DictationIndicator(QWidget):
 
     def start(self) -> None:
         """Run the Qt event loop (blocks until quit)."""
+        # When a person signs out, Windows ends the process right after this signal. Nothing after exec() runs.
+        self._qt_app.aboutToQuit.connect(self.app.remove_pid_file)
         try:
             self._qt_app.exec()
         except KeyboardInterrupt:
