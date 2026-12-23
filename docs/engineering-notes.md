@@ -334,9 +334,9 @@ texture and edge, three device ratios, the entry, the exit and the F7 words.
 
 **What the HUD costs (December).** The owner asked that the animation never becomes a burden. The answers:
 
-- **A ceiling on what the frames take.** The widget adds up what its own frames cost (`_Pace`): the tick and the paint,
-  over the last two seconds. When they would take more than a fifth of one core at 60 frames a second, it paints 30, then 20,
-  then 10 a second. A faster pace must fit with 10 % to spare, or it would change all the time. Rejected: a setting for it
+- **A ceiling on what the frames take.** The widget measures what its own frames cost (`_Pace`): the tick and the paint.
+  When they would take more than a share of one core at 60 frames a second (a fifth until v1.17.0, now a third), it paints 45,
+  30, 20, then 10 a second. A faster pace must fit with 10 % to spare, or it would change all the time. Rejected: a setting for it
   (nobody knows what to choose), and a fixed 30 frames a second (a good computer pays for a slow one).
 - **Coarser, never slower.** Everything moves by seconds. The longest step was 50 ms once, whatever the pace, so on a slow
   computer, where every wait ended a little late, the water moved in slow motion. Now the longest step is 1.5 times the wait.
@@ -1504,6 +1504,13 @@ logon task at limited rights (needs `admin_mode.ps1` changes and a switch re-tog
 install); `IShellDispatch2::ShellExecute` through the shell's COM view (more moving parts, same
 result). Proof on Windows is by hand: admin mode on, tray → Setup, delete a model.
 
+**It came back through another door (v1.17.1).** The owner deleted a model and Setup closed. This time an administrator
+terminal had started Setup: the manager hands on the rights of its caller, and a later click on the icon showed the Setup
+that was already open. The first fix was in the tray, one of several places that start Setup. Now Setup asks
+itself, before it takes its lease or a port (`odicto._setup_for_normal_user`), so every place is covered, also the manager
+of an older release. The tray, the updates and Setup share `windows_admin.hand_to_normal_user`. A process that was
+handed over carries `ODICTO_NORMAL_USER` and never hands on again, so it cannot go in a circle.
+
 ## Full microphone names wait for WASAPI (December, v1.11.x)
 
 Owner report: the picker showed `Microphone (Yeti Stereo Microph`. Windows MME cuts device names
@@ -2092,3 +2099,32 @@ rejected.
 - `Tab` in an open list goes through its options and leaves the list open after the last one.
 - The Reset dialog and the large editor of the AI prompt are still overlays made by hand, which lock the scroll of the
   page behind them.
+
+## What only the owner's Windows computer showed (December, v1.17.1)
+
+v1.17.0 passed on three systems, and on its first day the owner reported a black window, a Setup that closed, a page that
+was too bright and water that moved in jerks. Each cause was reproduced on that computer before anything changed. Setup that
+closes is told above ("Setup from an admin-mode tray").
+
+- **The black window was the crash watcher.** A venv's `python.exe` on Windows is a small launcher that starts the real one.
+  With `DETACHED_PROCESS` the launcher has no console, so Windows makes a new, visible one for the real Python, and it stays as long
+  as the watcher lives. It came only when the manager itself ran in the release's venv: after Save, an update or a crash.
+  `CREATE_NO_WINDOW` gives a console that nobody sees and that the child inherits. The watcher outlives its starter all the
+  same (12 of 12 heartbeats, four ways to start it). Rule: a Python child gets `CREATE_NO_WINDOW`, never `DETACHED_PROCESS`.
+- **A model download stood at 0 bytes.** Its thread that waits for the end of Setup sat in a read of stdin, and Windows holds
+  every other use of that pipe until the read is over. Loading numpy looks at stdin. Without the thread the same download took
+  14 s. The start of Odicto had this fault once, and only that place was mended. Now all children wait in one place
+  (`parent_pipe.py`), and `test_parent_pipe` runs both workers with an open pipe.
+- **Water jumped between 20 and 60 frames a second.** A frame cost 4 to 6 ms there (1.3 ms on the Mac it was made on), above
+  a fifth of a core (3.2 ms), and back under it as soon as there were fewer frames. Four changes: the ceiling is a third of one core, as on the
+  Setup page; there is a step at 45 a second; the cost is what the quickest quarter of the last 40 frames took, because a frame that waits
+  for other programs is no work; and a frame takes about a tenth less (the blur of the soft body, the light of the drops, the walls).
+  The physics is the same, so the page's copy did not change. Rejected: fewer drops, which looks different, and more than
+  60 frames on a screen of 160 Hz, which costs twice as much for a small pill.
+- **The clock went in steps.** `time.monotonic()` moves every 15.6 ms on Windows (Python below 3.13), so about 3 % of the frames moved
+  nothing and the next one twice as far. Motion now reads `perf_counter` (`indicator.clock`). A wait of 33 ms also took 47,
+  because Qt's coarse timer rounds to the same steps, so the timer is a precise one while something moves.
+- **The light page is softer.** The page went from a lightness of 0.966 to 0.940 and a list from 0.995 to 0.964, with a little more of the
+  theme's colour. Text went darker by as much, and `test_setup_page_look` computes every pair again. The dark scheme did not change.
+- **A held key takes colour at once.** It only went down by four pixels, which is easy to miss when the eye is on the desk. The colour
+  lies in a layer of its own over the key, so it comes in the same picture as the press and fades after it.

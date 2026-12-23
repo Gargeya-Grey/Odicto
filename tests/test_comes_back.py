@@ -285,7 +285,19 @@ class TestAStopWins(unittest.TestCase):
 
 
 class TestTheManagerLeavesOneRunning(unittest.TestCase):
-    SCRIPT = "import json, pathlib, sys\npathlib.Path(sys.argv[1], 'watched.json').write_text(json.dumps(sys.argv[1:]))\n"
+    WINDOW = """import json, pathlib, sys
+def window():
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    console = ctypes.WinDLL("kernel32").GetConsoleWindow
+    console.restype = ctypes.c_void_p
+    return bool(console())
+"""
+    SCRIPT = WINDOW + """
+pathlib.Path(sys.argv[1], "window.json").write_text(json.dumps(window()))
+pathlib.Path(sys.argv[1], "watched.json").write_text(json.dumps(sys.argv[1:]))
+"""
 
     def setUp(self):
         fixture = fixtures.TestManagedDistribution(methodName="test_new_install_creates_settings_once_from_the_example")
@@ -320,6 +332,22 @@ class TestTheManagerLeavesOneRunning(unittest.TestCase):
             with self.subTest(command):
                 self.assertEqual(self.watched(command), [str(self.manager.home), "4321"])
                 (self.manager.home / "watched.json").unlink()
+
+    def test_it_opens_no_window(self):
+        # In v1.15.0 to v1.17.0 an empty black window stood on the Windows desktop for as long as Odicto ran.
+        self.assertIsNotNone(self.watched("start"))
+        self.assertIs(json.loads((self.manager.home / "window.json").read_text()), False)
+
+    def test_the_window_of_an_older_manager_closes(self):
+        """The manager that a person has now starts the first run of the next release, and opens the window."""
+        code = self.WINDOW + ("sys.path.insert(0, sys.argv[1])\nfrom tools.distribution import watch\n"
+                              "before = window(); watch.close_window(); print(json.dumps([before, window()]))")
+        detached = {"creationflags": subprocess.DETACHED_PROCESS} if os.name == "nt" else {}
+        done = subprocess.run([sys.executable, "-c", code, str(ROOT)], capture_output=True, text=True, timeout=60, **detached)
+        before, after = json.loads(done.stdout)
+        self.assertFalse(after, "the black window stays")
+        if os.name == "nt" and sys.prefix != sys.base_prefix:       # a venv: else no window opens at all
+            self.assertTrue(before, "this no longer shows the fault")
 
     def test_not_after_setup_a_failed_start_or_a_start_that_found_odicto_running(self):
         self.assertIsNone(self.watched("setup"))

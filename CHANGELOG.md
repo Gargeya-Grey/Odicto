@@ -4,6 +4,15 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.17.1] - 2026-12-23
+
+- **The pill moves smoothly on Windows.** With **Water** it often fell to 20 or 30 pictures a second while you spoke. It now keeps 60, also while your computer is busy.
+- **Light mode is easier on the eyes.** The white is softer everywhere in Setup.
+- **A key you press lights up.** On Home's keyboard, a key now takes colour the moment you press it.
+- **No more black window on Windows.** After Odicto was restarted from Setup, installed an update or came back after a crash, an empty black window stayed open.
+- **Deleting a speech model no longer closes Setup.** This happened when Setup had been started from an administrator window. Setup now opens with your normal rights, whoever starts it.
+- **Downloading a speech model works on Windows.** The download could stay at zero, and Subtitles could hang in the same way.
+
 ## [1.17.0] - 2026-12-23
 
 - **Setup has a new look.** The outlined buttons, the hard lines and the movement under the pointer are gone. The page is now a keyboard in soft light: what you can press is a key, and what you chose stays down. Light and dark are made with the same care, and both take the colour you choose.

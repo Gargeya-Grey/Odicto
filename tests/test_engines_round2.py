@@ -544,7 +544,7 @@ class TestUnexpectedFailureKeepsFinishedParts(unittest.TestCase):
         with mock.patch.object(ft.speech_engines, "ENGINES", (se.LOCAL, engine)), \
                 mock.patch.object(ft, "decode_audio", return_value=ft.Decoded(_tone(25), False)), \
                 mock.patch.object(ft.speech_engines, "read_env", return_value=se.merge_env({"GROQ_API_KEY": KEY})), \
-                mock.patch.object(ft.threading, "Thread"), mock.patch.object(ft.sys, "stdout", out):
+                mock.patch.object(ft, "end_with_parent"), mock.patch.object(ft.sys, "stdout", out):
             code = ft.main([], stdin=io.BytesIO(line.encode() + b"\n"))
         events = [json.loads(l) for l in out.getvalue().splitlines()]
         self.assertEqual(code, 1)

@@ -150,7 +150,7 @@ class TestLiveFailureOnTheLeaf(unittest.TestCase):
     def test_the_reason_stays_until_the_label_takes_its_place(self):
         """After the second tap it fades. It must not turn into "Speak, then tap" on the way."""
         clock = [1000.0]
-        with patch("indicator.time.monotonic", lambda: clock[0]):
+        with patch("indicator.clock", lambda: clock[0]):
             app, hud = _live(FAILED)
 
             def read(frames):

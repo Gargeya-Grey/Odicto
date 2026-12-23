@@ -150,14 +150,14 @@ def contrast(a, b) -> float:
 # Which text lies on which ground: colour, least contrast, grounds. "x > y" is the see-through x over y.
 SKY = "sky 55% > canvas"  # the light behind the headline of Home, at its centre
 TEXTS = (
-    ("text", 4.5, ("canvas", SKY, "surface", "field", "float", "raise", "raise-hi", "chosen", "row-hover", "cap", "cap-top",
+    ("text", 4.5, ("canvas", SKY, "surface", "field", "float", "raise", "raise-hi", "chosen", "row-hover", "cap", "cap-top", "press",
                    "tint > canvas", "tint > surface", "tint > field", "tint > float", "hover > canvas", "hover > surface",
                    "hover > field", "hover > float", "accent 24% > field")),
     ("muted", 4.5, ("canvas", SKY, "surface", "field", "float", "raise", "raise-hi", "chosen", "row-hover")),
     ("faint", 4.5, ("canvas", "surface", "field")),
     ("accent", 4.5, ("canvas", "surface", "field", "float", "raise", "raise-hi", "chosen", "row-hover", "tint > canvas",
                      "tint > surface", "tint > field", "tint > float", "tint > chosen", "tint > row-hover")),
-    ("on-lit", 4.5, ("lit", "lit-hi")),
+    ("on-lit", 4.5, ("lit", "lit-hi", "lit-press")),
     ("warn", 4.5, ("warn 14% > float", "raise", "raise-hi")),
     ("danger", 4.5, ("canvas", "surface", "float", "raise", "raise-hi", "danger 13% > surface", "danger 13% > canvas")),
 )
@@ -228,7 +228,7 @@ class TestPageContrast(unittest.TestCase):
     def test_the_marks_and_the_logo_keep_their_colour_in_every_theme(self) -> None:
         # The meaning never follows the theme colour, only the scheme's lightness. The owner's mark keeps its own green.
         self.assertEqual({name: ROOT["--" + name] for name in ("warn", "danger", "moon", "logo-stem")},
-                         {"warn": "light-dark(#8a5600, #f2c27a)", "danger": "light-dark(#a83630, #f2a39b)",
+                         {"warn": "light-dark(#835100, #f2c27a)", "danger": "light-dark(#a0322c, #f2a39b)",
                           "moon": "light-dark(#296898, #b2d6f4)", "logo-stem": "light-dark(#237356, #8edcbb)"})
 
 

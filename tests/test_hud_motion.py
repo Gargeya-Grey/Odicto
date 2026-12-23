@@ -27,6 +27,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 import numpy as np
 
 import hud_leaf as hl
+import indicator
 import typer
 from app_state import AppState
 from config import Config
@@ -94,7 +95,7 @@ def _settle(hud) -> None:
     for tween in (hud._w_tw, hud._h_tw):
         tween.snap(tween.b)
     hud._phase = "open"
-    hud._phase_t0 = time.monotonic() - 10.0
+    hud._phase_t0 = indicator.clock() - 10.0
     hud._glyph_fade = 1.0
     hud._voice.clear()
 
@@ -335,7 +336,7 @@ class TestHudDeliverySync(unittest.TestCase):
                 self.assertGreaterEqual(hud._canvas_w,
                                         hl.leaf_width(hud._label_target) + 2 * _BLEED)
                 self.assertEqual(hud._w_tw.b, hud._label_target)
-                start = time.monotonic()
+                start = indicator.clock()
                 values = [hud._w_tw.value(start + i * 0.016) for i in range(60)]
                 for _ in range(30):
                     hud._on_tick()
@@ -362,7 +363,7 @@ class TestHudDeliverySync(unittest.TestCase):
             self.assertGreater(need, finalizing_w, "the premise: the longer word needs a wider label")
             hud._on_tick()  # one tick refits the label
             self.assertAlmostEqual(hud._label_target, need, places=6)
-            frame = hud._leaf_frame(time.monotonic() + 2.0)  # after the spring has settled
+            frame = hud._leaf_frame(indicator.clock() + 2.0)  # after the spring has settled
             self.assertEqual(frame.label, "Transcribing")
             self.assertEqual(frame.label_w, hud._label_target)
             self.assertGreaterEqual(frame.label_w, need)
@@ -393,7 +394,7 @@ class TestHudDeliverySync(unittest.TestCase):
         app, hud = _hud(state=AppState.RECORDING)
         try:
             hud._sync_from_app()
-            now = time.monotonic()
+            now = indicator.clock()
             hud._phase, hud._phase_t0 = "entering", now - 0.3
             base = hud._opening(now)
             self.assertNotEqual(base, hl.OPEN)
@@ -414,7 +415,7 @@ class TestHudDeliverySync(unittest.TestCase):
         try:
             hud._sync_from_app()
             _settle(hud)
-            now = time.monotonic()
+            now = indicator.clock()
             hud._begin_leave(now)
             later = now + 0.08
             closing = hud._opening(later)
@@ -437,7 +438,7 @@ class TestHudDeliverySync(unittest.TestCase):
         try:
             hud._sync_from_app()
             _settle(hud)
-            now = time.monotonic()
+            now = indicator.clock()
             hud._begin_leave(now)
             hud._begin_show(now + 0.15)
             for t in (0.0, 0.2, 0.4, 0.6):
@@ -569,7 +570,7 @@ class TestLiveCaption(unittest.TestCase):
                 self._settle_caption(hud, 200)
                 self.assertEqual(hud._layout_target()[0], hl.CAPTION_W, preview)
                 _settle(hud)
-                geo = hl.leaf_geometry(hud._leaf_frame(time.monotonic()))
+                geo = hl.leaf_geometry(hud._leaf_frame(indicator.clock()))
                 words_end = geo.stem_x + hl.TEXT_GAP + hl.CAPTION_W
                 self.assertAlmostEqual(geo.left + geo.w - words_end, hl.RIGHT_INSET, places=6)
             finally:
@@ -897,7 +898,7 @@ class TestLiveLayout(unittest.TestCase):
     def _clocked(self, **attrs):
         """A settled widget on a clock the test moves: (app, hud, run(seconds) -> frames)."""
         clock = [1000.0]
-        fake = patch("indicator.time.monotonic", lambda: clock[0])
+        fake = patch("indicator.clock", lambda: clock[0])
         fake.start()
         self.addCleanup(fake.stop)
         app, hud = _hud(**attrs)
@@ -1078,7 +1079,7 @@ class TestLiveLayout(unittest.TestCase):
             hud._sync_geometry()
             _settle(hud)
             image = hud.grab().toImage()
-            geo = hl.leaf_geometry(hud._leaf_frame(time.monotonic()))
+            geo = hl.leaf_geometry(hud._leaf_frame(indicator.clock()))
             self.assertEqual(geo.h, hl.CAPTION_H)
             inside = [(x, y) for x in range(int(geo.stem_x) + 8, int(geo.left + geo.w) - 28)
                       for y in range(int(geo.top) + 4, int(geo.top + geo.h) - 4)]
@@ -1126,7 +1127,7 @@ class TestStemAndAiMark(unittest.TestCase):
                 try:
                     hud._sync_from_app()
                     self.assertIs(hud._stem, stem)
-                    self.assertIs(hud._leaf_frame(time.monotonic()).stem, stem)
+                    self.assertIs(hud._leaf_frame(indicator.clock()).stem, stem)
                 finally:
                     _close(hud)
 
@@ -1139,7 +1140,7 @@ class TestStemAndAiMark(unittest.TestCase):
                     _, hud = _hud(use_llm=use_llm)
                     try:
                         hud.gui_state = state
-                        frame = hud._leaf_frame(time.monotonic())
+                        frame = hud._leaf_frame(indicator.clock())
                         self.assertIs(frame.ai, use_llm and with_ai)
                     finally:
                         _close(hud)
@@ -1149,7 +1150,7 @@ class TestStemAndAiMark(unittest.TestCase):
         try:
             hud._sync_from_app()
             _settle(hud)
-            now = time.monotonic()
+            now = indicator.clock()
             frame = hud._leaf_frame(now)
             self.assertEqual(frame.label, "Listening")
             self.assertIs(frame.voice, hud._voice)
@@ -1236,7 +1237,7 @@ class TestHudSize(unittest.TestCase):
             try:
                 hud._sync_from_app()
                 _settle(hud)
-                frame = hud._leaf_frame(time.monotonic())
+                frame = hud._leaf_frame(indicator.clock())
                 self.assertAlmostEqual(frame.cx * scale, hud._canvas_w / 2.0, places=9)
                 self.assertAlmostEqual(frame.bottom * scale, hud._canvas_h - hud._bleed, places=9)
             finally:
@@ -1276,7 +1277,7 @@ class TestHudSize(unittest.TestCase):
                 hud._sync_from_app()
                 _settle(hud)
                 hud._cap_share = 1.0
-                frame = hud._leaf_frame(time.monotonic())
+                frame = hud._leaf_frame(indicator.clock())
                 image = QImage(hud._canvas_w, hud._canvas_h, QImage.Format.Format_ARGB32_Premultiplied)
                 image.fill(0)
                 p = QPainter(image)
@@ -1491,7 +1492,7 @@ class TestVoice(unittest.TestCase):
     def test_a_stalled_tick_never_jumps_the_voice(self):
         _, hud, _ = self._recording([1.0] * 5)
         try:
-            hud._last_tick = time.monotonic() - 5.0     # the timer stalled for 5 s
+            hud._last_tick = indicator.clock() - 5.0     # the timer stalled for 5 s
             hud._on_tick()
             ceiling = 1.0 - math.exp(-_DT_MAX / 0.025)  # one capped step
             self.assertLessEqual(hud._voice.rows[0], ceiling + 1e-9)
@@ -1553,7 +1554,7 @@ class TestStemClock(unittest.TestCase):
                 for _ in range(fps * 3):
                     hud._advance_stem(1.0 / fps)
                 self.assertEqual(hud._glyph_fade, 1.0)
-                self.assertEqual(hud._leaf_frame(time.monotonic()).since_state, _STEM_SETTLE_S)
+                self.assertEqual(hud._leaf_frame(indicator.clock()).since_state, _STEM_SETTLE_S)
             finally:
                 _close(hud)
         self.assertAlmostEqual(results[30], results[120], places=9)
@@ -1594,7 +1595,7 @@ class TestErrorDroop(unittest.TestCase):
                 self.assertGreater(mid[fps], hl.DROOP)
                 self.assertLess(mid[fps], hl.DROOP_ERROR)
                 self.assertEqual(self._droop_after(hud, fps, 3.0), hl.DROOP_ERROR)
-                self.assertEqual(hud._leaf_frame(time.monotonic()).droop, hl.DROOP_ERROR)
+                self.assertEqual(hud._leaf_frame(indicator.clock()).droop, hl.DROOP_ERROR)
 
                 app.state = AppState.RECORDING
                 app.last_status = None
@@ -1719,10 +1720,10 @@ class TestTick(unittest.TestCase):
         try:
             hud._sync_from_app()
             _settle(hud)
-            hud._phase_t0 = time.monotonic() - hl.ENTER_S * 1.05
+            hud._phase_t0 = indicator.clock() - hl.ENTER_S * 1.05
             hud._on_tick()
             self.assertEqual(hud._tick.interval(), 16)
-            hud._phase_t0 = time.monotonic() - hl.ENTER_S * 1.2
+            hud._phase_t0 = indicator.clock() - hl.ENTER_S * 1.2
             hud._on_tick()
             self.assertEqual(hud._tick.interval(), 250)
         finally:
@@ -1760,7 +1761,7 @@ class TestPainterCaches(unittest.TestCase):
                 hud.grab()
                 self.assertEqual(build.call_count, built, "a settled frame was rebuilt")
 
-                hud._w_tw.to(hud._label_target + 60, time.monotonic())   # a width change in flight
+                hud._w_tw.to(hud._label_target + 60, indicator.clock())   # a width change in flight
                 for _ in range(3):
                     time.sleep(0.03)   # the Windows clock ticks every 15.6 ms
                     hud.grab()

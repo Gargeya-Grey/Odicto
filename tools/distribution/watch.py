@@ -53,6 +53,15 @@ def start(home: Path) -> int:
         return 1
 
 
+def close_window() -> None:
+    """The manager of 1.15.0 to 1.17.0 opens a black window for this process on Windows, and it also starts the first
+    run of a newer release. Nothing here needs a console, and without one the window goes."""
+    if os.name == "nt":
+        import ctypes
+
+        ctypes.WinDLL("kernel32").FreeConsole()
+
+
 def _owner(home: Path) -> int | None:
     try:
         return int((home / "data" / "dictation.pid").read_text(encoding="ascii"))
@@ -88,4 +97,5 @@ def watch(home: Path, pid: int) -> None:
 
 
 if __name__ == "__main__":
+    close_window()
     watch(Path(sys.argv[1]), int(sys.argv[2]))

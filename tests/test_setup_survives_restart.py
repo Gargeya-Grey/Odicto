@@ -8,6 +8,8 @@ These tests run real processes in a private fixture root. The killer matches onl
 ``<fixture>/main.py`` (``base.code_root`` is replaced inside the caller process), so a
 real owner on this computer is never a target.
 """
+import contextlib
+import io
 import json
 import os
 import subprocess
@@ -323,6 +325,43 @@ class TestTraySetupLaunch(unittest.TestCase):
         self.assertEqual(report["elevated_shell_fails"], {"shell": 1, "plain": 1}, "Setup must still open")
         self.assertEqual(report["elevated_shell_slow"], {"shell": 1, "plain": 0},
                          "a launcher that may still start Setup must not get an elevated twin")
+
+
+class TestSetupLeavesTheAdministrator(unittest.TestCase):
+    """Whoever starts Setup as administrator (a terminal, the installer), the desktop's normal user opens it: an
+    administrator Setup refuses to delete a model, and then closes."""
+
+    def opened(self, command, *, elevated=True, shell=None, **environment):
+        """(commands given to the normal user, how often this process served Setup itself)"""
+        import odicto
+        import setup_web
+        import windows_admin
+
+        served = []
+        managed = {"ODICTO_MANAGED_HOME": "synthetic-home", "ODICTO_LAUNCH_TOKEN": "synthetic-token"}
+        with tempfile.TemporaryDirectory() as data, patch.dict(os.environ, {**managed, **environment}), \
+                patch.object(windows_admin, "caller_is_elevated", return_value=elevated), \
+                patch.object(windows_admin, "spawn_independent_as_shell_user", side_effect=shell) as given, \
+                patch.object(odicto, "_managed_startup_guard"), patch.object(odicto, "_data_root", return_value=data), \
+                patch.object(setup_web, "DATA_ROOT", Path(data)), \
+                patch.object(setup_web, "_run_server", side_effect=lambda *_, **__: served.append(1)), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(command(odicto)(None), 0)
+        return [call.args[0] for call in given.call_args_list], len(served)
+
+    def test_every_way_to_start_setup(self):
+        import odicto
+        import windows_admin
+
+        setup = [sys.executable, str(Path(odicto.__file__).resolve().parent.parent / "odicto.py"), "setup"]
+        for name, command in (("managed", lambda o: o.cmd_managed_setup), ("source and tray", lambda o: o.cmd_setup)):
+            with self.subTest(name):
+                self.assertEqual(self.opened(command, elevated=False), ([], 1))
+                self.assertEqual(self.opened(command), ([setup], 0))
+                self.assertEqual(self.opened(command, shell=RuntimeError("no desktop")), ([setup], 1), "it must open")
+                slow = windows_admin.ShellLaunchUncertain("slow")
+                self.assertEqual(self.opened(command, shell=slow), ([setup], 0), "never two of them")
+                self.assertEqual(self.opened(command, **{windows_admin._HANDED_OVER: "1"}), ([], 1), "never in a circle")
 
 
 class TestShellLaunchParts(unittest.TestCase):

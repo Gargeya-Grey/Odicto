@@ -26,13 +26,13 @@ import argparse
 import json
 import os
 import sys
-import threading
 from typing import Callable, List, Optional
 
 import numpy as np
 
 import local_models
 import speech_engines
+from parent_pipe import end_with_parent
 from subtitles import EngineError, build_cues, cues_to_dicts
 
 SAMPLE_RATE = 16000
@@ -172,16 +172,6 @@ def run_job(config: dict, emit: Callable[[dict], None], *, env: Optional[dict] =
     return done
 
 
-def _watch_parent() -> None:
-    """Exit as soon as stdin closes: the setup server ended or was killed."""
-    try:
-        while sys.stdin.buffer.read(1024):
-            pass
-    except Exception:
-        pass
-    os._exit(3)
-
-
 MAX_CONFIG_BYTES = 64 * 1024
 
 
@@ -206,7 +196,7 @@ def main(argv: Optional[List[str]] = None, stdin=None) -> int:
     if not isinstance(config, dict):
         emit({"event": "error", "code": "failed"})
         return 1
-    threading.Thread(target=_watch_parent, daemon=True, name="odicto-transcribe-parent").start()
+    end_with_parent()
     try:
         run_job(config, emit, max_seconds=args.max_seconds)
         return 0
@@ -235,5 +225,5 @@ if __name__ == "__main__":
     code = main()
     sys.stdout.flush()
     sys.stderr.flush()
-    # The stdin watcher still blocks in read(); normal interpreter shutdown would abort on its lock.
+    # A library's thread must not hold the end back.
     os._exit(code)

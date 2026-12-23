@@ -25,6 +25,7 @@ import os
 import subprocess
 import sys
 import time
+from collections import deque
 from enum import Enum, auto
 from pathlib import Path
 from typing import Any, Callable, Iterator, Optional
@@ -191,27 +192,36 @@ _DT_MAX = 0.05             # a stalled tick never jumps an animation
 _SUCCESS_HOLD_MS = 1200
 # Paint interval while the leaf animates, and while it only holds a finished,
 # unchanging frame (a standing error such as "Mic unavailable").
-_ANIM_TICKS_MS = (16, 33, 50, 100)   # 60 frames a second, or 30, 20, 10 (see _Pace)
+_ANIM_TICKS_MS = (16, 22, 33, 50, 100)   # 60 frames a second, or 45, 30, 20, 10 (see _Pace)
 _STATIC_TICK_MS = 250
-_CORE_SHARE = 0.2          # the frames may take this much of one processor core
+_CORE_SHARE = 1.0 / 3.0    # the frames may take this much of one processor core
+
+
+def clock() -> float:
+    """Seconds, for all that moves. Not ``time.monotonic``: before Python 3.13 it goes in steps of 15.6 ms on
+    Windows, so some frames moved nothing and the next one moved twice as far."""
+    return time.perf_counter()
 
 
 class _Pace:
     """How long the leaf waits between two frames, so that it does not burden the computer.
 
-    It is the shortest wait for which the frames fit into ``_CORE_SHARE`` of one core. On a slow
-    computer, or on a busy one, there are fewer frames, but never fewer than ten a second. All
-    motion is in seconds, so it gets coarser and not slower. A shorter wait must fit with room to
-    spare, or it would change all the time.
+    It is the shortest wait for which the frames fit into ``_CORE_SHARE`` of one core. A slow computer
+    gets fewer frames, but never fewer than ten a second. A busy one does not: while other programs run,
+    a frame waits for its turn, and that wait is no work. So a frame's cost is what the quickest quarter
+    of the last ones took. All motion is in seconds, so it gets coarser and not slower. A shorter wait
+    must fit with room to spare, or it would change all the time.
     """
 
     def __init__(self) -> None:
         self.ms = _ANIM_TICKS_MS[0]
-        self.cost = 0.0             # ms that one frame takes, over the last two seconds
+        self.cost = 0.0             # ms of work in one frame
+        self._took: deque[float] = deque(maxlen=40)
 
     def spent(self, seconds: float) -> None:
         """One frame took this long."""
-        self.cost += (1000.0 * seconds - self.cost) * self.ms / 2000.0
+        self._took.append(1000.0 * seconds)
+        self.cost = sorted(self._took)[len(self._took) // 4]
         fits = (ms for ms in _ANIM_TICKS_MS if self.cost <= _CORE_SHARE * ms * (0.9 if ms < self.ms else 1.0))
         self.ms = next(fits, _ANIM_TICKS_MS[-1])
 
@@ -617,28 +627,16 @@ def _launch_setup_page() -> None:
     Setup's Save restarts Odicto, and the restart stops this owner with its tree. A plain
     child would be inside that tree, so a Setup opened here would end its own Save.
 
-    An elevated owner (Windows admin mode) starts Setup with the desktop shell's normal-rights
-    token: an elevated Setup refuses model downloads, deletes and recordings. If that fails,
-    Setup still opens, elevated, and says what it cannot do there.
+    An elevated owner (Windows admin mode) gives it to the desktop's normal user: an elevated Setup
+    refuses model downloads, deletes and recordings. If that fails, Setup still opens, elevated.
     """
     args = [sys.executable, os.path.join(str(ROOT), "odicto.py"), "setup"]
     try:
-        from windows_admin import ShellLaunchUncertain, caller_is_elevated, spawn_independent_as_shell_user
-
-        if caller_is_elevated():
-            try:
-                spawn_independent_as_shell_user(args)
-                return
-            except ShellLaunchUncertain as e:
-                # The normal-rights launcher may still start Setup; a second, elevated one would race it.
-                print(f"Warning: Setup is slow to open ({e}); not starting another copy.", flush=True)
-                return
-            except Exception as e:
-                print(f"Warning: Setup opens as administrator ({type(e).__name__}: {e}); "
-                      "model files and Subtitles stay locked there.", flush=True)
         from platforms.base import spawn_independent
+        from windows_admin import hand_to_normal_user
 
-        spawn_independent(args)
+        if not hand_to_normal_user(args):
+            spawn_independent(args)
     except Exception as e:
         print(f"Warning: could not open setup page: {e}", flush=True)
 
@@ -767,14 +765,14 @@ class DictationIndicator(QWidget):
         self._pace = _Pace()
         self._work_s = 0.0          # what this frame has cost so far: its tick, then its paint
         self._tick = QTimer(self)
-        self._tick.setInterval(self._pace.ms)
+        self._set_wait(self._pace.ms)
         self._tick.timeout.connect(self._on_tick)
         self._tick.start()
         self._stem_now()
 
         self.last_app_state = getattr(app, "state", None)
         # Always paint during the entrance, then pause once hidden.
-        self._begin_show(time.monotonic())
+        self._begin_show(clock())
 
     # ------------------------------------------------------------------ window
     def _setup_tray(self) -> None:
@@ -1123,7 +1121,7 @@ class DictationIndicator(QWidget):
         w, h = self._layout_target()
         if w == self._label_target and h == self._pill_h:
             return
-        now = time.monotonic()
+        now = clock()
         hidden = self._phase == "hidden"
         if w != self._label_target:
             self._label_target = w
@@ -1289,7 +1287,7 @@ class DictationIndicator(QWidget):
         self.gui_state = self._shown_state = GuiState.RESET
         self._stem_now()  # restarts the stem's timeline from the stem on screen
         self._sync_geometry()
-        self._begin_show(time.monotonic())
+        self._begin_show(clock())
         self._hide_timer.start(1200)
         self._sync_tick()
         print("[HUD] Context cleared", flush=True)
@@ -1297,7 +1295,7 @@ class DictationIndicator(QWidget):
     def _do_hide(self) -> None:
         self._appear_target = 0.0
         self.gui_state = GuiState.HIDDEN
-        self._begin_leave(time.monotonic())
+        self._begin_leave(clock())
         self._sync_tick()
         try:
             from app_state import AppState
@@ -1374,7 +1372,7 @@ class DictationIndicator(QWidget):
 
     def _transition_to(self, new_state: GuiState) -> None:
         self._hide_timer.stop()
-        now = time.monotonic()
+        now = clock()
 
         if new_state == GuiState.HIDDEN:
             self._appear_target = 0.0
@@ -1438,9 +1436,16 @@ class DictationIndicator(QWidget):
         if active:
             self._wake_tick()
 
+    def _set_wait(self, ms: int) -> None:
+        """The wait between two frames. An exact timer while the leaf moves: with Qt's usual one Windows rounds
+        33 ms to 31 or 47."""
+        if self._tick.interval() != ms:
+            self._tick.setTimerType(Qt.TimerType.CoarseTimer if ms == _STATIC_TICK_MS else Qt.TimerType.PreciseTimer)
+            self._tick.setInterval(ms)
+
     def _wake_tick(self) -> None:
         if self._tick.interval() == _STATIC_TICK_MS:
-            self._tick.setInterval(self._pace.ms)
+            self._set_wait(self._pace.ms)
             self._last_tick = None  # the wait at the slow interval is not animation time
 
     def _is_static(self, now: float) -> bool:
@@ -1466,7 +1471,7 @@ class DictationIndicator(QWidget):
     # ----------------------------------------------------------------- tick
     def _on_tick(self) -> None:
         began = time.perf_counter()
-        now = time.monotonic()
+        now = clock()
         # Real time since the last tick, capped so a stall never jumps an animation. A wait may end late.
         longest = max(_DT_MAX, 0.0015 * self._pace.ms)
         dt = 0.016 if self._last_tick is None else min(max(now - self._last_tick, 0.0), longest)
@@ -1497,9 +1502,7 @@ class DictationIndicator(QWidget):
 
         # A finished, unchanging leaf (a standing "Mic unavailable") needs no
         # 60 FPS repaint. Any app change or state change wakes the tick again.
-        interval = _STATIC_TICK_MS if self._is_static(now) else self._pace.ms
-        if self._tick.interval() != interval:
-            self._tick.setInterval(interval)
+        self._set_wait(_STATIC_TICK_MS if self._is_static(now) else self._pace.ms)
         self._work_s = time.perf_counter() - began
 
     def _advance_stem(self, dt: float) -> None:
@@ -1721,7 +1724,7 @@ class DictationIndicator(QWidget):
 
     def paintEvent(self, event: QPaintEvent) -> None:  # noqa: N802
         began = time.perf_counter()
-        now = time.monotonic()
+        now = clock()
         frame = self._leaf_frame(now)
         opening = frame.opening
         if opening.fade <= 0.0:

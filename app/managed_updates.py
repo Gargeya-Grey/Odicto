@@ -105,18 +105,11 @@ def _command(home: str, *arguments: str) -> list[str]:
 def _spawn(command: list[str]) -> None:
     """Start the command outside this process's tree, so that stopping Odicto or Setup never reaches it.
     An administrator Setup or owner hands it to the desktop's normal user, as the tray does for Setup."""
-    import windows_admin
-    from platforms import base
+    from platforms.base import spawn_independent
+    from windows_admin import hand_to_normal_user
 
-    if windows_admin.caller_is_elevated():
-        try:
-            windows_admin.spawn_independent_as_shell_user(command)
-            return
-        except windows_admin.ShellLaunchUncertain:
-            return  # it may be running: never start a second one
-        except RuntimeError:
-            pass
-    base.spawn_independent(command)
+    if not hand_to_normal_user(command):
+        spawn_independent(command)
 
 
 def install(home: str, reopen_port: int | None = None) -> None:

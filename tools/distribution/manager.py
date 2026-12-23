@@ -1407,7 +1407,9 @@ class Manager:
     def _watch(self, directory: Path) -> None:
         """Leave the small process behind that starts Odicto again after a crash (watch.py)."""
         script = directory / "tools" / "distribution" / "watch.py"
-        options = {"creationflags": subprocess.DETACHED_PROCESS} if os.name == "nt" else {"start_new_session": True}
+        # Never DETACHED_PROCESS: a venv's python.exe is a launcher that starts the real one, and Windows opens a
+        # black window for a console program whose parent has no console. This gives both a console nobody sees.
+        options = {"creationflags": subprocess.CREATE_NO_WINDOW} if os.name == "nt" else {"start_new_session": True}
         try:
             pid = int((self.data / "dictation.pid").read_text(encoding="ascii"))
             if script.is_file():
