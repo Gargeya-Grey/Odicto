@@ -1,188 +1,160 @@
 """Home says what is wrong and has the button that fixes it (bugs 53 and 62).
 
-The page's own functions run in Node over a small fake page. No browser, server or Odicto.
+The page's own markup and script run in Node (tests/page_fakes.py). No browser, server or Odicto.
 """
 
 from __future__ import annotations
 
+import json
 import shutil
 import unittest
+from datetime import datetime
 
+from tests.page_fakes import AMERICAN, CHOSEN, OFF, READY, needs_node, use_page
 from tests.test_setup_structure import functions, run_node, view
 
-FAKE = r"""
-var WRITES = 0, SHOWN = [], TOASTS = [], FETCHED = [];
-function Node_(tag) { this.tag = tag; this.children = []; this.attrs = {}; this.className = ''; this._text = ''; this.hidden = false; this.disabled = false; this.listeners = {}; }
-Node_.prototype.appendChild = function (c) { this.children.push(c); return c; };
-Node_.prototype.setAttribute = function (k, v) { this.attrs[k] = String(v); };
-Node_.prototype.getAttribute = function (k) { return k in this.attrs ? this.attrs[k] : null; };
-Node_.prototype.hasAttribute = function (k) { return k in this.attrs; };
-Node_.prototype.removeAttribute = function (k) { delete this.attrs[k]; };
-Node_.prototype.toggleAttribute = function (k, on) { if (on) this.attrs[k] = ''; else delete this.attrs[k]; };
-Node_.prototype.addEventListener = function (type, fn) { this.listeners[type] = fn; };
-Object.defineProperty(Node_.prototype, 'textContent', {
-  get: function () { return this._text + this.children.map(function (c) { return c.textContent; }).join(''); },
-  set: function (v) { WRITES += 1; this._text = String(v); this.children = []; }
-});
-var document = { createElement: function (t) { return new Node_(t); } };
-var byId = {};
-function el(id) { return byId[id] || (byId[id] = new Node_('div')); }
-function showView(name) { SHOWN.push(name); }
-var SYNCS = 0, NOW = 0, LEAF = { hero: null };
-var performance = { now: function () { return NOW; } };
-function leafPreviewSync() { SYNCS += 1; }
-function pollStatus() {}
-function toast(kind, text) { TOASTS.push([kind, text]); }
-var ANSWER = null;
-function fetch(url, options) {
-  FETCHED.push([url, (options || {}).method || 'GET']);
-  return new Promise(function (resolve) { ANSWER = function (data) { resolve({ json: function () { return Promise.resolve(data); } }); }; });
-}
-function URLSearchParams(v) { return v; }
-function buttons(node) { return node.children.reduce(function (all, c) { return all.concat(c.tag === 'button' ? [c] : buttons(c)); }, []); }
-function status(more) {
-  return Object.assign({ running: false, ready: false, state: '', microphone: '', admin: false, waiting_for: '',
-    waiting_detail: '', permission: null, mac_permissions_ready: false, notices: [], crashed_at: null }, more || {});
-}
+HERO = """
 function hero() {
-  var start = el('start_button'), restart = el('restart_button');
-  return { title: el('hero_title').textContent, sub: el('hero_sub').textContent,
-           main: start.hidden ? null : start.textContent, restart: !restart.hidden };
+  var start = el('start_button');
+  return { title: text('#hero_title'), sub: text('#hero_sub'), main: shows(start) ? text(start) : null, restart: shows(el('restart_button')) };
 }
+function lit() { return [].map.call(document.querySelectorAll('.cap.lit'), function (cap) { return cap.getAttribute('data-place'); }); }
+function become(more) { ANSWERS['/status'] = Object.assign({}, ANSWERS['/status'], more); pollStatus(); return wait(0); }
 """
 
-NAMES = ("mk", "setStatusText", "setupActionLabel", "crashedAt", "renderNotices", "heroLeafState",
-         "setHeroLeaf", "renderStatus", "startOdicto", "restartOdicto")
+
+def home(steps: str, status=None, **page):
+    return use_page(HERO + steps, status=status, **page)
 
 
-def run(steps: str):
-    from tests.test_setup_structure import SCRIPT
-    import re
-    declared = "\n".join(re.search(r"^var %s = .*?;$" % name, SCRIPT, re.M | re.S).group(0) for name in (
-        "STARTUP_WAIT_MESSAGES", "VIEW_BUTTON_NAMES", "SETUP_PERMISSION", "HERO_VIEW", "RESTARTING", "HERO_LEAF"))
-    declared += "\n" + re.search(r"^const LEAF_WORDS = .*?;$", SCRIPT, re.M | re.S).group(0)
-    return run_node(FAKE + declared + "\n" + functions(*NAMES)
-                    + "\n(async function () {\n" + steps + "\nconsole.log(JSON.stringify(out));\n})();")
+def crashed(*when) -> float:
+    return datetime(*when).timestamp()
 
 
 class TestHomeMarkup(unittest.TestCase):
-    def test_the_notices_sit_right_below_the_hero(self):
-        home = view("overview")
-        self.assertLess(home.index('id="permission_guide"'), home.index('id="home_notices"'))
-        self.assertLess(home.index('id="home_notices"'), home.index('id="try_dictation"'))
-        self.assertIn('id="restart_button"', home)
+    def test_what_needs_the_person_stands_first(self):
+        # Below the hero a notice was outside the first screen of a small window, and nobody saw it.
+        page = view("overview")
+        self.assertLess(page.index('id="home_notices"'), page.index('id="hero"'))
+        self.assertLess(page.index('id="hero"'), page.index('id="permission_guide"'))
+        self.assertLess(page.index('id="permission_guide"'), page.index('id="try_dictation"'))
+        self.assertIn('id="restart_button"', page)
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
 class TestHomeStates(unittest.TestCase):
     def test_stopped_offers_start_and_nothing_else(self):
-        out = run("renderStatus(status()); var out = hero();")
-        self.assertEqual(out, {"title": "Odicto is installed", "main": "Start Odicto", "restart": False,
-                               "sub": "Start it to get ready for your first dictation."})
+        self.assertEqual(home("out = [hero(), lit()];", OFF), [
+            {"title": "Odicto is off.", "sub": "Start it, then talk in any app.", "main": "Start Odicto", "restart": False}, []])
 
     def test_a_crash_is_said_with_its_time(self):
-        out = run("""
-var today = new Date(); today.setHours(14, 3, 0, 0);
-renderStatus(status({ crashed_at: today.getTime() / 1000 })); var first = hero();
-renderStatus(status({ crashed_at: new Date(2020, 0, 5, 9, 7).getTime() / 1000 }));
-var out = [first, hero().title];""")
-        self.assertEqual(out, [{"title": "Odicto stopped by itself at 14:03.", "sub": "Start it again.",
-                                "main": "Start Odicto", "restart": False},
-                               "Odicto stopped by itself at 09:07 on 5 January."])
+        first = home("out = hero();", {**OFF, "crashed_at": crashed(2026, 12, 22, 9, 3)})
+        self.assertEqual(first, {"title": "Odicto stopped by itself at 09:03.", "sub": "Start it again.",
+                                 "main": "Start Odicto", "restart": False})
+        self.assertEqual(home("out = hero().title;", {**OFF, "crashed_at": crashed(2020, 1, 5, 9, 7)}),
+                         "Odicto stopped by itself at 09:07 on 5 January.")
 
     def test_an_odicto_that_came_back_after_a_crash_says_so_in_a_row(self):
-        out = run("""
-var today = new Date(); today.setHours(14, 3, 0, 0);
-var ai = { code: 'ai', message: 'AI is off.', view: '' };
-renderStatus(status({ running: true, ready: true, crashed_at: today.getTime() / 1000, notices: [ai] }));
-var out = [hero().title, el('home_notices').children.map(function (row) { return row.textContent; })];""")
-        self.assertEqual(out, ["Odicto is ready", ["Odicto stopped by itself at 14:03 and started again.",
-                                                   "AI is off."]])
+        out = home("out = [hero().title, [].map.call(el('home_notices').children, text)];", {
+            **READY, "crashed_at": crashed(2026, 12, 22, 9, 3), "notices": [{"code": "ai", "message": "AI is off.", "view": ""}]})
+        self.assertEqual(out, ["Press Ctrl ` and speak.",
+                               ["Odicto stopped by itself at 09:03 and started again.", "AI is off."]])
 
-    def test_a_shortcut_that_does_not_work_leads_to_shortcuts(self):
-        out = run("""
-renderStatus(status({ running: true, waiting_for: 'hotkeys', waiting_detail: 'Another app already uses Ctrl+`.' }));
-var out = hero(); await startOdicto(); out.shown = SHOWN; out.fetched = FETCHED;""")
-        self.assertEqual(out, {"title": "A shortcut does not work", "main": "Open Shortcuts", "restart": True,
-                               "sub": "Another app already uses Ctrl+`. Odicto keeps trying.",
-                               "shown": ["controls"], "fetched": []})
+    def test_a_shortcut_that_does_not_work_leads_to_other_keys(self):
+        out = home("out = [hero()]; await press('#start_button'); out.push(text('#sheet_title'), CALLS.filter(function (c) { return c[0] === '/start'; }));", {
+            **OFF, "running": True, "waiting_for": "hotkeys", "waiting_detail": "Another app already uses Ctrl+`."})
+        self.assertEqual(out, [{"title": "These keys do not work.", "main": "Choose other keys", "restart": True,
+                                "sub": "Another app already uses Ctrl+`. Odicto keeps trying."},
+                               "Which keys start Odicto?", []])
 
-    def test_a_microphone_wait_leads_to_speech(self):
-        out = run("renderStatus(status({ running: true, waiting_for: 'mic' })); var out = hero();")
-        self.assertEqual((out["title"], out["main"]), ("Waiting for a microphone", "Open Speech"))
+    def test_a_missing_microphone_leads_to_the_list_of_microphones(self):
+        out = home("out = [hero()]; await press('#start_button'); out.push(CURRENT_VIEW, document.activeElement.closest('.cselect').contains(el('AUDIO_INPUT_DEVICE')));",
+                   {**OFF, "running": True, "waiting_for": "mic"})
+        self.assertEqual(out, [{"title": "Odicto finds no microphone.", "sub": "Connect one, or choose another.",
+                                "main": "Choose a microphone", "restart": True}, "speech", True])
+
+    def test_ready_says_which_keys_and_lights_them(self):
+        twice = home("out = [hero(), lit(), shows(el('try_dictation'))];", READY)
+        self.assertEqual(twice, [{"title": "Press Ctrl ` and speak.", "main": None, "restart": True,
+                                  "sub": "Press them again when you are done. Your words appear where your cursor is."},
+                                 ["Backquote", "ControlLeft"], True])
+        held = home("out = [hero(), lit()];", READY, env={**CHOSEN, "HOTKEY": "ctrl+cmd", "HOTKEY_TOGGLE": "false"})
+        self.assertEqual((held[0]["title"], held[0]["sub"]),
+                         ("Hold Ctrl Win and speak.", "Let go when you are done. Your words appear where your cursor is."))
+        self.assertEqual(sorted(held[1]), ["ControlLeft", "MetaLeft"])
+
+    def test_an_edit_that_waits_for_save_does_not_change_the_keys_on_home(self):
+        out = home("el('HOTKEY').value = 'ctrl+space'; markDirty(); pollStatus(); await wait(0); out = [hero().title, lit()];", READY)
+        self.assertEqual(out, ["Press Ctrl ` and speak.", ["Backquote", "ControlLeft"]])
+
+    def test_keys_that_this_keyboard_does_not_have_are_said_and_nobody_is_asked_to_press_them(self):
+        german = {**AMERICAN, "Backquote": "^", "Equal": "\u00b4", "BracketLeft": "\u00fc"}
+        out = home("out = [hero(), lit(), shows(el('try_dictation'))]; await press('#start_button'); out.push([].map.call(document.querySelectorAll('.pick-card b, .pick-card .cap-row'), text));",
+                   READY, layout=german)
+        self.assertEqual(out[:3], [{"title": "Choose your keys.", "main": "Choose other keys", "restart": True,
+                                    "sub": "Odicto waits for Ctrl + `, and your keyboard has no ` key of its own."}, [], False])
+        self.assertFalse(any("`" in keys for keys in out[3]), out[3])
+
+    def test_a_browser_that_does_not_tell_the_keyboard_is_no_reason_to_doubt_the_keys(self):
+        self.assertEqual(home("out = hero().title;", READY, layout=None), "Press Ctrl ` and speak.")
 
     def test_while_odicto_runs_there_is_no_main_button_only_restart(self):
-        out = run("""
-var out = [];
-[{ running: true, ready: true }, { running: true }, { running: true, waiting_for: 'speech-download' }]
-  .forEach(function (more) { renderStatus(status(more)); out.push([hero().title, hero().main, hero().restart]); });""")
-        self.assertEqual(out, [["Odicto is ready", None, True], ["Odicto is starting", None, True],
-                               ["Downloading the speech model", None, True]])
+        out = home("""
+out = [[hero().title, hero().main, hero().restart]];
+await become({ ready: false }); out.push([hero().title, hero().main, hero().restart]);
+await become({ waiting_for: 'speech-download' }); out.push([hero().title, hero().main, hero().restart]);""", READY)
+        self.assertEqual(out, [["Press Ctrl ` and speak.", None, True], ["Odicto is starting.", None, True],
+                               ["Odicto learns to listen.", None, True]])
 
-    def test_the_same_state_again_writes_nothing(self):
-        out = run("""
-var out = [];
-[status(), status({ running: true, ready: true, microphone: 'USB' }),
- status({ running: true, waiting_for: 'hotkeys', waiting_detail: 'Another app already uses F7.' }),
- status({ running: true, ready: true, notices: [{ code: 'ai', message: 'AI is off.', view: 'ai' }] })]
-  .forEach(function (s) { renderStatus(s); var before = WRITES; renderStatus(s); out.push(WRITES - before); });""")
-        self.assertEqual(out, [0, 0, 0, 0])
+    def test_the_same_state_again_changes_nothing_on_the_page(self):
+        notice = {"code": "ai", "message": "AI is off.", "view": "ai"}
+        for status in (OFF, READY, {**OFF, "running": True, "waiting_for": "hotkeys", "waiting_detail": "Another app already uses F7."},
+                       {**READY, "notices": [notice]}):
+            self.assertEqual(home("var before = changed(); await become({}); await wait(20000); out = changed() - before;", status), 0)
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
 class TestHomeNotices(unittest.TestCase):
     def test_each_notice_has_its_sentence_and_the_button_of_its_page(self):
-        out = run("""
-renderStatus(status({ running: true, ready: true, notices: [
-  { code: 'gpu', message: 'The graphics card is not used.', view: 'speech' },
-  { code: 'ai', message: 'AI is off.', view: 'ai' },
-  { code: 'other', message: 'Just so you know.', view: '' }] }));
-var box = el('home_notices');
-var found = buttons(box); found.forEach(function (b) { b.listeners.click(); });
-var out = { hidden: box.hidden, rows: box.children.map(function (row) { return row.textContent; }),
-            buttons: found.map(function (b) { return [b.textContent, b.type]; }), shown: SHOWN };""")
-        self.assertEqual(out, {
-            "hidden": False,
-            "rows": ["The graphics card is not used.Open Speech", "AI is off.Open AI", "Just so you know."],
-            "buttons": [["Open Speech", "button"], ["Open AI", "button"]],
-            "shown": ["speech", "ai"]})
+        out = home("""
+var found = el('home_notices').querySelectorAll('button');
+out = [shows(el('home_notices')), [].map.call(el('home_notices').children, text), [].map.call(found, function (b) { return b.type; })];
+await press(found[0]); out.push(CURRENT_VIEW);""", {**READY, "notices": [
+            {"code": "gpu", "message": "The graphics card is not used.", "view": "speech"},
+            {"code": "other", "message": "Just so you know.", "view": ""}]})
+        self.assertEqual(out, [True, ["The graphics card is not used. Open Speech", "Just so you know."], ["button"], "speech"])
+
+    def test_a_missing_key_opens_the_questions_about_the_ai(self):
+        out = home("out = [text('#home_notices')]; await press('#home_notices button'); out.push(shows(el('sheet')), CURRENT_VIEW);", {
+            **READY, "notices": [{"code": "ai_key", "message": "AI answers are off until you add your Groq key.", "view": "connections"}]},
+                   env={**CHOSEN, "LLM_PROVIDER": "groq"})
+        self.assertEqual(out, ["AI answers are off until you add your Groq key. Connect the AI", True, "overview"])
 
     def test_the_rows_stay_the_same_nodes_until_the_notices_change(self):
-        out = run("""
-var one = status({ running: true, ready: true, notices: [{ code: 'ai', message: 'AI is off.', view: 'ai' }] });
-renderStatus(one); var row = el('home_notices').children[0];
-renderStatus(JSON.parse(JSON.stringify(one))); var same = el('home_notices').children[0] === row;
-renderStatus(status({ running: true, ready: true }));
-var out = { same: same, left: el('home_notices').children.length, hidden: el('home_notices').hidden };""")
-        self.assertEqual(out, {"same": True, "left": 0, "hidden": True})
+        out = home("""
+var row = el('home_notices').children[0]; await become({}); var same = el('home_notices').children[0] === row;
+await become({ notices: [] }); out = [same, el('home_notices').children.length, el('home_notices').hidden];""",
+                   {**READY, "notices": [{"code": "ai", "message": "AI is off.", "view": "ai"}]})
+        self.assertEqual(out, [True, 0, True])
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
 class TestHomeLeaf(unittest.TestCase):
     """Bug 60: the leaf on Home shows Odicto's state, not always Listening."""
 
     def test_the_leaf_and_its_spoken_text_say_the_state(self):
-        out = run("""
-LEAF.hero = { inst: { state: 'check', stateAt: 0 } };
-var out = [status(), status({ running: true }), status({ running: true, waiting_for: 'mic' }),
-  status({ running: true, ready: true, state: 'IDLE' }), status({ running: true, ready: true, state: 'RECORDING' }),
-  status({ running: true, ready: true, state: 'PROCESSING' })].map(function (s) {
-    renderStatus(s);
-    return [LEAF_WORDS[LEAF.hero.inst.state], el('hero_leaf').getAttribute('aria-label')];
-  });""")
+        out = home("""
+out = []; function leaf() { out.push([LEAF_WORDS[LEAF.hero.inst.state], el('hero_leaf').getAttribute('aria-label')]); }
+leaf(); await become({ running: true }); leaf(); await become({ waiting_for: 'mic' }); leaf();
+await become({ waiting_for: '', ready: true, state: 'IDLE' }); leaf(); await become({ state: 'RECORDING' }); leaf(); await become({ state: 'PROCESSING' }); leaf();""", OFF)
         self.assertEqual(out, [
             ["Off", "The Odicto leaf: off"], ["Starting", "The Odicto leaf: starting"],
             ["Waiting", "The Odicto leaf: waiting"], ["Ready", "The Odicto leaf: ready"],
             ["Listening", "The Odicto leaf: listening"], ["Transcribing", "The Odicto leaf: transcribing"]])
 
     def test_the_same_state_again_does_not_restart_the_leaf(self):
-        out = run("""
-LEAF.hero = { inst: { state: 'check', stateAt: 0 } };
-var s = status({ running: true, ready: true, state: 'RECORDING' });
-renderStatus(s); var at = LEAF.hero.inst.stateAt, syncs = SYNCS;
-NOW += 4000; renderStatus(s);
-var out = { moved: LEAF.hero.inst.stateAt - at, syncs: SYNCS - syncs };""")
-        self.assertEqual(out, {"moved": 0, "syncs": 0})
+        out = home("var at = LEAF.hero.inst.stateAt; await wait(9000); await become({}); out = LEAF.hero.inst.stateAt - at;", {**READY, "state": "RECORDING"})
+        self.assertEqual(out, 0)
 
     def test_the_hero_moves_only_while_odicto_works_and_motion_is_allowed(self):
         from tests.test_setup_structure import SCRIPT
@@ -209,30 +181,53 @@ console.log(JSON.stringify(out));"""
             ["starting", False, 1, 0], ["listen", True, 0, 1]])
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
+class TestHomeStart(unittest.TestCase):
+    """A press on Start answers at once, and ends where the person can try it."""
+
+    START = """
+var go; ANSWERS['/start'] = function () { return new Promise(function (answer) { go = answer; }); };
+function starts() { return CALLS.filter(function (call) { return call[0] === '/start'; }).length; }
+"""
+
+    def test_it_says_at_once_that_it_starts_and_asks_only_once(self):
+        out = home(self.START + "await press('#start_button'); out = [hero(), focused()]; el('start_button').click(); await wait(0); out.push(starts());", OFF)
+        self.assertEqual(out, [{"title": "Odicto is starting.", "sub": "This takes a moment.", "main": "Starting\u2026", "restart": False},
+                               "start_button", 1])
+
+    def test_when_it_is_ready_the_caret_stands_where_the_person_can_try_it(self):
+        out = home(self.START + """
+await press('#start_button'); go({ ok: true, message: 'Odicto started.' }); await become(%s);
+out = [hero().title, focused()]; await press('#dictation_sample'); el('restart_button').focus(); await become({}); out.push(focused());""" % json.dumps(READY), OFF)
+        self.assertEqual(out, ["Press Ctrl ` and speak.", "dictation_sample", "restart_button"])
+
+    def test_the_caret_stays_with_a_person_who_went_on(self):
+        out = home(self.START + """
+await press('#start_button'); showView('system', true); await wait(0); var there = focused();
+go({ ok: true, message: 'Odicto started.' }); await become(%s); out = [there === focused(), CURRENT_VIEW];""" % json.dumps(READY), OFF)
+        self.assertEqual(out, [True, "system"])
+
+    def test_a_start_that_fails_gives_its_reason_and_the_button_back(self):
+        out = home(self.START + "await press('#start_button'); go({ ok: false, message: 'Odicto did not start. The disk is full.' }); await wait(0); out = [hero(), text('#setup_result')];", OFF)
+        self.assertEqual(out, [{"title": "Odicto is off.", "sub": "Start it, then talk in any app.", "main": "Start Odicto", "restart": False},
+                               "Odicto did not start. The disk is full."])
+
+
+@needs_node
 class TestHomeRestart(unittest.TestCase):
     def test_one_restart_at_a_time_and_home_says_it_is_restarting(self):
-        out = run("""
-renderStatus(status({ running: true, ready: true }));
-var first = restartOdicto(); restartOdicto();
-renderStatus(status());   // the owner is gone for a moment
-var during = hero(); during.button = [el('restart_button').textContent, el('restart_button').getAttribute('aria-disabled'), el('restart_button').disabled];
-ANSWER({ ok: true, message: 'Odicto restarted.' }); await first;
-var out = { fetched: FETCHED, during: during, toasts: TOASTS,
-            after: [el('restart_button').textContent, el('restart_button').getAttribute('aria-disabled')] };""")
-        self.assertEqual(out, {
-            "fetched": [["/restart", "POST"]],
-            "during": {"title": "Odicto is restarting", "sub": "This takes a moment.", "main": None,
-                       "restart": True, "button": ["Restarting…", "true", False]},
-            "toasts": [["ok", "Odicto restarted."]],
-            "after": ["Restart", None]})
+        out = home("""
+var go; ANSWERS['/restart'] = function () { return new Promise(function (answer) { go = answer; }); };
+await press('#restart_button'); restartOdicto(); await become(%s);   // the owner is gone for a moment
+out = [hero(), text('#restart_button'), focused(), CALLS.filter(function (c) { return c[0] === '/restart'; }).length];
+go({ ok: true, message: 'Odicto restarted.' }); await wait(0); out.push(text('#restart_button'), text('#toast_region'));""" % json.dumps(
+            {"running": False, "ready": False}), READY)
+        self.assertEqual(out, [{"title": "Odicto is restarting.", "sub": "This takes a moment.", "main": None, "restart": True},
+                               "Restarting\u2026", "restart_button", 1, "", "Odicto restarted."])
 
     def test_a_restart_that_fails_is_an_error_that_stays(self):
-        out = run("""
-renderStatus(status({ running: true, ready: true }));
-var first = restartOdicto(); ANSWER({ ok: false, message: 'Odicto did not restart. Try again.' }); await first;
-var out = TOASTS;""")
-        self.assertEqual(out, [["err", "Odicto did not restart. Try again."]])
+        out = home("ANSWERS['/restart'] = { ok: false, message: 'Odicto did not restart. Try again.' }; await press('#restart_button'); await wait(60000); out = text('#toast_region p, #toast_region div');", READY)
+        self.assertIn("Odicto did not restart. Try again.", out)
 
 
 TOAST_FAKE = r"""

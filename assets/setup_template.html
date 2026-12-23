@@ -411,7 +411,7 @@ input[readonly] { color: var(--muted); }
   background: var(--tint); color: var(--accent); font-size: 0.8125rem; font-weight: 600; white-space: nowrap;
 }
 .chip.muted { background: var(--field); color: var(--muted); }
-.chip.warn { background: color-mix(in oklab, var(--warn) 14%, transparent); color: var(--warn); }
+.chip.warn { background: color-mix(in oklab, var(--warn) 14%, var(--float)); color: var(--warn); }
 .tier-tag {
   display: inline-flex; align-items: center; flex: none; min-height: 24px; padding: 0 10px; border-radius: var(--r-pill);
   background: var(--field); color: var(--muted); font-size: 0.8125rem; font-weight: 500; white-space: nowrap;
@@ -514,7 +514,6 @@ input[readonly] { color: var(--muted); }
 
 /* the setup as a letter: press a word to change it */
 .letter, .more { max-width: var(--col); margin: 76px auto 0; }
-.app[data-first] :is(.paper, .letter, .more) { display: none; }
 :is(.letter, .more) h2 { font-size: 1.375rem; font-weight: 600; letter-spacing: -0.02em; }
 :is(.letter, .more) h2 + p { margin-top: 4px; color: var(--muted); }
 .letter-text { margin-top: 20px; font-size: clamp(1.25rem, 1rem + 1vw, 1.625rem); line-height: 2.25; font-weight: 500; letter-spacing: -0.018em; text-wrap: wrap; }
@@ -607,8 +606,7 @@ input[readonly] { color: var(--muted); }
 .pc-name { font-size: 1.0625rem; font-weight: 600; }
 .pc-hint { font-size: 0.9375rem; line-height: 1.4; color: var(--muted); }
 .pc-meta { display: flex; align-items: center; gap: 8px; margin-top: auto; padding-top: 6px; font-size: 0.875rem; color: var(--muted); }
-.notice { display: none; padding: 16px 22px 18px; color: var(--muted); font-size: 0.9375rem; }
-.notice.show { display: block; }
+.notice { padding: 16px 22px 18px; color: var(--muted); font-size: 0.9375rem; }
 .notice strong { color: var(--text); }
 .notice .btn { margin-top: 14px; }
 .field-card { display: none; }
@@ -893,7 +891,7 @@ html[data-motion="off"] .sub-bar.busy .sub-bar-fill { transform: scaleX(1); opac
   background-color: var(--surface); font-size: 0.8125rem; line-height: 1; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap;
   transition: background-color var(--t-med) ease, color var(--t-med) ease;
 }
-.cue-list li.playing .cue-time { color: var(--accent); font-weight: 600; }
+.cue-list li.playing :is(.cue-idx, .cue-time) { color: var(--accent); font-weight: 600; }
 .cue-text { display: block; min-height: 28px; padding: 2px 8px; margin: 0 -8px; border-radius: 9px; white-space: pre-line; overflow-wrap: anywhere; cursor: text; transition: background-color var(--t-med) ease; }
 textarea.cue-edit { min-height: 34px; padding: 4px 8px; margin: -2px -8px; border-radius: 9px; resize: none; overflow: hidden; background: var(--surface); }
 .cue-copy { position: relative; min-height: 28px; padding: 0 10px; border-radius: 9px; font-size: 0.875rem; font-weight: 500; color: var(--muted); opacity: 0; transition: opacity var(--t-med) ease, background-color var(--t-med) ease; }
@@ -1260,8 +1258,8 @@ button.cue-time::after, .cue-copy::after, .sub-vocab-pill::after { content: ''; 
                   <span class="pc-meta"><span class="dot"></span><span>Ask AI is off</span></span>
                 </button>
               </div>
-              <div id="none-note" class="notice"><strong>No AI.</strong> Choose a service above to ask questions and to correct text.</div>
-              <div id="connect_note" class="notice">
+              <div id="none-note" class="notice" hidden><strong>No AI.</strong> Choose a service above to ask questions and to correct text.</div>
+              <div id="connect_note" class="notice" hidden>
                 <p><strong id="connect_title"></strong> It needs a key from your account there. <span id="connect_how"></span></p>
                 <button type="button" class="btn primary" id="connect_button" onclick="connectAI()"></button>
               </div>
@@ -2929,7 +2927,7 @@ function updateProviderCards() {
   }
   // First the key, then the model and the options: they mean nothing to a service that is not connected.
   var missing = aiNeedsKey(current);
-  el('connect_note').classList.toggle('show', missing);
+  el('connect_note').hidden = !missing;
   el('sec-ai').hidden = current === 'none' || missing;
   if (!missing) return;
   setStatusText('connect_title', PROVIDER_LABELS[current] + ' is not connected yet.');
@@ -2981,7 +2979,7 @@ function showProvider(v) {
     if (node) node.classList.toggle('active', id === v);
   });
   var noneNote = el('none-note');
-  if (noneNote) noneNote.classList.toggle('show', v === 'none');
+  if (noneNote) noneNote.hidden = v !== 'none';
   updateProviderCards();
   refreshPolishModels();
   syncSttProvider();
@@ -3746,7 +3744,7 @@ async function postSave(values) {
 }
 function saveProblem(sent) {
   return sent.answer ? sent.answer.message : SAVE_REFUSED[sent.status]
-    || 'Setup did not answer, so your changes may not be saved. Press Save again, or open Setup again.';
+    || 'Setup did not answer, so your changes may not be saved. Try again, or open Setup again.';
 }
 function reloadSaved(answer) {
   DIRTY = false;
@@ -4869,7 +4867,7 @@ var FIRST_MINUTE = false;
 var SKIPPED = 'odicto.first-minute.skipped';
 function setFirstMinute(on) {
   FIRST_MINUTE = on;
-  document.querySelector('.app').toggleAttribute('data-first', on);
+  document.querySelectorAll('.paper, .letter, .more').forEach(function (part) { part.hidden = on; });
 }
 function skipFirstMinute() {
   try { localStorage.setItem(SKIPPED, '1'); } catch (e) {}

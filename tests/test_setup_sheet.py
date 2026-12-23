@@ -1,0 +1,312 @@
+"""The questions that Setup asks: the first minute, the words of the letter on Home, and the way to a key.
+
+A person who knows nothing about speech engines answers them, so each test is what such a person does, on the page's own
+markup and script (tests/page_fakes.py). What Odicto itself decides (which engine runs, which keys it can use, which
+language a word names) is asked of Odicto's own functions, so the page can never promise something else.
+"""
+
+from __future__ import annotations
+
+import itertools
+import json
+import unittest
+from unittest import mock
+
+import config
+import shortcuts
+import spoken_languages
+from tests.page_fakes import AMERICAN, CHOSEN, OFF, READY, models, needs_node, use_page
+
+SAVED = {"saved": True, "message": "Settings saved. Odicto is ready with the new settings.", "kind": "ok", "shortcuts": {}}
+STEPS = """
+function sheet() { return { open: shows(el('sheet')), title: text('#sheet_title'), step: text('#sheet_step'), says: text('#sheet_err'),
+  yes: shows(el('sheet_yes')) ? text('#sheet_yes') : null, focus: focused() }; }
+function cards() { return [].map.call(document.querySelectorAll('.pick-card'), text); }
+function pick(words) {
+  var card = [].filter.call(document.querySelectorAll('.pick-card'), function (one) { return text(one).indexOf(words) >= 0; })[0];
+  card.click(); return wait(0);
+}
+function asked(path) { return CALLS.filter(function (call) { return call[0] === path; }).map(function (call) { return call[1]; }); }
+var yes = '#sheet_yes';
+"""
+
+
+def sheet(steps: str, answers=None, **page):
+    return use_page(STEPS + steps, answers={"/save": SAVED, "/test": {"ok": True, "message": "OK"},
+                                            "/local-models/cancel": {"ok": True}, **(answers or {})}, **page)
+
+
+@needs_node
+class TestTheFirstMinute(unittest.TestCase):
+    """Nothing is chosen yet: two questions, then Odicto works."""
+
+    def first(self, steps: str, answers=None, **page):
+        return sheet("await press('#first_go');\n" + steps, answers, env={}, **page)
+
+    def test_home_offers_the_two_questions_and_nothing_else(self):
+        out = sheet("out = [text('#hero_title'), text('#hero_sub'), [].filter.call(el('hero').querySelectorAll('button'), shows).map(text), shows(el('try_dictation')), shows(document.querySelector('.letter'))];", env={})
+        self.assertEqual(out, ["Talk instead of typing.", "Two questions, then you can start.", ["Get started", "Skip"], False, False])
+
+    def test_skip_shows_home_and_it_is_not_asked_again(self):
+        out = sheet("await press('#first_skip'); out = [text('#hero_title'), shows(document.querySelector('.letter')), focused() === 'body', localStorage.getItem(SKIPPED)];", env={})
+        self.assertEqual(out, ["Odicto is off.", True, False, "1"])
+        again = sheet("out = text('#hero_title');", env={}, local={"odicto.first-minute.skipped": "1"})
+        self.assertEqual(again, "Odicto is off.")
+
+    def test_a_person_who_has_chosen_before_never_sees_it(self):
+        for env in (CHOSEN, {"GROQ_API_KEY": "gsk_x"}, {"STT_PROVIDER": "gemini"}, {"GEMINI_TRANSCRIBE_LANGUAGE": "Hindi"}):
+            self.assertEqual(sheet("out = [text('#hero_title'), shows(el('first_minute'))];", env=env), ["Odicto is off.", False], env)
+
+    def test_english_on_this_computer_from_the_first_click_to_the_first_words(self):
+        out = self.first("""
+out = [sheet(), SHEET.words.slice()];
+await press(yes); out.push(sheet(), cards());
+ANSWERS['/local-models/download'] = { ok: true };
+ANSWERS['/local-models'] = %s; await press(yes); out.push(sheet(), text('#sheet_download_text'), asked('/save'));
+ANSWERS['/local-models'] = %s; await wait(1100); out.push(asked('/local-models/download'), asked('/save'), CALLS[CALLS.length - 1][0], sessionStorage.getItem('odicto_first_words'));
+""" % (json.dumps(models(job={"state": "downloading", "model": "cohere-nano", "bytes": 361e6, "total": 722e6})), json.dumps(models("cohere-nano"))))
+        self.assertEqual(out[0], {"open": True, "title": "Which languages do you speak?", "step": "Question 1 of 2", "says": "",
+                                  "yes": "Next", "focus": "sheet_title"})
+        self.assertEqual(out[1], ["English"])
+        self.assertEqual(out[2], {"open": True, "title": "Where should Odicto listen?", "step": "Question 2 of 2", "says": "",
+                                  "yes": "Download and use it", "focus": "sheet_title"})
+        self.assertEqual([("Best for you" in card, card.split(" online")[0][:16]) for card in out[3]],
+                         [(True, "On this computer"), (False, "Google Gemini,"), (False, "Groq,")])
+        self.assertIn("Private and free. Your voice stays here. One download of 722 MB.", out[3][0])
+        self.assertEqual(out[4], {"open": True, "title": "Odicto learns to listen", "step": "Last step", "says": "", "yes": None,
+                                  "focus": "sheet_title"})
+        self.assertEqual(out[5:7], ["361 MB of about 722 MB.", []])
+        self.assertEqual(out[7:], [[{"model": "cohere-nano"}], [{"GEMINI_TRANSCRIBE_LANGUAGE": "English", "STT_PROVIDER": "cohere"}],
+                                   "reload", "1"])
+
+    def test_after_the_save_the_caret_waits_in_the_field_for_the_first_words(self):
+        out = use_page("out = [text('#hero_title'), focused(), text('#toast_region')];", status=READY,
+                       env={**CHOSEN, "GEMINI_TRANSCRIBE_LANGUAGE": "English"}, session={"odicto_first_words": "1"})
+        self.assertEqual(out, ["Press Ctrl ` and speak.", "dictation_sample", ""])
+
+    def test_the_first_own_words_are_noticed(self):
+        out = use_page("""
+el('sign_in_start').hidden = false; await press('#dictation_sample'); ANSWERS['/status'] = %s; await wait(700); ANSWERS['/status'] = %s; await wait(700);
+out = [shows(el('try_done'))]; var field = el('dictation_sample'); field.value = 'I can write with my voice.';
+var paste = document.createEvent('HTMLEvents'); paste.initEvent('input', true); paste.inputType = 'insertFromPaste'; field.dispatchEvent(paste);
+out.push(shows(el('try_done')), shows(el('try_next')));""" % (json.dumps({**READY, "state": "RECORDING"}), json.dumps(READY)), status=READY)
+        self.assertEqual(out, [False, True, True])
+
+    def test_two_languages_are_never_sent_to_an_engine_that_knows_only_one(self):
+        # English and Hindi was once offered the model of this computer that does not know Hindi.
+        out = self.first("await write('#sheet_find', 'hin'); out = [[].filter.call(el('sheet_tongues').children, shows).map(text)];"
+                         "await key('Enter'); out.push(SHEET.words.slice(), el('sheet_find').value); await press(yes);"
+                         "out.push(cards()); await press('#sheet_back'); out.push(sheet().title);")
+        self.assertEqual(out[0], ["Hindi"], "a name that begins so, not Chinese")
+        self.assertEqual(out[1:3], [["English", "Hindi"], ""])
+        best = [card for card in out[3] if "Best for you" in card]
+        self.assertEqual([card[:13] for card in best], ["Google Gemini"])
+        self.assertIn("One download of 484 MB. It hears Hindi less well than the online services.", out[3][0])
+        self.assertEqual(out[4], "Which languages do you speak?")
+
+    def test_every_language_that_this_computer_knows_or_does_not_know(self):
+        """For each pair of languages: "On this computer" is a model that knows both."""
+        cohere = next(row for row in models()["models"] if row["id"] == "cohere-nano")["languages"]
+        pairs = [list(pair) for pair in itertools.product(("en", "de", "ja", "hi", "ta", "ur"), repeat=2)]
+        out = sheet("openSheet('languages', true); await SHEET.models; out = %s.map(function (codes) { var here = listenHere(codes); return [here.engine, here.size || '']; });"
+                    % json.dumps(pairs), env={})
+        for pair, (engine, size) in zip(pairs, out):
+            if engine == "cohere":
+                self.assertTrue(set(pair) <= set(cohere), pair)
+            else:
+                self.assertEqual(size, "small", pair)
+
+    def test_no_language_is_asked_for_and_nothing_goes_on(self):
+        out = self.first("el('sheet_tongues').children[0].click(); await press(yes); out = sheet();")
+        self.assertEqual((out["title"], out["says"], out["focus"]),
+                         ("Which languages do you speak?", "Choose at least one language.", "sheet_find"))
+
+    def test_a_language_that_nobody_knows_is_said(self):
+        self.assertEqual(self.first("await write('#sheet_find', 'klingon'); await key('Enter'); out = [text('#sheet_no_tongue'), SHEET.words.slice()];"),
+                         ["No language has this name.", ["English"]])
+
+    def test_closing_it_saves_nothing_and_stops_the_download(self):
+        out = self.first("""
+ANSWERS['/local-models/download'] = { ok: true }; ANSWERS['/local-models'] = %s;
+await press(yes); await press(yes); await wait(1500); await key('Escape'); await wait(0);
+out = [sheet().open, focused(), asked('/local-models/cancel').length, asked('/save'), DIRTY, el('STT_PROVIDER').value];"""
+                         % json.dumps(models(job={"state": "downloading", "model": "cohere-nano", "bytes": 10e6, "total": 722e6})))
+        self.assertEqual(out, [False, "first_go", 1, [], False, "whisper"])
+
+    def test_a_download_that_fails_says_so_and_can_be_tried_again(self):
+        out = self.first("""
+ANSWERS['/local-models/download'] = { ok: true }; await press(yes);
+ANSWERS['/local-models'] = %s; await press(yes); out = [sheet()];
+ANSWERS['/local-models'] = %s; await press(yes); out.push(sheet().says, asked('/local-models/download').length);""" % (
+            json.dumps(models(job={"state": "error", "model": "cohere-nano", "error": "x"})),
+            json.dumps(models(job={"state": "downloading", "model": "cohere-nano", "bytes": 10e6, "total": 722e6}))))
+        self.assertEqual((out[0]["says"], out[0]["yes"]),
+                         ("The download did not finish. Check your internet connection, then try again.", "Try again"))
+        self.assertEqual(out[1:], ["", 2])
+
+    def test_a_download_says_how_long_it_still_takes(self):
+        busy = {"state": "downloading", "model": "cohere-nano", "total": 722e6}
+        out = self.first("""
+ANSWERS['/local-models/download'] = { ok: true }; await press(yes); var bytes = 0;
+ANSWERS['/local-models'] = function () { bytes += 2e6; return Object.assign(%s, { job: Object.assign(%s, { bytes: bytes }) }); };
+await press(yes); out = [text('#sheet_download_text')]; await wait(5000); out.push(text('#sheet_download_text')); bytes = 700e6; await wait(1100); out.push(text('#sheet_download_text'));"""
+                         % (json.dumps(models()), json.dumps(busy)))
+        self.assertRegex(out[0], r"^\d MB of about 722 MB\.$")
+        self.assertRegex(out[1], r"^\d+ MB of about 722 MB\. About [67] minutes left\.$")
+        self.assertRegex(out[2], r"^702 MB of about 722 MB\. Less than a minute left\.$")
+
+
+@needs_node
+class TestAKey(unittest.TestCase):
+    """The way to an account and its key, one step at a time."""
+
+    TO_THE_KEY = "openSheet('languages', true); await wait(0); await press(yes); await pick('Google Gemini'); await press(yes);\n"
+
+    def test_the_key_is_tried_before_it_is_saved(self):
+        out = sheet(self.TO_THE_KEY + """
+out = [sheet(), el('sheet_key_page').textContent, text('#sheet_key_note')];
+await press(yes); out.push(sheet().says, asked('/test').length);
+ANSWERS['/test'] = { ok: false, message: 'Gemini API error: Error code: 400 - API key not valid. Please pass a valid API key.' };
+await write('#sheet_key', ' AIza-wrong '); await press(yes); out.push(sheet().says, focused(), asked('/save'));
+ANSWERS['/test'] = { ok: true, message: 'OK' }; await write('#sheet_key', 'AIza-right'); await press(yes);
+out.push(asked('/test')[1], asked('/save'));""", env={})
+        self.assertEqual((out[0]["title"], out[0]["yes"], out[0]["step"]), ("Connect Google Gemini", "Use this key", "Last step"))
+        self.assertEqual(out[1], "Open Google AI Studio")
+        self.assertEqual(out[2], "Odicto keeps the key on this computer and sends it only to Google.")
+        self.assertEqual(out[3:5], ["Paste the key first.", 0])
+        self.assertEqual(out[5:8], ["This key does not work. Copy the whole key and paste it again.", "sheet_key", []])
+        self.assertEqual(out[8], {"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "AIza-right"})
+        self.assertEqual(out[9], [{"GEMINI_TRANSCRIBE_LANGUAGE": "English", "STT_PROVIDER": "gemini", "GEMINI_API_KEY": "AIza-right"}])
+
+    def test_a_key_that_is_there_already_is_not_asked_again(self):
+        out = sheet("openSheet('listen'); await wait(0); await pick('Groq'); out = [sheet().yes]; await press(yes); out.push(asked('/save'));",
+                    env={**CHOSEN, "GROQ_API_KEY": "gsk_x"})
+        self.assertEqual(out, ["Use this", [{"STT_PROVIDER": "groq"}]])
+
+    def test_get_a_key_and_the_ai_page_lead_through_the_same_step(self):
+        out = sheet("""
+showView('connections'); await press(keyPage('groq')); out = [sheet().title]; await key('Escape'); await wait(0);
+showView('ai'); el('LLM_PROVIDER').value = 'gemini'; updateProviderCards(); out.push(text('#connect_note'), shows(el('sec-ai')));
+await press('#connect_button'); out.push(sheet().title); await key('Escape'); await wait(0);
+el('LLM_PROVIDER').value = 'meta'; updateProviderCards(); await press('#connect_button'); out.push(sheet().open, CURRENT_VIEW, focused());""")
+        self.assertEqual(out[0], "Connect Groq")
+        self.assertEqual(out[1:3], ["Google Gemini is not connected yet. It needs a key from your account there. Odicto shows you how, step by step. Connect Google Gemini", False])
+        self.assertEqual(out[3:], ["Connect Google Gemini", False, "connections", "META_API_KEY"])
+
+    def test_with_a_held_key_the_link_stays_a_link(self):
+        out = sheet("showView('connections'); var link = keyPage('groq'), event = document.createEvent('HTMLEvents'); event.initEvent('click', true); event.metaKey = true;"
+                    "out = [link.dispatchEvent(event), sheet().open, link.href.indexOf('https://') === 0];")
+        self.assertEqual(out, [True, False, True])
+
+    def test_a_connected_service_shows_its_model_and_options(self):
+        out = sheet("showView('ai'); out = [shows(el('connect_note')), shows(el('sec-ai'))];", env={**CHOSEN, "LLM_PROVIDER": "groq", "GROQ_API_KEY": "gsk_x"})
+        self.assertEqual(out, [False, True])
+
+    # The words that the services really answer (their own test request with a made-up key, and without the internet).
+    ANSWERS = (
+        ("groq", "Error code: 401 - Invalid API Key", "This key does not work. Copy the whole key and paste it again."),
+        ("gemini", "Gemini API error: Error code: 400 - [{'error': {'code': 400, 'message': 'API key not valid. Please pass a valid API key.'}}]",
+         "This key does not work. Copy the whole key and paste it again."),
+        ("openrouter", "Error code: 401 - Missing Authentication header", "This key does not work. Copy the whole key and paste it again."),
+        ("meta", "Meta API error: 401 Client Error: Unauthorized for url: https://api.example/v1/chat", "This key does not work. Copy the whole key and paste it again."),
+        ("groq", "Connection error.", "Odicto could not reach Groq. Check your internet connection, then try again."),
+        ("gemini", "Gemini API error: [Errno 8] nodename nor servname provided, or not known", "Odicto could not reach Google. Check your internet connection, then try again."),
+        ("gemini", "Gemini API error: [Errno 11001] getaddrinfo failed", "Odicto could not reach Google. Check your internet connection, then try again."),
+        ("gemini", "Gemini API error: [Errno -3] Temporary failure in name resolution", "Odicto could not reach Google. Check your internet connection, then try again."),
+        ("ollama", "Connection error.", "Ollama does not answer. Open it on this computer, then try again."),
+        ("groq", "Error code: 429 - Rate limit reached for model", "Groq says that this account has reached its limit. Try again later, or choose another service."),
+        ("openrouter", "Error code: 503 - Provider returned error", "OpenRouter has a problem at the moment. Try again in a few minutes."),
+        ("groq", "Error code: 418 - teapot", "Groq answered with an error: Error code: 418 - teapot"),
+    )
+
+    def test_what_a_service_answers_is_told_in_plain_words(self):
+        out = sheet("out = %s.map(function (one) { return serviceProblem(one[1], one[0]); });" % json.dumps(self.ANSWERS))
+        self.assertEqual(out, [plain for _, _, plain in self.ANSWERS])
+
+
+@needs_node
+class TestTheWordsOfTheLetter(unittest.TestCase):
+    """Each underlined word on Home opens its question. Nothing changes before the last answer is saved."""
+
+    def test_the_letter_says_what_is_saved(self):
+        out = sheet("out = text('.letter-text');", env={**CHOSEN, "GEMINI_TRANSCRIBE_LANGUAGE": "English, Hindi", "STT_PROVIDER": "groq", "GROQ_API_KEY": "gsk_x"})
+        self.assertIn("When I press Ctrl + `", out)
+        self.assertIn("English and Hindi", out)
+        self.assertIn("with Groq", out)
+        self.assertIn("The AI is off", out)
+
+    def test_other_keys_take_ask_ai_along(self):
+        out = sheet("await press('#word_keys'); out = [sheet().title, cards()]; await pick('Two keys at the bottom left'); await press('#sheet_style button[data-twice=\"false\"]'); await press(yes); out.push(asked('/save'));")
+        self.assertEqual(out[0], "Which keys start Odicto?")
+        self.assertEqual(out[2], [{"HOTKEY": "ctrl+cmd", "AI_HOTKEY": "ctrl+shift+cmd", "HOTKEY_TOGGLE": "false"}])
+
+    def test_nothing_changed_saves_nothing(self):
+        out = sheet("await press('#word_keys'); await press(yes); await wait(0); out = [sheet().open, asked('/save'), focused()];")
+        self.assertEqual(out, [False, [], "word_keys"])
+
+    def test_a_refused_shortcut_keeps_the_question_open_with_its_reason(self):
+        out = sheet("await press('#word_keys'); await pick('long key at the bottom'); await press(yes); out = [sheet(), asked('/save').length, asked('reload').length];",
+                    {"/save": {"saved": False, "message": "Not saved.", "kind": "err", "shortcuts": {"HOTKEY": "Dictate cannot use Ctrl+Space, because Polish already uses that key."}}})
+        self.assertEqual((out[0]["open"], out[0]["says"]), (True, "Dictate cannot use Ctrl+Space, because Polish already uses that key."))
+        self.assertEqual(out[1:], [1, 0])
+
+    def test_a_lost_answer_to_the_save_is_not_told_as_a_result(self):
+        out = sheet("ANSWERS['/save'] = new Error('gone'); await press('#word_keys'); await pick('long key at the bottom'); await press(yes); out = [sheet().open, sheet().says, SAVING];")
+        self.assertEqual(out, [True, "Setup did not answer, so your changes may not be saved. Try again, or open Setup again.", False])
+
+    def test_other_edits_that_wait_for_save_go_along(self):
+        out = sheet("el('POLISH_HOTKEY').value = ''; markDirty(); await press('#word_keys'); await pick('long key at the bottom'); await press(yes); out = asked('/save');")
+        self.assertEqual(out, [{"POLISH_HOTKEY": "", "HOTKEY": "ctrl+space", "AI_HOTKEY": "ctrl+shift+space"}])
+
+    def test_a_language_that_the_engine_does_not_know_leads_to_a_choice_with_its_reason(self):
+        out = sheet("await press('#word_languages'); await write('#sheet_find', 'hindi'); await key('Enter'); await press(yes); out = [sheet().title, text('#sheet_lede'), asked('/save')];",
+                    {"/local-models": models("cohere-nano")}, env={"STT_PROVIDER": "cohere", "GEMINI_TRANSCRIBE_LANGUAGE": "English"},
+                    answers_code="")
+        self.assertEqual(out, ["Where should Odicto listen?", "What listens now does not know Hindi. Choose again.", []])
+
+    def test_the_ai_is_connected_or_turned_off_here(self):
+        out = sheet("""
+await press('#word_ai'); out = [sheet().title, sheet().yes]; await press(yes); out.push(sheet().title);
+await write('#sheet_key', 'AIza-right'); await press(yes); out.push(asked('/save'));""")
+        self.assertEqual(out, ["Should an AI help you?", "Next", "Connect Google Gemini", [{"LLM_PROVIDER": "gemini", "GEMINI_API_KEY": "AIza-right"}]])
+        off = sheet("await press('#word_ai'); await pick('No AI'); await press(yes); out = asked('/save');", env={**CHOSEN, "LLM_PROVIDER": "groq", "GROQ_API_KEY": "gsk_x"})
+        self.assertEqual(off, [{"LLM_PROVIDER": "none"}])
+
+    def test_any_other_keys_are_recorded_on_the_shortcuts_page(self):
+        out = sheet("await press('#word_keys'); otherKeys(); await wait(0); out = [sheet().open, CURRENT_VIEW, document.activeElement.getAttribute('data-record-for')];")
+        self.assertEqual(out, [False, "controls", "HOTKEY"])
+
+    def test_a_click_beside_the_sheet_keeps_it(self):
+        out = sheet("await press('#word_keys'); el('sheet').click(); await wait(0); out = sheet().open;")
+        self.assertTrue(out)
+
+
+@needs_node
+class TestThePageAndOdictoAgree(unittest.TestCase):
+    def test_every_key_set_that_is_offered_can_be_used_on_its_system(self):
+        for platform, system in (("Win32", "win32"), ("MacIntel", "darwin"), ("Linux x86_64", "linux")):
+            for asked in ("ctrl+shift+grave", "ctrl+shift+space", "ctrl+alt+grave", "ctrl+shift+cmd"):
+                out = sheet("out = keySets().map(function (set) { return [set.keys, askKeysFor(set.keys, %s)]; });" % json.dumps(asked), platform=platform)
+                self.assertGreaterEqual(len(out), 2, platform)
+                for dictate, ask in out:
+                    values = {**{field: config.ENV_DEFAULTS[field] for field in shortcuts.FIELDS}, "HOTKEY": dictate, "AI_HOTKEY": ask}
+                    self.assertEqual(shortcuts.refusals(values, system), [], (platform, dictate, ask))
+
+    def test_the_engine_that_home_names_is_the_one_that_odicto_uses(self):
+        keys = {"gemini": "GEMINI_API_KEY", "groq": "GROQ_API_KEY", "openrouter": "OPENROUTER_API_KEY"}
+        for chosen in config.STT_PROVIDER_NAMES:
+            for saved, cohere in itertools.product((True, False), repeat=2):
+                env = {**CHOSEN, "STT_PROVIDER": chosen, **({key: "x" for key in keys.values()} if saved else {})}
+                shown = sheet("await loadLocalModels(); out = engineInUse();", {"/local-models": models(*(["cohere-nano"] if cohere else []))}, env=env)
+                with mock.patch.multiple(config.Config, STT_PROVIDER=chosen, **{key: "x" if saved else "" for key in keys.values()}), \
+                        mock.patch("cohere_onnx.cohere_weights_cached", return_value=cohere):
+                    self.assertEqual(shown, config.Config.effective_stt_provider(), (chosen, saved, cohere))
+
+    def test_a_word_names_the_same_language_on_the_page_and_in_odicto(self):
+        words = [*spoken_languages.CODES, *spoken_languages.NAMES.values(), "hi-IN", "HI", " Hindi ", "zh-Hant-TW", "en-GB", "klingon", "", "x1", "pt_BR"]
+        out = sheet("out = %s.map(function (word) { return languageCode(word.trim()); });" % json.dumps(words))
+        self.assertEqual(out, [spoken_languages.code_of(word) for word in words])
+
+
+if __name__ == "__main__":
+    unittest.main()

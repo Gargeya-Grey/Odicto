@@ -739,9 +739,9 @@ class TestSaveLosesNothing(unittest.TestCase):
     def test_a_save_without_an_answer_claims_nothing(self):
         for trouble, said in (
                 ("reply = () => Promise.reject(new Error('gone'))",
-                 "Setup did not answer, so your changes may not be saved. Press Save again, or open Setup again."),
+                 "Setup did not answer, so your changes may not be saved. Try again, or open Setup again."),
                 ("status = 500",
-                 "Setup did not answer, so your changes may not be saved. Press Save again, or open Setup again."),
+                 "Setup did not answer, so your changes may not be saved. Try again, or open Setup again."),
                 ("status = 403", "Nothing was saved, because Setup was started again after this page opened. "
                                  "Copy what you typed, reload the page, then save again."),
                 ("status = 413", "Nothing was saved, because the text is too long. Shorten the AI prompt, your "
