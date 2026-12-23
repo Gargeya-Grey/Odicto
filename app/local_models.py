@@ -13,9 +13,11 @@ can cancel it by ending the process.
 """
 from __future__ import annotations
 
+import contextlib
 import dataclasses
 import importlib.util
 import os
+import shutil
 import sys
 import threading
 from dataclasses import dataclass
@@ -204,6 +206,45 @@ class FasterWhisperFamily:
         download_model(model.spec)
         on_progress(self.inspect(model).bytes_on_disk)
 
+    def delete_parts(self, model: LocalModel) -> None:
+        """Delete the files that a download did not finish; the complete ones stay for the next try. The hub library
+        starts a part again from nothing, so it is only lost space, and it would count as progress of the next
+        download. The part of a download that another process runs now stays: the library holds one lock per file
+        while it loads."""
+        from filelock import FileLock
+
+        folder = self._repo_folder(model.spec)
+        for part in (folder / "blobs").glob("*.incomplete") if folder else ():
+            try:
+                with FileLock(folder.parent / ".locks" / folder.name / (part.name.split(".")[0] + ".lock"), timeout=0):
+                    part.unlink()
+            except OSError:  # filelock.Timeout is one too
+                pass
+
+    def delete_unfinished(self, model: LocalModel) -> None:
+        """Delete all that is there of a model whose download did not finish, or raise ``ModelBusy``. Another process can
+        load it at this moment and has no part on the disk between two files, so every lock that the library made for
+        this repository is held here, and the model is looked at again under them. The hub lists no repository without a
+        revision, so the rest goes with the repository's own folder."""
+        from filelock import FileLock
+
+        folder = self._repo_folder(model.spec)
+        with contextlib.ExitStack() as held:
+            try:
+                for lock in (folder.parent / ".locks" / folder.name).glob("*.lock") if folder else ():
+                    held.enter_context(FileLock(lock, timeout=0))
+            except OSError:  # filelock.Timeout is one too
+                raise ModelBusy("a download of it runs") from None
+            if self.inspect(model).downloaded:
+                raise ModelBusy("another process finished it")
+            try:
+                self.delete(model)
+            except ModelBusy:
+                try:
+                    shutil.rmtree(folder)
+                except OSError as error:
+                    raise ModelBusy(type(error).__name__) from None
+
     def delete(self, model: LocalModel) -> None:
         """Delete this model's repository from the hub cache, and nothing else.
 
@@ -306,8 +347,8 @@ class FasterWhisperFamily:
         if self._dictation_is_local(env):
             return ("Dictation uses this model. If you delete it, Odicto downloads it again the next time "
                     "you dictate, and dictation cannot work offline until then.")
-        return ("Dictation keeps this model as the fallback for your cloud engine. If you delete it, Odicto "
-                "downloads it again the first time the cloud engine fails, which needs an internet connection.")
+        return ("Odicto uses this model when your speech service on the internet does not answer. If you delete it, "
+                "Odicto downloads it again the first time that happens.")
 
     def memory_note(self, model: LocalModel, env: dict) -> str:
         """What dictation does with this model's memory. The Subtitles part (a model is in memory
@@ -524,6 +565,9 @@ def inventory(env: dict) -> List[ModelState]:
 
 def _download_main(argv: List[str]) -> int:
     """``python local_models.py download <id>``: fetch one model. Exits when its stdin closes."""
+    # The hub library's faster way writes a large file only when it has all of it, so the page could not say how far it
+    # is. This way takes as long (145 MB: 9 s both) and writes piece by piece. Read when the library is loaded.
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     if len(argv) != 2 or argv[0] != "download":
         sys.stderr.write("usage: local_models.py download <model id>\n")
         return 2
@@ -542,6 +586,7 @@ def _download_main(argv: List[str]) -> int:
 
     threading.Thread(target=watch_parent, daemon=True, name="odicto-model-parent").start()
     try:
+        family.delete_parts(model)
         family.download(model, lambda _bytes: None, threading.Event())
     except Exception as error:
         sys.stderr.write("model download failed: %s\n" % type(error).__name__)

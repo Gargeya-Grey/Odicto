@@ -252,7 +252,7 @@ def _whisper_model_options(current: str) -> str:
         selected = " selected" if value == chosen else ""
         size = _download_size_text(value)
         label = f"{name} \u00b7 {size}" if size else name
-        detail = f"{value} \u00b7 {note} \u00b7 {gpu} of GPU memory"
+        detail = f"{value} \u00b7 {note} \u00b7 {gpu} on a graphics card"
         lines.append(
             f'<option value="{html.escape(value)}" data-detail="{html.escape(detail)}"{selected}>{html.escape(label)}</option>'
         )
@@ -343,6 +343,14 @@ def _replace_env(text: str, newline: str | None = None) -> None:
 def read_env_raw() -> dict:
     """The saved settings as Odicto uses them, with the keys in them."""
     return settings_file.values(settings_file.read_text(ENV_PATH))
+
+
+def settings_stamp() -> str:
+    """Another text after each write of the settings file, so an open page notices that it is not the newest."""
+    try:
+        return str(os.stat(ENV_PATH).st_mtime_ns)
+    except OSError:
+        return ""
 
 
 def read_env() -> dict:
@@ -1006,7 +1014,7 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     server_status = ""
     if message:
         server_status = (
-            f'<div class="status show {html.escape(message_kind)}" role="{"alert" if message_kind == "err" else "status"}">'
+            f'<div class="status {html.escape(message_kind)}" role="{"alert" if message_kind == "err" else "status"}">'
             f"{html.escape(message)}</div>"
         )
 
@@ -1014,6 +1022,10 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     replacements = {
         "__APP_VERSION__": html.escape(app_version()),
+        # Home begins with its two questions as long as nothing about speech is chosen.
+        "__NOTHING_CHOSEN__": "true" if not (meta_key or or_key or gemini_key or current.get("GROQ_API_KEY")) and all(
+            env_or(name) == ENV_DEFAULTS[name] for name in ("STT_PROVIDER", "WHISPER_MODEL_SIZE", "GEMINI_TRANSCRIBE_LANGUAGE")
+        ) else "false",
         "__UPDATES_HIDDEN__": "" if managed_home else " hidden",
         "__SIGN_IN_HIDDEN__": "" if managed_home else " hidden",
         "__SIGN_IN_CHECKED__": " checked" if managed_home and managed_autostart.is_on(Path(managed_home)) else "",
@@ -1072,7 +1084,8 @@ def _page(message: str = "", message_kind: str = "neutral") -> str:
         "__TRANSCRIBE_SMART_CHECKED__": 'checked' if transcribe_mode == 'smart' else '',
         "__TRANSCRIBE_MODE__": html.escape(transcribe_mode),
         "__TRANSCRIBE_LANG__": html.escape(transcribe_lang),
-        "__LANGUAGE_WORDS_JSON__": json.dumps(sorted(spoken_languages.CODES)),
+        "__LANGUAGE_CODES_JSON__": json.dumps(spoken_languages.CODES, sort_keys=True),
+        "__LANGUAGE_NAMES_JSON__": json.dumps(spoken_languages.NAMES),
         "__TRANSCRIBE_VOCAB__": html.escape(transcribe_vocab),
         "__WHISPER_MODEL_OPTIONS__": _whisper_model_options(whisper),
         "__WHISPER_DEVICE__": html.escape(whisper_device),
@@ -1543,7 +1556,7 @@ def start_odicto(reopen_port: int | None = None) -> dict:
         if blockers:
             return {"ok": False, "message": blockers[0]}
         if not os.path.isfile(os.path.join(managed_home, "launcher.py")):
-            return {"ok": False, "message": "The Odicto launcher is missing. Repair the installation."}
+            return {"ok": False, "message": "A part of Odicto is missing. Run the installer again."}
         waiting = managed_updates.waiting_release(managed_home, app_version())
         if reopen_port and waiting and not waiting[1] and waiting[2]:
             answer = install_update(reopen_port)
@@ -1666,7 +1679,8 @@ def install_update(port: int) -> dict:
     managed_home = os.environ.get("ODICTO_MANAGED_HOME")
     if not managed_home:
         return {"ok": False, "message": "Updates in Setup require a managed install."}
-    if managed_updates.waiting_release(managed_home, app_version()) is None:
+    waiting = managed_updates.waiting_release(managed_home, app_version())
+    if waiting is None:
         return {"ok": False, "message": f"Odicto {app_version()} is up to date."}
     if _jobs_running():
         return {"ok": False, "message": "Wait for the subtitles or the model download to finish, then try again."}
@@ -1676,7 +1690,7 @@ def install_update(port: int) -> dict:
         return {"ok": False, "message": "Odicto could not start the update. Try again."}
     where = ("Open Odicto Setup from the Start menu." if sys.platform == "win32"
              else "Choose Setup from the Odicto icon.")
-    return {"ok": True, "restarting": True, "message": "Installing the update.",
+    return {"ok": True, "restarting": True, "version": waiting[0], "message": "Installing the update.",
             "hint": f"This page did not come back. {where}"}
 
 
@@ -1792,6 +1806,7 @@ class _Handler(BaseHTTPRequestHandler):
             status["retiring"] = getattr(self.server, "odicto_elevated_refused_at", None) is not None
             # The tray can save another speech engine while a page is open.
             status["speech_engine"] = normalize_stt_provider(read_env_raw().get("STT_PROVIDER") or ENV_DEFAULTS["STT_PROVIDER"])
+            status["settings"] = settings_stamp()
             status["run"] = getattr(self.server, "odicto_run", "")  # changes when Setup is restarted
             status["graphics_card"] = graphics_card_found()
             self._send_json(status, no_store=True)
@@ -2091,10 +2106,12 @@ class _Handler(BaseHTTPRequestHandler):
                     "approx_bytes": r.model.approx_bytes, "bytes_on_disk": r.bytes_on_disk,
                     "downloaded": r.downloaded, "available": r.family_available, "reason": r.family_reason,
                     "used_by_dictation": r.used_by_dictation, "memory_note": r.memory_note,
-                    "delete_warning": r.delete_warning, "engine": r.engine} for r in rows]}, no_store=True)
+                    "delete_warning": r.delete_warning, "engine": r.engine, "languages": r.languages} for r in rows]},
+                    no_store=True)
             return
         if self.path == "/local-models/cancel":
-            self._send_json({"ok": jobs.cancel(), "job": jobs.status()}, no_store=True)
+            stopped = jobs.cancel((form.get("model") or [""])[0])
+            self._send_json({"ok": stopped, "job": jobs.status()}, no_store=True)
             return
         # Download and delete change files, and the family reads and writes them as this account.
         if caller_is_elevated():
@@ -2111,19 +2128,18 @@ class _Handler(BaseHTTPRequestHandler):
             refuse("unavailable", reason or "That model is not available.")
             return
         if self.path == "/local-models/download":
-            if family.inspect(model).downloaded:
-                self._send_json({"ok": True, "job": jobs.status()}, no_store=True)
-                return
-            outcome = jobs.start(model)
+            outcome = "there" if family.inspect(model).downloaded else jobs.start(model)
             if outcome == "busy":
                 refuse("busy", "Another model is downloading. Wait for it, or cancel it.")
+            elif outcome == "stopping":
+                refuse("stopping", "The last download is still ending. Try again in a moment.")
             elif outcome == "in_use":
                 refuse("in_use", "A recording or another change is using this model right now. Wait for it to "
                                  "finish, then try again.")
             elif outcome == "failed":
                 refuse("failed", "The download could not start. Try again.")
             else:
-                self._send_json({"ok": True, "job": jobs.status()}, no_store=True)
+                self._send_json({"ok": True, "started": outcome == "started", "job": jobs.status()}, no_store=True)
             return
         # /local-models/delete. The lease is the one answer to "is anything using this model": a Subtitles job
         # (until its worker has exited), a download (until its process has exited) and another delete all hold it.
@@ -2134,15 +2150,16 @@ class _Handler(BaseHTTPRequestHandler):
             refuse("in_use", "This model is being used or downloaded right now. Cancel that first.")
             return
         try:
-            if not family.inspect(model).downloaded:
+            disk = family.inspect(model)
+            if not disk.downloaded and not disk.bytes_on_disk:
                 refuse("not_downloaded", "This model is not downloaded.")
                 return
-            warning = family.delete_warning(model, env)
+            warning = family.delete_warning(model, env) if disk.downloaded else ""
             if warning and (form.get("confirm") or [""])[0] != "1":
                 refuse("confirm", warning)
                 return
             try:
-                family.delete(model)
+                (family.delete if disk.downloaded else family.delete_unfinished)(model)
             except local_models.ModelBusy:
                 refuse("busy", "Some of this model's files are still in use, so it was not fully deleted. "
                                "Dictation may have it open. Quit Odicto, or wait until it frees the model, "
@@ -2361,7 +2378,8 @@ class _Handler(BaseHTTPRequestHandler):
             api_base = pick("META_API_BASE", ENV_DEFAULTS["META_API_BASE"])
         elif provider == "openrouter":
             api_key = pick("OPENROUTER_API_KEY")
-            model = pick("OPENROUTER_MODEL", OPENROUTER_FALLBACK_MODEL)
+            # The page that connects the account asks before a model is chosen: then the question is about the key alone.
+            model = pick("OPENROUTER_MODEL", OPENROUTER_FALLBACK_MODEL) if "OPENROUTER_MODEL" in form else ""
             api_base = pick("OPENROUTER_API_BASE", ENV_DEFAULTS["OPENROUTER_API_BASE"])
             reasoning_effort = pick("OPENROUTER_REASONING_EFFORT")
         elif provider == "groq":
@@ -2389,10 +2407,7 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             result = test_provider(provider, api_key, model, api_base)
         ok = result == "ok"
-        if not ok and any(s in result.lower() for s in ("401", "unauthorized", "403", "forbidden")):
-            result = result + " — check the key is valid and was pasted without extra quotes around it."
-        message = "Connected successfully." if ok else f"Test failed: {result}"
-        self._send_json({"ok": ok, "message": message})
+        self._send_json({"ok": ok, "message": "Connected successfully." if ok else result})
 
     def _handle_save(self, form: dict) -> None:
         updates = {}

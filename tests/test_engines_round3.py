@@ -372,7 +372,7 @@ class TestADownloadKeepsItsChildUntilTheExitIsSeen(unittest.TestCase):
             self.assertEqual(jobs.start(self.model), "failed")
         self.assertIsNone(proc.code, "the child ignored terminate and kill")
         self.assertNotEqual(leases.holder(("local", "fake-1")), "", "so the model is still owned")
-        self.assertEqual(jobs.start(lm.get_model("fake-2")), "busy", "and so is the single download slot")
+        self.assertEqual(jobs.start(lm.get_model("fake-2")), "stopping", "and so is the single download slot")
         proc.die()
         self.assertEqual(jobs.status()["state"], "error", "the next poll saw the exit")
         self.assertEqual(jobs.status()["error"], "failed")

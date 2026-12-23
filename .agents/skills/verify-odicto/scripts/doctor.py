@@ -40,7 +40,7 @@ def main() -> int:
     except OSError as error:
         print(json.dumps({"healthy": False, "problems": ["page unreachable: %s" % error]}))
         return 1
-    for marker in ('meta name="odicto-token"', 'id="view-subtitles"', "Welcome to Odicto"):
+    for marker in ('meta name="odicto-token"', 'id="view-overview"', 'id="view-subtitles"'):
         if marker not in page:
             problems.append("page lacks %s (wrong build or not Odicto Setup)" % marker)
     try:

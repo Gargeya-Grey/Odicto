@@ -165,10 +165,11 @@ words. Four modules make it, and each one knows only the ones before it:
 
 The five `HUD_*` keys choose the style (`HudStyle`); the widget reads them once.
 
-The pill no longer mirrors the Odicto Mobile voice bubble. The phone app is unchanged. The
-shared colour tokens stay equal: `_Theme` must equal the setup page's CSS tokens
-(`TestBrandLook`), and the painter's colours must equal `_Theme` (`tests/test_hud_leaf.py`),
-so the desktop HUD, the setup page and the phone cannot drift apart silently.
+The pill no longer mirrors the Odicto Mobile voice bubble. The phone app is unchanged. The colours with a
+meaning stay equal: the pale jade of the logo, amber, red and the moon of `_Theme` must equal the setup page's CSS
+tokens (`TestBrandLook`), and the painter's colours must equal `_Theme` (`tests/test_hud_leaf.py`), so the desktop
+HUD, the setup page and the phone cannot drift apart silently. The text and the grounds of the page are its own: they
+follow the theme that the person picks.
 
 **No test stores a picture.** A pixel-hash gate is not a viable substitute — Qt renders differently
 per platform, so the gate would fail on CI for reasons unrelated to the change. One test compares two
@@ -1166,12 +1167,19 @@ cloud providers, API keys), public API (new Setup routes), delete (model files).
   per file). Measured: `tiny` is 78 MB on disk, and delete returned the cache to empty. A Windows file lock
   raises `ModelBusy`, shown as "Dictation has this model open. Quit Odicto, or wait until it frees the
   model." Deleting the dictation model is allowed with a warning (the owner's decision); it is refused while
-  a Subtitles job or a download uses that model. A cancelled download leaves a part-way file that the hub
-  resumes; it shows as "Partly downloaded" with Resume and cannot be deleted from the page (the cache API
-  does not list a repository with no finished revision). Known limit.
-- **Download progress is a bar that sweeps.** The hub writes a large file to disk only when it has it all
-  (measured: a 145 MB model showed 2.6 MB for six seconds, then 144 MB), so a percentage from the disk would
-  stall and then jump. The row shows the bytes saved so far and a moving bar, and never a false percentage.
+  a Subtitles job or a download uses that model.
+- **A download shows how far it is and how long it takes** (since v1.17.0). The hub's faster way (hf-xet) writes a large
+  file to disk only when it has it all (measured: a 145 MB model showed 2.6 MB for six seconds, then 144 MB). So
+  Setup's downloads use the hub's plain way (`HF_HUB_DISABLE_XET`), which writes 10 MB at a time and took as long. A
+  value that the person has set wins.
+- **A stopped download leaves nothing behind.** The hub cannot go on with a part (2.4): each try writes a new part file,
+  and a killed process leaves its own for ever. Three stops of a 145 MB model left 97, 191, then 337 MB.
+  `FasterWhisperFamily.delete_parts` deletes the parts of this model, except one that another process loads now (the
+  hub holds a lock per file). A model of two files (Cohere) also left its complete first file, 152 MB that no row named.
+  So a stop deletes all of the unfinished model (`delete_unfinished`), while it holds every lock of that model, because another
+  process has no part on the disk between two files. A failure deletes only the parts: the complete files
+  save the next try their download, and the row says how much they take and offers Delete. Measured with Cohere's real
+  model: stopped, 0 bytes; killed, 153.6 MB that the row names; then Delete, 0 bytes.
 - **Honest memory text.** The Subtitles worker is a process: it loads a model while a file runs and returns
   all memory when it exits. Dictation frees a small model on the processor after 10 idle minutes and keeps
   any other model while Odicto runs. Each row says which applies to it. No fake "Unload" button.
@@ -1348,9 +1356,8 @@ Built on top of the verified backend without weakening any privacy, ownership, o
   `GEMINI_TRANSCRIBE_VOCABULARY` from the live `env` dict (100-term cap, 224-byte prompt cap, identical to dictation)
   and forward it to local Whisper (`initial_prompt` when `supports_prompt` is set), Groq (`prompt`), and Gemini
   (`custom_vocabulary`). `/subtitles/engines` returns only `vocabulary_count` (never the terms).
-- **Task-first layout and 2×2 engine grid.** Active stages (consent, progress, failure, result studio) sit above the
-  recording drop stage and the 2×2 engine card grid so the user never scrolls past engine choices to see consent,
-  progress, or results. Unready cloud cards link directly to Connections.
+- **One thing at a time** (since v1.17.0). The question, the wait, the failure and the result each hide the drop zone and
+  the engine cards. How Odicto listens is one closed line below the drop zone, and it opens when a choice is needed.
 - **Browser-only synchronized media preview & inline editor.** The dropped `File` stays in browser memory via an
   `ObjectURL` (revoked on reset, new upload, or unload; never touches the server or disk). Users get an audio/video
   player with live caption overlay, click-to-seek timestamps, Space play/pause, inline click-to-edit cues, search with
@@ -1970,8 +1977,9 @@ the start at sign-in ran as a helper named `uv` that had none of them. Bugs 1, 5
 
 ### The start at sign-in
 
-- **One switch on Home and two commands, one function** (`managed_autostart.switch`), so all three say the same
-  sentence. It is off after an install. Rejected: on by default, because nobody asked for it.
+- **One switch and two commands, one function** (`managed_autostart.switch`), so all three say the same sentence. The
+  page shows the switch on System and, since v1.17.0, as a word of the letter on Home. It is off after an install.
+  Rejected: on by default, because nobody asked for it.
 - **Windows gets a minimised shortcut.** The `.cmd` file of older releases opened a black window at every sign-in
   until Odicto was ready. The first start that the manager of 1.15.0 runs replaces it, when it is on and still the
   file that Odicto wrote.
@@ -2000,3 +2008,87 @@ the start at sign-in ran as a helper named `uv` that had none of them. Bugs 1, 5
   the X server first, Odicto cannot remove the file, and Home may name a stop that was a sign-out.
 - **Rejected.** launchd's KeepAlive, a systemd unit and a Windows service: three systems that also bring Odicto back
   after the person stopped it. A guard inside the app, because the crash takes it along.
+
+## The Setup page as a keyboard in soft light (December, v1.17.0)
+
+The owner asked for two things: a look without hard borders and moving buttons, and a page that a person without
+technical knowledge can use. `DESIGN.md` holds the rules of the page. This section holds the reasons, and what was
+rejected.
+
+### What a person meets
+
+- **Home asks, the settings explain.** Home says which keys to press, shows them on a keyboard and lets the person try
+  them. A letter of six sentences holds what most people change. Rejected: a switch for a "simple mode". A new person
+  would have to find it, and there would be two pages to keep in step.
+- **The server decides who gets the first questions** (`data-fresh`: no key is saved, and the engine, its model and the
+  languages are the built-in ones). Only "Skip" is kept in the browser. Rejected: a mark in the browser alone, because an
+  Odicto that works for months would ask again in another browser.
+- **A question never writes into the form** (`openSheet`, `saveSheet`), so closing it costs nothing. It is a native
+  `<dialog>`: the browser keeps the focus inside, closes it with Esc and gives the focus back. A click beside it does
+  nothing, because the person may have typed a key. Its Save also sends the other changes on the page, because the page
+  loads again after a Save.
+- **A download comes before the Save.** Without its model Cohere gives way to local Whisper at the start, and a running
+  Odicto does not change to it when the download ends.
+- **What needs the AI is offered only when the AI can answer** (`aiWorks`). With a service chosen and no key saved, Home
+  and Polish showed Ask AI and Polish as working.
+- **A missing value is an error, never a silent yes.** A model without a list of languages counted as one that knows all
+  of them, so a person who speaks English and Hindi was offered a model that does not know Hindi.
+- **The page looks at the keyboard.** On many keyboards (German, French, Swedish) the sign `` ` `` has no key of its own, so
+  the built-in shortcut cannot be pressed while Home said "Ready". Where the browser tells the layout, Home now says so
+  and offers other keys. Rejected: another built-in shortcut, because nobody's keys may change with an update.
+
+- **An answer counts in an older window.** `/status` carries a stamp of the settings. A question sends only what its page does
+  not have as saved. When the stamp has moved, another window saved, and the question sends every answer. An answer is what the question
+  showed: with the keys it also sent the AI shortcut and with "On this computer" the size of the model, so an older window put
+  its own values over newer ones. Rejected: a reload by itself, because the person may have typed something.
+- **A page can outlive its Setup.** Setup was opened again at the same address, and the older page got answers to `/status` but
+  a refusal for everything else, because its token is old: a download bar stood still, and after an update that took more
+  than three minutes the page never came back. The page now compares `run` in `/status` (`followRun`). It loads itself again
+  only when it waited for an update and holds nothing unsaved. Else it says so and offers Reload, also inside a question.
+- **What runs has one owner and an end.** Each wait of the page (a download, an update, a start, Ollama) has a limit, and
+  says what to do when it is over. The server looks for the exit of a child process itself, not only when a page asks.
+- **The status of a service decides the sentence of a key test** (`provider_health.connection_problem`). The words in the
+  answer decided before, so a missing connection or missing credit was told as a wrong key. A test now asks real servers
+  through the real libraries of each service. The text of the exception is never shown. It was the last resort, and showed
+  `'ascii' codec can't encode characters` for a key with a curly quote, a web page of a proxy, or an address with its password.
+  Only a sentence from a JSON answer is added, without the key in it. A text that can be no key (a space, a letter outside
+  ASCII) is not even sent.
+- **A new OpenRouter key is asked about itself** (`GET /key`) when no model is chosen. A chat with the standard model fails for
+  an account without credit, although its key is right.
+
+### The look
+
+- **One line for each colour,** `light-dark(light, dark)`. A colour stood in four lists before, and tests kept them equal.
+  The price is a browser from May 2024 or later (Chrome and Edge 123, Firefox 120, Safari 17.5).
+- **The owner's wish is a test** (`TestLightInsteadOfLines`): no outline, no ring and no movement under the pointer. The
+  lines come back only for "more contrast" and for High Contrast on Windows.
+- **The stage of the pill sets `color-scheme: dark`,** so the dark side of the same tokens serves it on a light page.
+  Rejected: its own set of colours.
+
+### Focus and clicks
+
+- **A control that works keeps the focus** (`setWorking` sets `aria-disabled`). With `disabled` the browser takes the focus
+  away, so after a dozen kinds of presses a person who uses the keyboard stood at the top of the page again.
+- **A list that is drawn anew gives the focus back** to the same place of the same row (`keepFocus`). While a download
+  runs only its numbers change, because a list that was drawn anew each second could swallow a press on "Cancel".
+- **A drawing takes no click.** In a draft the drawn keyboard lay over the main button of Home. Every picture looked right.
+
+### How the page is tested
+
+- **The whole page runs in Node** (`tests/page_fakes.js`): the real template, a small DOM and a clock, and a test that
+  presses and types as a person does. Older tests take single functions out of the page and replace the rest by hand, so
+  they never saw a fault between two functions. Rejected: jsdom or a browser in the gate, because the gate also runs on
+  the owner's Windows computer and needs nothing but Python and Node.
+- **The stand-in has the browser's bad manners too.** A control that was just hidden keeps the focus until the next paint,
+  and then nothing has it. With that rule the tests found the lost focus at once. The stand-in knows no styles, so the
+  page hides a part only with `hidden`.
+- **`page_sweep.mjs` looks at the drawn page** in Chrome: it asks at five places of every control what the pointer would
+  hit, and measures the contrast of every text. The gate knows only pairs of tokens, and two texts stood on a ground that
+  nobody had paired. It is not in the gate, because it needs Chrome and 90 seconds.
+
+### Known limits
+
+- Safari and Firefox do not tell the layout of the keyboard. There Home cannot see that a key is missing.
+- `Tab` in an open list goes through its options and leaves the list open after the last one.
+- The Reset dialog and the large editor of the AI prompt are still overlays made by hand, which lock the scroll of the
+  page behind them.

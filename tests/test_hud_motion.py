@@ -1800,22 +1800,19 @@ class TestBrandLook(unittest.TestCase):
         finally:
             _close(hud)
 
-    def test_theme_colours_match_the_setup_page_tokens(self):
+    def test_the_colours_with_a_meaning_are_the_same_on_the_setup_page(self):
         import re
         from pathlib import Path
 
         from indicator import _Theme
         from paths import ROOT
 
-        css = (Path(ROOT) / "assets" / "setup_template.html").read_text(encoding="utf-8")
-        css = css[:css.index("/* Light scheme.")]  # the HUD is dark in every scheme: it matches the dark page palette
-        tokens = dict(re.findall(r"--([a-z0-9-]+):\s*(#[0-9a-fA-F]{6});", css))
-        pairs = {"accent": _Theme.accent, "action": _Theme.action, "action-hi": _Theme.action_hi,
-                 "on-action": _Theme.on_action, "text": _Theme.text, "muted": _Theme.muted,
-                 "raised-2": _Theme.raised, "danger": _Theme.danger, "warn": _Theme.warn,
-                 "canvas": _Theme.ink}
-        for token, colour in pairs.items():
-            self.assertEqual(colour.name(), tokens[token].lower(), token)
+        page = (Path(ROOT) / "assets" / "setup_template.html").read_text(encoding="utf-8")
+        # The HUD is dark in every scheme, so it has the dark one of each pair.
+        dark = dict(re.findall(r"--([a-z-]+): light-dark\(#[0-9a-f]{6}, (#[0-9a-f]{6})\);", page))
+        for token, colour in {"logo-stem": _Theme.accent, "warn": _Theme.warn, "danger": _Theme.danger}.items():
+            self.assertEqual(colour.name(), dark[token], token)
+        self.assertEqual("#%02x%02x%02x" % tuple(hl.MOON), dark["moon"])
 
 
 class TestMotionCurves(unittest.TestCase):

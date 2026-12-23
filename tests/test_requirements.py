@@ -13,7 +13,7 @@ from tests.test_qt_essentials import requirement_names
 APP = Path(__file__).resolve().parents[1] / "app"
 # Where the package has another name than the module, or another package brings it along on purpose.
 PACKAGES = {"dotenv": "python-dotenv", "google": "google-genai", "PySide6": "pyside6-essentials", "Xlib": "python-xlib",
-            "huggingface_hub": "faster-whisper", "onnxruntime": "faster-whisper"} | dict.fromkeys(
+            "huggingface_hub": "faster-whisper", "filelock": "faster-whisper", "onnxruntime": "faster-whisper"} | dict.fromkeys(
     ("AppKit", "ApplicationServices", "CoreFoundation", "Foundation", "Quartz", "objc"), "pynput")
 OF_THE_SYSTEM = {"gi"}  # a package of the Linux desktop, used only when it is there
 

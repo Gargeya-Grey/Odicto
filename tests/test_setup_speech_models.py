@@ -71,7 +71,7 @@ class SpeechModelRouteTests(unittest.TestCase):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)
         self.server.odicto_token = TOKEN
         self.port = self.server.server_address[1]
-        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True).start()
         self.addCleanup(self.server.server_close)
         self.addCleanup(self.server.shutdown)
 
@@ -188,15 +188,27 @@ class TestLocalModelsRoute(SpeechModelRouteTests):
         self.assertGreaterEqual(reply["bytes_on_disk"], 5_000_000)
         self.assertGreaterEqual(reply["downloaded"], 1)
 
+    def test_each_model_says_which_languages_it_knows(self):
+        """The first minute asks for the languages and then says where Odicto listens best. ``null`` is any language."""
+        with fakes.real_faster_whisper():
+            rows = {row["id"]: row["languages"] for row in self.post("/local-models")[1]["models"]}
+        self.assertIn("hi", rows["tiny"])
+        self.assertEqual(rows["tiny.en"], ["en"])
+        self.assertIsNone(rows["fake-1"])
+        self.assertIn("de", rows["cohere-nano"])
+        self.assertNotIn("hi", rows["cohere-nano"])
+
     def test_the_list_names_the_engine_that_waits_for_a_model(self):
         _, reply = self.post("/local-models")
         self.assertEqual({m["id"] for m in reply["models"] if m["engine"]}, {"cohere-nano"})
 
     def test_a_download_starts_one_child_and_a_second_waits(self):
         status, reply = self.post("/local-models/download", {"model": "fake-1"})
-        self.assertEqual((status, reply["ok"], reply["job"]["state"], reply["job"]["model"]),
-                         (200, True, "downloading", "fake-1"))
+        self.assertEqual((status, reply["ok"], reply["started"], reply["job"]["state"], reply["job"]["model"]),
+                         (200, True, True, "downloading", "fake-1"))
         self.assertEqual([m for m, _ in self.downloads.started], ["fake-1"])
+        _s, again = self.post("/local-models/download", {"model": "fake-1"})
+        self.assertEqual((again["ok"], again["started"], again["job"]["model"]), (True, False, "fake-1"), "it runs already")
         _s, busy = self.post("/local-models/download", {"model": "fake-2"})
         self.assertEqual((busy["ok"], busy["error"]), (False, "busy"))
         self.assertEqual(len(self.downloads.started), 1)
@@ -209,10 +221,22 @@ class TestLocalModelsRoute(SpeechModelRouteTests):
         self.assertIsNotNone(proc.poll())
         self.assertEqual(self.post("/local-models")[1]["job"]["state"], "idle")
 
+    def test_a_page_that_leaves_its_own_download_does_not_stop_another_one(self):
+        self.post("/local-models/download", {"model": "fake-1"})
+        reply = self.post("/local-models/cancel", {"model": "fake-2"})[1]
+        self.assertEqual((reply["ok"], reply["job"]["model"]), (False, "fake-1"))
+        self.assertIsNone(self.downloads.started[0][1].poll())
+
+    def test_a_download_that_still_ends_is_told_so(self):
+        with mock.patch.object(self.model_jobs, "start", return_value="stopping"):
+            reply = self.post("/local-models/download", {"model": "fake-1"})[1]
+        self.assertEqual((reply["ok"], reply["error"], reply["message"]),
+                         (False, "stopping", "The last download is still ending. Try again in a moment."))
+
     def test_downloading_a_model_that_is_already_there_starts_nothing(self):
         self.family.complete.add("fake-1")
         _s, reply = self.post("/local-models/download", {"model": "fake-1"})
-        self.assertTrue(reply["ok"])
+        self.assertEqual((reply["ok"], reply["started"]), (True, False))
         self.assertEqual(self.downloads.started, [])
 
     def test_unknown_and_unavailable_models_are_refused(self):
@@ -240,6 +264,14 @@ class TestLocalModelsRoute(SpeechModelRouteTests):
     def test_delete_of_a_model_that_is_not_downloaded_is_refused(self):
         reply = self.post("/local-models/delete", {"model": "fake-2"})[1]
         self.assertEqual(reply["error"], "not_downloaded")
+        self.assertEqual(self.family.deleted, [])
+
+    def test_what_an_unfinished_download_left_goes_without_a_question(self):
+        self.saved_env = {"WHISPER_MODEL_SIZE": "fake-1"}   # nobody loses a model here, not even the one of dictation
+        self.family.on_disk["fake-1"] = 152_000_000
+        with mock.patch.object(self.family, "delete_unfinished") as gone:
+            self.assertTrue(self.post("/local-models/delete", {"model": "fake-1"})[1]["ok"])
+        gone.assert_called_once()
         self.assertEqual(self.family.deleted, [])
 
     def test_deleting_the_dictation_model_needs_a_confirmation_that_shows_the_warning(self):

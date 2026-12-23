@@ -223,14 +223,14 @@ def _macos_microphone() -> list[Problem]:
     if status == macos.AUTH_DENIED:
         return [Problem(
             "warning", "macos_microphone",
-            "Microphone access is off, so Odicto would record silence; open System Settings > "
-            f"Privacy & Security > Microphone, turn on {macos_program()}, then start Odicto again.",
+            "Microphone access is off, so Odicto cannot hear you. In System Settings, under "
+            f"Privacy & Security > Microphone, turn on {macos_program()}. Then start Odicto again.",
         )]
     if status == macos.AUTH_RESTRICTED:
         return [Problem(
             "warning", "macos_microphone",
-            "A system rule (for example Screen Time or a device profile) blocks the microphone "
-            "for Odicto; ask the person who manages this Mac to allow it.",
+            "A system rule (for example Screen Time) blocks the microphone for Odicto. "
+            "Ask the person who manages this Mac to allow it.",
         )]
     return []
 

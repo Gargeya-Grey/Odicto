@@ -973,9 +973,12 @@ class DictationApp:
         return self.transcriber.transcribe(audio, allow_local_fallback=allow_local_fallback)
 
     def _set_state(self, new_state: AppState) -> None:
-        """Update app state and immediately notify the indicator."""
+        """Update app state and immediately notify the indicator, and Setup through the heartbeat."""
         self.state = new_state
         self._notify_ui()
+        wakeup = getattr(self, "_health_wakeup", None)
+        if wakeup is not None:
+            wakeup.set()
 
     # ------------------------------------------------------------------ boot
     def initialize_app(self) -> None:

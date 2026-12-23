@@ -1,8 +1,9 @@
-"""The setup page's look: readable text, no network, one leaf painter.
+"""The setup page's look: readable text in every theme, light instead of lines, no network, one leaf painter.
 
-The page is HTML and CSS, so these tests read assets/setup_template.html. The contrast test converts the
-page's oklch tokens to sRGB itself (it does not import app/theme.py), blends each translucent panel over
-the canvas the way a browser does, and checks every text colour against every surface it sits on.
+The page is HTML and CSS, so these tests read assets/setup_template.html. They work its colours out by themselves, the
+way a browser does (light-dark, oklch, color-mix in OKLab); they do not import app/theme.py. The table in
+page_contrast_checks says which text lies on which ground. What the finished page shows is measured in a browser by
+.agents/skills/verify-odicto/scripts/page_sweep.mjs.
 """
 
 from __future__ import annotations
@@ -14,39 +15,32 @@ from pathlib import Path
 
 SOURCE = (Path(__file__).resolve().parent.parent / "assets" / "setup_template.html").read_text(
     encoding="utf-8")
-
-_TOKEN = re.compile(
-    r"--([a-z0-9-]+):\s*oklch\(\s*([0-9.]+)\s+"
-    r"(?:calc\(\s*([0-9.]+)\s*\*\s*var\(--k\)\s*\)|([0-9.]+))\s+"
-    r"(?:var\(--h\)|([0-9.]+))(?:\s*/\s*([0-9.]+))?\s*\)\s*;")
-
-
+CSS = re.sub(r"/\*.*?\*/", "", SOURCE[SOURCE.index("<style>") + len("<style>"):SOURCE.index("</style>")], flags=re.S)
 SCHEMES = ("dark", "light")
-LIGHT_SELECTOR = ':root[data-scheme="light"] {'
-LIGHT_MEDIA_SELECTOR = ':root:not([data-scheme="dark"]) {'
 
 
-def root_block(scheme: str = "dark") -> str:
-    """The token block of one scheme. Dark is the base :root; light is the forced block."""
-    if scheme == "light":
-        start = SOURCE.index(LIGHT_SELECTOR)
-        return SOURCE[start:SOURCE.index("\n}", start)]
-    start = SOURCE.index(":root {")
-    return SOURCE[start:SOURCE.index("\n}", start)]
+def rules() -> list:
+    """Every rule of the page: (its media query, its selector, [(property, value)])."""
+    found, media, start = [], "", 0
+    for brace in re.finditer(r"[{}]", CSS):
+        if brace.start() < start:
+            continue
+        head = " ".join(CSS[start:brace.start()].split())
+        if brace.group() == "}":
+            media = ""
+        elif head.startswith(("@media", "@keyframes", "@starting-style", "@supports")):
+            media = head
+        else:
+            end = CSS.index("}", brace.end())
+            pairs = [one.split(":", 1) for one in CSS[brace.end():end].split(";") if ":" in one]
+            found.append((media, head, [(name.strip(), " ".join(value.split())) for name, value in pairs]))
+            start = end + 1
+            continue
+        start = brace.end()
+    return found
 
 
-def light_media_block() -> str:
-    """The same light tokens, for System with a light operating system (the first, not the @supports copy)."""
-    start = SOURCE.index("@media (prefers-color-scheme: light) {")
-    start = SOURCE.index(LIGHT_MEDIA_SELECTOR, start)
-    return SOURCE[start:SOURCE.index("\n  }\n}", start)]
-
-
-def _declarations(block: str) -> list:
-    """The custom-property declarations of a block, comments dropped, one normalised string each."""
-    block = re.sub(r"/\*.*?\*/", "", block, flags=re.S)
-    body = block[block.index("{") + 1:]
-    return [" ".join(d.split()) for d in re.findall(r"(--[a-z0-9-]+\s*:[^;]+;|color-scheme\s*:[^;]+;)", body)]
+ROOT = next(dict(declared) for media, selector, declared in rules() if selector == ":root" and not media)
 
 
 def _gamma(c: float) -> float:
@@ -81,38 +75,61 @@ def oklch_to_srgb(lightness: float, chroma: float, hue: float):
     return tuple(min(1.0, max(0.0, _gamma(v))) for v in _linear_srgb(lightness, chroma, hue))
 
 
-def page_tokens(hue: float, k: float, scheme: str = "dark") -> dict:
-    """Every oklch token of the page at one --h and --k, as name -> (rgb 0..1, alpha).
-    The light scheme sets only what differs; the rest (the action fill) is inherited from the base block."""
-    tokens = {}
-    for block in ([root_block()] if scheme == "dark" else [root_block(), root_block("light")]):
-        for name, lightness, ck, cf, hf, alpha in _TOKEN.findall(block):
-            chroma = float(ck) * k if ck else float(cf)
-            h = float(hf) if hf else hue
-            tokens[name] = (oklch_to_srgb(float(lightness), chroma, h), float(alpha) if alpha else 1.0)
-    return tokens
+def _oklab(rgb):
+    r, g, b = (_linear(c) for c in rgb)
+    l = math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+    m = math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+    s = math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    return (0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s,
+            1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s,
+            0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s)
 
 
-def scheme_facts(scheme: str) -> dict:
-    """The non-oklch numbers a scheme fixes: the status colours and the logo (hex, the same in every theme),
-    the control border's share of the text colour, and how strong the ground light is."""
-    tokens = {}
-    for block in ([root_block()] if scheme == "dark" else [root_block(), root_block("light")]):
-        for name, value in re.findall(r"--([a-z-]+):\s*(#[0-9a-fA-F]{6});", block):
-            tokens[name] = _hex(value.lower())
-    border = None
-    sky = None
-    for block in ([root_block()] if scheme == "dark" else [root_block(), root_block("light")]):
-        found = re.search(r"--border-ctl:\s*color-mix\(in srgb, var\(--text\) (\d+)%, transparent\)", block)
-        border = int(found.group(1)) / 100 if found else border
-        found = re.search(r"--sky-a:\s*color-mix\(in srgb, var\(--accent\) (\d+)%, transparent\)", block)
-        sky = int(found.group(1)) / 100 if found else sky
-    return {"warn": tokens["warn"], "danger": tokens["danger"], "moon": tokens["moon"], "logo": tokens["logo-stem"],
-            "border": border, "sky": sky}
+def mix(first, share: float, second):
+    """color-mix(in oklab, first share, second), each as (rgb, alpha)."""
+    (one, alpha_one), (two, alpha_two) = first, second
+    alpha = alpha_one * share + alpha_two * (1 - share)
+    lightness, a, b = ((x * alpha_one * share + y * alpha_two * (1 - share)) / alpha for x, y in zip(_oklab(one), _oklab(two)))
+    return oklch_to_srgb(lightness, math.hypot(a, b), math.degrees(math.atan2(b, a))), alpha
 
 
 def _hex(value: str):
     return tuple(int(value[i:i + 2], 16) / 255 for i in (1, 3, 5))
+
+
+def _parts(text: str) -> list:
+    """Split at the commas that are in no bracket."""
+    parts, depth = [""], 0
+    for sign in text:
+        depth += (sign == "(") - (sign == ")")
+        if sign == "," and not depth:
+            parts.append("")
+        else:
+            parts[-1] += sign
+    return [part.strip() for part in parts]
+
+
+def page_colour(value: str, hue: float, k: float, scheme: str):
+    """What a browser makes of one colour of the page in one theme and scheme: (rgb 0..1, alpha)."""
+    if value == "transparent":
+        return (0.0, 0.0, 0.0), 0.0
+    if value.startswith("#"):
+        return _hex(value), 1.0
+    kind, inside = re.fullmatch(r"([a-z-]+)\((.+)\)", value).groups()
+    if kind == "var":
+        return page_colour(ROOT[inside], hue, k, scheme)
+    if kind == "light-dark":
+        return page_colour(_parts(inside)[scheme == "dark"], hue, k, scheme)
+    if kind == "color-mix":
+        space, first, second = _parts(inside)
+        assert space == "in oklab", value
+        first, share = first.rsplit(" ", 1)
+        return mix(page_colour(first, hue, k, scheme), float(share.rstrip("%")) / 100, page_colour(second, hue, k, scheme))
+    numbers, _, alpha = inside.partition("/")
+    numbers = re.sub(r"calc\(([0-9.]+) \* var\(--k\)\)", lambda found: str(float(found[1]) * k), numbers)
+    one, two, three = map(float, numbers.replace("var(--h)", str(hue)).split())
+    rgb = {"oklch": lambda: oklch_to_srgb(one, two, three), "rgb": lambda: (one / 255, two / 255, three / 255)}[kind]()
+    return rgb, float(alpha or 1)
 
 
 def over(fg, alpha: float, bg):
@@ -130,70 +147,42 @@ def contrast(a, b) -> float:
     return (hi + 0.05) / (lo + 0.05)
 
 
-def surfaces(tokens: dict, sky: float = 0.06) -> dict:
-    """The surfaces text sits on, each blended over the canvas with the top light at its strongest."""
-    def solid(name):
-        return tokens[name][0]
-
-    def tint(name, base):
-        rgb, alpha = tokens[name]
-        return over(rgb, alpha, base)
-
-    canvas = solid("canvas")
-    light = over(solid("accent"), sky, canvas)  # .app::before, at its centre
-    glass = tint("glass", light)
-    return {
-        "canvas": light,
-        "rail": solid("rail"),
-        "glass": glass,
-        "glass-hi": tint("glass-hi", glass),
-        "well": tint("well", glass),
-        "float": solid("float"),
-        "accent-soft": tint("accent-soft", glass),
-    }
+# Which text lies on which ground: colour, least contrast, grounds. "x > y" is the see-through x over y.
+SKY = "sky 55% > canvas"  # the light behind the headline of Home, at its centre
+TEXTS = (
+    ("text", 4.5, ("canvas", SKY, "surface", "field", "float", "raise", "raise-hi", "chosen", "row-hover", "cap", "cap-top",
+                   "tint > canvas", "tint > surface", "tint > field", "tint > float", "hover > canvas", "hover > surface",
+                   "hover > field", "hover > float", "accent 24% > field")),
+    ("muted", 4.5, ("canvas", SKY, "surface", "field", "float", "raise", "raise-hi", "chosen", "row-hover")),
+    ("faint", 4.5, ("canvas", "surface", "field")),
+    ("accent", 4.5, ("canvas", "surface", "field", "float", "raise", "raise-hi", "chosen", "row-hover", "tint > canvas",
+                     "tint > surface", "tint > field", "tint > float", "tint > chosen", "tint > row-hover")),
+    ("on-lit", 4.5, ("lit", "lit-hi")),
+    ("warn", 4.5, ("warn 14% > float", "raise", "raise-hi")),
+    ("danger", 4.5, ("canvas", "surface", "float", "raise", "raise-hi", "danger 13% > surface", "danger 13% > canvas")),
+)
+# What is no text and still has to be seen (WCAG 1.4.11 asks 3:1): the marks, the resting caret and the chevron that
+# tell a field from its panel, the soft ring of the field in use, the lit key, the thumb of a switch.
+MARKS = (
+    ("logo-stem", 3.0, ("canvas",)), ("moon", 3.0, ("canvas", "surface", "float", "row-hover")),
+    ("faint", 3.0, ("row-hover",)), ("legend", 3.0, ("cap", "cap-top")), ("accent", 3.0, ("field",)),
+    ("ring", 3.0, ("canvas", "surface", "float", "field")), ("lit", 3.0, ("canvas", SKY, "surface", "chosen")),
+    ("knob", 3.0, ("off",)),
+)
 
 
 def page_contrast_checks(hue: float, k: float, scheme: str = "dark") -> list:
-    """(label, ratio, minimum) for every text colour on every surface it is used on, and for the non-text marks
-    (control border, status dot, logo) that WCAG 1.4.11 asks 3:1 for."""
-    tokens = page_tokens(hue, k, scheme)
-    facts = scheme_facts(scheme)
-    ground = surfaces(tokens, facts["sky"])
-    warn, danger, moon, logo = facts["warn"], facts["danger"], facts["moon"], facts["logo"]
-    on = lambda *names: {n: ground[n] for n in names}
-    rules = [
-        ("text", tokens["text"][0], 4.5, ground),
-        ("muted", tokens["muted"][0], 4.5, ground),
-        ("faint", tokens["faint"][0], 3.0, on("canvas", "rail", "glass", "well", "float")),
-        ("accent", tokens["accent"][0], 4.5, on("canvas", "rail", "glass", "float", "accent-soft")),
-        ("warn", warn, 4.5, on("canvas", "glass", "float", "well")),
-        ("danger", danger, 4.5, on("canvas", "glass", "float", "well")),
-        ("moon", moon, 3.0, on("canvas", "glass", "float")),  # the AI and info dot, not text
-        ("logo", logo, 3.0, on("rail")),
-    ]
-    # A tinted chip: the status colour as text on its own 13-14 % wash over a panel.
-    ground["warn-chip"] = over(warn, 0.14, ground["glass"])
-    ground["danger-chip"] = over(danger, 0.13, ground["glass"])
-    rules.append(("warn", warn, 4.5, on("warn-chip")))
-    rules.append(("danger", danger, 4.5, on("danger-chip")))
-    # The switch on the pill's stage, where the stage is brightest. The stage is dark in both schemes.
-    stage, glow = tokens.get("stage", tokens["well"]), tokens.get("stage-glow", tokens["accent-soft"])
-    lit = over(*glow, over(*stage, ground["canvas"]))
-    knob = over((1.0, 1.0, 1.0), 0.09, over((0.0, 0.0, 0.0), 0.32, lit))
-    rules.append(("stage-text", tokens["stage-text"][0], 4.5, {"stage": lit, "knob": knob}))
-    rules.append(("stage-muted", tokens["stage-muted"][0], 4.5, {"stage": lit}))
-    rules.append(("stage-accent", tokens["stage-accent"][0], 3.0, {"stage": lit, "knob": knob}))  # the mark and the focus ring
-    checks = []
-    for name, colour, minimum, surfaces_ in rules:
-        for surface, rgb in surfaces_.items():
-            checks.append(("%s on %s" % (name, surface), contrast(colour, rgb), minimum))
-    for surface in ("canvas", "rail", "glass", "well", "float"):  # the edge of a control
-        ring = over(tokens["text"][0], facts["border"], ground[surface])
-        checks.append(("border-ctl on %s" % surface, contrast(ring, ground[surface]), 3.0))
-    on_action = tokens["on-action"][0]
-    for end in ("action-hi", "action"):
-        checks.append(("on-action on %s" % end, contrast(on_action, tokens[end][0]), 4.5))
-    return checks
+    """(label, ratio, minimum) for every text and every mark on every ground it is used on."""
+    def seen(ground: str):
+        top, _, below = ground.partition(" > ")
+        name, _, share = top.partition(" ")
+        rgb, alpha = page_colour("var(--%s)" % name, hue, k, scheme)
+        alpha *= float(share.rstrip("%")) / 100 if share else 1.0
+        assert below or alpha == 1.0, ground
+        return over(rgb, alpha, seen(below)) if below else rgb
+
+    return [("%s on %s" % (name, ground), contrast(seen(name), seen(ground)), minimum)
+            for name, minimum, grounds in TEXTS + MARKS for ground in grounds]
 
 
 def failing(checks: list) -> list:
@@ -209,114 +198,120 @@ class TestPageContrast(unittest.TestCase):
             for g, e in zip(got, expected):
                 self.assertLessEqual(abs(g - e), 1, (lightness, chroma, hue, got))
 
-    def test_forest_text_is_readable_on_every_surface_in_both_schemes(self) -> None:
+    def test_the_mixer_matches_known_mixes(self) -> None:
+        # What Chrome 159 paints for them.
+        for value, expected, alpha in (
+                ("color-mix(in oklab, #ffffff 50%, #000000)", (99, 99, 99), 1.0),
+                ("color-mix(in oklab, #ff0000 40%, #0000ff)", (117, 81, 182), 1.0),
+                ("color-mix(in oklab, #8a5600 14%, #f6f8f7)", (231, 224, 215), 1.0),
+                ("color-mix(in oklab, #237356 13%, transparent)", (35, 115, 86), 0.13)):
+            rgb, got = page_colour(value, 165, 1.0, "light")
+            self.assertEqual((tuple(round(255 * c) for c in rgb), round(got, 4)), (expected, alpha), value)
+
+    def test_forest_text_is_readable_on_every_ground_in_both_schemes(self) -> None:
         for scheme in SCHEMES:
             checks = page_contrast_checks(165, 1.0, scheme)
-            self.assertGreaterEqual(len(checks), 45, scheme)  # a changed token table must not empty this test
+            self.assertGreaterEqual(len(checks), 75, scheme)  # a changed table must not empty this test
             self.assertEqual(failing(checks), [], scheme)
 
-    def test_a_scheme_that_fails_is_reported(self) -> None:
+    def test_a_pair_that_fails_is_reported(self) -> None:
         # The checker must be able to fail: pale grey text on the light panel is not readable.
         pale = contrast(oklch_to_srgb(0.75, 0.01, 165), oklch_to_srgb(0.995, 0.004, 165))
-        self.assertEqual(len(failing([("pale on glass", pale, 4.5)])), 1)
-        self.assertEqual(failing([("dark on glass", contrast((0.1, 0.1, 0.1), (1, 1, 1)), 4.5)]), [])
+        self.assertEqual(len(failing([("pale on a panel", pale, 4.5)])), 1)
+        self.assertEqual(failing([("dark on a panel", contrast((0.1, 0.1, 0.1), (1, 1, 1)), 4.5)]), [])
 
-    def test_the_token_table_has_every_surface_and_text_colour(self) -> None:
-        tokens = page_tokens(165, 1.0)
-        for name in ("canvas", "rail", "glass", "glass-hi", "well", "float", "text", "muted", "faint",
-                     "accent", "accent-soft", "action", "action-hi", "on-action"):
-            self.assertIn(name, tokens)
+    def test_every_colour_that_a_text_has_is_in_the_table(self) -> None:
+        used = {value for _, _, declared in rules() for name, value in declared if name == "color"}
+        known = {"var(--%s)" % name for name, _, _ in TEXTS + MARKS} | {"inherit", "#f6f8f7"}  # the caption on the video
+        self.assertEqual(used - known, set())
 
-    def test_status_colours_and_the_ai_accent_are_fixed(self) -> None:
-        # Fixed hex in each scheme: the meaning never follows the theme colour, only the scheme's lightness.
-        for scheme, colours in (("dark", (("warn", "#f2c27a"), ("danger", "#f2a39b"), ("moon", "#b2d6f4"))),
-                                ("light", (("warn", "#8a5600"), ("danger", "#a83630"), ("moon", "#296898")))):
-            for name, value in colours:
-                self.assertRegex(root_block(scheme), r"--%s:\s*%s;" % (name, value))
-
-    def test_the_logo_never_follows_the_theme(self) -> None:
-        # The owner's Odicto mark keeps its own green: #8edcbb on the dark rail, the same hue and chroma darker
-        # (#237356, oklch 0.50 0.09 165) on the light rail, where the pale green would not show.
-        for scheme, value in (("dark", "#8edcbb"), ("light", "#237356")):
-            match = re.search(r"--logo-stem:\s*([^;]+);", root_block(scheme))
-            self.assertIsNotNone(match, scheme)
-            self.assertEqual(match.group(1).strip(), value, scheme)
-        self.assertGreaterEqual(contrast(_hex("#237356"), _hex("#e9f0ec")), 4.5)
-
-    def test_every_oklch_token_has_a_hex_fallback(self) -> None:
-        block = SOURCE[SOURCE.index("@supports not (color: oklch"):]
-        block = block[:block.index("\n}\n}") if "\n}\n}" in block else block.index("html[data-motion")]
-        fallback = set(re.findall(r"--([a-z0-9-]+):", block))
-        self.assertEqual(set(page_tokens(165, 1.0)) - fallback, set())
-
-    def test_every_light_oklch_token_has_a_light_hex_fallback(self) -> None:
-        # The light block is read by an engine without oklch() too, so each of its oklch tokens needs a hex copy,
-        # in the forced block and in the System media block, or that engine would paint a half-dark page.
-        light = {name for name in set(page_tokens(165, 1.0, "light")) if name in set(_declared(root_block("light")))}
-        start = SOURCE.index("@supports not (color: oklch", SOURCE.index(LIGHT_SELECTOR))
-        fallback_forced = SOURCE[SOURCE.index(LIGHT_SELECTOR, start):SOURCE.index("@media", start)]
-        fallback_media = SOURCE[SOURCE.index(LIGHT_MEDIA_SELECTOR, start):SOURCE.index("html[data-motion", start)]
-        for label, block in (("forced", fallback_forced), ("system", fallback_media)):
-            have = set(re.findall(r"--([a-z0-9-]+):", block))
-            self.assertEqual(light - have, set(), label)
+    def test_the_marks_and_the_logo_keep_their_colour_in_every_theme(self) -> None:
+        # The meaning never follows the theme colour, only the scheme's lightness. The owner's mark keeps its own green.
+        self.assertEqual({name: ROOT["--" + name] for name in ("warn", "danger", "moon", "logo-stem")},
+                         {"warn": "light-dark(#8a5600, #f2c27a)", "danger": "light-dark(#a83630, #f2a39b)",
+                          "moon": "light-dark(#296898, #b2d6f4)", "logo-stem": "light-dark(#237356, #8edcbb)"})
 
 
-def _declared(block: str) -> list:
-    return [re.match(r"--([a-z0-9-]+)", d).group(1) for d in _declarations(block) if d.startswith("--")]
+class TestEverySchemeIsComplete(unittest.TestCase):
+    def test_every_colour_has_a_light_and_a_dark_value_in_one_place(self) -> None:
+        # One line holds both, so a colour can not be changed for one scheme and forgotten for the other.
+        made = re.compile(r"oklch|rgb|#[0-9a-f]{3}")
+        alone = {name for name, value in ROOT.items() if made.search(value) and not value.startswith("light-dark(")}
+        self.assertEqual(alone, {"--stage", "--stage-glow"})  # behind the pill, which is dark on every page
+        self.assertGreaterEqual(sum(value.startswith("light-dark(") for value in ROOT.values()), 27)
+        for media, selector, declared in rules():
+            if selector == ":root" and media:
+                self.assertEqual(("prefers-contrast: more" in media, {value for _, value in declared}), (True, {"var(--text)"}))
 
+    def test_the_two_schemes_are_different_colours(self) -> None:
+        for name, value in ROOT.items():
+            if value.startswith("light-dark("):
+                self.assertNotEqual(*_parts(value[len("light-dark("):-1]), name)
 
-# Tokens the light block need not repeat: shape, motion, type and layout are not colours, and the filled action,
-# the leaf colours and the derived hairlines read the tokens the light block does set. What is written on the
-# pill's stage is the same in both schemes, because the stage is dark in both.
-_SHARED = {"h", "k", "r-group", "r-control", "r-option", "r-pill", "ease", "t-fast", "t-med", "t-slow", "font", "mono",
-           "rail-w", "col", "action", "action-hi", "leaf-a", "leaf-b", "vein", "hover", "sel-line", "halo",
-           "hi-edge", "stage-text", "stage-muted", "stage-accent", "stage-lamp"}
+    def test_no_part_of_the_page_brings_a_colour_of_its_own(self) -> None:
+        own = [(selector, value) for media, selector, declared in rules() if selector != ":root"
+               for name, value in declared if re.search(r"oklch|rgb|#[0-9a-f]{3}|\b(white|black|gr[ae]y)\b", value) and "mask" not in name]
+        allowed = {".swatch .sw-body", ".swatch .sw-stem",  # each leaf shows its own theme
+                   ".sub-video-frame", ".sub-video-frame video", ".sub-overlay"}  # a film is dark on every page
+        self.assertEqual({selector for selector, _ in own}, allowed, own)
 
-
-class TestLightSchemeIsComplete(unittest.TestCase):
-    def test_every_token_the_dark_block_sets_is_set_in_light_or_shared_on_purpose(self) -> None:
-        missing = set(_declared(root_block())) - set(_declared(root_block("light"))) - _SHARED
-        self.assertEqual(missing, set())
-
-    def test_the_light_block_sets_no_token_the_dark_block_lacks(self) -> None:
-        self.assertEqual(set(_declared(root_block("light"))) - set(_declared(root_block())), set())
-
-    def test_the_system_block_is_the_forced_block(self) -> None:
-        # "System" with a light computer and "Light" must look the same, so the two lists are one list.
-        self.assertEqual(_declarations(root_block("light")), _declarations(light_media_block()))
-        self.assertGreaterEqual(len(_declarations(root_block("light"))), 40)
-
-    def test_the_scheme_switch_never_lets_the_media_query_win_over_a_forced_dark(self) -> None:
-        self.assertIn('@media (prefers-color-scheme: light) {\n  :root:not([data-scheme="dark"]) {', SOURCE)
-
-    def test_each_scheme_tells_the_browser_its_own_colour_scheme(self) -> None:
-        self.assertIn("color-scheme: dark;", root_block())
-        self.assertIn("color-scheme: light;", root_block("light"))
-        self.assertIn("color-scheme: light;", light_media_block())
+    def test_the_page_follows_the_system_unless_a_scheme_is_chosen(self) -> None:
+        schemes = {selector: dict(declared)["color-scheme"] for _, selector, declared in rules() if "color-scheme" in dict(declared)}
+        self.assertEqual(schemes, {":root": "light dark", ':root[data-scheme="light"]': "light",
+                                   ':root[data-scheme="dark"]': "dark", ".leaf-stage": "dark", ".look-art": "dark"})
         self.assertIn('<meta name="color-scheme" content="__SETUP_COLOR_SCHEME__">', SOURCE)
         self.assertIn('<html lang="en" data-scheme="__SETUP_SCHEME__">', SOURCE)
 
     def test_the_stage_for_the_hud_is_dark_in_both_schemes(self) -> None:
         # The HUD is dark in every scheme, so the preview stage must not follow the page into light.
         for scheme in SCHEMES:
-            stage = page_tokens(165, 1.0, scheme).get("stage")
-            if stage is None:  # dark: the stage is the well, a token the dark block names by reference
-                stage = (surfaces(page_tokens(165, 1.0))["well"], 1.0)
-            self.assertLess(luminance(stage[0]), 0.03, scheme)
+            self.assertLess(luminance(page_colour("var(--stage)", 165, 1.0, scheme)[0]), 0.03, scheme)
+        stage = next(dict(declared) for _, selector, declared in rules() if selector == ".leaf-stage")
+        self.assertEqual(stage["color"], "var(--text)")  # its own scheme needs its own text colour
 
-    def test_a_light_panel_is_told_from_the_canvas_by_a_hairline_and_a_shadow(self) -> None:
-        # Glass over the canvas is only 1.1:1, so the light scheme draws a ring and a short shadow itself.
-        tokens = page_tokens(165, 1.0, "light")
-        ground = surfaces(tokens, scheme_facts("light")["sky"])
-        self.assertLess(contrast(ground["glass"], ground["canvas"]), 1.3)
-        panel = re.search(r"--shadow-panel:\s*([^;]+);", root_block("light")).group(1)
-        self.assertRegex(panel, r"^0 0 0 1px color-mix")
+    def test_a_panel_and_a_field_are_told_from_their_ground_by_tone(self) -> None:
+        for scheme in SCHEMES:
+            canvas, surface, field = (luminance(page_colour("var(--%s)" % name, 165, 1.0, scheme)[0]) for name in ("canvas", "surface", "field"))
+            self.assertGreater(surface, canvas, scheme)
+            self.assertGreater((max(surface, field) + 0.05) / (min(surface, field) + 0.05), 1.1, scheme)
 
-    def test_the_wells_are_darker_than_the_panels_in_light(self) -> None:
-        tokens = page_tokens(165, 1.0, "light")
-        ground = surfaces(tokens, scheme_facts("light")["sky"])
-        self.assertLess(luminance(ground["well"]), luminance(ground["glass"]))
-        self.assertGreater(luminance(tokens["knob"][0]), luminance(ground["well"]))  # the thumb is lifted out of it
+
+class TestLightInsteadOfLines(unittest.TestCase):
+    """What you can press is a key with a lower edge. A panel is told by its tone and its shadow. The only line round a
+    box is the ring of the one that is in use, and what a person gets who asks the system for more contrast."""
+
+    MARKS = re.compile(r"dot|run-mark|spinner|-mark, \.pc-radio\)::after|look-face::before")  # round marks and the tick
+    IN_USE = re.compile(r":focus|\.open |\.over\b")
+
+    def test_no_box_has_a_line_round_it(self) -> None:
+        lines = []
+        for media, selector, declared in rules():
+            if "prefers-contrast" in media or "forced-colors" in media or self.MARKS.search(selector):
+                continue
+            for name, value in declared:
+                border = re.fullmatch(r"border(-(top|right|bottom|left|width|style|color))*", name) and value not in ("0", "none")
+                ring = name == "box-shadow" and re.search(r"(^|, )(inset )?0 0 0 (?!var\(--(low|cap-edge|lit-edge)\))", value)
+                outline = name == "outline" and value != "none" and not self.IN_USE.search(selector)
+                if border or ring or outline:
+                    lines.append((selector, name, value))
+        self.assertEqual(lines, [])
+
+    def test_the_pointer_changes_the_tone_and_nothing_else(self) -> None:
+        # No line, no movement, no growth: what lies under the pointer gets a little lighter or darker, at once.
+        allowed = {"color", "background-color", "transition-duration", "opacity", "text-decoration", "text-underline-offset"}
+        under = [(selector, name) for _, selector, declared in rules() if ":hover" in selector for name, _ in declared]
+        self.assertGreaterEqual(len(under), 20)
+        self.assertEqual([one for one in under if one[1] not in allowed], [])
+
+    def test_a_key_goes_down_when_it_is_pressed(self) -> None:
+        pressed = [dict(declared) for _, selector, declared in rules() if ":active" in selector and ".btn" in selector]
+        self.assertEqual([one["transform"] for one in pressed], ["translateY(var(--drop))"])
+        self.assertTrue(all(one["box-shadow"].startswith("0 0 0 var(--low)") for one in pressed))
+
+    def test_a_person_who_needs_lines_gets_them(self) -> None:
+        for media in ("prefers-contrast: more", "forced-colors: active"):
+            self.assertTrue(any(media in one and ".btn" in selector and any(name == "border" for name, _ in declared)
+                                for one, selector, declared in rules()), media)
 
 
 class TestPageLoadsNothingFromTheNetwork(unittest.TestCase):
@@ -364,25 +359,36 @@ class TestOneLeafPainter(unittest.TestCase):
 
 class TestPageShell(unittest.TestCase):
     def test_motion_levels_and_the_reduced_motion_preference_still_stop_animation(self) -> None:
-        self.assertRegex(SOURCE, r'html\[data-motion="off"\] \*[^{]*\{\s*animation: none !important;\s*transition: none !important;')
-        self.assertRegex(SOURCE, r'html\[data-motion="reduced"\] \{ --t-fast: 60ms')
-        start = SOURCE.index("@media (prefers-reduced-motion: reduce)")
-        self.assertIn("animation: none !important", SOURCE[start:start + 200])
+        self.assertRegex(CSS, r'html\[data-motion="off"\] \*[^{]*\{\s*animation: none !important;\s*transition: none !important;')
+        self.assertRegex(CSS, r'html\[data-motion="reduced"\] \{ --t-fast: 60ms')
+        start = CSS.index("@media (prefers-reduced-motion: reduce)")
+        self.assertIn("animation: none !important", CSS[start:start + 200])
 
-    def test_the_rail_keeps_icons_only_below_900px(self) -> None:
-        narrow = SOURCE[SOURCE.index("@media (max-width: 900px)"):]
-        narrow = narrow[:narrow.index("@media (max-width: 720px)")]
-        self.assertIn("--rail-w: 64px", narrow)
-        self.assertIn(".nav-label", narrow)
+    def test_a_setting_has_the_list_beside_it_or_a_way_back(self) -> None:
+        def shown(selector: str) -> dict:
+            return {media: dict(declared)["display"] for media, one, declared in rules()
+                    if selector in one.split(", ") and "display" in dict(declared)}
+        self.assertEqual(shown(".list"), {"": "none"})
+        self.assertEqual(shown('.app[data-place="setting"] .list'), {"@media (min-width: 901px)": "flex"})
+        self.assertEqual(shown('.app[data-place="setting"] .back'), {"@media (max-width: 900px)": "inline-flex"})
 
-    def test_the_ground_has_a_top_light_and_a_grain(self) -> None:
-        self.assertRegex(SOURCE, r"\.app::before \{[^}]*radial-gradient")
-        self.assertRegex(SOURCE, r"\.app::after \{[^}]*var\(--grain\)[^}]*opacity: var\(--grain-opacity\)")
-        self.assertIn("--grain-blend: overlay; --grain-opacity: 0.045;", root_block())  # the dark grain is unchanged
+    def test_a_part_is_hidden_in_one_way(self) -> None:
+        # With `hidden`: then the page's own tests, a screen reader and the eye agree on what is there. The styles hide
+        # what is empty, the other views, what belongs to another place or width, and the parts of a drawing.
+        hidden = [selector for _, selector, declared in rules() if ("display", "none") in declared]
+        self.assertEqual(hidden, [
+            ".nav-dot", ".list, .back", ".view", ".permission-confirmation:empty", ".sheet-err:empty", ".model-chips:empty",
+            ".result-tag:empty, .status:empty", ".disclosure > summary::-webkit-details-marker", ".vocab-chips:empty",
+            ".swatch.custom.filled .sw-dash, .swatch.custom.filled .sw-plus", ".swatch.custom:not(.filled) .sw-body, .swatch.custom:not(.filled) .sw-stem",
+            ".brand-word", ".cue-idx", ".savebar-sub, .dirty-more"])
+        self.assertNotRegex(SOURCE, r'style\.(display|visibility)|style="[^"]*(display|visibility)')
 
-    def test_the_brand_row_keeps_the_version_label(self) -> None:
-        self.assertIn('<span class="brand-ver" title="Odicto version">v__APP_VERSION__</span>', SOURCE)
-        # The rail shows the original Odicto mark (assets/odicto-mark.svg), not a leaf.
+    def test_the_light_behind_home_comes_from_the_theme(self) -> None:
+        self.assertRegex(CSS, r"\.app::before \{[^}]*opacity: 0\.55;[^}]*radial-gradient\([^;]*var\(--sky\)")  # the share in SKY
+
+    def test_the_brand_row_keeps_the_mark_and_the_version_label(self) -> None:
+        self.assertIn('v__APP_VERSION__', SOURCE)
+        # The page shows the original Odicto mark (assets/odicto-mark.svg), not a leaf.
         self.assertIn('<svg class="brand-mark" viewBox="18 18 72 72"', SOURCE)
         self.assertIn('<line x1="65.00" y1="54.00" x2="83.00" y2="54.00"/>', SOURCE)
 

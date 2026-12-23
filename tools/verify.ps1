@@ -61,7 +61,12 @@ Set-Location $RepoRoot
 #      minimum-budget assertion is replaced by exact equality. No assertion weakened.
 # (17) Gemini Transcribe 1 is the default speech model. The Gemini STT model check moves from
 #      assertIn("gemini-3.5-transcribe") to exact equality with "gemini-transcribe-1". Stronger; count unchanged.
-$ExpectedTestUnitsHash = '18023A1D2CD3337DEFB83DDEFCAA6AD37AC4B3F89D910A2B9EB5FC2F96E575E2'
+# (18) The setup page of v1.17.0 names the two ways to dictate in plain words. The checks for "Long ride" and
+#      "Short ride" look for "Press, speak, press again" and "Hold while you speak". No assertion removed; count unchanged.
+# (19) A key test shows the sentence of the service and never the text of an exception. The stand-in for a refused
+#      request now carries the status and the body, as the real library's error does, and the check is for the whole
+#      sentence, not for "400" somewhere in it. Count unchanged.
+$ExpectedTestUnitsHash = 'D4831E2EBC4B5778CC33E71B187CFFEFF3E537A8EB9BA8C00CA58EE3608C3F06'
 
 $Script:Failures = @()
 

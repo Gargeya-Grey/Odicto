@@ -109,7 +109,7 @@ class TestColourSave(_Roots):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)
         self.server.odicto_token = "test-token-abc"
         self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
         self.thread.start()
 
     def tearDown(self) -> None:

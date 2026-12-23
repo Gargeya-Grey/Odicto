@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import io
+import os
+import subprocess
 import sys
 import time
 import unittest
@@ -12,7 +14,9 @@ from unittest import mock
 
 import local_models
 import model_jobs as mj
+import supervised_child
 from tests import speech_fakes as fakes
+from tests.test_engines_round2 import StubbornProc
 
 
 def _wait(predicate, timeout=10.0):
@@ -28,8 +32,6 @@ def _launcher(code: str):
     procs = []
 
     def launch(model_id):
-        import subprocess
-
         proc = subprocess.Popen([sys.executable, "-c", code, model_id], stdin=subprocess.PIPE)
         procs.append(proc)
         return proc
@@ -72,8 +74,28 @@ class TestModelJobs(unittest.TestCase):
     def test_only_one_download_runs_at_a_time(self):
         jobs = self.jobs(SLEEP)
         self.assertEqual(jobs.start(self.one), "started")
+        self.assertEqual(jobs.start(self.one), "running", "the same download again is no second one")
         self.assertEqual(jobs.start(local_models.get_model("fake-2")), "busy")
         self.assertEqual(len(jobs.launcher.procs), 1)
+
+    def test_a_cancel_that_names_a_model_leaves_the_download_of_another_one(self):
+        jobs = self.jobs(SLEEP)
+        jobs.start(self.one)
+        self.assertFalse(jobs.cancel("fake-2"))
+        self.assertEqual(jobs.active_model(), "fake-1")
+        self.assertTrue(jobs.cancel("fake-1"))
+        self.assertIsNone(jobs.active_model())
+        self.assertFalse(jobs.cancel("fake-1"), "it is gone already")
+
+    def test_a_download_that_was_stopped_and_still_lives_is_not_taken_for_a_new_one(self):
+        proc = StubbornProc()
+        jobs = mj.ModelJobs(lambda _model: proc)
+        self.assertEqual(jobs.start(self.one), "started")
+        with mock.patch.object(supervised_child, "STOP_WAIT_S", 0.01):
+            jobs.cancel()
+            self.assertEqual(jobs.start(self.one), "stopping")
+        proc.die()
+        self.assertTrue(_wait(lambda: jobs.active_model() is None))
 
     def test_a_finished_download_returns_to_idle_when_the_model_is_there(self):
         jobs = self.jobs(OK)
@@ -109,6 +131,38 @@ class TestModelJobs(unittest.TestCase):
         self.assertTrue(_wait(lambda: jobs.status()["state"] == "idle"))
         self.assertEqual(jobs.status()["error"], "")
         self.assertEqual(jobs.start(self.one), "started", "the slot is free again")
+
+    def test_a_stop_takes_all_of_it_away_and_a_failure_keeps_the_files_that_are_complete(self):
+        """"Try again" uses a complete file. A part is only lost space, because the hub library starts it again from
+        nothing. Whoever cleans up holds the model until that is done."""
+        for code, end, cleans, other in ((SLEEP, lambda jobs: jobs.cancel(), "delete_unfinished", "delete_parts"),
+                                         (FAIL, lambda jobs: None, "delete_parts", "delete_unfinished")):
+            with self.subTest(cleans):
+                jobs, held = self.jobs(code), []
+                with mock.patch.object(self.family, cleans, lambda model: held.append(jobs.leases.holder(mj._lease_key(model)))), \
+                        mock.patch.object(self.family, other) as not_this:
+                    jobs.start(self.one)
+                    end(jobs)
+                    self.assertTrue(_wait(lambda: held and jobs.leases.holder(mj._lease_key(self.one)) == ""))
+                self.assertEqual(len(held), 1)
+                self.assertTrue(held[0], "nobody else could take the model at that moment")
+                not_this.assert_not_called()
+                jobs.cancel()
+
+    def test_a_stop_in_the_last_moment_keeps_a_model_that_is_complete(self):
+        jobs = self.jobs(SLEEP)
+        jobs.start(self.one)
+        self.family.complete.add("fake-1")
+        jobs.cancel()
+        self.assertTrue(_wait(lambda: jobs.status()["state"] == "idle"))
+        self.assertEqual((self.family.deleted, self.family.parts_deleted), ([], []))
+
+    def test_a_complete_download_has_no_parts_to_delete(self):
+        jobs = self.jobs(OK)
+        self.family.complete.add("fake-1")
+        jobs.start(self.one)
+        self.assertTrue(_wait(lambda: jobs.status()["state"] == "idle"))
+        self.assertEqual(self.family.parts_deleted, [])
 
     def test_a_process_that_will_not_start_is_reported_and_the_slot_stays_free(self):
         jobs = mj.ModelJobs(mock.Mock(side_effect=OSError("no process")))
@@ -164,6 +218,25 @@ class TestDownloadChild(unittest.TestCase):
     def test_it_downloads_the_named_model_through_its_family(self):
         self.assertEqual(local_models._download_main(["download", "fake-1"]), 0)
         self.assertEqual(self.family.fetched, ["fake-1"])
+
+    def test_it_starts_without_the_part_of_a_download_that_was_killed(self):
+        with mock.patch.object(self.family, "download",
+                               lambda *_: self.assertEqual(self.family.parts_deleted, ["fake-1"])):
+            self.assertEqual(local_models._download_main(["download", "fake-1"]), 0)
+
+    def test_the_library_writes_a_large_file_piece_by_piece(self):
+        """Its faster way writes a large file only when it has all of it, and the page would show no progress. The
+        library reads the choice once, when it is loaded, so this asks a new process."""
+        code = ("import sys; import local_models as lm; from types import SimpleNamespace as N\n"
+                "def load(*_):\n"
+                "    from huggingface_hub import constants; print(constants.HF_HUB_DISABLE_XET)\n"
+                "lm.get_model = lambda _: N(family='x'); lm.family_of = lambda _: N(delete_parts=lambda _: None, download=load)\n"
+                "lm._download_main(['download', 'any']); sys.stdout.flush(); import os; os._exit(0)")
+        env = {name: value for name, value in os.environ.items() if name != "HF_HUB_DISABLE_XET"}
+        done = subprocess.Popen([sys.executable, "-c", code], cwd=str(Path(mj.CHILD).parent), env=env,
+                                stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with done:
+            self.assertEqual(done.stdout.read().strip(), b"True")
 
     def test_bad_arguments_and_unknown_models_are_refused(self):
         with redirect_stderr(io.StringIO()):

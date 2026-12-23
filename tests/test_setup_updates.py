@@ -22,7 +22,8 @@ from pathlib import Path
 from unittest import mock
 
 import setup_web
-from tests.test_setup_structure import PAGE, SCRIPT, functions, run_node
+from tests.page_fakes import OFF, needs_node, use_page
+from tests.test_setup_structure import PAGE
 
 TOKEN = "test-token-updates"
 DIRECTORY = "v1.9.2-" + "a" * 12 + "-" + "b" * 8
@@ -249,7 +250,7 @@ class _Server(unittest.TestCase):
         self.server.odicto_bye_at = None
         self.server.odicto_clients = {}
         self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
         self.thread.start()
         self.addCleanup(self._close)
 
@@ -373,7 +374,7 @@ class InstallAndRestartTests(_ManagedHome, _Server):
         self.stage()
         answer = self.post("/updates/install")
         self.install.assert_called_once_with(str(self.home), self.port)
-        self.assertEqual((answer["ok"], answer["restarting"], answer["run"]), (True, True, "run-one"))
+        self.assertEqual((answer["ok"], answer["restarting"], answer["run"], answer["version"]), (True, True, "run-one", "1.9.2"))
         self.assertIn("Odicto", answer["hint"])
         self.assertTrue(self.closed(), "Setup stayed open, so nothing could be installed")
 
@@ -452,103 +453,52 @@ class InstallAndRestartTests(_ManagedHome, _Server):
 
 
 
-# Runs the page's real update script against a small DOM stub. ANSWERS maps "METHOD url" to the answers
-# in turn (the last one repeats; "throw" is offline, "hold" answers after 20 turns). Time is a counter,
-# so the three minutes pass at once. ACT runs after the check the page makes as it opens.
-_NODE_HARNESS = r"""
-var NOW = 0, TURNS = [], said = [], calls = [], reloaded = 0, views = [];
-Date.now = function () { return NOW; };
-var realImmediate = setImmediate;
-setTimeout = function (f, ms) { realImmediate(function () { NOW += ms || 0; f(); }); };
-var timers = {}, nextTimer = 0;
-setInterval = function (f) { var id = ++nextTimer; timers[id] = true;
-  (function again() { realImmediate(function () { if (!timers[id]) return; f(); realImmediate(again); }); })(); return id; };
-clearInterval = function (id) { delete timers[id]; };
-var nodes = {};
-function node(id, extra) {
-  var n = Object.assign({ id: id, hidden: false, disabled: false, listeners: {}, text: '',
-    addEventListener: function (e, f) { this.listeners[e] = f; },
-    appendChild: function (child) { this.textContent = this.textContent + child.textContent; } }, extra || {});
-  Object.defineProperty(n, 'textContent', { get: function () { return this.text; },
-    set: function (v) { this.text = String(v); if (id === 'update_status') said.push(this.text); } });
-  Object.defineProperty(n, 'innerHTML', { set: function () { this.text = ''; } });
-  nodes[id] = n;
-  return n;
+_AVAILABLE = {"ok": True, "state": "available", "latest": "1.9.2", "message": "Odicto 1.9.2 is available."}
+_PREPARED = {"ok": True, "state": "ready", "latest": "1.9.2", "message": "Odicto 1.9.2 is ready.", "$after": 3600}
+_RESTARTING = {"ok": True, "restarting": True, "run": "old", "version": "1.9.2", "hint": "This page did not come back."}
+
+# Setup as the page sees it during an install: it answers, it is away for a while, and then another one answers.
+_SETUP = """(function (comesBack, answer) {
+  var run = 'old', status = ANSWERS['/status'];
+  ANSWERS['/status'] = function () { return run ? Object.assign({}, status, { run: run }) : null; };
+  ANSWERS['POST /updates/install'] = function () {
+    setTimeout(function () { run = ''; }, 1000); setTimeout(function () { run = comesBack ? 'new' : ''; }, 20000);
+    return answer;
+  };
+})(%s, %s)"""
+_STEPS = """
+var said = [];
+async function watch(ms) {
+  for (; ms > 0; ms -= 200) { var now = text('#update_status'); if (now !== said[said.length - 1]) said.push(now); await wait(200); }
 }
-['updates_dot', 'update_status', 'update_note', 'check_updates', 'home_update', 'home_update_title',
- 'home_update_button', 'start_button', 'setup_result', 'offline_banner'].forEach(function (id) { node(id); });
-node('view-updates', { hidden: VIEW_HIDDEN });
-nodes.updates_dot.hidden = nodes.home_update.hidden = nodes.update_note.hidden = true;
-nodes.update_status.text = 'Installed version';
-nodes.check_updates.text = 'Check for updates';
-var document = { createTextNode: function (t) { return { textContent: t }; }, getElementById: function (id) { return nodes[id]; } };
-var location = { reload: function () { reloaded += 1; } };
-function el(id) { return nodes[id] || null; }
-function showView(name) { views.push(name); }
-function setStatusText(id, text) { el(id).textContent = text; }
-var DIRTY = false;
-var SETUP_PERMISSION = null, HERO_VIEW = '';
-function setupActionLabel() { return 'Start Odicto'; }
-function pollStatus() {}
-function fetch(url, options) {
-  var key = ((options && options.method) || 'GET') + ' ' + url;
-  calls.push(options && options.body && String(options.body) ? key + ' ' + options.body : key);
-  var queue = ANSWERS[key] || ['throw'];
-  var answer = queue.length > 1 ? queue.shift() : queue[0];
-  if (answer === 'throw') return Promise.reject(new Error('offline'));
-  var held = answer && answer.hold;
-  return new Promise(function (resolve) {
-    var wait = held ? 20 : 0;
-    (function turn() { if (wait-- > 0) return realImmediate(turn);
-      resolve({ ok: true, json: function () { return Promise.resolve(answer); } }); })();
-  });
+function posts() { return CALLS.filter(function (call) { return call[2] === 'POST'; }).map(function (call) { return call[0]; }); }
+function reloads() { return CALLS.filter(function (call) { return call[0] === 'reload'; }).length; }
+function card() {
+  return [text('#update_status'), shows(el('update_note')) ? text('#update_note') : '', text('#check_updates'), !el('updates_dot').hidden];
 }
-SCRIPT
-function settle() { return new Promise(function (done) { var n = 2000; (function turn() {
-  if (n-- > 0) return realImmediate(turn); done(); })(); }); }
-(async function () {
-  await settle();
-  ACT;
-  await settle();
-  console.log(JSON.stringify({ calls: calls, said: said, note: nodes.update_note.hidden ? '' : nodes.update_note.text,
-    button: nodes.check_updates.textContent, dot: !nodes.updates_dot.hidden, reloaded: reloaded, views: views,
-    home: nodes.home_update.hidden ? null : [nodes.home_update_title.text, nodes.home_update_button.text] }));
-})();
+showView('updates');
 """
 
-_AVAILABLE = {"ok": True, "state": "available", "latest": "1.9.2", "message": "Odicto 1.9.2 is available."}
-_PREPARED = {"ok": True, "state": "ready", "latest": "1.9.2", "message": "Odicto 1.9.2 is ready.", "hold": True}
-_RESTARTING = {"ok": True, "restarting": True, "run": "old", "hint": "This page did not come back."}
 
-
+@needs_node
 class UpdatesPageTests(unittest.TestCase):
-    def setUp(self) -> None:
-        if not shutil.which("node"):
-            self.skipTest("node not available for the JS checks")
+    """The page of a managed install, on its own markup and script (tests/page_fakes.py)."""
 
-    def page(self, answers: dict, act: str = "", view_hidden: bool = False) -> dict:
-        start = SCRIPT.index("var updateClicked = false;")
-        end = SCRIPT.index("autoCheckUpdates();\n", start) + len("autoCheckUpdates();\n")
-        script = SCRIPT[start:end] + functions("startOdicto")
-        source = ("var ANSWERS = %s, VIEW_HIDDEN = %s;\n" % (json.dumps(answers), json.dumps(view_hidden))
-                  + _NODE_HARNESS.replace("SCRIPT", script).replace("ACT", act))
-        return run_node(source)
+    def page(self, steps: str, answers=None, comes_back: bool = True, **more):
+        return use_page(_STEPS + steps, page={"managed": True}, answers=answers,
+                        answers_code=_SETUP % (json.dumps(comes_back), json.dumps(_RESTARTING)), **more)
 
-    def clicking(self, answers: dict, before: str = "") -> dict:
-        return self.page(answers, before + "nodes.check_updates.listeners.click()")
-
-    def install_answers(self, **change) -> dict:
-        answers = {"GET /updates": [_AVAILABLE], "POST /updates": [_PREPARED],
-                   "GET /updates/progress": [{"step": "download"}, {"step": "install"}, {"step": "verify"}],
-                   "POST /updates/install": [_RESTARTING],
-                   "GET /status": [{"run": "old"}, "throw", {"run": "new"}]}
-        return answers | change
+    def install(self, steps: str, answers=None, **more):
+        return self.page(steps, {"GET /updates": _AVAILABLE, "POST /updates": _PREPARED,
+                                 "/updates/progress": [{"step": "download"}, {"step": "install"}, {"step": "verify"}],
+                                 **(answers or {})}, **more)
 
     def test_updates_nav_item_carries_a_hidden_info_dot(self) -> None:
-        button = re.search(r'<button type="button" class="nav-item" data-view="updates".*?</button>', PAGE)
+        button = re.search(r'<button type="button" class="nav-item" data-view="updates".*?</button>', PAGE, re.S)
         self.assertIsNotNone(button)
         self.assertIn('<span class="nav-dot" id="updates_dot" hidden aria-hidden="true"></span>', button.group(0))
-        self.assertIn("#updates_dot { background: var(--moon); }", PAGE)  # an update is information, not the chosen page
+        # An update is information, not something missing: its dot is blue, here and on Settings.
+        self.assertRegex(PAGE, r"\n\.nav-dot\.news, #updates_dot \{[^}]* background: var\(--moon\); \}")
 
     def test_the_script_passes_node_check(self) -> None:
         script = re.search(r"<script>(.*?)</script>", PAGE, re.S).group(1)
@@ -560,78 +510,111 @@ class UpdatesPageTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_opening_the_page_offers_the_install(self) -> None:
-        shown = self.page({"GET /updates": [_AVAILABLE]})
-        self.assertEqual((shown["said"], shown["button"], shown["dot"], shown["note"]),
-                         (["Odicto 1.9.2 is available."], "Install 1.9.2 and restart", True,
-                          "Odicto closes and opens again."))
+        shown = self.page("out = [card(), el('nav_dot_settings').className];", {"/updates": _AVAILABLE})
+        self.assertEqual(shown, [["Odicto 1.9.2 is available.", "Odicto closes and opens again.",
+                                  "Install 1.9.2 and restart", True], "nav-dot news"])
 
     def test_opening_the_page_is_quiet_offline_and_without_a_managed_install(self) -> None:
-        offline = self.page({})
-        self.assertEqual((offline["said"], offline["button"], offline["dot"]), ([], "Check for updates", False))
-        self.assertEqual(self.page({}, view_hidden=True)["calls"], [])
+        self.assertEqual(self.page("out = [card(), text('#toast_region')];"),
+                         [["Installed version", "", "Check for updates", False], ""])
+        calls = use_page("out = CALLS.filter(function (call) { return call[0].indexOf('/updates') === 0; });")
+        self.assertEqual(calls, [])
 
     def test_one_click_installs_restarts_and_brings_the_page_back(self) -> None:
         # Bugs 25 and 30: no install button, and no sign of what was happening.
-        shown = self.clicking(self.install_answers())
-        steps = [words for index, words in enumerate(shown["said"]) if words != shown["said"][index - 1]]
-        self.assertEqual(steps, ["Odicto 1.9.2 is available.", "Downloading", "Installing",
-                                 "Checking the new version", "Restarting Odicto"])
-        posts = [call for call in shown["calls"] if call.startswith("POST")]
-        self.assertEqual(posts, ["POST /updates", "POST /updates/install"])
-        self.assertEqual(shown["calls"].count("GET /status"), 3)
-        self.assertEqual(shown["reloaded"], 1)  # the new Setup has a new token
+        said, posts, early, late, note = self.install("""
+await press('#check_updates'); await watch(18000); var early = reloads(); note = text('#update_note'); await watch(8000);
+out = [said, posts(), early, reloads(), note];""")
+        self.assertEqual(said, ["Downloading", "Installing", "Checking the new version", "Restarting Odicto"])
+        self.assertEqual(posts, ["/updates", "/updates/install"])
+        self.assertEqual((early, late), (0, 1))  # not before the new Setup answers: it has a new token
+        self.assertEqual(note, "This page comes back by itself.")
 
     def test_a_page_that_does_not_come_back_says_how_to_open_setup(self) -> None:
-        shown = self.clicking(self.install_answers(**{"GET /status": ["throw"]}))
-        self.assertEqual((shown["said"][-1], shown["reloaded"]), ("This page did not come back.", 0))
-        self.assertEqual(shown["calls"].count("GET /status"), 90)  # every two seconds for three minutes
+        shown = self.install("""
+await press('#check_updates'); await watch(170000); out = [text('#update_status')]; await wait(20000);
+out.push(text('#update_status'), reloads());""", comes_back=False)
+        self.assertEqual(shown, ["Restarting Odicto", "This page did not come back.", 0])  # after three minutes
 
     def test_changes_that_are_not_saved_are_never_thrown_away(self) -> None:
-        shown = self.clicking(self.install_answers(), before="DIRTY = true; ")
-        self.assertEqual(shown["said"][-1], "Save or discard your changes first, then install.")
-        self.assertEqual([call for call in shown["calls"] if call.startswith("POST")], [])
+        shown = self.install("el('POLISH_HOTKEY').value = ''; markDirty(); await press('#check_updates'); out = [text('#update_status'), posts()];")
+        self.assertEqual(shown, ["Save or discard your changes first, then install.", []])
+
+    def test_a_change_during_the_download_is_not_thrown_away_either(self) -> None:
+        shown = self.install("await press('#check_updates'); el('POLISH_HOTKEY').value = ''; markDirty(); await wait(4000); out = [card(), posts()];")
+        self.assertEqual(shown, [["Save or discard your changes first, then install.", "", "Install 1.9.2 and restart", True],
+                                 ["/updates"]])
 
     def test_a_download_that_fails_says_why_and_offers_it_again(self) -> None:
         failed = {"ok": False, "state": "error", "message": "Odicto could not reach GitHub."}
-        shown = self.clicking(self.install_answers(**{"POST /updates": [failed]}))
-        self.assertEqual((shown["said"][-1], shown["button"], shown["reloaded"]),
-                         ("Odicto could not reach GitHub.", "Install 1.9.2 and restart", 0))
-        self.assertNotIn("POST /updates/install", shown["calls"])
+        shown = self.install("await press('#check_updates'); out = [card(), posts(), el('check_updates').getAttribute('aria-disabled')];",
+                             {"POST /updates": failed})
+        self.assertEqual(shown, [["Odicto could not reach GitHub.", "", "Install 1.9.2 and restart", True], ["/updates"], None])
 
     def test_the_last_install_is_named_and_can_be_tried_again(self) -> None:
         # Bug 28: a rolled back version showed as "is ready" with nothing to press.
         blocked = {"ok": True, "state": "blocked", "latest": "1.9.2", "message": "taken back",
                    "result": {"ok": False, "message": "Odicto 1.9.2 did not start. Odicto 1.9.1 still works.",
                               "log": "/home/x/data/update.log"}}
-        shown = self.page({"GET /updates": [blocked]})
-        self.assertEqual((shown["said"], shown["button"], shown["dot"], shown["note"]),
-                         (["Odicto 1.9.2 did not start. Odicto 1.9.1 still works."], "Try again", False,
-                          "Details are in this file: /home/x/data/update.log"))
-        again = self.clicking(self.install_answers(**{"GET /updates": [blocked]}))
-        self.assertIn("POST /updates/install", again["calls"])
+        shown = self.install("out = [card()]; await press('#check_updates'); await wait(4000); out.push(posts());",
+                             {"GET /updates": blocked})
+        self.assertEqual(shown, [["Odicto 1.9.2 did not start. Odicto 1.9.1 still works.",
+                                  "Details are in this file: /home/x/data/update.log", "Try again", False],
+                                 ["/updates", "/updates/install"]])
 
     def test_check_for_updates_asks_again(self) -> None:
         current = {"ok": True, "state": "current", "latest": "1.9.1", "message": "Odicto 1.9.1 is up to date."}
-        shown = self.clicking({"GET /updates": [current], "GET /updates?again=1": [current]})
-        self.assertEqual(shown["calls"], ["GET /updates", "GET /updates?again=1"])
-        self.assertEqual((shown["said"][-1], shown["button"], shown["dot"]),
-                         ("Odicto 1.9.1 is up to date.", "Check for updates", False))
+        shown = self.page("await press('#check_updates'); out = [CALLS.filter(function (call) { return call[0] === '/updates'; }), card()];",
+                          {"/updates": current})
+        self.assertEqual(shown, [[["/updates", {}, "GET"], ["/updates", {"again": "1"}, "GET"]],
+                                 ["Odicto 1.9.1 is up to date.", "", "Check for updates", False]])
 
     def test_home_says_when_a_release_waits(self) -> None:
         # Bug 31: an open Setup tab held the update back in silence.
-        ready = self.page({}, "followUpdate({version: '1.9.2', state: 'ready'})")
-        self.assertEqual(ready["home"], ["Odicto 1.9.2 is ready.", "Install 1.9.2 and restart"])
-        for update in ("null", "{version: '1.9.2', state: 'blocked'}"):
-            self.assertIsNone(self.page({}, "followUpdate(%s)" % update)["home"])
-        self.assertIn("renderStatus(s);\n    followUpdate(s.update);\n", SCRIPT)
+        home = "showView('overview'); out = shows(el('home_update')) ? text('#home_update') : null;"
+        ready = {**OFF, "update": {"version": "1.9.2", "state": "ready"}}
+        self.assertEqual(self.page(home, status=ready),
+                         "Odicto 1.9.2 is ready. Odicto closes and opens again. Install 1.9.2 and restart")
+        for update in (None, {"version": "1.9.2", "state": "blocked"}):
+            self.assertIsNone(self.page(home, status={**OFF, "update": update}))
+        pressed = self.install("showView('overview'); await press('#home_update_button'); out = [CURRENT_VIEW, text('#update_status'), focused()];",
+                               status=ready)
+        self.assertEqual(pressed, ["updates", "Downloading", "h_updates"])
+
+    def test_a_setup_that_does_not_come_back_leaves_no_dead_button(self) -> None:
+        """The wait ended, and "Install" and "Start" took no press for as long as the page was open."""
+        install = self.install("await press('#check_updates'); await wait(200000); var before = posts().length; ANSWERS['POST /updates'] = null; await press('#check_updates');"
+                               "await wait(100); out = [text('#check_updates'), text('#update_status'), posts().slice(before)];", comes_back=False)
+        self.assertEqual(install, ["Install 1.9.2 and restart", "Could not reach Setup. Reopen Setup and try again.", ["/updates"]])
+        start = self.page("ANSWERS['/start'] = ANSWERS['POST /updates/install']; showView('overview'); await press('#start_button');"
+                          "ANSWERS['/start'] = null; await wait(200000); showView('overview'); await press('#start_button'); await wait(100);"
+                          "out = [text('#start_button'), text('#setup_result'), posts().filter(function (path) { return path === '/start'; }).length];"
+                          "showView('updates'); out.push(text('#check_updates')); await press('#check_updates'); await wait(100); out.push(posts().pop());", comes_back=False)
+        self.assertEqual(start, ["Start Odicto", "Could not reach Setup.", 2, "Install 1.9.2 and restart", "/updates"])
+
+    def test_a_setup_that_comes_back_late_brings_the_page_back_too(self) -> None:
+        """The person opened Setup by hand, as the page told them, and the first page took no press any more."""
+        late = "ANSWERS['/status'] = Object.assign({}, %s, { run: 'new' }); await wait(6000);" % json.dumps(OFF)
+        shown = self.install("await press('#check_updates'); await wait(200000);" + late + "out = [reloads(), shows(el('renewed_banner'))];", comes_back=False)
+        self.assertEqual(shown[0], 1)
+        typed = self.install("await press('#check_updates'); await wait(200000); el('POLISH_HOTKEY').value = ''; markDirty();" + late +
+                             "out = [reloads(), text('#renewed_banner'), shows(el('savebar'))]; await press('#renewed_reload'); out.push(reloads());", comes_back=False)
+        self.assertEqual(typed, [0, "Setup was opened again, so this page is out of date. Copy what you typed first. Reload the page", False, 1])
+
+    def test_a_page_that_waits_for_nothing_is_never_loaded_again_by_itself(self) -> None:
+        """A transcript or a text can stand on it."""
+        shown = self.page("ANSWERS['/status'] = Object.assign({}, %s, { run: 'new' }); await wait(6000); out = [reloads(), text('#renewed_banner'), shows(el('renewed_banner'))];"
+                          "el('POLISH_HOTKEY').value = ''; markDirty(); await wait(5000); out.push(shows(el('savebar')), text('#renewed_copy'));" % json.dumps(OFF))
+        self.assertEqual(shown, [0, "Setup was opened again, so this page is out of date. Reload the page", True, False, "Copy what you typed first."])
 
     def test_start_that_installs_waits_for_setup_to_come_back(self) -> None:
-        answers = {"POST /start": [_RESTARTING], "GET /status": [{"run": "new"}]}
-        shown = self.page(answers, "startOdicto()")
-        self.assertEqual((shown["views"], shown["reloaded"]), (["updates"], 1))
-        dirty = self.page({"POST /start": [{"ok": True, "message": "Odicto is starting."}]},
-                          "DIRTY = true; startOdicto()")
-        self.assertIn("POST /start unsaved=1", dirty["calls"])
+        shown = self.page("ANSWERS['/start'] = ANSWERS['POST /updates/install']; showView('overview'); await press('#start_button');"
+                          "out = [CURRENT_VIEW, text('#update_status'), reloads()]; await wait(26000); out.push(reloads());")
+        self.assertEqual(shown, ["updates", "Restarting Odicto", 0, 1])
+        dirty = self.page("showView('overview'); el('POLISH_HOTKEY').value = ''; markDirty(); await press('#start_button');"
+                          "out = CALLS.filter(function (call) { return call[0] === '/start'; });",
+                          {"/start": {"ok": True, "message": "Odicto is starting."}})
+        self.assertEqual(dirty, [["/start", {"unsaved": "1"}, "POST"]])
 
 
 if __name__ == "__main__":

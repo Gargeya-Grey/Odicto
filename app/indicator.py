@@ -144,10 +144,10 @@ class GuiState(Enum):
 class _Theme:
     """Odicto Mobile tokens (Odicto-Mobile repo: apps/mobile/src/voice.css, VoiceControlView.kt).
 
-    The setup page carries the same values; TestBrandLook keeps the two equal, and
-    tests/test_hud_leaf.py keeps the painter's greens (hud_leaf.JADE, MOON, WARN, DANGER, INK)
-    equal to them. The widget itself uses ``muted`` and ``action`` (the F7 prompt and the tray
-    fallback icon); the rest are the shared tokens, kept so the three stay equal.
+    The setup page has the colours with a meaning (pale jade, amber, red, moon) in common with it, and
+    TestBrandLook keeps them equal; the text and the grounds of the page follow the theme. tests/test_hud_leaf.py
+    keeps the painter's colours (hud_leaf.JADE, MOON, WARN, DANGER, INK) equal to these. The widget itself uses
+    ``muted`` and ``action`` (the F7 prompt and the tray fallback icon).
     """
 
     text = QColor(0xE7, 0xE5, 0xDF)

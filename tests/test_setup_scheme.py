@@ -17,6 +17,7 @@ from unittest import mock
 
 import config
 import setup_web
+from tests.page_fakes import use_page
 from tests.test_setup_page_truth import functions, run_node
 
 TEMPLATE = (Path(__file__).resolve().parent.parent / "assets" / "setup_template.html").read_text(encoding="utf-8")
@@ -39,7 +40,7 @@ class _Server:
             self.mock_restart = p.start()
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)
         self.server.odicto_token = "tok"
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
         self.thread.start()
         return self
 
@@ -254,13 +255,10 @@ function mkBtn(choice) { var b = { pressed: '', getAttribute: function (a) { ret
 var buttons = [mkBtn('system'), mkBtn('light'), mkBtn('dark')];
 var seg = { style: { vars: {}, setProperty: function (k, v) { this.vars[k] = v; } } };
 function el(id) { return id === 'scheme_seg' ? seg : null; }
-var calls = [], toasts = [], dirtyCalls = 0;
-function markDirty() { dirtyCalls += 1; }
-function toast(kind, text) { toasts.push(kind + ':' + text); }
-var fetchReply = { ok: true };
-function fetch(url, opts) { calls.push([url, opts.method, String(opts.body)]); return Promise.resolve({ json: function () { return Promise.resolve(fetchReply); } }); }
-function URLSearchParams(o) { this.o = o; this.toString = function () { return 'scheme=' + o.scheme; }; }
-""" + functions("applyScheme", "rememberScheme") + "\nvar SCHEMES = ['system', 'light', 'dark']; var SCHEME_SAVE = Promise.resolve();\n"
+""" + functions("applyScheme") + "\nvar SCHEMES = ['system', 'light', 'dark'];\n"
+    CLICK = """
+showView('appearance'); var before = CALLS.length; await press('[data-scheme-choice="dark"]');
+out = [CALLS.slice(before), DIRTY, document.documentElement.getAttribute('data-scheme'), text('#toast_region')];"""
 
     def test_choosing_applies_the_scheme_the_meta_and_the_knob(self):
         got = run_node(self.HARNESS + """
@@ -274,20 +272,13 @@ console.log(JSON.stringify(a));""")
         self.assertEqual(got, ["light", "light", ["false", "true", "false"], "1", "system", "light dark", "system"])
 
     def test_remembering_posts_only_to_the_scheme_route_and_never_marks_the_form_dirty(self):
-        got = run_node(self.HARNESS + """
-rememberScheme('dark');
-SCHEME_SAVE.then(function () { console.log(JSON.stringify([calls, dirtyCalls, toasts])); });""")
-        self.assertEqual(got, [[["/page-scheme", "POST", "scheme=dark"]], 0, []])
+        got = use_page(self.CLICK, answers={"/page-scheme": {"ok": True}})
+        self.assertEqual(got, [[["/page-scheme", {"scheme": "dark"}, "POST"]], False, "dark", ""])
 
     def test_a_failed_save_says_so_and_keeps_the_page_as_chosen(self):
-        got = run_node(self.HARNESS + """
-fetchReply = { ok: false, message: 'no' };
-applyScheme('dark'); rememberScheme('dark');
-SCHEME_SAVE.then(function () { console.log(JSON.stringify([attrs['data-scheme'], toasts, dirtyCalls])); });""")
-        self.assertEqual(got[0], "dark")
-        self.assertEqual(len(got[1]), 1)
-        self.assertTrue(got[1][0].startswith("err:"))
-        self.assertEqual(got[2], 0)
+        got = use_page(self.CLICK, answers={"/page-scheme": {"ok": False, "message": "no"}})
+        self.assertEqual(got[1:3], [False, "dark"])
+        self.assertIn("This page changed, but Setup may not remember the choice.", got[3])
 
     def test_the_scheme_code_never_reaches_for_save_restart_or_the_dirty_flag(self):
         code = "\n".join(re.search(r"function %s\(.*?\n}\n" % n, TEMPLATE, re.S).group(0)

@@ -4,6 +4,22 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.17.0] - 2026-12-23
+
+- **Setup has a new look.** The outlined buttons, the hard lines and the movement under the pointer are gone. The page is now a keyboard in soft light: what you can press is a key, and what you chose stays down. Light and dark are made with the same care, and both take the colour you choose.
+- **You start with two questions.** After a new install, Setup asks which languages you speak and where Odicto should listen, and marks the answer that is best for you. Then you can talk. If you use Odicto already and never changed these two, Setup asks you once as well. Press **Skip** to leave everything as it is.
+- **Home shows which keys to press.** They are lit on a drawn keyboard, with a field below it to try them. When Odicto is off or something is missing, the title says so, and one button helps. In Chrome and Edge, Home also notices a keyboard without the `` ` `` key and offers you other keys.
+- **Home says how Odicto works for you, in a few sentences.** "I speak English and Hindi. Listen on this computer." Press a word to change it. Below that you find what else Odicto can do.
+- **Connect Google Gemini or Groq step by step.** Setup opens the right page, says what to press there, and tries your key before it saves it.
+- **Settings is one list, and each line says what is set.** A page begins with what most people need. The technical choices are under **More choices**.
+- **A download shows how far it is** and how long it still takes. When you stop it, nothing of it stays on your disk.
+- **Subtitles shows one thing at a time:** first the place for your file, then how far it is, then your text.
+- **Easier with the keyboard and with contrast themes.** Your place on the page stays when you press something, and a contrast theme shows what you chose and which keys to press.
+
+Nothing changes in how you dictate. Your settings, your shortcuts and your pill stay as they are.
+
+Coming from a version before 1.16.0? There is also a new pill that moves like water when you speak. Open **Appearance**, choose **Water** under **Voice**, and press Save.
+
 ## [1.16.0] - 2026-12-22
 
 - **Your voice now stirs water.** Instead of bars, the pill holds 280 tiny drops of water. Every syllable throws them up, and when you stop they settle.

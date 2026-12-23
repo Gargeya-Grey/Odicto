@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -23,8 +24,18 @@ FW = lm.FAMILIES["faster-whisper"]
 needs_symlinks = unittest.skipIf(sys.platform == "win32", "needs symbolic links")
 
 
-def _cache_repo(cache: str, repo: str, files=None, commit="abc123") -> Path:
-    """A real Hugging Face cache layout (blobs, snapshot symlinks, refs) for one model repository."""
+def _link_to_folder(folder: Path, link: Path) -> None:
+    """A link that a person can make: a junction on Windows, which needs no privilege."""
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(str(folder), str(link))
+    else:
+        os.symlink(folder, link)
+
+
+def _cache_repo(cache: str, repo: str, files=None, commit="abc123", linked=True) -> Path:
+    """A real Hugging Face cache layout (blobs, snapshot symlinks, refs) for one model repository. Without ``linked`` the
+    snapshot holds the files themselves, as the hub makes it on Windows without the privilege for links."""
     folder = Path(cache) / ("models--" + repo.replace("/", "--"))
     (folder / "blobs").mkdir(parents=True)
     (folder / "snapshots" / commit).mkdir(parents=True)
@@ -32,8 +43,11 @@ def _cache_repo(cache: str, repo: str, files=None, commit="abc123") -> Path:
     (folder / "refs" / "main").write_text(commit)
     for name, data in (files or {"model.bin": b"x" * 1000, "config.json": b"{}", "tokenizer.json": b"{}",
                                  "vocabulary.txt": b"a"}).items():
-        (folder / "blobs" / (name + "-blob")).write_bytes(data)
-        os.symlink("../../blobs/" + name + "-blob", folder / "snapshots" / commit / name)
+        if linked:
+            (folder / "blobs" / (name + "-blob")).write_bytes(data)
+            os.symlink("../../blobs/" + name + "-blob", folder / "snapshots" / commit / name)
+        else:
+            (folder / "snapshots" / commit / name).write_bytes(data)
     return folder
 
 
@@ -68,7 +82,7 @@ class TestRegistryRows(unittest.TestCase):
 
     def test_every_family_has_the_methods_the_pipeline_calls(self):
         for family in lm.FAMILIES.values():
-            for name in ("available", "inspect", "download", "delete", "used_by_dictation", "delete_warning",
+            for name in ("available", "inspect", "download", "delete_parts", "delete_unfinished", "delete", "used_by_dictation", "delete_warning",
                          "memory_note", "languages", "transcribe"):
                 self.assertTrue(callable(getattr(family, name, None)), (family, name))
             self.assertTrue(getattr(family, "label", ""))
@@ -120,6 +134,80 @@ class TestFasterWhisperFamily(unittest.TestCase):
         state = FW.inspect(self.tiny)
         self.assertFalse(state.downloaded)
         self.assertEqual(state.bytes_on_disk, 500, "a part-way download shows its progress")
+
+    def _part(self) -> Path:
+        blobs = Path(self.cache) / "models--Systran--faster-whisper-tiny" / "blobs"
+        blobs.mkdir(parents=True)
+        (blobs / "complete").write_bytes(b"y" * 20)
+        part = blobs / "aaa.1234abcd.incomplete"
+        part.write_bytes(b"x" * 500)
+        return part
+
+    def test_the_part_of_a_stopped_download_goes_and_a_complete_file_stays(self):
+        part = self._part()
+        FW.delete_parts(self.tiny)
+        self.assertEqual([file.name for file in part.parent.iterdir()], ["complete"])
+
+    def test_the_part_of_a_download_that_still_runs_stays(self):
+        """Dictation may load the same model at this moment. The hub library holds one lock per file while it loads."""
+        part = self._part()
+        lock = Path(self.cache) / ".locks" / part.parent.parent.name / "aaa.lock"
+        lock.parent.mkdir(parents=True)
+        other = subprocess.Popen(
+            [sys.executable, "-c", "import sys; from filelock import FileLock; lock = FileLock(sys.argv[1]); "
+                                   "lock.acquire(); print('held', flush=True); sys.stdin.read()", str(lock)],
+            stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        with other:
+            self.assertEqual(other.stdout.readline().strip(), b"held")
+            FW.delete_parts(self.tiny)
+            with self.assertRaises(lm.ModelBusy):
+                FW.delete_unfinished(self.tiny)
+            self.assertTrue(part.exists() and (part.parent / "complete").exists())
+            part.rename(part.with_name("aaa"))   # one file is in its place, and the next has not begun
+            with self.assertRaises(lm.ModelBusy):
+                FW.delete_unfinished(self.tiny)
+            self.assertTrue((part.parent / "aaa").exists())
+            part.with_name("aaa").rename(part)
+            other.stdin.close()
+        FW.delete_parts(self.tiny)
+        self.assertFalse(part.exists())
+
+    def test_nothing_stays_of_a_model_whose_download_did_not_finish(self):
+        """Cohere's files come side by side: one can be complete, with 152 MB, when a person stops the download."""
+        folder = self._part().parent.parent   # no revision yet, so the hub does not list it
+        beside = folder.with_name("models--Systran--faster-whisper-base")
+        beside.mkdir()
+        FW.delete_unfinished(self.tiny)
+        self.assertEqual((folder.exists(), beside.exists()), (False, True))
+
+    def test_nor_of_a_model_with_some_files_of_a_revision(self):
+        for linked in (False,) if sys.platform == "win32" else (False, True):
+            with self.subTest(linked=linked):
+                folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny", {"config.json": b"{}"}, linked=linked)
+                (folder / "blobs" / "aaa.1234abcd.incomplete").write_bytes(b"x" * 500)
+                FW.delete_unfinished(self.tiny)
+                self.assertFalse(folder.exists())
+
+    def test_nor_is_a_model_deleted_that_another_process_has_just_finished(self):
+        folder = _cache_repo(self.cache, "Systran/faster-whisper-tiny", linked=False)
+        self.assertTrue(FW.inspect(self.tiny).downloaded)
+        with self.assertRaises(lm.ModelBusy):
+            FW.delete_unfinished(self.tiny)
+        self.assertTrue(folder.exists())
+
+    def test_a_folder_of_the_person_behind_a_link_is_not_emptied(self):
+        own = Path(self.tmp.name) / "own"
+        own.mkdir()
+        (own / "keep.txt").write_text("keep")
+        _link_to_folder(own, Path(self.cache) / "models--Systran--faster-whisper-tiny")
+        with self.assertRaises(lm.ModelBusy):
+            FW.delete_unfinished(self.tiny)
+        self.assertTrue((own / "keep.txt").exists())
+
+    def test_a_model_that_was_never_loaded_has_no_parts(self):
+        FW.delete_parts(self.tiny)
+        FW.delete_unfinished(self.tiny)
+        lm.FAMILIES["cohere-onnx"].delete_parts(lm.get_model("cohere-nano"))
 
     @needs_symlinks
     def test_a_spec_that_is_a_repository_id_is_found_where_its_repository_lives(self):
@@ -239,7 +327,7 @@ class TestDictationAndMemoryText(unittest.TestCase):
         cloud = FW.delete_warning(lm.get_model("base"), {"WHISPER_MODEL_SIZE": "base", "STT_PROVIDER": "groq",
                                                          "GROQ_API_KEY": "k"})
         self.assertIn("offline", local)
-        self.assertIn("fallback", cloud)
+        self.assertIn("when your speech service on the internet does not answer", cloud)
         self.assertNotIn("offline", cloud)
 
     def test_a_cloud_choice_without_a_key_is_local_dictation_in_fact(self):

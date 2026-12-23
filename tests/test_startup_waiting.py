@@ -716,6 +716,13 @@ class TestInitStage(_Base):
         audio = {"closed": False, "callback_count": 5, "callback_age_s": 0.1}
         self.assertIs(self.publish(app, audio)["ready"], True)
 
+    def test_a_new_state_wakes_the_heartbeat(self):
+        """While a person tries Odicto on Setup's Home, the leaf there answers the voice. Two seconds later is too late."""
+        app = self.app()
+        app._health_wakeup = threading.Event()
+        app._set_state(AppState.RECORDING)
+        self.assertTrue(app._health_wakeup.is_set())
+
     def test_the_heartbeat_of_a_booting_owner_names_the_stage(self):
         app = self.app()
         app.ready = False

@@ -17,7 +17,7 @@ TEMPLATE = (Path(setup_web.__file__).resolve().parent.parent / "assets" / "setup
 VIEW = TEMPLATE[TEMPLATE.index('<section class="view" id="view-subtitles"'):TEMPLATE.index('<section class="view" id="view-controls"')]
 SCRIPT = TEMPLATE[TEMPLATE.index("// --------------------------------------------------------------- subtitles"):
                   TEMPLATE.index("// -------------------------------------------------------------------- boot")]
-LOCAL_MODELS_VIEW = TEMPLATE[TEMPLATE.index('<section class="sect" id="lm_sect"'):TEMPLATE.index('<section class="sect" aria-labelledby="h_vocabulary">')]
+LOCAL_MODELS_VIEW = TEMPLATE[TEMPLATE.index('<section class="sect" id="lm_sect"'):].partition("</section>")[0]
 NAMES = re.compile(r"groq|gemini|openrouter|whisper|large-v3|distil|faster|openai|google|\bxai\b|grok", re.I)
 
 
@@ -129,7 +129,7 @@ class TestPageLogicRunsInNode(unittest.TestCase):
     def source(self, names, body: str) -> str:
         parts = []
         for name in names:
-            match = re.search(r"function %s\(.*?\n}\n" % name, SCRIPT, re.S)
+            match = re.search(r"function %s\(.*?\n}\n" % name, TEMPLATE, re.S)
             self.assertIsNotNone(match, name)
             parts.append(match.group(0))
         return "\n".join(parts) + "\n" + body
@@ -163,7 +163,7 @@ console.log(JSON.stringify([subStartBlocked(off, ''), subStartBlocked(null, ''),
   subStartBlocked(local, 'm1'), subStartBlocked({ id: 'c', label: 'C', kind: 'cloud', ready: true }, '')]));""")
         self.assertIn("Engine G is not ready. No key saved.", got[0])
         self.assertIn("Choose another engine", got[0])
-        self.assertEqual(got[1], "Choose a speech engine first.")
+        self.assertEqual(got[1], "First choose how Odicto listens.")
         self.assertIn("No local model", got[2])
         self.assertEqual(got[3:], ["", ""])
 
@@ -200,12 +200,14 @@ console.log(JSON.stringify([subConsented(subConsentId(own)), subConsented(subCon
         self.assertEqual(got, [True, False, "e2@"])
 
     # -- finding 2: a cancel is not done until the server confirms it -------------------------------------------------
-    CANCEL_NAMES = ["subCancel", "subCancelSettled", "subCancelConfirmed", "subCancelUnconfirmed"]
+    CANCEL_NAMES = ["subCancel", "subCancelSettled", "subCancelConfirmed", "subCancelUnconfirmed", "setWorking"]
 
     def cancel_run(self, script: str):
         harness = """
 var calls = [], els = {}, SUB_CANCEL_POLLS = 3;
-function el(id) { return els[id] || (els[id] = { hidden: false, disabled: false, textContent: '' }); }
+function el(id) {
+  return els[id] || (els[id] = { hidden: false, textContent: '', setAttribute: function (name, text) { this[name] = text; }, removeAttribute: function (name) { delete this[name]; } });
+}
 var SUB = { job: 'job1', upload: null, uploadId: 'up1', timer: 0, cancelling: null };
 function subShow(stage, p, tone, detail) { calls.push('show:' + stage); }
 function subReset() { calls.push('reset'); SUB.job = ''; SUB.cancelling = null; }
@@ -228,11 +230,11 @@ function later() { return new Promise(function (r) { setImmediate(r); }); }
         got = self.cancel_run("""
 replies = [new Error('network down')];
 subCancel(); await later(); await later();
-console.log(JSON.stringify({ calls: calls, job: SUB.job, tracked: !!SUB.cancelling, label: el('sub_cancel').textContent, disabled: el('sub_cancel').disabled }));""")
+console.log(JSON.stringify({ calls: calls, job: SUB.job, tracked: !!SUB.cancelling, label: el('sub_cancel').textContent, off: 'aria-disabled' in el('sub_cancel') }));""")
         self.assertNotIn("reset", got["calls"])
         self.assertFalse([c for c in got["calls"] if c.startswith("toast:Transcription cancelled")])
         self.assertIn("show:Cancel not confirmed", got["calls"])
-        self.assertEqual((got["job"], got["tracked"], got["label"], got["disabled"]), ("job1", True, "Cancel again", False))
+        self.assertEqual((got["job"], got["tracked"], got["label"], got["off"]), ("job1", True, "Cancel again", False))
 
     def test_a_cancel_the_server_refuses_keeps_the_job_and_offers_a_retry(self):
         got = self.cancel_run("""

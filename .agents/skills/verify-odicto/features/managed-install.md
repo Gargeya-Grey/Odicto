@@ -116,16 +116,17 @@ Use an account separate from the one used for everyday dictation.
 2. Expect two steps and the installed message. Confirm that Setup opens in the browser
    and Task Manager has no new Odicto startup entry. At this point no Odicto icon
    should appear next to the clock.
-3. Close Setup. Open **Odicto Setup** from the Start Menu. Confirm that the same first-run
-   page appears. Select **Start Odicto**. On a fresh account, wait for the first model
-   download. If the microphone is unavailable, expect a waiting message in Setup.
-4. When Setup shows **Try dictation**, dictate there and in Notepad. Expect the HUD
+3. Close Setup. Open **Odicto Setup** from the Start Menu. Confirm that the same first page appears
+   ("Talk instead of typing."). Press **Get started**, choose the languages, then **On this computer**
+   and the button below it. Expect "Odicto learns to listen." during the first model download. If the
+   microphone is unavailable, expect "Odicto finds no microphone." in Setup.
+4. When Home shows the two keys, dictate into its field and in Notepad. Expect the HUD
    during capture and your words at the cursor.
 5. Use **Stop Odicto** from the Start Menu. The icon goes away. Open **Odicto Setup**
    and select **Start Odicto** again. Confirm that the cached model is used.
-6. Turn on **Start Odicto when I sign in** on Home, sign out, and sign in. Expect no black
-   window, one Odicto owner and working dictation. Turn Odicto off in Task Manager under
-   Startup apps and reload Home. Expect the switch to be off.
+6. After the first sentence press **Start Odicto with my computer** on Home, sign out, and sign in. Expect no
+   black window, one Odicto owner and working dictation. Turn Odicto off in Task Manager under
+   Startup apps and reload Home. Expect "Start Odicto only when I open it" there, and the switch on System off.
 7. Open `Install-Odicto.cmd` again. Expect it to open Setup. Confirm that settings and
    the sign-in entry stay and that dictation still types one copy of each letter.
 8. Optional, needs a fresh clone of 1.5.0 or later in the same account that was never migrated
@@ -167,18 +168,19 @@ and text-insertion path. An owner drives that check on a test account.
 1. Create a new macOS user with a microphone. Paste the README command into Terminal.
    Expect the installed message, the words about **Command + Space**, `Odicto.app` in the
    user's own Applications folder, and Setup in the browser.
-2. On **Home**, turn on the switch for **Odicto** under Accessibility. macOS must name Odicto,
-   not Terminal. Return to the same Setup tab. Expect **Accessibility allowed** and the next
-   permission, or **Ready to start Odicto** if no permission is left. The Accessibility action
+2. Press **Get started** and answer the two questions. Then follow **Home** and turn on the switch for
+   **Odicto** under Accessibility. macOS must name Odicto,
+   not Terminal. Return to the same Setup tab. Expect "Accessibility allowed." and the next
+   permission, or "Ready to start." if no permission is left. The Accessibility action
    and instructions should clear without reloading the tab.
    If macOS asks, choose **Quit & Reopen**. Expect Setup to open again without a terminal.
-3. Select **Start Odicto**. Allow microphone access if macOS prompts you. On a fresh
-   user, confirm that Setup reports speech model preparation while the model downloads.
-4. Dictate into the **Try dictation** field and TextEdit. Confirm that the words land
+3. Press **Start Odicto** if it is there. Allow microphone access if macOS prompts you. On a fresh
+   user, expect "Odicto learns to listen." while a model downloads.
+4. Dictate into the field on Home and TextEdit. Confirm that the words land
    at the cursor. Record the running version and health state with the verify-odicto
    doctor and log report.
 5. Close Setup and open **Odicto** with Command + Space. Expect Setup, because Odicto runs.
-   Turn on **Start Odicto when I sign in**, sign out and back in, and repeat the TextEdit test.
+   Turn on **Start Odicto when I sign in** (Settings, System), sign out and back in, and repeat the TextEdit test.
    Expect no new permission question.
 6. Force Quit Odicto in Activity Monitor (that is how a crash looks). Expect the icon in the menu
    bar again within about half a minute, and the time on Home.
@@ -188,9 +190,9 @@ and text-insertion path. An owner drives that check on a test account.
 
 1. Paste the README command in an Xorg session. When system packages are missing,
    expect a password prompt. Expect the installed message and Setup in the browser.
-2. Select **Start Odicto**. Confirm a sentence appears in an editor. Open **Odicto Setup** in the
-   applications menu, then **Stop Odicto** and **Odicto**.
-3. Turn on **Start Odicto when I sign in** on Home. Sign out and back in. Confirm that dictation
+2. Press **Get started** and answer the two questions. Confirm a sentence appears in an editor. Open **Odicto Setup** in
+   the applications menu, then **Stop Odicto** and **Odicto**.
+3. Turn on **Start Odicto when I sign in** (Settings, System). Sign out and back in. Confirm that dictation
    works and that there is one managed desktop startup entry.
 4. On a Wayland-only desktop, expect the installer to explain the session requirement
    before downloading or asking for a password.

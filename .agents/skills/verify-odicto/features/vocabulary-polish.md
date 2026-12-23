@@ -2,7 +2,7 @@
 
 Open Setup, then Speech. Personal vocabulary is visible for every engine. Enter exact spellings separated by commas or lines. Gemini uses at most 100 normalized terms; Groq and local Whisper receive whole terms within 224 UTF-8 bytes, and OpenRouter the same text. Cohere takes no hints. The legacy configuration key remains GEMINI_TRANSCRIBE_VOCABULARY.
 
-Open Polish in the sidebar. Click Change and press the selection shortcut (default F8), or Disable to clear it.
+Open Settings, then Polish. Click Change and press the selection shortcut (default F8), or Disable to clear it.
 The recorder and keycap display match the other shortcuts. Select a separate model;
 the provider and saved key come from the AI page. The model picker is searchable, shows
 the provider, and supports Same model as AI or a separately labeled Custom model ID.

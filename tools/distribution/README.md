@@ -75,8 +75,8 @@ Stable releases include a double-click Windows installer (`Install-Odicto.cmd`) 
 one-line macOS and Linux installer (`install-odicto.sh`). Both run the verified bootstrap
 and open Setup through the installed command. The installer reports the installed state
 and says how to open Odicto later before it calls `odicto setup`. The user starts dictation
-from Setup. A new install has no sign-in entry; the switch **Start Odicto when I sign in** on
-Home makes it. Repairs keep the existing sign-in choice.
+from Setup. A new install has no sign-in entry; the switch **Start Odicto when I sign in** on Setup's
+System page makes it. Repairs keep the existing sign-in choice.
 Setup owns the separate microphone and speech readiness checks.
 
 On Windows, the installer creates **Odicto**, **Odicto Setup**, and **Stop Odicto** shortcuts
@@ -160,7 +160,7 @@ must never run together.
 Only the verified source task shape can be retired automatically. Older limited
 login tasks and changed task settings block preflight, including when no source
 shortcut exists. The owner must inspect and retire that task, then turn on the start at
-sign-in on Home if desired.
+sign-in on Setup's System page if desired.
 
 Legacy `SYSTEM_PROMPT_FILE` references must first be normalized by saving the
 prompt in source Setup. Migration checks that reference without displaying
@@ -169,7 +169,7 @@ prompt. A custom destination prompt blocks migration even when the source has no
 
 macOS/Linux source login-startup entries require owner retirement before
 migration; they are not automatically rewritten. After migration, turn on **Start Odicto
-when I sign in** on Home, or run `odicto autostart`.
+when I sign in** on Setup's System page, or run `odicto autostart`.
 
 ## Commands
 
@@ -197,7 +197,7 @@ installer edits no profile, not even through `uv`.
 | `odicto rollback` | Restore the previous ready version and block automatic reactivation of the failed version |
 | `odicto auto-updates off` | Stop automatic checks and activation |
 | `odicto auto-updates on` | Enable automatic update checks on subsequent launches |
-| `odicto autostart` | Make the one startup entry of this managed home (the switch on Home does the same) |
+| `odicto autostart` | Make the one startup entry of this managed home (the switch on Setup's System page does the same) |
 | `odicto remove-autostart` | Remove that entry |
 | `odicto admin on` / `odicto admin off` | Change Windows Admin mode with owner-approved UAC when required; when the mode changes, dictation is left stopped |
 | `odicto migrate --source "PATH" --check` | Inspect a source migration without applying it |

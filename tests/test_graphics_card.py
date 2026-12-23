@@ -8,7 +8,6 @@ from __future__ import annotations
 import io
 import json
 import re
-import shutil
 import threading
 import time
 import unittest
@@ -19,6 +18,7 @@ import config
 import setup_web
 import transcriber
 from config import Config
+from tests.page_fakes import OFF, needs_node, use_page
 from tests.test_equivalence import _render_page
 from tests.test_setup_lifecycle import _ServerCase
 from tests.test_setup_structure import functions, run_node
@@ -141,16 +141,12 @@ class TestTheCheckDoesNotSlowThePage(_ServerCase):
         self.assertEqual(len(asked), 1)
 
 
-@unittest.skipUnless(shutil.which("node"), "node is needed to run the page's logic")
+@needs_node
 class TestThePageShowsTheCard(unittest.TestCase):
     def test_a_later_answer_brings_the_choice_back(self):
-        from tests.test_setup_home import run
-
-        out = run("""
-el('WHISPER_DEVICE_CUDA').hidden = true; var out = [];
-renderStatus(status()); out.push(el('WHISPER_DEVICE_CUDA').hidden);
-renderStatus(status({ graphics_card: true })); out.push(el('WHISPER_DEVICE_CUDA').hidden);""")
-        self.assertEqual(out, [True, False])
+        shown = use_page("out = [el('WHISPER_DEVICE_CUDA').hidden]; FOUND = true; await wait(4000); out.push(el('WHISPER_DEVICE_CUDA').hidden);",
+                         answers_code="var FOUND = false; ANSWERS['/status'] = function () { return Object.assign(%s, { graphics_card: FOUND }); };" % json.dumps(OFF))
+        self.assertEqual(shown, [True, False])
 
     def test_the_menu_leaves_out_a_hidden_choice(self):
         out = run_node("""

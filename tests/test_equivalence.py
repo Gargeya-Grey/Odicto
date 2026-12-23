@@ -172,24 +172,29 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # new painter with a switch between a dictation and F7, and the form leaves an unchecked radio out. The focus never goes under
 # the stage or the save bar, and forced colours show choices, switches and the focus. The page before it gave every recorded
 # hash; every state changed by the same 1498 lines (440 out, 1058 in) only.
-_GOLDEN_PAGE_HASHES = {'admin_on': 'ff7a1fb2c9ce8211d50a89316bdd127de3e7d5597f4b73d74a2b2a5630ffa09c',
- 'admin_unavailable': '6e26da12e9c57ea90abe32f47663923ae717b642f0de3756f51bb43150571d0d',
- 'fresh_empty_env': 'fd35516b15435d6454a1ed979afe718d211187ffc444306d213382927990ad67',
- 'history_and_custom': 'bcd22ad926429735a7cb920401910d17ab56fb6e797526ef2e1dc5fc7e2b5e27',
- 'hotkey_short': 'a119a60896aefcadcbe17b1d55c7578bd4f0ab72ac88fc6f17edd0821f41a7c9',
- 'msg_err': '6dc7e7b3f5fa1f21493ee29dff07ea7636d1639d97525672beb47fa5cc403426',
- 'msg_neutral': '1bec64d589cac575b96599249b55b689120ed31a5f68c09db92c27ee9b46340f',
- 'msg_ok': '6fc3e17c49240bf9bd1b3d5e31b33298bf19b298b35b814a6e92fa2c0f49816c',
- 'polish_enabled': '49328130e9820d1d99245f35ef7b02797ce3ce205ba3fb7f9773fbae6a4154de',
- 'prompt_from_file': '379254404d5f3299ebed44e0461d4bc5a95e10c0153e0909ef77f6b813c8baa2',
- 'prompt_from_inline_env': '903d467498d00f285ec94808656e02badac1daa7de982126afdce1d85449a18f',
- 'provider_gemini': '3237790a3fb3c2e3aa89f36a1ed48b8f00577f1eac3a22830688c989966e580c',
- 'provider_groq': 'bec6d30261bda9f0f326496e3a69b40feee6b4c2425368214deff6db62ac15ea',
- 'provider_meta': 'a75bd907e349c538868d893830ec022586ace84162442914970d25f316c1f4ed',
- 'provider_none': 'fd35516b15435d6454a1ed979afe718d211187ffc444306d213382927990ad67',
- 'provider_ollama': 'ece5e8a3db323a95e103811f602063467b03239fb442f4fb34e45726d105b68b',
- 'provider_openrouter': '2e4d7ff871e78f49e167f7f0c530d7b601e4c9be0395ff89ef2b31074dd29077',
- 'stt_gemini': '0513b01fb2bc7c7b3d99b3de60f47e2513106e8acf77974c4b8028a9f01d6018'}
+# 2026-12-23, v1.17.0, the page as a keyboard in soft light (DESIGN.md): a new stylesheet, three places in the header, Home
+# with the drawn keyboard, the letter and the first two questions, the questions of the sheet, Settings as a list, technical
+# choices behind "More choices", Subtitles one thing at a time. The released v1.16.0 tree gave every recorded hash. Every state
+# changed by the same 4836 lines (2199 out, 2637 in), apart from the values that the state itself sets; the three messages lost
+# the class "show", because the page hides a part only with `hidden` (or as empty).
+_GOLDEN_PAGE_HASHES = {'admin_on': '758116ec4bfda8c9cf9ca62f578a9ad7f0e9f7e8729f59f13152e56ed342045f',
+ 'admin_unavailable': '98781b67c337acccde3cdbf48701d15fb99452ac48319b1214a1b37dd705db66',
+ 'fresh_empty_env': 'c7ba77c5f084abf292c37bd872b1c161bc2f3413cb113e262185556c3bc042bc',
+ 'history_and_custom': '6c13b15009ba5addf384440e7fd4a2962023fca0bcf2b0f6a6dc5ce32aa69dea',
+ 'hotkey_short': '1a31e7716edfa204933cf68a048ad8108b4585521e14c990cdca07b5448bd968',
+ 'msg_err': '60a44a19d33b62d15ed7f5dc68570b7af60db72c3f90b0de36db762288923062',
+ 'msg_neutral': '4c202421cee4a9548e4c642a032a5145ea61fae9d4db7d727967998c098e9c56',
+ 'msg_ok': '22eb95331eda0563f9eb3a97b9d12cd8e76c2bdedba1a7c6dd2ee252c5665e4b',
+ 'polish_enabled': '6f1d8ecc104079d5c2bb0bebfdea118a42d5e593c358be13744875e35fd58066',
+ 'prompt_from_file': 'a09abd22e093720cbd6b322237aa5e304f4f8802c980820b0641d302846cd7d8',
+ 'prompt_from_inline_env': 'd1f74a8d306c863447f6f29fe0f5994d7be315a79e3fc6473a9af92d0429d3cc',
+ 'provider_gemini': '7709778c46b6f62b3b7b99c2eb2432194b7becf5c751f024abec974ca92e151e',
+ 'provider_groq': '8803091d649c9fa09ebebe325dd7687c3b3b9cdedc0e21898d375edcd9ad79cc',
+ 'provider_meta': '5608320f3a34936ae8b05c27e739271f39aca980419f17575a3539ab15367f97',
+ 'provider_none': 'c7ba77c5f084abf292c37bd872b1c161bc2f3413cb113e262185556c3bc042bc',
+ 'provider_ollama': '09f07b7863acc2c8305e23b52321788a8b7a4818ccbd32bf4ec950345d4bd9e0',
+ 'provider_openrouter': '796a308ee80e2b067169182afb206fe3e08f24ec02c351395527117b2bdb7db2',
+ 'stt_gemini': '88c6411961537e91b0f0dfcaea26a65adaef796c3af62152451faaf207de73f2'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {
@@ -298,7 +303,8 @@ def _render_page_in(state: dict, tmp: str) -> str:
         # Reproduce the source-install default even if tests route runtime data
         # elsewhere. The prompt directory below still contains only this fixture.
         stack.enter_context(mock.patch.object(config, "DATA_ROOT", config.ROOT))
-        stack.enter_context(mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": ""}))
+        stack.enter_context(mock.patch.dict(os.environ, {"ODICTO_MANAGED_HOME": tmp if state.get("managed") else ""}))
+        stack.enter_context(mock.patch.object(setup_web.managed_autostart, "is_on", lambda home: state.get("sign_in", False)))
         stack.enter_context(mock.patch.object(config, "_prompt_dir", lambda: prompt_dir))
         stack.enter_context(mock.patch.object(setup_web, "ENV_PATH", env_path))
         # The VERSION file and the Windows admin marker differ per checkout and machine.

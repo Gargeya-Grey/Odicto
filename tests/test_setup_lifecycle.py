@@ -23,13 +23,13 @@ from pathlib import Path
 from unittest import mock
 
 import setup_web
-from tests.test_setup_structure import functions, run_node
+from tests.page_fakes import OFF, needs_node, use_page
 
 TOKEN = "test-token-lifecycle"
 
 
 def _serve(server) -> threading.Thread:
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
     thread.start()
     return thread
 
@@ -88,9 +88,19 @@ class StatusRouteTests(_ServerCase):
             set(payload), {"service", "version", "running", "ready", "state", "microphone", "admin",
                            "install_id", "waiting_for", "waiting_detail", "permission",
                            "mac_permissions_ready", "retiring", "speech_engine", "graphics_card", "notices",
-                           "crashed_at", "run", "update"}
+                           "crashed_at", "run", "update", "settings"}
         )
         self.assertEqual(payload["install_id"], setup_web._install_id())
+
+    def test_every_write_of_the_settings_changes_the_status(self) -> None:
+        """So an open page notices that another window, the tray or Odicto saved something."""
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(setup_web, "ENV_PATH", os.path.join(folder, ".env")):
+            stamps = [json.loads(self._req("GET", "/status")[2])["settings"]]
+            for scheme in ("dark", "light"):
+                setup_web.set_env_key("SETUP_SCHEME", scheme)
+                time.sleep(0.02)  # the clock of a file system has steps
+                stamps.append(json.loads(self._req("GET", "/status")[2])["settings"])
+        self.assertEqual((stamps[0], len(set(stamps))), ("", 3), stamps)
 
     def test_reads_check_the_host_header(self) -> None:
         for path in ("/status", "/", "/assets/fonts/InstrumentSans-VF.ttf"):
@@ -558,23 +568,17 @@ class RuntimeStatusTests(unittest.TestCase):
                 act()
                 self.assertEqual(run.call_args_list[0].args[0][-1], command)
 
+    @needs_node
     def test_the_page_says_which_switch_to_turn_on(self) -> None:
-        shown = run_node("""
-          var fields = {}, SETUP_PERMISSION = null, HERO_VIEW = '', RESTARTING = false, STARTUP_WAIT_MESSAGES = {};
-          function el(id) { return fields[id] = fields[id] || { textContent: '', hidden: false, setAttribute() {},
-            hasAttribute() { return false; }, toggleAttribute() {} }; }
-          function leafPreviewSync() {} function renderNotices() {} function heroLeafState() {} function setHeroLeaf() {}
-        """ + functions("setStatusText", "setupActionLabel", "renderStatus") + """
-          function look(permission) {
-            renderStatus({ permission: permission, notices: [] });
-            return [el('permission_program').textContent, el('permission_quit').hidden, el('permission_reopen').hidden];
-          }
-          var ask = { code: 'macos_input_monitoring', label: 'Input Monitoring', message: '' };
-          console.log(JSON.stringify([
-            look(Object.assign({ program: 'Odicto', quit_and_reopen: true }, ask)),
-            look(Object.assign({ program: 'Terminal', quit_and_reopen: false, reopen: 'odicto setup' }, ask))]));
-        """)
-        self.assertEqual(shown, [["Odicto", False, True], ["Terminal", True, False]])
+        for more, program, quit_line, command in (
+                ({"program": "Odicto", "quit_and_reopen": True}, "Odicto", True, None),
+                ({"program": "Terminal", "quit_and_reopen": False, "reopen": "odicto setup"}, "Terminal", False, "odicto setup")):
+            ask = {"code": "macos_input_monitoring", "label": "Input Monitoring", "message": "", **more}
+            shown = use_page("""
+var quit = shows(el('permission_quit')), more = shows(el('permission_reopen')); el('permission_reopen').open = true;
+out = [text('#hero_title'), text('#permission_pane'), text('#permission_program'), quit, more ? text('#permission_command') : null];""",
+                             platform="MacIntel", status={**OFF, "permission": ask})
+            self.assertEqual(shown, ["Allow Input Monitoring.", "Input Monitoring", program, quit_line, command])
 
     def test_accessibility_grant_reaches_setup_without_restarting_the_server(self) -> None:
         from platforms import preflight

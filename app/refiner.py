@@ -16,7 +16,7 @@ from http_clients import (
     warm_httpx_origin,
     warm_requests_origin,
 )
-from provider_health import classify_provider_error, provider_health
+from provider_health import WRONG_KEY, can_be_key, classify_provider_error, connection_problem, provider_health
 from openrouter_catalog import (
     clamp_openrouter_effort,
     ensure_openrouter_catalog,
@@ -1642,13 +1642,17 @@ def test_provider(
     """Ping a provider using explicit values, without touching the running Config.
 
     ``reasoning_effort`` is the setup-page OpenRouter dropdown (may be empty).
-    Returns ``"ok"`` on success or a human-readable error string.
+    Returns ``"ok"`` on success or the sentence that Setup shows. OpenRouter without a ``model`` is asked about the key
+    alone: a new account has no credit, and the standard model costs money.
     """
     provider = provider.strip().lower().replace("-", "_")
     if provider in ("meta", "meta_api"):
         provider = "meta"
     if provider in ("gemini", "gemini_api", "google", "google_api"):
         provider = "gemini"
+    key = api_key.strip()
+    if key and provider not in ("none", "ollama") and not can_be_key(key):
+        return WRONG_KEY
 
     try:
         if provider == "none":
@@ -1675,12 +1679,18 @@ def test_provider(
             if "gpt-oss" in kwargs["model"]:
                 kwargs["reasoning_effort"] = "low"
             response = client.chat.completions.create(**kwargs, timeout=full_timeout(3.0, 20.0))
-            return "ok" if _choice_content(response) else "Groq returned no answer text"
+            return "ok" if _choice_content(response) else "Groq gave an empty answer. Try again, or choose another model."
         if provider == "openrouter":
             _require_openai()
             if not api_key.strip():
                 return "OPENROUTER_API_KEY is required"
             base = api_base.strip() or ENV_DEFAULTS["OPENROUTER_API_BASE"]
+            if not model:
+                answer = shared_httpx_client().get(base.rstrip("/") + "/key", timeout=full_timeout(3.0, 20.0),
+                                                   headers={"Authorization": f"Bearer {api_key.strip()}"})
+                if answer.status_code != 404:   # another address than OpenRouter's own may have no such page
+                    answer.raise_for_status()
+                    return "ok"
             client = _openai_client(
                 base_url=base,
                 api_key=api_key.strip(),
@@ -1738,4 +1748,4 @@ def test_provider(
             return "ok"
         return f"Unknown provider: {provider}"
     except Exception as e:
-        return str(e)
+        return connection_problem(e, provider, key)

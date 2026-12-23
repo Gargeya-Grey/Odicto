@@ -1060,11 +1060,13 @@ class TestOdicto(unittest.TestCase):
         from refiner import test_provider
 
         mock_client = mock_openai.return_value
-        mock_client.chat.completions.create.side_effect = Exception(
+        refused = Exception(
             "Error code: 400 - {'error': {'message': 'max_tokens too large'}}"
         )
+        refused.status_code, refused.body = 400, {"message": "max_tokens too large"}
+        mock_client.chat.completions.create.side_effect = refused
         result = test_provider("openrouter", "sk-or-test", "openai/gpt-5.6-luna", "")
-        self.assertIn("400", result)
+        self.assertEqual(result, "OpenRouter answered: max_tokens too large")
         self.assertEqual(mock_client.chat.completions.create.call_count, 1)
 
     @patch("refiner.Config.LLM_PROVIDER", "gemini")
@@ -3325,8 +3327,8 @@ class TestCrossPlatform(unittest.TestCase):
         self.assertIn('name="LIVE_HOTKEY"', html_page)
         self.assertIn('name="HOTKEY_TOGGLE"', html_page)
         self.assertIn("gearbox", html_page)
-        self.assertIn("Long ride", html_page)
-        self.assertIn("Short ride", html_page)
+        self.assertIn("Press, speak, press again", html_page)
+        self.assertIn("Hold while you speak", html_page)
         self.assertIn("function syncTranscribeMode", html_page)
         self.assertIn('id="prompt_slot"', html_page)
         self.assertIn('id="prompt_overlay"', html_page)

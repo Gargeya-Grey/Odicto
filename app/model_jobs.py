@@ -49,15 +49,20 @@ class ModelJobs:
         self._closed = False
 
     def start(self, model: local_models.LocalModel) -> str:
-        """"started", "busy" (a download is already running), "in_use" (a Subtitles job, a delete or another
+        """"started", "running" (this download runs already), "busy" (another one runs, or Setup closes), "stopping"
+        (the last one was stopped and its process has not gone), "in_use" (a Subtitles job, a delete or another
         download holds this model) or "failed" (the process would not start, or nothing could watch it: it is
         then ended, and the model is given back only once its exit was seen)."""
         self._poll()
         key = _lease_key(model)
         owner = "download:" + secrets.token_hex(8)
         with self._lock:
-            if self._closed or (self._child is not None):
+            if self._closed:
                 return "busy"
+            if self._child is not None:
+                if self._cancelled or self._error:
+                    return "stopping"
+                return "running" if self._model == model else "busy"
             if not self.leases.acquire(key, owner):
                 return "in_use"
             try:
@@ -79,11 +84,16 @@ class ModelJobs:
     def _exited(self, child: SupervisedChild, model: local_models.LocalModel, owner: str) -> None:
         """The download's exit was seen (``SupervisedChild.on_exit_observed``): the one place it gives the model back."""
         family = local_models.family_of(model)
+        with self._lock:
+            stopped = self._child is child and self._cancelled
         ok = False
         try:
-            ok = child.proc.poll() == 0 and family is not None and family.inspect(model).downloaded
+            there = family.inspect(model).downloaded
+            ok = there and child.proc.poll() == 0
+            if not there:   # after a failure the complete files stay, because "Try again" uses them
+                (family.delete_unfinished if stopped else family.delete_parts)(model)
         except Exception:
-            ok = False
+            pass
         with self._lock:
             if self._child is child:
                 self._child = None
@@ -103,10 +113,13 @@ class ModelJobs:
         page is polling. Never called with ``_lock`` held."""
         self._poll()
 
-    def cancel(self) -> bool:
-        """Stop the download, or forget a failed one. False when there was nothing to do."""
+    def cancel(self, model_id: str = "") -> bool:
+        """Stop the download, or forget a failed one; with a model's id only when it is that one's. False when there
+        was nothing to do."""
         self._poll()
         with self._lock:
+            if model_id and (self._model is None or self._model.id != model_id):
+                return False
             child = self._child
             had_error = bool(self._error)
             self._cancelled = child is not None

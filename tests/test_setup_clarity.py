@@ -17,6 +17,7 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 from speech_engines import vocabulary_prompt, vocabulary_terms
+from tests.page_fakes import needs_node, use_page
 from tests.test_equivalence import _render_page
 
 TEMPLATE = (Path(__file__).resolve().parent.parent / "assets" / "setup_template.html").read_text(encoding="utf-8")
@@ -104,12 +105,12 @@ class TestEveryShortcutIsListed(unittest.TestCase):
         page, _ = parse()
         self.assertNotRegex(page, r"__[A-Z_]+__")
 
-    def test_home_how_to_has_polish_and_bring_back_cards_and_the_other_keys(self):
-        page, parser = parse()
-        for card in ("howto_polish_card", "howto_recover_card", "howto_also"):
-            self.assertIn(card, parser.ids)
-        self.assertEqual(page.count('class="howto-card'), 5)
-        self.assertIn("card.hidden = !", TEMPLATE)  # a disabled key hides its card
+    def test_home_says_what_every_key_does(self):
+        # Dictate is the headline of Home. The seven others have a line each (which one shows: test_setup_home).
+        page, _ = parse()
+        home = page[page.index('id="view-overview"'):page.index('id="view-settings"')]
+        for name in ("live", "ai", "polish", "recover", "cancel", "keep", "reset"):
+            self.assertRegex(home, r'<li class="recipe" id="[a-z_]+"><span class="keycaps" id="keycaps_%s"></span><p><strong>' % name)
 
 
 class TestVocabularyChips(unittest.TestCase):
@@ -121,11 +122,19 @@ class TestVocabularyChips(unittest.TestCase):
         self.assertIn('id="vocab_chips"', page)
         self.assertNotIn("name=", re.search(r'<input type="text" id="vocab_input"[^>]*>', page).group(0))
 
-    def test_chips_have_a_labelled_remove_button_a_count_and_dirty_marking(self):
-        self.assertIn("'Remove ' + row.term", TEMPLATE)
-        self.assertIn("' terms'", TEMPLATE)
-        self.assertIn("markDirty();", TEMPLATE[TEMPLATE.index("function syncVocabulary"):TEMPLATE.index("function addVocabularyTerms")])
-        self.assertIn("data-nodirty", re.search(r'<input type="text" id="vocab_input"[^>]*>', TEMPLATE).group(0))
+    @needs_node
+    def test_a_word_becomes_a_chip_that_can_be_removed_and_waits_for_save(self):
+        out = use_page("""
+var state = () => [text('#vocab_count'), [].map.call(el('vocab_chips').querySelectorAll('.vocab-term'), text), el('GEMINI_TRANSCRIBE_VOCABULARY').value, !el('savebar').hidden];
+showView('speech'); out = [state()];
+await write('#vocab_input', 'Odicto'); out.push(state()); await key('Enter'); out.push(state(), el('vocab_input').value);
+await write('#vocab_input', 'odicto, Kiran'); await key('Enter'); out.push(state());
+await press('[aria-label="Remove Odicto"]'); out.push(state(), document.activeElement === el('vocab_chips').querySelector('button'));
+await press('[aria-label="Remove Kiran"]'); out.push(state(), focused());""")
+        self.assertEqual(out, [
+            ["No words yet", [], "", False], ["No words yet", [], "", False],  # a half-typed word is no change yet
+            ["1 word", ["Odicto"], "Odicto", True], "", ["2 words", ["Kiran", "Odicto"], "Odicto, Kiran", True],
+            ["1 word", ["Kiran"], "Kiran", True], True, ["No words yet", [], "", False], "vocab_input"])
 
 
 @unittest.skipUnless(shutil.which("node"), "node is needed to run the page's helpers")

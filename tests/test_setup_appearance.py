@@ -160,10 +160,10 @@ class TestAppearancePage(_Roots):
         for word in ("Listening", "Transcribing", "Done"):
             self.assertIn("'%s'" % word, page)
 
-    def test_view_follows_shortcuts_in_the_nav(self) -> None:
+    def test_view_sits_between_accounts_and_updates_in_the_menu(self) -> None:
         page = setup_web._page()
-        self.assertLess(page.index('data-view="controls"'), page.index('data-view="appearance"'))
-        self.assertLess(page.index('data-view="appearance"'), page.index('data-view="prompt"'))
+        self.assertLess(page.index('data-view="connections"'), page.index('data-view="appearance"'))
+        self.assertLess(page.index('data-view="appearance"'), page.index('data-view="updates"'))
 
 
 class TestAppearanceSave(_Roots):
@@ -172,7 +172,7 @@ class TestAppearanceSave(_Roots):
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), setup_web._Handler)
         self.server.odicto_token = "test-token-abc"
         self.port = self.server.server_address[1]
-        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread = threading.Thread(target=self.server.serve_forever, args=(0.02,), daemon=True)
         self.thread.start()
 
     def tearDown(self) -> None:

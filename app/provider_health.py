@@ -310,3 +310,66 @@ _DISPLAY_NAMES = {
 def provider_display_name(provider: str) -> str:
     key = str(provider or "").strip().lower()
     return _DISPLAY_NAMES.get(key, key.title())
+
+
+_NO_ANSWER_NAMES = _TRANSIENT_NAMES | {"TransportError", "APIConnectionError", "Timeout"}
+WRONG_KEY = "This key does not work. Copy the whole key and paste it again."
+
+
+def can_be_key(text: str) -> bool:
+    """A key travels in a header, so it has no space and no letter or sign outside plain ASCII."""
+    return re.fullmatch(r"[!-~]+", text) is not None
+
+
+def _message_in(value: Any) -> str:
+    """The sentence in the body of an error, however the service packs it."""
+    if isinstance(value, list):
+        value = value[0] if value else ""
+    if isinstance(value, dict):
+        return next(filter(None, (_message_in(value.get(key)) for key in ("error", "message", "detail"))), "")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _own_words(links: Sequence[BaseException], key: str) -> str:
+    """The sentence that the service itself wrote into a JSON answer, or nothing. Any other text of an error is written
+    for a programmer or a browser: it can be a page of HTML, or name an address with its password."""
+    for link in links:
+        body = getattr(link, "body", None)
+        if not isinstance(body, (dict, list)):
+            try:
+                body = getattr(link, "response").json()
+            except Exception:
+                continue
+        said = _message_in(body)
+        if said and not re.search(r"<[a-z!/]", said, re.IGNORECASE):
+            return said.replace(key, "\N{HORIZONTAL ELLIPSIS}") if key else said
+    return ""
+
+
+def connection_problem(exc: BaseException, provider: str, key: str = "") -> str:
+    """Why the test of a service failed, in words for a person who has never heard of an API key.
+
+    The status that the service gave decides. Its own sentence only adds what the status does not say, because the same
+    words and numbers stand in very different answers. The text of an exception is never shown.
+    """
+    links = list(_chain(exc))
+    name = "Google" if provider == "gemini" else provider_display_name(provider)
+    error = classify_provider_error(exc)
+    status = error.status_code
+    if status is None and any(cls.__name__ in _NO_ANSWER_NAMES for link in links for cls in type(link).__mro__):
+        if provider == "ollama":
+            return "Ollama does not answer. Open it on this computer, then try again."
+        return f"Odicto could not reach {name}. Check your internet connection, then try again."
+    if status == 401 or status == 400 and error.kind == AUTH:   # Google calls a wrong key a bad request
+        return WRONG_KEY
+    if status == 402:
+        other = "model" if provider == "openrouter" else "service"
+        return f"{name} says that this account has not enough credit. Add credit there, or choose another {other}."
+    if status == 429:
+        return f"{name} says that this account has reached its limit. Try again later, or choose another service."
+    if status is not None and status >= 500:
+        return f"{name} has a problem at the moment. Try again in a few minutes."
+    if status is None:
+        return f"The test did not work ({type(exc).__name__}). Try again, or choose another service."
+    said = _own_words(links, key)[:200]
+    return f"{name} answered: {said}" if said else f"{name} refused the test ({status}). Try again later, or choose another service."

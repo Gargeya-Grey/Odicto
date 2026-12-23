@@ -31,7 +31,7 @@ class FakeFamily:
         self.complete = set()
         self.available_answer = (True, "")
         self.delete_busy = False
-        self.deleted, self.fetched, self.transcribed = [], [], []
+        self.deleted, self.parts_deleted, self.fetched, self.transcribed = [], [], [], []
 
     def available(self):
         return self.available_answer
@@ -44,6 +44,12 @@ class FakeFamily:
         self.complete.add(model.id)
         self.on_disk[model.id] = model.approx_bytes
         on_progress(model.approx_bytes)
+
+    def delete_parts(self, model):
+        self.parts_deleted.append(model.id)
+
+    def delete_unfinished(self, model):
+        self.delete(model)
 
     def delete(self, model):
         if self.delete_busy:
