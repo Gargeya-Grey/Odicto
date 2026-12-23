@@ -341,13 +341,15 @@ class TestAppearanceView(unittest.TestCase):
         self.assertIn("h_appearance_style", zone)
 
     def test_the_keyboard_never_goes_to_a_control_under_the_stage_or_the_save_bar(self):
-        """Both float over the page, so the browser scrolls a control that takes the focus clear of them, with its ring."""
+        """Both float over the page, so the browser scrolls what takes the focus clear of them, with its ring. That counts for
+        every element: a list of tags missed one. In a text box the browser shows the line that is written, not the box."""
         ring = 4
         top, _, below = css_px(".leaf-stage", "padding")
         stage = int(re.search(r"\.leaf-sticky \{ position: sticky; top: (\d+)px", TEMPLATE).group(1)) + top + css_px(".leaf-stage canvas", "height")[0] + below
-        self.assertGreaterEqual(css_px(".pill-zone section :is(input, button)", "scroll-margin-top")[0], stage + ring)
+        self.assertGreaterEqual(css_px(".pill-zone section *", "scroll-margin-top")[0], stage + ring)
         bar = css_px(".savebar", "bottom")[0] + 2 * css_px(".savebar-inner", "padding")[0] + css_px("\n.btn", "height")[0]
-        self.assertGreaterEqual(css_px(".main :is(a, button, input, select, textarea)", "scroll-margin-bottom")[0], bar + ring)
+        self.assertGreaterEqual(css_px(".main *", "scroll-margin-bottom")[0], bar + ring)
+        self.assertGreaterEqual(css_px("html:has(.main textarea:focus)", "scroll-padding-bottom")[0], bar + ring)
 
     def test_forced_colours_draw_lines_for_choices_switches_and_the_focus(self):
         """Windows High Contrast paints over backgrounds and drops shadows, which are all that marks these three elsewhere."""

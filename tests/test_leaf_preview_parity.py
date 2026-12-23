@@ -40,7 +40,7 @@ TIMES = [0.015 * i for i in range(45)]  # until it is open, and until it is gone
 
 DRIVER = r"""
 const pal = themePalette('ember'), out = {};
-const frame = (s, stem, t, voice) => ({cx:300, bottom:105, labelW:s.label, height:s.height, stem, now:t, sinceEnter:t, voice,
+const frame = (s, stem, t, voice) => ({cx:300, bottom:s.bottom || 105, labelW:s.label, height:s.height, stem, now:t, sinceEnter:t, voice,
   opening:s.leave === undefined ? HUD.entering(s.enter === undefined ? t : s.enter) : HUD.leaving(s.leave, HUD.entering(s.enter))});
 out.tables = {K:HUD.K, water:HUD.WATER, fire:HUD.FIRE, silk:HUD.SILK, ripple:HUD.RIPPLE};
 out.openings = job.times.map((t) => [HUD.entering(t), HUD.leaving(t, HUD.OPEN), HUD.leaving(t, HUD.entering(0.3))]);
@@ -71,9 +71,9 @@ out.scenes = job.scenes.map((s) => {
   return seen;
 });
 out.springs = job.springs.map(([from, goals]) => { const s = new HUD.Spring(from); return goals.map((g) => { s.goal = g; s.advance(job.dt); return s.x; }); });
-out.lines = job.lines.map(([widths, space, room]) => HUD.wrapWords(widths, space, room));
-const words = new HUD.Words();
-out.words = job.heard.map((n) => { words.advance(job.dt, job.widths.slice(0, n), job.space); return [words.shown, words.scroll, words.lines]; });
+out.lines = job.lines.map(([words, widths, room]) => HUD.wrapWords(words, (line) => widths[line], room));
+const words = new HUD.Words(), [spoken, widths] = job.lines[0];
+out.words = job.heard.map((n) => { words.advance(job.dt, spoken.slice(0, n), (line) => widths[line]); return [words.shown, words.scroll, words.lines]; });
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -119,7 +119,7 @@ def frame(s: dict, stem: str = "listen", t: float = 5.0, voice: hl.VoiceEnvelope
     opening = hl.enter_opening(s.get("enter", t))
     if "leave" in s:
         opening = hl.leave_opening(s["leave"], opening)
-    return hl.LeafFrame(cx=300.0, bottom=105.0, label_w=s["label"], height=s["height"], opening=opening, stem=hl.Stem(stem),
+    return hl.LeafFrame(cx=300.0, bottom=s.get("bottom", 105.0), label_w=s["label"], height=s["height"], opening=opening, stem=hl.Stem(stem),
                         ai=False, label="", since_state=5.0, since_enter=t, now=t, voice=voice or hl.VoiceEnvelope())
 
 
@@ -160,8 +160,7 @@ class Player:
                 log.append(["dots", [radius], np.concatenate([np.stack([d, y], 1), rgb, alpha[:, None]], 1)])
 
             def squares(p, g, d, y, size, col, alpha, dpr):
-                x, y = (np.floor(v * dpr - size / 2.0 + 0.5) for v in (g.stem_x - d, g.cy + y))
-                log.append(["squares", list(col), np.stack([x, y, size, alpha], 1)])
+                log.append(["squares", list(col), np.stack([hv._on_pixels(g.stem_x - d, size, dpr), hv._on_pixels(g.cy + y, size, dpr), size, alpha], 1)])
 
             with mock.patch.multiple(hv, _spread=soft, _sprinkle=dots, _squares=squares):
                 field.paint(None, f, geo, self.style, pal.jade, s["dpr"])
@@ -206,6 +205,7 @@ BOXES = [dict(shape=shape, height=height, label=label, dpr=dpr, **way) for shape
                      *({"enter": 5.0, "leave": t} for t in (0.06, 0.1, 0.17, 0.3)))]
 SPOKEN = ("So here is the plan for the week. We finish the new pages first, then we show them to three people who have never "
           "seen the app, and we write down every place where they stop. On Friday we meet at four and decide what to change.").split()
+HINDI = "\u0938\u0941\u092c\u0939 \u0926\u0938 \u092c\u091c\u0947 \u0924\u0915 \u0915\u093e\u092e \u092a\u0942\u0930\u093e \u0915\u0930".split()
 VESSELS = [(shape, height) for shape in hs.SHAPES for height in HEIGHTS]
 
 
@@ -220,6 +220,9 @@ class TestLeafPreviewParity(unittest.TestCase):
         for voice in ("ripple", "reach"):
             silence = scene(voice, "leaf", range(160), [140, 150, 158])
             cls.scenes[(voice + " in silence", "leaf")] = {**silence, "bands": [[0.0] * hl.ROWS] * 160}
+        for dpr in (1.25, 1.75):                    # here the places of many dots are whole pixels but for a rounding error
+            cls.scenes[("ripple at %s" % dpr, "leaf")] = {**scene("ripple", "leaf", range(46), [20, 30, 45]), "dpr": dpr,
+                                                          "bottom": round(101.7 * dpr) / dpr}
         cls.scenes.update({("water", shape): scene("water", shape, range(34), [6, 18, 26, 33]) for shape in hs.SHAPES})
         cls.python = {}
         for shape in hs.SHAPES:                     # and water in the middle of a loud word
@@ -234,13 +237,17 @@ class TestLeafPreviewParity(unittest.TestCase):
             cls.scenes[("water in a word", shape)] = {**s, "state": {k: np.asarray(x).tolist() for k, x in state.items()}}
             cls.python[("water in a word", shape)] = before.play()
         cls.springs = [[36.0, [56.0] * 12 + [36.0] * 40], [60.0, [384.0] * 30], [10.0, [10.0] * 3]]
-        cls.lines = [[[40.0, 30.0, 90.0, 20.0, 300.0, 10.0, 5.0], 4.0, 100.0], [[], 4.0, 100.0], [[7.0] * 40, 3.5, 60.0]]
         cls.heard = [min(len(SPOKEN), 3 * (n // 50) + (26 if n > 220 else 0)) for n in range(400)]    # a few at a time, then many at once
         cls.app, cls.hud = _hud(state=AppState.RECORDING, live_active=True)
         cls.addClassCleanup(_close, cls.hud)
+        cls.lines, lines = [], []
+        for words, width, room in ((SPOKEN, cls.hud._text_width, hl.CAPTION_W), (HINDI * 6, cls.hud._text_width, hl.CAPTION_W),
+                                   ("aaaa bbb cccccccccc dd eeeeeeeeeeeeeeeeeeeeeeeeeeeeee f g".split(), len, 10.0), ([], len, 10.0)):
+            asked = {}      # the page may only ask how wide the same lines are
+            cls.lines.append(indicator.wrap_words([" " + word for word in words], lambda line: asked.setdefault(line, width(line)), room))
+            lines.append([words, asked, room])
         page = run_page({"dt": DT, "times": TIMES, "distances": DISTANCES, "boxes": BOXES, "vessels": VESSELS, "scenes": list(cls.scenes.values()),
-                         "springs": cls.springs, "lines": cls.lines, "heard": cls.heard, "space": cls.hud._word_width(" "),
-                         "widths": [cls.hud._word_width(word) for word in SPOKEN]})
+                         "springs": cls.springs, "lines": lines, "heard": cls.heard})
         cls.page, cls.played = page, dict(zip(cls.scenes, page["scenes"]))
 
     def assert_near(self, page, python, delta: float, what=None) -> None:
@@ -323,8 +330,7 @@ class TestLeafPreviewParity(unittest.TestCase):
         self.assert_near(page, python, 1e-6)
 
     def test_the_f7_words_break_and_grow_the_same(self) -> None:
-        self.assertEqual(self.page["lines"], [[list(line) for line in indicator.wrap_words([(space, width) for width in widths], room)]
-                                              for widths, space, room in self.lines])
+        self.assertEqual(self.page["lines"], [[list(line) for line in lines] for lines in self.lines])
         for (start, goals), page in zip(self.springs, self.page["springs"]):
             spring, seen = indicator._Spring(start), []
             spring.value(0.0)

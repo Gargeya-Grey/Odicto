@@ -114,12 +114,16 @@ def _sprinkle(p: QPainter, geo: hl.LeafGeometry, d: np.ndarray, y: np.ndarray, r
     p.drawImage(QPointF(left / dpr, top / dpr), picture)
 
 
+def _on_pixels(centre: np.ndarray, size: np.ndarray, dpr: float) -> np.ndarray:
+    """The first device pixel of squares of ``size`` device pixels around these places."""
+    half = 0.5 + 1e-6      # a rounding error must not send one row up and the next one down
+    return np.floor(centre * dpr - size / 2.0 + half).astype(np.int64)
+
+
 def _squares(p: QPainter, geo: hl.LeafGeometry, d: np.ndarray, y: np.ndarray, size: np.ndarray,
              col: tuple[int, int, int], alpha: np.ndarray, dpr: float) -> None:
-    """Crisp squares of ``size`` device pixels, as near d, y as whole pixels allow, in one picture."""
-    half = 0.5 + 1e-6      # a rounding error must not send one row up and the next one down
-    column = np.floor((geo.stem_x - d) * dpr - size / 2.0 + half).astype(np.int64)
-    row = np.floor((geo.cy + y) * dpr - size / 2.0 + half).astype(np.int64)
+    """Crisp squares, as near d, y as whole pixels allow, in one picture."""
+    column, row = _on_pixels(geo.stem_x - d, size, dpr), _on_pixels(geo.cy + y, size, dpr)
     left, top = int(column.min()), int(row.min())
     light = np.zeros((int((row + size).max()) - top, int((column + size).max()) - left))
     for n in np.unique(size):

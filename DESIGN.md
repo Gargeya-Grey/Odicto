@@ -1064,9 +1064,11 @@ All "floating" surfaces share one recipe:
 - `:focus-visible` is a 2 px accent outline with 2 px offset (inside controls: `-2px`).
   Wells use the `--halo` ring instead.
 - **The focus is never under something that floats.** The browser scrolls a control that takes the focus into the window, but it
-  does not know what lies over it. So every control in `.main` has `scroll-margin-bottom: 96px` (the save bar takes 80 px), and in
-  `.pill-zone` `scroll-margin-top: 216px` while the stage is sticky (it ends at 204 px). Not `scroll-padding` on the page: the rail
-  scrolls its own current item into view, and then the page would move with it. A mouse click never scrolls.
+  does not know what lies over it. So every element of `.main` has `scroll-margin-bottom: 96px` (the save bar takes 80 px), and in
+  `.pill-zone` `scroll-margin-top: 216px` while the stage is sticky (it ends at 204 px). Every element, not a list of tags: a list
+  missed the row that opens the downloaded models. In a text box the browser shows the line that is written, not the box, so the
+  page has `scroll-padding-bottom: 96px` while a text box of `.main` has the focus. Only then: the rail scrolls its own current
+  item into view, and the page would move with it. A mouse click never scrolls.
 - **Forced colours** (Windows High Contrast) paint over every background and drop every shadow, so a glow, a knob or a tint says
   nothing there. A 2 px line in `Highlight` marks what is chosen, and a 2 px line in the text colour marks the focus, also where
   the page shows it with a glow only. In a segment the focus line sits 6 px inside, so both can be seen. A switch gets a border,

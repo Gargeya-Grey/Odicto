@@ -276,18 +276,19 @@ def caption_words(text: str, width: Callable[[str], float], room: float) -> list
     return words
 
 
-def wrap_words(words: list[tuple[float, float]], room: float) -> list[tuple[int, int]]:
-    """Greedy word wrap: one ``(first, end)`` word range per line.
+def wrap_words(words: list[str], width: Callable[[str], float], room: float) -> list[tuple[int, int]]:
+    """Greedy word wrap: one ``(first, end)`` word range per line. A line starts without the space of its first word.
 
-    A word is (the space before it, its width). A line starts without the space.
+    It measures the line as it will be drawn, never the sum of its words: between two Hindi words Qt takes the space of
+    another font than for a space alone. More words at the end leave the lines before them as they are.
     """
     lines: list[tuple[int, int]] = []
-    start, used = 0, 0.0
-    for i, (space, width) in enumerate(words):
-        if i > start and used + space + width > room:
+    start, line = 0, ""
+    for i, word in enumerate(words):
+        if i > start and width(line + word) > room:
             lines.append((start, i))
-            start = i
-        used = width if i == start else used + space + width
+            start, line = i, ""
+        line = line + word if line else word.lstrip()
     if words:
         lines.append((start, len(words)))
     return lines
@@ -703,7 +704,7 @@ class DictationIndicator(QWidget):
         # Live caption: the words arrive in chunks; they are revealed smoothly.
         self._cap_text = ""                    # the preview that these words come from
         self._cap_words: list[str] = []        # caption_words of it
-        self._cap_sizes: list[tuple[float, float]] = []   # px of the space before each word, and of the word
+        self._cap_spans: list[tuple[int, int]] = []       # wrap_words of them: the words of each line
         self._cap_shown = 0.0                  # words revealed so far (the fraction fades one in)
         self._cap_lines: list[str] = []        # laid-out lines of the revealed words, oldest first
         self._cap_fading = ""                  # the word that is fading in at the end of the last line
@@ -1539,12 +1540,13 @@ class DictationIndicator(QWidget):
         rows = min(_CAPTION_LINES, len(self._cap_lines or self._caption_notice()))
         return float(hl.LEAF_H + (rows - 1) * _CAPTION_LINE)
 
-    def _word_width(self, word: str) -> float:
-        width = self._cap_widths.get(word)
+    def _text_width(self, text: str) -> float:
+        """px of a word or a line as the F7 words are drawn. The only measure of them."""
+        width = self._cap_widths.get(text)
         if width is None:
-            if len(self._cap_widths) > 4000:
+            if len(self._cap_widths) > 8000:
                 self._cap_widths.clear()
-            width = self._cap_widths[word] = self._fm_caption.horizontalAdvance(word)
+            width = self._cap_widths[text] = self._fm_caption.horizontalAdvance(text)
         return width
 
     def _live_failure_text(self) -> str:
@@ -1570,17 +1572,15 @@ class DictationIndicator(QWidget):
         key_label = _format_hotkey_label(getattr(Config, "LIVE_HOTKEY", "f7"))
         text = self._live_failure_text() or f"Speak, then tap {key_label} to insert"
         self._cap_notice = [text]
-        if self._word_width(text) > hl.CAPTION_W:
-            words, space = text.split(), self._word_width(" ")
-            widths = [self._word_width(w) for w in words]
-            half = (sum(widths) + space * (len(words) - 1)) / 2.0
-            cut = min(range(1, len(words)), key=lambda i: abs(sum(widths[:i]) + space * (i - 0.5) - half))
-            self._cap_notice = [self._fm_caption.elidedText(" ".join(line), Qt.TextElideMode.ElideRight, hl.CAPTION_W)
-                                for line in (words[:cut], words[cut:])]
+        if self._text_width(text) > hl.CAPTION_W:
+            words = text.split()
+            cuts = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+            self._cap_notice = [self._fm_caption.elidedText(line, Qt.TextElideMode.ElideRight, hl.CAPTION_W)
+                                for line in min(cuts, key=lambda two: max(map(self._text_width, two)))]
         return self._cap_notice
 
     def _reset_caption(self) -> None:
-        self._cap_text, self._cap_words, self._cap_sizes = "", [], []
+        self._cap_text, self._cap_words, self._cap_spans = "", [], []
         self._cap_lines, self._cap_fading = [], ""
         self._cap_shown = self._cap_fade = self._cap_fading_x = self._cap_scroll = 0.0
         self._cap_last_first = None
@@ -1622,7 +1622,7 @@ class DictationIndicator(QWidget):
         preview = getattr(self.app, "live_preview", "")
         text = preview if live and isinstance(preview, str) and not self._live_failure_text() else ""
         old = self._cap_words
-        words = old if text == self._cap_text else caption_words(text, self._word_width, hl.CAPTION_W)
+        words = old if text == self._cap_text else caption_words(text, self._text_width, hl.CAPTION_W)
         if not words:
             if old:
                 self._reset_caption()
@@ -1657,27 +1657,26 @@ class DictationIndicator(QWidget):
             elif self._cap_shown > (again := max(head, self._cap_visible_from)):
                 written = 0.0
                 if again == head < len(words) and words[head].startswith(old[head]):
-                    before, after = (self._word_width(w.lstrip()) + _CAPTION_WIPE for w in (old[head], words[head]))
+                    before, after = (self._text_width(w.lstrip()) + _CAPTION_WIPE for w in (old[head], words[head]))
                     written = min(1.0, self._cap_shown - head) * before / after
                 self._cap_shown = again + written
             self._cap_text, self._cap_words = text, words
-            space = self._word_width(" ")
-            self._cap_sizes = [(space if w[0] == " " else 0.0, self._word_width(w.lstrip())) for w in words]
+            self._cap_spans = wrap_words(words, self._text_width, hl.CAPTION_W)
         total = float(len(words))
         step = max(_CAPTION_WORDS_PER_S * dt,
                    (total - self._cap_shown) * (1.0 - math.exp(-dt / _CAPTION_CATCHUP_S)))
         self._cap_shown = min(total, self._cap_shown + step)
         self._cap_fade = self._cap_shown % 1.0
-        shown = words[:math.ceil(self._cap_shown)]
-        # Wrap from the first word, so a line keeps its place while later words arrive; a
-        # window that slid would re-flow every line and fake a new one.
-        spans = wrap_words(self._cap_sizes[:len(shown)], hl.CAPTION_W)
-        kept = spans[-(_CAPTION_LINES + 1):]
-        fading = shown[-1] if self._cap_fade > 0.0 else ""
-        lines = ["".join(shown[a:b - 1 if (fading and b == len(shown)) else b]).lstrip() for a, b in kept]
-        self._cap_lines, self._cap_fading = lines, fading.lstrip()
-        self._cap_fading_x = (self._fm_caption.horizontalAdvance(lines[-1] + (" " if fading[0] == " " else ""))
-                              if fading and lines[-1] else 0.0)
+        shown = math.ceil(self._cap_shown)
+        # The lines are those of the whole text, from its first word on, so a line keeps its place while the words are
+        # written; a window that slid would re-flow every line and fake a new one.
+        spans = [(a, min(b, shown)) for a, b in self._cap_spans if a < shown]
+        lines = ["".join(words[a:b]).lstrip() for a, b in spans[-(_CAPTION_LINES + 1):]]
+        self._cap_fading = words[shown - 1].lstrip() if self._cap_fade > 0.0 else ""
+        if self._cap_fading:   # it ends where the whole line will end
+            self._cap_fading_x = self._text_width(lines[-1]) - self._text_width(self._cap_fading)
+            lines[-1] = "".join(words[spans[-1][0]:shown - 1]).lstrip()
+        self._cap_lines = lines
         # The oldest kept line only leaves the screen; the two after it are what is read.
         self._cap_visible_from = spans[-_CAPTION_LINES][0] if len(spans) >= _CAPTION_LINES else 0
         first = spans[-1][0] if spans else 0
@@ -1688,7 +1687,7 @@ class DictationIndicator(QWidget):
             # big backlog caught up) does not stack past it. The second line does not slide:
             # it rises with the leaf, which grows by exactly one line (_paint_caption's drop).
             self._cap_scroll = min(self._cap_scroll + _CAPTION_LINE, float(_CAPTION_LINE))
-        self._cap_prev_len = len(shown)
+        self._cap_prev_len = shown
         self._cap_last_first = first
         self._cap_scroll *= math.exp(-dt / _CAPTION_SCROLL_TAU)
         if self._cap_scroll < 0.05:
@@ -1808,7 +1807,7 @@ class DictationIndicator(QWidget):
 
     def _write_word(self, p: QPainter, word: str, x: float, baseline: float) -> None:
         """The word that is arriving: ink up to a soft, lit edge that moves right."""
-        edge = x + self._cap_fade * (self._fm_caption.horizontalAdvance(word) + _CAPTION_WIPE)
+        edge = x + self._cap_fade * (self._text_width(word) + _CAPTION_WIPE)
         pal = self._style.palette
         ink = QLinearGradient(edge - _CAPTION_WIPE, 0.0, edge, 0.0)
         ink.setColorAt(0.0, QColor(*hl.INK))

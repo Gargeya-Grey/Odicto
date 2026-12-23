@@ -111,10 +111,10 @@ GATE = {
     # way back after a crash, updates from Setup and the tray, the shortcut rules, Save and Home: 3097.
     # Plus 31 for its second review: the settings file (18), a damaged or failing release and the random walk of
     # updates, starts and repairs (10), the key left of 1, late lists and a stop with Admin mode on: 3128.
-    # Plus 81 portable checks for v1.16.0: the six shapes, the living voices and their port on the page, the F7 words
+    # Plus 83 portable checks for v1.16.0: the six shapes, the living voices and their port on the page, the F7 words
     # on the leaf, the pace of the frames, the pictures of the voices and shapes in Appearance, and the preview's picture
-    # beside the HUD's: 3209.
-    "floor": 3209,
+    # beside the HUD's: 3211.
+    "floor": 3211,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

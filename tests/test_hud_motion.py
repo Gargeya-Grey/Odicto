@@ -17,6 +17,7 @@ import itertools
 import math
 import os
 import random
+import re
 import time
 import unittest
 from unittest.mock import MagicMock, patch
@@ -478,15 +479,28 @@ class TestLiveCaption(unittest.TestCase):
 
     def test_wrap_words_breaks_greedily_and_keeps_long_words_whole(self):
         from indicator import wrap_words
-        self.assertEqual(wrap_words([], 100), [])
-        self.assertEqual(wrap_words([(5, 30), (5, 30), (5, 30)], 100), [(0, 3)])  # 30+5+30+5+30 = 100 fits
-        self.assertEqual(wrap_words([(5, 30), (5, 30), (5, 31)], 100), [(0, 2), (2, 3)])
-        self.assertEqual(wrap_words([(5, 30), (0, 30), (0, 40)], 100), [(0, 3)])  # no space between them
-        self.assertEqual(wrap_words([(5, 20), (5, 300), (5, 20)], 100), [(0, 1), (1, 2), (2, 3)])
-        lines = wrap_words([(4, 17)] * 40, 120)
-        self.assertEqual([i for a, b in lines for i in range(a, b)], list(range(40)))
-        for a, b in lines:
-            self.assertLessEqual(17 * (b - a) + 4 * (b - a - 1), 120)
+
+        def lines(text, room):
+            return wrap_words(text, len, room)
+        self.assertEqual(lines([], 100), [])
+        self.assertEqual(lines([" aaa", " bbb", " cc"], 10), [(0, 3)])   # "aaa bbb cc" fits: a line starts without its space
+        self.assertEqual(lines([" aaa", " bbb", " ccc"], 10), [(0, 2), (2, 3)])
+        self.assertEqual(lines([" aaa", "bbb", "cccc"], 10), [(0, 3)])   # no space between them
+        self.assertEqual(lines([" aa", " bbbbbbbbbbbbbbb", " cc"], 10), [(0, 1), (1, 2), (2, 3)])
+        words = [" word"] * 40
+        for end in range(41):   # and more words leave the lines before them as they are
+            whole = lines(words, 26)
+            self.assertEqual(lines(words[:end], 26), [(a, min(b, end)) for a, b in whole if a < end])
+
+    def test_a_line_is_as_wide_as_it_is_drawn_not_as_the_sum_of_its_words(self):
+        """Between two Hindi words Qt takes the space of another font than for a space alone."""
+        from indicator import wrap_words
+
+        def width(text):   # a space is 3, and 5 between two words
+            return 10 * len(text.replace(" ", "")) + 3 * text.count(" ") + 2 * len(re.findall(r"(?<=\S) (?=\S)", text))
+        for a, b in wrap_words([" ab"] * 30, width, 118):
+            self.assertLessEqual(width(" ".join(["ab"] * (b - a))), 118)
+        self.assertEqual(wrap_words([" ab"] * 5, width, 118), [(0, 4), (4, 5)])   # 4 * 20 + 3 * 5 = 95; a fifth makes 120, added up it was 112
 
     def test_words_are_revealed_a_little_at_a_time_and_never_lag_behind(self):
         from indicator import _CAPTION_WORDS_PER_S
@@ -632,7 +646,7 @@ class TestLiveCaption(unittest.TestCase):
 
     def _lines_of(self, hud, words):
         from indicator import wrap_words
-        return wrap_words([(hud._word_width(" "), hud._word_width(w)) for w in words], hl.CAPTION_W)
+        return wrap_words([" " + word for word in words], hud._text_width, hl.CAPTION_W)
 
     def test_only_the_two_lines_that_are_read_count_as_visible(self):
         """The third line is only leaving. A change on it must not rewind the caption, and a
@@ -714,16 +728,48 @@ class TestLiveCaption(unittest.TestCase):
         finally:
             _close(hud)
 
+    def test_no_line_is_wider_than_its_room_in_any_language(self):
+        """Not one letter may be cut at the end of the leaf. And a word arrives in its place: it does not move when it is whole."""
+        said = {"Hindi": "\u0938\u0941\u092c\u0939 \u0926\u0938 \u092c\u091c\u0947 \u0924\u0915 \u0915\u093e\u092e \u092a\u0942\u0930\u093e \u0915\u0930 \u0926\u0942\u0901\u0917\u093e \u0905\u0917\u0930 \u0906\u092a \u0939\u092e \u0915\u094b \u0939\u0948 \u0928",
+                "Bengali": "\u0986\u09ae\u09bf \u0986\u099c \u09ac\u09be\u09a1\u09bc\u09bf\u09a4\u09c7 \u0986\u099b\u09bf \u098f\u09ac\u0982 \u0995\u09be\u09b2 \u09a8\u09be \u0993 \u09b8\u09c7 \u0995\u09bf",
+                "Hindi with English": "\u0906\u091c meeting \u0939\u0948 \u0914\u0930 call \u092e\u0947\u0902 plan \u0915\u094b check \u0915\u0930 \u0926\u094b we go",
+                "Tamil": "\u0ba8\u0bbe\u0ba9\u0bcd \u0b87\u0ba9\u0bcd\u0bb1\u0bc1 \u0bb5\u0bc0\u0b9f\u0bcd\u0b9f\u0bbf\u0bb2\u0bcd \u0b89\u0bb3\u0bcd\u0bb3\u0bc7\u0ba9\u0bcd \u0b8e\u0ba9\u0bcd",
+                "Arabic": "\u0645\u0631\u062d\u0628\u0627 \u0643\u064a\u0641 \u062d\u0627\u0644\u0643 \u0627\u0644\u064a\u0648\u0645 \u0641\u064a \u0645\u0646",
+                "Korean": "\uc624\ub298 \ub0a0\uc528\uac00 \uc815\ub9d0 \uc88b \uac19\uc774 \uac08\uae4c\uc694 \uc774 \uadf8"}
+        pick, (app, hud) = random.Random(7), self._live("")
+        width = hud._fm_caption.horizontalAdvance
+        try:
+            for language, words in said.items():
+                with self.subTest(language=language):
+                    widest = 0.0
+                    for _ in range(12):
+                        app.live_preview = ""
+                        hud._advance_caption(0.016)
+                        app.live_preview = " ".join(pick.choices(words.split(), k=40))
+                        for _ in range(60):
+                            hud._advance_caption(0.05)
+                            lines, word = list(hud._cap_lines), hud._cap_fading
+                            if word:    # in Korean a line may break inside a word too
+                                lines[-1] = next(line for line in (lines[-1] + space + word for space in (" ", "")) if line.strip() in app.live_preview).strip()
+                                self.assertAlmostEqual(hud._cap_fading_x + width(word), width(lines[-1]))
+                            widest = max(widest, *map(width, lines))
+                    self.assertLessEqual(widest, hl.CAPTION_W + 0.01)
+                    self.assertGreater(widest, hl.CAPTION_W - 60)   # the lines are full
+        finally:
+            _close(hud)
+
     def test_a_word_wider_than_the_leaf_goes_on_in_the_next_line(self):
-        for word in ("abcdefghij" * 6, "\u0e01\u0e33\u0e25\u0e31\u0e07" * 20):   # letters, and Thai, which has marks above a letter
-            with self.subTest(word=word):
-                _, hud = self._live("")
-                try:
+        """Also on a computer that has no font for Thai: it draws boxes, which have another width."""
+        _, hud = self._live("")
+        try:
+            for part in ("abcdefghij", "\u0e01\u0e33\u0e25\u0e31\u0e07"):   # letters, and Thai, which has marks above a letter
+                with self.subTest(part=part):
+                    word = part * math.ceil(1.4 * hl.CAPTION_W / hud._text_width(part))   # it needs a line and a half
                     [drawn] = self._heard(hud, word + " ends here")
                     self.assertEqual("".join(drawn), word + " ends here")
                     self.assertEqual(len(drawn), 2)
-                finally:
-                    _close(hud)
+        finally:
+            _close(hud)
 
     def test_a_language_without_spaces_is_written_on_and_gets_its_second_line(self):
         text = "\u4eca\u5929\u7684\u5929\u6c14\u5f88\u597d\u6211\u4eec\u4e00\u8d77\u53bb\u516c\u56ed" * 3   # forty-two characters, about 630 px
@@ -751,7 +797,7 @@ class TestLiveCaption(unittest.TestCase):
             app.live_preview = "\u4eca\u5929\u7684\u7530\u6c14"
             hud._advance_caption(0.016)
             self.assertEqual("".join(self._words_image(hud)[2])[:3], "\u4eca\u5929\u7684")
-            full = int(hl.CAPTION_W // hud._word_width("\u4eca"))
+            full = int(hl.CAPTION_W // hud._text_width("\u4eca"))
             [drawn] = self._heard(hud, "\u4eca" * full + "\u3002\u5929")
             self.assertEqual(drawn, ["\u4eca" * (full - 1), "\u4eca\u3002\u5929"])
         finally:

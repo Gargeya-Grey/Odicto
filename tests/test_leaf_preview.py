@@ -333,6 +333,7 @@ say({ ...says, spoken:page.LEAF_SPOKEN.join(' '), pressed:page.body.querySelecto
         lines = [[line for line in now.split("|") if line] for now in live[2:live.index("Done")]]
         self.assertGreater(len(lines), 10, "the words come a few at a time")
         self.assertTrue(all(line in got["spoken"] for now in lines for line in now), lines)
+        self.assertLessEqual(max(7.5 * len(line) for now in lines for line in now), hud_leaf.CAPTION_W)    # a letter of 15 px is 7.5 wide here
         self.assertEqual(live.count("Done"), 1)
 
     def test_every_leaf_fits_its_stage_and_a_size_keeps_its_middle_and_its_bottom(self) -> None:

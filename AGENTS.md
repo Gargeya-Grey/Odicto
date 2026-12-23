@@ -33,6 +33,7 @@ comes back without a row here gets a row and a test in the same change.
 | **Old and new releases meet.** The manager of the older release can run the first start of a newer one, and after a rollback the older release finds the files of the newer. | `test_managed_open`, `test_managed_distribution` |
 | **An extra never stops the main thing.** Dictation, the start, Setup and an update go on without AI, an icon, a shortcut or a readable settings line. | `test_config_validation.TestEverySavedLineCanBeRead`, `test_startup_waiting` |
 | **What a person wrote, changed or deleted stays theirs.** | `test_settings_file.TestASaveLeavesTheRest`, `test_linux_menu`, `test_easy_install.TestWindowsStartMenuShortcuts` |
+| **Measure the thing itself.** An F7 line is as wide as it is drawn: the sum of its words is up to 15 px short in Hindi. A rule about what floats over the Setup page is for every element: a list of tags misses the next one. | `test_hud_motion.TestLiveCaption`, `test_setup_structure.TestAppearanceView` |
 | **Code for another system counts after it ran there.** Open a draft pull request early, and read all three platform jobs before you call the work ready. A test that plays another system patches `sys.platform` itself. | CI on Windows, macOS and Linux |
 
 ## Goal

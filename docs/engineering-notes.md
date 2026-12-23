@@ -283,6 +283,13 @@ all fit a line, and the painter draws the lines it gets. The words come from Uni
 (`QTextBoundaryFinder`), not from `split()`. A text without spaces used to be one word: it went blank at every update and never
 got a second line.
 
+**A line is measured as it is drawn (December).** The wrap still added up the words, now in exact widths, and Hindi lines ran
+into the rim of the leaf. Between two Hindi words Qt takes the space of the font that has the letters (4.3 px); a space alone
+comes from the brand font (2.9 px). So the sum is up to 15 px short. To add up each word with its space is still wrong by up to
+6 px at a bracket or a full stop. `wrap_words` therefore asks how wide the whole line is, and so does the page's `wrapWords`.
+That is one measurement for each word, so a text is laid out once, when it changes, and a tick only cuts the lines: more words
+at the end leave the lines before them as they are. With 1,500 words a tick went from 0.065 to 0.009 ms (median of 5 runs each).
+
 **What makes a voice look alive (December).** The first water had forty large drops and read as balls; 280 small ones read
 as water. When motion must look continuous, make the parts smaller, not the movement larger. The faults on the way, because
 each one looks like a tuning problem and is not:

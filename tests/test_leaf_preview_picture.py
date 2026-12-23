@@ -50,7 +50,7 @@ SPOKEN = ast.literal_eval(re.search(r"const LEAF_SPOKEN = (\(.*?\))\.split", PAG
 DRIVER = r"""
 measure = (px, text) => ({ width:job.widths[px + ' ' + text], actualBoundingBoxAscent:job.capital });
 const pictures = job.scenes.map((s) => {
-  const voice = new HUD.Voice(), field = HUD.field(s.voice, s.shape), words = new HUD.Words(), wide = LEAF_SPOKEN.map((word) => job.widths['15 ' + word]), seen = [];
+  const voice = new HUD.Voice(), field = HUD.field(s.voice, s.shape), words = new HUD.Words(), seen = [];
   const look = { wave:s.voice, shape:s.shape, tex:s.texture, edge:s.edge, size:'1x' };
   let state = 'listen', stateAt = 0;
   LEAF.pal = themePalette(s.theme);
@@ -58,7 +58,7 @@ const pictures = job.scenes.map((s) => {
     const now = (i + 1) * job.dt, height = { x:s.heights[i], goal:s.goals[i] }, open = HUD.entering(now);
     if (s.stems[i] !== state) { state = s.stems[i]; stateAt = now; }
     const f = { cx:300, bottom:105, labelW:s.label, height:height.x, stem:state, now, sinceEnter:now, voice, opening:'leave' in s ? HUD.leaving(s.leave, open) : open };
-    voice.advance(job.dt, bands); field.advance(job.dt, f); words.advance(job.dt, wide.slice(0, s.heard[i]), job.widths['15  ']);
+    voice.advance(job.dt, bands); field.advance(job.dt, f); words.advance(job.dt, LEAF_SPOKEN.slice(0, s.heard[i]), (line) => job.widths['15 ' + line]);
     if (!s.look.includes(i)) return;
     const c = canvas({}, 600 * s.dpr, 150 * s.dpr), ctx = c.getContext('2d');
     ctx.setTransform(s.dpr, 0, 0, s.dpr, 0, 0);
@@ -239,7 +239,7 @@ class TestLeafPreviewPicture(unittest.TestCase):
         label, words = QFontMetricsF(cls.hud._font), QFontMetricsF(cls.hud._font_caption)
         lines = [" ".join(SPOKEN[a:b]) for a in range(len(SPOKEN)) for b in range(a + 1, len(SPOKEN) + 1)]
         widths = {**{"13 " + text: label.horizontalAdvance(text) for text in LABELS.values()},
-                  **{"15 " + text: words.horizontalAdvance(text) for line in [*lines, ""] for text in (line, line + " ")}}
+                  **{"15 " + text: words.horizontalAdvance(text) for text in lines}}
         job = {"dt": DT, "scenes": list(cls.scenes.values()), "widths": widths, "capital": -words.tightBoundingRect("H").top(), "ratios": RATIOS}
         stage = "const job = %s, el = () => null, window = { devicePixelRatio:1 }, document = { createElement:() => canvas({}, 300, 150) };\n"
         done = subprocess.run(["node", "-"], input=CANVAS + stage % json.dumps(job) + SCRIPT + DRIVER, capture_output=True, text=True, encoding="utf-8", timeout=120)

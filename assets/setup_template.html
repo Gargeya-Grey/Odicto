@@ -583,7 +583,7 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .leaf-sticky { margin-top: 34px; }
 @media (min-height: 700px) {
   .leaf-sticky { position: sticky; top: 16px; z-index: 5; }
-  .pill-zone section :is(input, button) { scroll-margin-top: 216px; } /* the keyboard never goes to a choice under the stage */
+  .pill-zone section * { scroll-margin-top: 216px; } /* the keyboard never goes to a choice under the stage */
 }
 .leaf-stage canvas { display: block; width: 100%; height: 168px; }
 .leaf-view { /* a small switch on the stage, which is dark in both schemes: so are the colours of the switch */
@@ -928,7 +928,8 @@ textarea { height: auto; padding: 12px 14px; resize: vertical; font-family: var(
 .dialog-actions { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
 
 /* Save bar and toasts float; they never move the page, and the keyboard never goes to a control under the bar */
-.main :is(a, button, input, select, textarea) { scroll-margin-bottom: 96px; }
+.main * { scroll-margin-bottom: 96px; }
+html:has(.main textarea:focus) { scroll-padding-bottom: 96px; } /* in a text box the browser shows the line that is written, not the box */
 .savebar {
   position: fixed; bottom: 20px; left: calc(var(--rail-w) + (100vw - var(--rail-w)) / 2); z-index: 70;
   width: min(var(--col) - 80px, calc(100vw - var(--rail-w) - 48px)); transform: translateX(-50%);
@@ -5621,25 +5622,26 @@ const HUD = (function () {
       if (abs(this.x - this.goal) < 0.05 && abs(this.v) < 2) { this.x = this.goal; this.v = 0; }
     }
   }
-  function wrapWords(widths, space, room) { // one [first, end] per line; a word wider than the room has a line of its own
+  function wrapWords(words, width, room) { // one [first, end] per line, measured as it is drawn; a word wider than the room has a line of its own
     const lines = [];
-    let start = 0, used = 0;
-    widths.forEach((width, i) => {
-      if (i === start) used = width;
-      else if (used + space + width > room) { lines.push([start, i]); start = i; used = width; } else used += space + width;
+    let start = 0, line = '';
+    words.forEach((word, i) => {
+      if (i > start && width(line + ' ' + word) > room) { lines.push([start, i]); start = i; line = ''; }
+      line = line ? line + ' ' + word : word;
     });
-    if (start < widths.length) lines.push([start, widths.length]);
+    if (words.length) lines.push([start, words.length]);
     return lines;
   }
   class Words { // the F7 words arrive one by one: a line, then two, the newest at the bottom
-    constructor() { this.shown = this.scroll = this.count = 0; this.lines = []; } // lines: [first, end] of the last three; the oldest one leaves
-    advance(dt, widths, space) { // the widths of all the words that were heard so far
-      this.shown = min(widths.length, this.shown + max(9 * dt, (widths.length - this.shown) * (1 - exp(-dt / 0.18))));
-      const lines = wrapWords(widths.slice(0, ceil(this.shown)), space, K.CAPTION_W);
+    constructor() { this.shown = this.scroll = this.count = this.heard = 0; this.rows = this.lines = []; } // [first, end] of all that was heard, and of the last three lines as far as they are written; the oldest one leaves
+    advance(dt, words, width) { // the words that were heard so far, and how wide a line of them is
+      if (words.length !== this.heard) { this.heard = words.length; this.rows = wrapWords(words, width, K.CAPTION_W); }
+      this.shown = min(this.heard, this.shown + max(9 * dt, (this.heard - this.shown) * (1 - exp(-dt / 0.18))));
+      const count = ceil(this.shown), lines = this.rows.filter(([first]) => first < count).map(([first, end]) => [first, min(end, count)]);
       if (lines.length > 2 && lines.at(-1)[0] >= this.count) this.scroll = K.CAPTION_LINE; // a new line: everything slides up
       this.scroll *= exp(-dt / 0.07);
       if (this.scroll < 0.05) this.scroll = 0;
-      this.count = ceil(this.shown); this.lines = lines.slice(-3);
+      this.count = count; this.lines = lines.slice(-3);
     }
   }
 
@@ -5814,8 +5816,9 @@ function leafCaption(ctx, leaf, x, cy, sc) { // the F7 words: the newest row sta
     const row = n + 1 - words.lines.length, strength = [1, 0.7 + 0.3 * slide, 0.7 * slide][-row], part = row === 0 ? words.shown % 1 : 0;
     const text = LEAF_SPOKEN.slice(first, part ? end - 1 : end).join(' ');
     ctx.globalAlpha = here * strength * (working ? 0.8 : 1); ctx.fillStyle = leafRgba(K.INK, 1); ctx.fillText(text, x, base(row));
-    if (part) { // the word that arrives is written behind a soft, lit edge that moves right
-      const word = LEAF_SPOKEN[end - 1], from = x + (text ? ctx.measureText(text + ' ').width : 0), edge = from + part * (ctx.measureText(word).width + 18);
+    if (part) { // the word that arrives is written behind a soft, lit edge that moves right. It ends where the whole line will end
+      const word = LEAF_SPOKEN[end - 1], wide = ctx.measureText(word).width;
+      const from = x + ctx.measureText(LEAF_SPOKEN.slice(first, end).join(' ')).width - wide, edge = from + part * (wide + 18);
       ctx.fillStyle = leafFade(ctx, edge - 18, 0, edge, 0, [[0, K.INK, 1], [0.5, LEAF.pal.jade, 0.784], [1, LEAF.pal.jade, 0]]); ctx.fillText(word, from, base(row));
     } else if (working) { ctx.globalAlpha = here * strength; leafShimmer(ctx, text, x, base(row), K.CAPTION_W, leaf.now, 70); }
   });
@@ -5865,7 +5868,6 @@ class Leaf { // one pill, as app/indicator.py runs it. It has a clock of its own
   constructor(look, live, heard, state) {
     Object.assign(this, {look, live, heard, now:0, state, stateAt:0, leftAt:null, share:live ? 1 : 0});
     this.voice = new HUD.Voice(); this.field = HUD.field(look.wave, look.shape); this.words = new HUD.Words();
-    this.wide = live ? LEAF_SPOKEN.map((word) => leafTextWidth(LEAF_CAPTION_FONT, word)) : [];
     this.width = new HUD.Spring(this.room()); this.height = new HUD.Spring(HUD.K.LEAF_H);
   }
   room() { // for the text
@@ -5881,7 +5883,7 @@ class Leaf { // one pill, as app/indicator.py runs it. It has a clock of its own
     if (listens) this.heard += dt;
     this.voice.advance(dt, LEAF_SPEECH.map((band) => listens ? parseInt(band[heard % band.length], 36) / 35 : 0));
     if (this.leftAt === null) { // a leaf that leaves shows what it had
-      if (words) this.words.advance(dt, this.wide.slice(0, 3 * Math.floor(this.now / 0.9)), leafTextWidth(LEAF_CAPTION_FONT, ' ')); // the service sends a few at a time
+      if (words) this.words.advance(dt, LEAF_SPOKEN.slice(0, 3 * Math.floor(this.now / 0.9)), (line) => leafTextWidth(LEAF_CAPTION_FONT, line)); // the service sends a few at a time
       this.share = HUD.toward(this.share, words ? 1 : 0, dt / 0.14);
       this.width.goal = this.room(); this.height.goal = K.LEAF_H + (words && this.words.lines.length > 1 ? K.CAPTION_LINE : 0);
     }
