@@ -2111,14 +2111,18 @@ closes is told above ("Setup from an admin-mode tray").
   as the watcher lives. It came only when the manager itself ran in the release's venv: after Save, an update or a crash.
   `CREATE_NO_WINDOW` gives a console that nobody sees and that the child inherits. The watcher outlives its starter all the
   same (12 of 12 heartbeats, four ways to start it). Rule: a Python child gets `CREATE_NO_WINDOW`, never `DETACHED_PROCESS`.
+  The manager of the older release also makes the first start of v1.17.1, so `watch.close_window` closes that one window. On a busy
+  computer it can be seen for up to 0.4 s, once: Windows opens it before any of our code runs.
 - **A model download stood at 0 bytes.** Its thread that waits for the end of Setup sat in a read of stdin, and Windows holds
   every other use of that pipe until the read is over. Loading numpy looks at stdin. Without the thread the same download took
   14 s. The start of Odicto had this fault once, and only that place was mended. Now all children wait in one place
   (`parent_pipe.py`), and `test_parent_pipe` runs both workers with an open pipe.
-- **Water jumped between 20 and 60 frames a second.** A frame cost 4 to 6 ms there (1.3 ms on the Mac it was made on), above
-  a fifth of a core (3.2 ms), and back under it as soon as there were fewer frames. Four changes: the ceiling is a third of one core, as on the
+- **Water jumped between 30 and 60 frames a second.** With other work on the computer a frame cost 5 to 6 ms there (1.3 ms on the Mac it
+  was made on), above a fifth of a core (3.2 ms), and back under it as soon as there were fewer frames. Four changes: the ceiling is a third of one core, as on the
   Setup page; there is a step at 45 a second; the cost is what the quickest quarter of the last 40 frames took, because a frame that waits
   for other programs is no work; and a frame takes about a tenth less (the blur of the soft body, the light of the drops, the walls).
+  Measured there in turns with `tools/hud_frames.py`, old then new: idle 55 to 63 and 62 to 63 frames a second, half of the
+  processors busy 43 to 49 and 63, all of them busy 41 to 42 and 62 to 63, for 25 to 34 % of one core.
   The physics is the same, so the page's copy did not change. Rejected: fewer drops, which looks different, and more than
   60 frames on a screen of 160 Hz, which costs twice as much for a small pill.
 - **The clock went in steps.** `time.monotonic()` moves every 15.6 ms on Windows (Python below 3.13), so about 3 % of the frames moved

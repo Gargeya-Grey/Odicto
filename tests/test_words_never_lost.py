@@ -10,13 +10,13 @@ from unittest.mock import MagicMock, patch
 
 import numpy as np
 
+import provider_health
 import shortcuts
 import speech_recovery
 import transcriber
 from app_state import AppState
 from config import Config
 from indicator import GuiState, status_label
-from provider_health import reset_provider_health
 from tests.test_reliability import app_fixture
 from tests.test_setup_appearance import _Roots
 from tests.voice_sounds import breath, room, typing, voice
@@ -228,7 +228,6 @@ class TestAnEmptyAnswerIsNoProof(_Base):
         super().setUp()
         self.over = threading.Event()
         self.addCleanup(self.over.set)
-        self.addCleanup(reset_provider_health)
         for target, name, value in ((transcriber, "_slow_after", lambda _audio: 0.02), (transcriber, "FAILOVER_MIN_REMAINING_S", 0.05),
                                     (Config, "GROQ_API_KEY", "synthetic"), (Config, "OPENROUTER_API_KEY", "")):
             patcher = patch.object(target, name, value)
@@ -237,13 +236,14 @@ class TestAnEmptyAnswerIsNoProof(_Base):
 
     def dictate(self, audio, chosen, helper):
         """One dictation. The chosen service answers after the helper was asked."""
-        reset_provider_health()
         self.keeper.clear()
         self.paste.reset_mock()
         second = None if helper is None else _Service("gemini", self.ANSWERS[helper], self.over if helper == "never" else None)
         first = self.over if chosen == "never" else second.asked if second else None
         self.app.transcriber = _Service("groq", self.ANSWERS[chosen], first)
-        with patch.object(Config, "GEMINI_API_KEY", "synthetic" if second else ""), patch.object(
+        # Its own health record: a service of the dictation before may still fail, and would count here.
+        with patch.object(provider_health, "_singleton", None), patch.object(
+                Config, "GEMINI_API_KEY", "synthetic" if second else ""), patch.object(
                 transcriber, "build_cloud_transcriber", lambda _name: second), patch.object(
                 Config, "STT_DEADLINE_SECONDS", 0.25 if "never" in (chosen, helper) else 20.0):
             self.app.process_and_paste(audio, False)

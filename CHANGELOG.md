@@ -6,7 +6,7 @@ section as the release notes and refuses a version that has no section.
 
 ## [1.17.1] - 2026-12-23
 
-- **The pill moves smoothly on Windows.** With **Water** it often fell to 20 or 30 pictures a second while you spoke. It now keeps 60, also while your computer is busy.
+- **The pill moves smoothly on Windows.** With **Water** it fell to 30 or 40 pictures a second when your computer had other work to do. On the same computer it now keeps 60.
 - **Light mode is easier on the eyes.** The white is softer everywhere in Setup.
 - **A key you press lights up.** On Home's keyboard, a key now takes colour the moment you press it.
 - **No more black window on Windows.** After Odicto was restarted from Setup, installed an update or came back after a crash, an empty black window stayed open.
