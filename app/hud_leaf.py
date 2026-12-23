@@ -75,6 +75,7 @@ DROOP = 0.06
 DROOP_ERROR = 0.11
 CAPTION_W = 384             # F7: the room for the words, right of the stem
 CAPTION_LINE = 20           # F7: line pitch; a second line makes the leaf this much taller
+CAPTION_BASE = 5.398        # F7: the base line under the middle of its row, half a capital letter of the brand font
 CAPTION_H = LEAF_H + CAPTION_LINE   # F7: the tallest leaf (two lines)
 ENTER_S = 0.62
 LEAVE_S = 0.5
@@ -361,7 +362,8 @@ def leaf_path(geo: LeafGeometry) -> QPainterPath:
 
 
 # --------------------------------------------------------------------------- pixel grid
-def _snap(v: float, dpr: float) -> float:
+def snap(v: float, dpr: float) -> float:
+    """``v`` on a whole device pixel, so that an edge or a base line is crisp at any scale."""
     return math.floor(v * dpr + 0.5) / dpr
 
 
@@ -841,7 +843,7 @@ class LeafPainter:
     # ------------------------------------------------------------------ geometry
     def geometry(self, frame: LeafFrame, style: HudStyle, dpr: float) -> LeafGeometry:
         geo = leaf_geometry(frame, style.shape)
-        sx = _snap(geo.stem_x, dpr)
+        sx = snap(geo.stem_x, dpr)
         return replace(geo, left=geo.left + (sx - geo.stem_x), stem_x=sx)
 
     def _text_width(self, text: str) -> float:
@@ -939,7 +941,7 @@ class LeafPainter:
     def _paint_ai_glyph(self, p: QPainter, x: float, base: float,
                         col: tuple[int, int, int], dpr: float) -> None:
         color = qcolor(col, AI_ALPHA)
-        x = _snap(x, dpr)
+        x = snap(x, dpr)
         top = base - 10.0
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         for ch in "AI":
@@ -954,8 +956,8 @@ class LeafPainter:
     def _paint_label(self, p: QPainter, frame: LeafFrame, geo: LeafGeometry,
                      col: tuple[int, int, int], dpr: float, pal: Palette = FOREST) -> None:
         stem, now = frame.stem, frame.now
-        x = _snap(geo.stem_x + TEXT_GAP - (1.0 - frame.opening.content) * 4.0, dpr)
-        base = _snap(geo.cy + 4.5, dpr)
+        x = snap(geo.stem_x + TEXT_GAP - (1.0 - frame.opening.content) * 4.0, dpr)
+        base = snap(geo.cy + 4.5, dpr)
         if frame.ai:
             self._paint_ai_glyph(p, x, base, col, dpr)
             x += AI_GLYPH_W + AI_GAP
@@ -985,10 +987,10 @@ class LeafPainter:
     def _paint_dots(self, p: QPainter, word_end: float, base: float, now: float,
                     col: tuple[int, int, int], dpr: float) -> None:
         lit = int(now * 4.0) % 4
-        x = _snap(word_end + 5.0, dpr)
+        x = snap(word_end + 5.0, dpr)
         p.setRenderHint(QPainter.RenderHint.Antialiasing, False)
         for d in range(3):
-            x0 = _snap(x + d * 4.0, dpr)
+            x0 = snap(x + d * 4.0, dpr)
             p.fillRect(_dev_rect(x0, base - 2.0, x0 + 2.0, base, dpr),
                        qcolor(col, 0.8 if d < lit else 0.22))
         p.setRenderHint(QPainter.RenderHint.Antialiasing, True)

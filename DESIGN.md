@@ -1662,8 +1662,9 @@ With F7 the words appear **on the leaf itself**, right of the stem, in the place
 say, how loud it is and what Odicto does with it are in one place, and the eye has one thing to look at.
 
 - **The leaf is long at once**: 384 px of room for the words, so they never move sideways while they arrive.
-- **Instrument Sans 15 px Medium**, line pitch 20, `ink` at full strength. The first line is in a leaf 36 px high. A second line makes
-  the leaf 20 px taller **upward**: its bottom edge and the newest line never move.
+- **Instrument Sans 15 px Medium**, line pitch 20, `ink` at full strength. The base line is 5.398 px under the middle of the row, half
+  a capital letter. The first line is in a leaf 36 px high. A second line makes the leaf 20 px taller **upward**: its bottom edge and
+  the newest line never move.
 - The **newest line is always the lower one**, at the same height. The older line recedes to 0.7. The next line slides up into place (decay
   τ = 70 ms) and the oldest fades out at the top.
 - **A word is written, not switched on**: from left to right, behind an 18 px soft edge that is lit in the accent colour. At least 9
@@ -1694,7 +1695,7 @@ say, how loud it is and what Odicto does with it are in one place, and the eye h
 - **On the Setup page: a third of one core**, because a browser does far more for a picture than the page's own script: about 13 times what
   the script takes to draw a leaf, and twice what the voice's sums take. The page adds that up in the same way and waits three times as long
   between two pictures: 60 of them a second, down to 10.
-- Pixel crispness: the stem's x and the label baseline are snapped to the **device grid**; voice
+- Pixel crispness: the stem's x and the base lines of the label and the F7 words are snapped to the **device grid**; voice
   cells, the dots of Ripple, the AI glyph and the label dots also have each edge on a whole device pixel. Body and shadow are cached images, rebuilt only when geometry changes;
   a settled frame is a few blits and the voice.
 - Label font hinting is `PreferVerticalHinting` so paint and measurement agree.

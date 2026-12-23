@@ -23,6 +23,7 @@ from unittest import mock
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
+from PySide6.QtGui import QFontMetricsF
 from PySide6.QtWidgets import QApplication
 
 import hud_leaf as hl
@@ -271,6 +272,7 @@ class TestLeafPreviewParity(unittest.TestCase):
         label, words = hl.label_font(indicator.load_brand_font()), self.hud._font_caption
         self.assertEqual((int(weight), int(px), family), (label.weight().value, label.pixelSize(), label.family()))
         self.assertEqual((int(weight), int(caption), family), (words.weight().value, words.pixelSize(), words.family()))
+        self.assertAlmostEqual(hl.CAPTION_BASE, QFontMetricsF(words).capHeight() / 2.0, delta=0.15)     # a capital letter stands in the middle of its row
 
     def test_the_shapes_have_the_same_table(self) -> None:
         self.assertEqual([tuple(row) for row in self.page["shapes"]],

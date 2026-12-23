@@ -326,6 +326,10 @@ texture and edge, three device ratios, the entry, the exit and the F7 words.
   then faint things inside could change unseen.
 - **The grain is compared alone.** Its phase differs by design, so both sides lay a flat tile over the leaf.
 - It was tried with 59 faults in the page's drawing, one at a time. It finds all of them.
+- **The page asks the browser only how wide a text is.** To put an F7 line in the middle of its row, the page measured a drawn
+  capital letter, and the HUD took its height from the font. On macOS both are 10.8 px. Where letters are fitted to whole pixels
+  the drawn one is 11 px high, and at one of the 51 moments the page's line stood a pixel lower. The Linux and Windows jobs found
+  it. Now the base line is one number on both sides (`CAPTION_BASE`), and the stand-in browser of the tests knows no heights.
 
 **What the HUD costs (December).** The owner asked that the animation never becomes a burden. The answers:
 

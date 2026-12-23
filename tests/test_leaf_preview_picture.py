@@ -27,8 +27,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import (QBrush, QColor, QFontMetricsF, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap,
-                           QRadialGradient, QTransform)
+from PySide6.QtGui import QBrush, QColor, QImage, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap, QRadialGradient, QTransform
 
 import hud_leaf as hl
 import indicator
@@ -48,7 +47,7 @@ LABELS = {stem: indicator.status_label(state) for stem, state in (("listen", Gui
 SPOKEN = ast.literal_eval(re.search(r"const LEAF_SPOKEN = (\(.*?\))\.split", PAGE, re.S).group(1).replace("+\n", "\n")).split(" ")
 
 DRIVER = r"""
-measure = (px, text) => ({ width:job.widths[px + ' ' + text], actualBoundingBoxAscent:job.capital });
+measure = (px, text) => ({ width:job.widths[px + ' ' + text] });
 const pictures = job.scenes.map((s) => {
   const voice = new HUD.Voice(), field = HUD.field(s.voice, s.shape), words = new HUD.Words(), seen = [];
   const look = { wave:s.voice, shape:s.shape, tex:s.texture, edge:s.edge, size:'1x' };
@@ -236,11 +235,10 @@ class TestLeafPreviewPicture(unittest.TestCase):
         cls.scenes = scenes()
         with mock.patch.object(hl, "_grain_tile", _flat_tile):
             cls.painted = {name: cls.paint(s) for name, s in cls.scenes.items()}
-        label, words = QFontMetricsF(cls.hud._font), QFontMetricsF(cls.hud._font_caption)
         lines = [" ".join(SPOKEN[a:b]) for a in range(len(SPOKEN)) for b in range(a + 1, len(SPOKEN) + 1)]
-        widths = {**{"13 " + text: label.horizontalAdvance(text) for text in LABELS.values()},
-                  **{"15 " + text: words.horizontalAdvance(text) for text in lines}}
-        job = {"dt": DT, "scenes": list(cls.scenes.values()), "widths": widths, "capital": -words.tightBoundingRect("H").top(), "ratios": RATIOS}
+        widths = {**{"13 " + text: cls.hud._painter._text_width(text) for text in LABELS.values()},
+                  **{"15 " + text: cls.hud._text_width(text) for text in lines}}
+        job = {"dt": DT, "scenes": list(cls.scenes.values()), "widths": widths, "ratios": RATIOS}
         stage = "const job = %s, el = () => null, window = { devicePixelRatio:1 }, document = { createElement:() => canvas({}, 300, 150) };\n"
         done = subprocess.run(["node", "-"], input=CANVAS + stage % json.dumps(job) + SCRIPT + DRIVER, capture_output=True, text=True, encoding="utf-8", timeout=120)
         if done.returncode:

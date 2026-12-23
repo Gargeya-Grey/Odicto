@@ -27,7 +27,7 @@ comes back without a row here gets a row and a test in the same change.
 
 | Rule | What fails without it |
 |---|---|
-| **Each fact has one home.** The installer, the manager, Odicto and the page read the same table or function; where they cannot, a test compares them. `.env` is read and written only through `app/settings_file.py`. | `test_settings_file`, `test_setup_page_truth.TestThePageAndOdictoAgree`, `test_easy_install.TestEasyInstallerBuild` |
+| **Each fact has one home.** The installer, the manager, Odicto and the page read the same table or function; where they cannot, a test compares them. `.env` is read and written only through `app/settings_file.py`. | `test_settings_file`, `test_setup_page_truth.TestThePageAndOdictoAgree`, `test_easy_install.TestEasyInstallerBuild`, `test_leaf_preview_parity` |
 | **A message says only what the code knows.** A lost answer, or an error after the write, proves nothing. | `test_setup_page_truth.TestALostAnswerProvesNothing`, `test_managed_apply` |
 | **Any step can be the last one.** Ask of each write what a power cut, a second click or an error right after it leaves behind. A new step of an install, a start or an update is a new event in the random walk. | `test_managed_trial.TestAnyOrderOfEvents`, `test_comes_back.TestAStopWins` |
 | **Old and new releases meet.** The manager of the older release can run the first start of a newer one, and after a rollback the older release finds the files of the newer. | `test_managed_open`, `test_managed_distribution` |

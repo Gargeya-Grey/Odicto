@@ -33,7 +33,7 @@ class Path2D {
   get points() { return this.parts.flat(); }
 }
 let puts = 0; // how many small pictures the voices have made
-let measure = (px, text) => ({ width:px * 0.5 * text.length, actualBoundingBoxAscent:10 });
+let measure = (px, text) => ({ width:px * 0.5 * text.length }); // the page asks a browser for nothing else: a letter is not as high on every system
 function canvas(c, wide, high) { // c.log: every call of the last picture, with the state it was made in. state.clip: where in it each clip in force is
   let state = { globalAlpha:1, m:[1, 0, 0, 1, 0, 0], clip:[] };
   const stack = [], note = (call, ...args) => c.log.push([call, args, { ...state }]);

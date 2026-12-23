@@ -5081,7 +5081,7 @@ const HUD = (function () {
   const { PI, abs, ceil, cos, exp, floor, hypot, max, min, sin, sqrt, tanh } = Math;
   const K = {LEAF_H:36, STEM_H:32, STEM_W:2, VOICE_W:84, STEM_GAP:8, TIP_LEN:58, TIP_ROUND:4, TEXT_GAP:12, RIGHT_INSET:18,
     ROWS:5, PIX:2, PITCH:3, ROW_PITCH:4, HIST:24, DROOP:0.06, RISE_PX:12, ENTER_S:0.62, LEAVE_S:0.5, DOTS_W:17,
-    CAPTION_W:384, CAPTION_LINE:20, PLAIN_GRAIN:0.4, INK:[231, 229, 223]};
+    CAPTION_W:384, CAPTION_LINE:20, CAPTION_BASE:5.398, PLAIN_GRAIN:0.4, INK:[231, 229, 223]};
   const { LEAF_H, VOICE_W, ROWS, PIX, PITCH, DROOP } = K;
   const COLS = floor((VOICE_W - K.STEM_GAP - 6) / PITCH);
 
@@ -5809,7 +5809,7 @@ function leafCaption(ctx, leaf, x, cy, sc) { // the F7 words: the newest row sta
   const { K, snap } = HUD, { words, height } = leaf, here = ctx.globalAlpha, working = leaf.state === 'work';
   const below = words.scroll + Math.max(0, height.goal - height.x), slide = Math.min(1, below / K.CAPTION_LINE); // how far the rows still are under their place
   ctx.font = LEAF_CAPTION_FONT;
-  const base = (row) => snap(cy + (height.x - K.LEAF_H) / 2 + row * K.CAPTION_LINE + below + ctx.measureText('H').actualBoundingBoxAscent / 2, sc);
+  const base = (row) => snap(cy + (height.x - K.LEAF_H) / 2 + row * K.CAPTION_LINE + below + K.CAPTION_BASE, sc);
   ctx.fillStyle = 'rgb(178,181,181)';
   if (!words.lines.length) ctx.fillText('Speak, then tap ' + keyLabel((el('LIVE_HOTKEY') || {}).value || 'f7') + ' to insert', x, base(0));
   words.lines.forEach(([first, end], n) => {

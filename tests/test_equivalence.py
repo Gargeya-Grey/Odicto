@@ -172,24 +172,24 @@ _BASE_REEXPORTS = {"clipboard_read", "clipboard_write"}
 # new painter with a switch between a dictation and F7, and the form leaves an unchecked radio out. The focus never goes under
 # the stage or the save bar, and forced colours show choices, switches and the focus. The page before it gave every recorded
 # hash; every state changed by the same 1498 lines (440 out, 1058 in) only.
-_GOLDEN_PAGE_HASHES = {'admin_on': '2f149e0afe4f3fec8da61a14e1f4f82af4219bba591b95cb38422395f3e62c0c',
- 'admin_unavailable': 'ffe7d0f6e79862413b15bfe4108d12c8c94d08326cefc26ce0b21dc2923e7fd8',
- 'fresh_empty_env': 'f1c47f76129fa09b854f74c8c34d46e8550097a5578a387b56862a0047908d58',
- 'history_and_custom': 'dc748ea770041ea354bcc2588ab2ece34a048f803fe4840246f5e72fbe100a71',
- 'hotkey_short': 'e4ae232a51c3dc2cabab3434dfbef368881f5fc44c73c724813523a0d44baae8',
- 'msg_err': 'd004065f8584989fcfbcef3de31289a6de56064ed80e1c33d55fa0c8915072fc',
- 'msg_neutral': '76a6c3f24ca8cf885843bbf40bfcd6540789a4c240ed22b7b85e4b402b670a52',
- 'msg_ok': '9830e9e1633872d1aa38625ce507c14c3ea6c81b86bcaae2426e9c2208b0da6f',
- 'polish_enabled': 'd8e9bd9f373bb952ec60a431574cc1e6abdeab9effd5a9344fab108a63dd8335',
- 'prompt_from_file': 'a6b58c2d0afbb21041eacf381ab4d8fd48ae78dc86b1eb5f1abe61b674590a5e',
- 'prompt_from_inline_env': 'e59d5b0942b8bfe14cd09fb6a4b0decde0a82c8ec25041d06e4c8ccf1a1ac7bc',
- 'provider_gemini': '7d9f9b0b08431e80304b4854c29caf72110b120969bdc1a56ee81023d99ae059',
- 'provider_groq': '1abbb9853314313c43619252b87c619b45330d97f1646900814a2e62d4e28d1d',
- 'provider_meta': '7874cc48e2719b5d3555e524e07745ff944cca3c9d48ca727365dd301e200d0c',
- 'provider_none': 'f1c47f76129fa09b854f74c8c34d46e8550097a5578a387b56862a0047908d58',
- 'provider_ollama': '956a80e62a02afca17a3a4563c5a036120c41c9b94edc0d3bbcd28ddfa673625',
- 'provider_openrouter': 'ee07ca422a458ad866f87727b62a7cc3cdd2388c458ae7a908a0768c0e2f0185',
- 'stt_gemini': 'ed280b142083991a154b9fa998383d703075acec2eea85d7eb47d649f86ace23'}
+_GOLDEN_PAGE_HASHES = {'admin_on': 'ff7a1fb2c9ce8211d50a89316bdd127de3e7d5597f4b73d74a2b2a5630ffa09c',
+ 'admin_unavailable': '6e26da12e9c57ea90abe32f47663923ae717b642f0de3756f51bb43150571d0d',
+ 'fresh_empty_env': 'fd35516b15435d6454a1ed979afe718d211187ffc444306d213382927990ad67',
+ 'history_and_custom': 'bcd22ad926429735a7cb920401910d17ab56fb6e797526ef2e1dc5fc7e2b5e27',
+ 'hotkey_short': 'a119a60896aefcadcbe17b1d55c7578bd4f0ab72ac88fc6f17edd0821f41a7c9',
+ 'msg_err': '6dc7e7b3f5fa1f21493ee29dff07ea7636d1639d97525672beb47fa5cc403426',
+ 'msg_neutral': '1bec64d589cac575b96599249b55b689120ed31a5f68c09db92c27ee9b46340f',
+ 'msg_ok': '6fc3e17c49240bf9bd1b3d5e31b33298bf19b298b35b814a6e92fa2c0f49816c',
+ 'polish_enabled': '49328130e9820d1d99245f35ef7b02797ce3ce205ba3fb7f9773fbae6a4154de',
+ 'prompt_from_file': '379254404d5f3299ebed44e0461d4bc5a95e10c0153e0909ef77f6b813c8baa2',
+ 'prompt_from_inline_env': '903d467498d00f285ec94808656e02badac1daa7de982126afdce1d85449a18f',
+ 'provider_gemini': '3237790a3fb3c2e3aa89f36a1ed48b8f00577f1eac3a22830688c989966e580c',
+ 'provider_groq': 'bec6d30261bda9f0f326496e3a69b40feee6b4c2425368214deff6db62ac15ea',
+ 'provider_meta': 'a75bd907e349c538868d893830ec022586ace84162442914970d25f316c1f4ed',
+ 'provider_none': 'fd35516b15435d6454a1ed979afe718d211187ffc444306d213382927990ad67',
+ 'provider_ollama': 'ece5e8a3db323a95e103811f602063467b03239fb442f4fb34e45726d105b68b',
+ 'provider_openrouter': '2e4d7ff871e78f49e167f7f0c530d7b601e4c9be0395ff89ef2b31074dd29077',
+ 'stt_gemini': '0513b01fb2bc7c7b3d99b3de60f47e2513106e8acf77974c4b8028a9f01d6018'}
 
 # Captured from the pre-refactor tree with every machine-dependent input pinned.
 _GOLDEN_PURE_VALUES = {

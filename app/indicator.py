@@ -1037,7 +1037,6 @@ class DictationIndicator(QWidget):
         # Metrics are fixed per font: build them once, not on every frame.
         self._fm = QFontMetricsF(self._font)
         self._fm_caption = QFontMetricsF(self._font_caption)
-        self._half_cap = self._fm_caption.capHeight() * 0.5
 
     def _label_for(self, state: GuiState, use_llm: bool) -> str:
         """The label painted now. While leaving, the last shown label stays."""
@@ -1694,10 +1693,6 @@ class DictationIndicator(QWidget):
             self._cap_scroll = 0.0
 
     # ----------------------------------------------------------------- paint
-    def _snap(self, v: float) -> float:
-        """Round to a whole device pixel (crisp baselines at any scale)."""
-        return round(v * self._dpr) / self._dpr
-
     def _leaf_frame(self, now: float) -> LeafFrame:
         """Everything the painter needs for this instant."""
         state = self._vis_state()
@@ -1751,7 +1746,7 @@ class DictationIndicator(QWidget):
         o = frame.opening
         # The newest row keeps its place above the leaf's bottom edge, whatever the height.
         newest = geo.cy + (frame.height - hl.LEAF_H) / 2.0
-        left = self._snap(geo.stem_x + hl.TEXT_GAP - (1.0 - o.content) * 4.0)
+        left = hl.snap(geo.stem_x + hl.TEXT_GAP - (1.0 - o.content) * 4.0, self._dpr)
         rect = QRectF(left, newest + _CAPTION_LINE / 2.0 - _CAPTION_LINES * _CAPTION_LINE,
                       hl.CAPTION_W, _CAPTION_LINES * _CAPTION_LINE)
         p.save()
@@ -1763,10 +1758,6 @@ class DictationIndicator(QWidget):
                             drop=max(0.0, self._pill_h - frame.height), now=frame.now)
         p.restore()
 
-    def _baseline(self, cy: float) -> float:
-        """Baseline that centres capital letters on ``cy`` (the font box is not symmetric)."""
-        return self._snap(cy + self._half_cap)
-
     def _paint_caption(self, p: QPainter, rect: QRectF, opacity: float = 1.0, drop: float = 0.0,
                        now: float = 0.0) -> None:
         """The words in ``rect``, the room of two rows, newest at the bottom.
@@ -1774,7 +1765,7 @@ class DictationIndicator(QWidget):
         ``drop`` is how far (px) every row still is below its place. The older row recedes, and
         the words the service sent last are written from left to right.
         """
-        left = self._snap(rect.left())
+        left = hl.snap(rect.left(), self._dpr)
         working = self._stem is hl.Stem.WORK
         lines, notice = self._cap_lines, False
         if not lines:
@@ -1792,7 +1783,7 @@ class DictationIndicator(QWidget):
                     alpha = _CAPTION_OLD_ALPHA + (1.0 - _CAPTION_OLD_ALPHA) * slide
             if alpha <= 0.01 or row < -1:
                 continue
-            baseline = self._baseline(rect.top() + (row + 0.5) * _CAPTION_LINE + below)
+            baseline = hl.snap(rect.top() + (row + 0.5) * _CAPTION_LINE + below + hl.CAPTION_BASE, self._dpr)
             p.setOpacity(opacity * alpha * (_CAPTION_WORK_ALPHA if working else 1.0))
             p.setPen(_Theme.muted if notice else QColor(*hl.INK))
             if line:
