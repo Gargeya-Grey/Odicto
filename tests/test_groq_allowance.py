@@ -10,7 +10,7 @@ from unittest.mock import patch
 import numpy as np
 
 from config import Config
-from provider_health import reset_provider_health
+from provider_health import provider_health, reset_provider_health
 import transcriber
 from tests.test_speech_pieces import _clip
 
@@ -100,6 +100,53 @@ class TestGroqAllowance(unittest.TestCase):
             with self.assertRaises(transcriber.CloudSttFailed):
                 self._dictate(groq, audio=self.audio[:32000])
             self.assertEqual(groq.asked[:2], [LARGE, TURBO])
+
+    def test_a_stand_in_that_does_not_work_never_costs_the_text(self):
+        """Its 400 or 404 says nothing about the recording: the next service steps in, for the limit."""
+        gemini = SimpleNamespace(transcribe=lambda *_args, **_kwargs: "text of Gemini")
+        for status in (400, 404):
+            with self.subTest(status):
+                transcriber.reset_groq_limits()
+                reset_provider_health()
+                groq = _Groq(large=0, broken={TURBO: status})
+                with patch.object(transcriber, "shared_httpx_client", return_value=groq), patch.multiple(
+                    Config, GROQ_API_KEY="synthetic-key", GROQ_STT_MODEL=LARGE, GEMINI_API_KEY="synthetic-key",
+                    OPENROUTER_API_KEY="", GEMINI_TRANSCRIBE_LANGUAGE="Hindi", GEMINI_TRANSCRIBE_VOCABULARY="",
+                ), patch.object(transcriber, "build_cloud_transcriber", return_value=gemini), \
+                        contextlib.redirect_stdout(self.log):
+                    text, route = transcriber.transcribe_cloud_with_failover(
+                        transcriber.CloudTranscriber("groq"), self.audio[:32000])
+                self.assertEqual((text, route["used"]), ("text of Gemini", "gemini"))
+                self.assertIn(route["error_kind"], ("rate_limit", "quota"))
+                self.assertEqual(groq.asked, [LARGE, TURBO])
+                self.assertGreater(provider_health().cooldown_remaining("stt", "groq"), 500)
+                groq.left[LARGE] = 5
+                self.assertEqual(self._dictate(groq, audio=self.audio[:32000])[2], [LARGE], "not locked out")
+
+    def test_another_host_keeps_its_model_and_its_pieces(self):
+        with patch.object(Config, "GROQ_API_BASE", "https://proxy.example.invalid/v1"):
+            groq = _Groq(large=50)
+            self._dictate(groq)
+            self.assertEqual(len(self._dictate(groq)[2]), 3)
+            transcriber.reset_groq_limits()
+            groq = _Groq(large=0, turbo=100)
+            with self.assertRaises(transcriber.CloudSttFailed):
+                self._dictate(groq, audio=self.audio[:32000])
+            self.assertEqual(set(groq.asked), {LARGE})
+
+    def test_no_second_model_is_asked_after_the_end_of_the_stage(self):
+        groq = _Groq(large=0, turbo=100)
+        with patch.object(transcriber, "shared_httpx_client", return_value=groq), self.assertRaises(RuntimeError):
+            transcriber.CloudTranscriber("groq")._request(
+                ("https://api.groq.com/openai/v1/audio/transcriptions", "synthetic-key", LARGE), b"x", "flac",
+                ends_at=transcriber.time.monotonic() - 1)
+        self.assertEqual(groq.asked, [LARGE])
+
+    def test_a_refusal_never_shortens_a_longer_one(self):
+        allowance = transcriber._GroqAllowance()
+        allowance.refuse(LARGE, 600)
+        allowance.refuse(LARGE, 0)
+        self.assertEqual(allowance.model_for(LARGE), TURBO)
 
     def test_only_a_limit_changes_the_model(self):
         for model, groq in ((LARGE, _Groq(broken={LARGE: 401})), (LARGE, _Groq(broken={LARGE: 500})),
