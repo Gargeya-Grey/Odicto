@@ -1024,6 +1024,17 @@ block 1024. Every figure below is a measurement on that one machine.
   (45 s without one); the whole clip's own result still feeds provider health.
   Clips under 5 s, clips with no clear pause, and clips with exactly one listed language
   (`GEMINI_TRANSCRIBE_LANGUAGE`) stay one request.
+- **A small day (December, v1.17.2).** The budget above counts a minute, and Groq also counts a day. Measured on
+  the owner's account: 100 requests a day for `whisper-large-v3`, spent by 21:42 after 22 raw dictations and an unknown
+  number of other requests. Until then a dictation under 15 s took 0.34 s (median), after it 3.16 s, because another
+  service answered. The wait for the pieces was not the cause (0.13 s at most).
+  - Every answer says how many requests are left today (`x-ratelimit-remaining-requests`). Under 200
+    (`SPLIT_DAY_RESERVE`) a dictation is one request (one more when Groq hears a language that is not listed). A service that does not say it is split as before. So on an
+    account with 100 a day a language switch can be translated or dropped. That is the price, and the owner took it.
+  - A `whisper-large-v3` that is refused for its limit gives way to `whisper-large-v3-turbo` inside the same request
+    (`GROQ_STAND_INS`), because each model has an allowance of its own. This holds at `api.groq.com` only. When the
+    stand-in refuses the request itself, the first refusal counts, so the next service still makes the text. It comes back after Groq's `Retry-After`, 10
+    minutes at most. Rejected: the other direction, because it would move a person to a model that costs more.
 - **Limit.** A switch with no pause of 0.45 s stays in one piece and keeps the old behaviour.
   Intra-sentence Hinglish already works in one piece (Whisper detects Hindi and keeps the English
   words in Latin script).

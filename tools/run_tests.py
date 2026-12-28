@@ -117,7 +117,8 @@ GATE = {
     # Plus 136 portable checks for v1.17.0 (186 new, 50 of the old look gone): the whole page in Node, with its questions, the
     # letter on Home, Subtitles, the keyboard focus after every press, the contrast of the new colours, a key test against
     # real servers, and the end of every download and wait: 3347.
-    "floor": 3347,
+    # Plus 11 for Groq's daily allowance and its stand-in model: 3358.
+    "floor": 3358,
     "allowed_skips": {
         # The real-clipboard round trip skips itself when the developer's clipboard
         # is busy or holds data it cannot save; CI's clean clipboard always runs it.

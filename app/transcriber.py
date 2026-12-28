@@ -3,6 +3,7 @@ import base64
 import gc
 import io
 import json
+import math
 import numbers
 import os
 import queue
@@ -16,7 +17,8 @@ from collections import deque
 from concurrent.futures import FIRST_COMPLETED, Future
 from concurrent.futures import wait as futures_wait
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple, Union
+from typing import Callable, List, Mapping, Optional, Tuple, Union
+from urllib.parse import urlsplit
 
 import numpy as np
 
@@ -840,6 +842,12 @@ def _encode_multipart(
     return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
 
 
+class _Answer(dict):
+    """A JSON answer that keeps its HTTP headers."""
+
+    headers: Mapping = {}
+
+
 def _post_bytes(
     url: str, data: bytes, headers: dict, timeout: Optional[float] = None
 ) -> dict:
@@ -875,7 +883,9 @@ def _post_bytes(
         raise RuntimeError(f"speech response was not JSON ({e})") from e
     if not isinstance(payload, dict):
         raise RuntimeError("speech response was not a JSON object")
-    return payload
+    answer = _Answer(payload)
+    answer.headers = getattr(resp, "headers", None) or {}
+    return answer
 
 
 def has_words(text: Optional[str]) -> bool:
@@ -943,6 +953,59 @@ class _GroqSplitBudget:
 
 
 _split_budget = _GroqSplitBudget()
+
+# Pieces cost up to 4 more requests. With fewer than this left today, a dictation is one request.
+SPLIT_DAY_RESERVE = 200
+# Each Groq model has an allowance of its own, so a spent one gives way to this one.
+GROQ_STAND_INS = {"whisper-large-v3": "whisper-large-v3-turbo"}
+_LIMIT_KINDS = ("rate_limit", "quota")
+
+
+class _GroqAllowance:
+    """What Groq said about each model: the requests left today, and until when it refuses."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._left: dict = {}
+        self._refused_until: dict = {}
+
+    def note(self, model: str, headers) -> None:
+        """Groq counts requests by the day in this header (tokens by the minute are in another)."""
+        try:
+            left = next(int(v) for k, v in headers.items() if k.lower() == "x-ratelimit-remaining-requests")
+        except (AttributeError, StopIteration, TypeError, ValueError):
+            return
+        with self._lock:
+            self._left[model] = left
+
+    def refuse(self, model: str, seconds: float) -> None:
+        with self._lock:
+            self._refused_until[model] = max(self._refused_until.get(model, 0.0), time.monotonic() + seconds)
+
+    def model_for(self, model: str) -> str:
+        """``model``, or its stand-in while Groq refuses it."""
+        with self._lock:
+            refused = time.monotonic() < self._refused_until.get(model, 0.0)
+        return GROQ_STAND_INS.get(model, model) if refused else model
+
+    def has_spare(self, model: str) -> bool:
+        """True when extra requests are fine, also when Groq has not said how many are left."""
+        with self._lock:
+            return self._left.get(model, SPLIT_DAY_RESERVE) >= SPLIT_DAY_RESERVE
+
+    def reset(self) -> None:
+        with self._lock:
+            self._left.clear()
+            self._refused_until.clear()
+
+
+_groq_allowance = _GroqAllowance()
+
+
+def reset_groq_limits() -> None:
+    """Forget everything about Groq's limits (tests)."""
+    _split_budget.reset()
+    _groq_allowance.reset()
 
 
 def _start_daemon(fn: Callable, *args) -> Future:
@@ -1080,7 +1143,50 @@ class CloudTranscriber(_LocalWhisperFallback):
             Config.OPENROUTER_STT_MODEL or "openai/whisper-large-v3",
         )
 
-    def _request(self, endpoint: tuple, data: bytes, fmt: str, extras: dict = _NO_EXTRAS) -> dict:
+    def _request(self, endpoint: tuple, data: bytes, fmt: str, extras: dict = _NO_EXTRAS,
+                 ends_at: float = math.inf) -> dict:
+        """One answer. A Groq model that is at its limit gives way to its stand-in, which has its own.
+
+        ``ends_at``: no second model is asked after this moment.
+        """
+        url, api_key, chosen = endpoint
+        if not self._at_groq(url):  # another host has other models, and may count by the minute
+            return self._send(endpoint, data, fmt, extras)
+        model = _groq_allowance.model_for(chosen)
+        try:
+            answer = self._send_to_groq((url, api_key, model), data, fmt, extras)
+        except Exception as e:
+            limit = classify_provider_error(e)
+            if model not in GROQ_STAND_INS or limit.kind not in _LIMIT_KINDS or time.monotonic() >= ends_at:
+                raise
+            _pause_split_on_rate_limit(e)
+            refused, model = model, GROQ_STAND_INS[model]
+            try:
+                answer = self._send_to_groq((url, api_key, model), data, fmt, extras)
+            except Exception as other:
+                if classify_provider_error(other).kind in (*_LIMIT_KINDS, "transient"):
+                    raise  # it says when Groq can help again
+                raise e  # the stand-in is no help here, so the limit is what the next service steps in for
+            # Only now: a stand-in that does not work must never take the model's place.
+            _groq_allowance.refuse(refused, limit.retry_after_s or SPLIT_RATE_LIMIT_PAUSE_SECONDS)
+        if model != chosen:
+            print(f"Groq STT used {model} ({chosen} is at its limit)", flush=True)
+        return answer
+
+    def _at_groq(self, url: str) -> bool:
+        return self.kind == "groq" and urlsplit(url).hostname == "api.groq.com"
+
+    def _send_to_groq(self, endpoint: tuple, data: bytes, fmt: str, extras: dict) -> dict:
+        """``_send``, which also keeps what Groq says about the requests left, in an answer or a refusal."""
+        try:
+            answer = self._send(endpoint, data, fmt, extras)
+        except Exception as e:
+            _groq_allowance.note(endpoint[2], getattr(getattr(e, "response", None), "headers", None))
+            raise
+        _groq_allowance.note(endpoint[2], getattr(answer, "headers", None))
+        return answer
+
+    def _send(self, endpoint: tuple, data: bytes, fmt: str, extras: dict) -> dict:
         url, api_key, model = endpoint
         make_body = _openrouter_body if self.kind == "openrouter" else _groq_body
         body, content_type = make_body(model, data, fmt, **extras)
@@ -1101,11 +1207,11 @@ class CloudTranscriber(_LocalWhisperFallback):
                   "vocabulary": Config.speech_vocabulary_prompt()}
         started = time.monotonic()
         try:
-            first = self._request(endpoint, data, fmt, extras)
+            first = self._request(endpoint, data, fmt, extras, ends_at)
         except Exception as e:
             if extras == _NO_EXTRAS or not _extras_refused(e, "Cloud"):
                 raise
-            return self._request(endpoint, data, fmt)
+            return self._request(endpoint, data, fmt, ends_at=ends_at)
         better = better_fit(_language_name(first), listed) if name_language and _transcript_from_payload(first) else ""
         now = time.monotonic()
         took = now - started
@@ -1114,7 +1220,7 @@ class CloudTranscriber(_LocalWhisperFallback):
             return first
         print(f"Cloud STT asked again in {better} (it heard {_language_name(first)})", flush=True)
         # Not on this thread: no HTTP timeout ends a slow request in time, and the first answer is good.
-        again = _start_daemon(self._request, endpoint, data, fmt, {**extras, "language": iso(better)})
+        again = _start_daemon(self._request, endpoint, data, fmt, {**extras, "language": iso(better)}, ends_at)
         if self.kind == "groq":
             _split_budget.note(1)
             again.add_done_callback(_watch_split_rate_limit)
@@ -1179,6 +1285,9 @@ class CloudTranscriber(_LocalWhisperFallback):
     def _language_pieces(self, audio: Union[str, np.ndarray], language: str) -> List[Tuple[int, int]]:
         """Pause cuts for Groq auto-language speech; one piece means a single request."""
         if self.kind != "groq" or language or not isinstance(audio, np.ndarray):
+            return [(0, 0)]
+        if not _groq_allowance.has_spare(_groq_allowance.model_for(self._endpoint()[2])):
+            print("Groq STT kept one request (few left today)", flush=True)
             return [(0, 0)]
         try:
             flat, rate = _mono(audio), int(Config.SAMPLE_RATE or 16000)
@@ -1522,6 +1631,11 @@ def _answer_from(name: str, engine, audio: Union[str, np.ndarray], mode: Optiona
     return text or ""
 
 
+def _say_skipped(name: str) -> None:
+    left = provider_health().cooldown_remaining("stt", name)
+    print(f"{_display(name)} STT skipped for {left:.0f} s more after its last failure", flush=True)
+
+
 def transcribe_cloud_with_failover(
     primary_transcriber,
     audio: Union[str, np.ndarray],
@@ -1561,6 +1675,7 @@ def transcribe_cloud_with_failover(
             route["error_kind"] = "cooldown"
             route["failover"] = True
             route["attempts"].append({"provider": primary, "error_kind": "cooldown"})
+            _say_skipped(primary)
     last_error: Optional[BaseException] = None
     last_kind: Optional[ProviderError] = None
     last_name = primary
@@ -1575,6 +1690,7 @@ def transcribe_cloud_with_failover(
                 asked[_start_daemon(_answer_from, name, engine, audio, mode, ends_at)] = name
                 return
             route["attempts"].append({"provider": name, "error_kind": "cooldown"})
+            _say_skipped(name)
 
     def time_left() -> float:
         return ends_at - time.monotonic()
@@ -1602,6 +1718,7 @@ def transcribe_cloud_with_failover(
         if exc is None:
             if has_words(answer.result()):
                 route["used"], route["failover"] = name, name != primary
+                print(f"Speech answered by {_display(name)}", flush=True)
                 return answer.result(), route
             heard_nothing = name
             continue
