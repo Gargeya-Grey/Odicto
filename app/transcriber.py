@@ -16,7 +16,7 @@ from collections import deque
 from concurrent.futures import FIRST_COMPLETED, Future
 from concurrent.futures import wait as futures_wait
 from pathlib import Path
-from typing import Callable, List, Optional, Tuple, Union
+from typing import Callable, List, Mapping, Optional, Tuple, Union
 
 import numpy as np
 
@@ -840,6 +840,12 @@ def _encode_multipart(
     return b"".join(chunks), f"multipart/form-data; boundary={boundary}"
 
 
+class _Answer(dict):
+    """A JSON answer that keeps its HTTP headers."""
+
+    headers: Mapping = {}
+
+
 def _post_bytes(
     url: str, data: bytes, headers: dict, timeout: Optional[float] = None
 ) -> dict:
@@ -875,7 +881,9 @@ def _post_bytes(
         raise RuntimeError(f"speech response was not JSON ({e})") from e
     if not isinstance(payload, dict):
         raise RuntimeError("speech response was not a JSON object")
-    return payload
+    answer = _Answer(payload)
+    answer.headers = getattr(resp, "headers", None) or {}
+    return answer
 
 
 def has_words(text: Optional[str]) -> bool:
@@ -943,6 +951,58 @@ class _GroqSplitBudget:
 
 
 _split_budget = _GroqSplitBudget()
+
+# Pieces cost up to 4 more requests. With fewer than this left today, a dictation is one request.
+SPLIT_DAY_RESERVE = 200
+# Each Groq model has an allowance of its own, so a spent one gives way to this one.
+GROQ_STAND_INS = {"whisper-large-v3": "whisper-large-v3-turbo"}
+
+
+class _GroqAllowance:
+    """What Groq said about each model: the requests left today, and until when it refuses."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._left: dict = {}
+        self._refused_until: dict = {}
+
+    def note(self, model: str, headers) -> None:
+        """Groq counts requests by the day in this header (tokens by the minute are in another)."""
+        try:
+            left = next(int(v) for k, v in headers.items() if k.lower() == "x-ratelimit-remaining-requests")
+        except (AttributeError, StopIteration, TypeError, ValueError):
+            return
+        with self._lock:
+            self._left[model] = left
+
+    def refuse(self, model: str, seconds: float) -> None:
+        with self._lock:
+            self._refused_until[model] = time.monotonic() + seconds
+
+    def model_for(self, model: str) -> str:
+        """``model``, or its stand-in while Groq refuses it."""
+        with self._lock:
+            refused = time.monotonic() < self._refused_until.get(model, 0.0)
+        return GROQ_STAND_INS.get(model, model) if refused else model
+
+    def has_spare(self, model: str) -> bool:
+        """True when extra requests are fine, also when Groq has not said how many are left."""
+        with self._lock:
+            return self._left.get(model, SPLIT_DAY_RESERVE) >= SPLIT_DAY_RESERVE
+
+    def reset(self) -> None:
+        with self._lock:
+            self._left.clear()
+            self._refused_until.clear()
+
+
+_groq_allowance = _GroqAllowance()
+
+
+def reset_groq_limits() -> None:
+    """Forget everything about Groq's limits (tests)."""
+    _split_budget.reset()
+    _groq_allowance.reset()
 
 
 def _start_daemon(fn: Callable, *args) -> Future:
@@ -1081,6 +1141,28 @@ class CloudTranscriber(_LocalWhisperFallback):
         )
 
     def _request(self, endpoint: tuple, data: bytes, fmt: str, extras: dict = _NO_EXTRAS) -> dict:
+        """One answer. A Groq model that is at its limit gives way to its stand-in, which has its own."""
+        if self.kind != "groq":
+            return self._send(endpoint, data, fmt, extras)
+        url, api_key, chosen = endpoint
+        model = _groq_allowance.model_for(chosen)
+        try:
+            answer = self._send((url, api_key, model), data, fmt, extras)
+        except Exception as e:
+            _groq_allowance.note(model, getattr(getattr(e, "response", None), "headers", None))
+            error = classify_provider_error(e)
+            if model not in GROQ_STAND_INS or error.kind not in ("rate_limit", "quota"):
+                raise
+            _groq_allowance.refuse(model, error.retry_after_s or SPLIT_RATE_LIMIT_PAUSE_SECONDS)
+            _pause_split_on_rate_limit(e)
+            model = GROQ_STAND_INS[model]
+            answer = self._send((url, api_key, model), data, fmt, extras)
+        _groq_allowance.note(model, getattr(answer, "headers", None))
+        if model != chosen:
+            print(f"Groq STT used {model} ({chosen} is at its limit)", flush=True)
+        return answer
+
+    def _send(self, endpoint: tuple, data: bytes, fmt: str, extras: dict) -> dict:
         url, api_key, model = endpoint
         make_body = _openrouter_body if self.kind == "openrouter" else _groq_body
         body, content_type = make_body(model, data, fmt, **extras)
@@ -1179,6 +1261,9 @@ class CloudTranscriber(_LocalWhisperFallback):
     def _language_pieces(self, audio: Union[str, np.ndarray], language: str) -> List[Tuple[int, int]]:
         """Pause cuts for Groq auto-language speech; one piece means a single request."""
         if self.kind != "groq" or language or not isinstance(audio, np.ndarray):
+            return [(0, 0)]
+        if not _groq_allowance.has_spare(_groq_allowance.model_for(self._endpoint()[2])):
+            print("Groq STT kept one request (few left today)", flush=True)
             return [(0, 0)]
         try:
             flat, rate = _mono(audio), int(Config.SAMPLE_RATE or 16000)
@@ -1561,6 +1646,8 @@ def transcribe_cloud_with_failover(
             route["error_kind"] = "cooldown"
             route["failover"] = True
             route["attempts"].append({"provider": primary, "error_kind": "cooldown"})
+            left = health.cooldown_remaining("stt", primary)
+            print(f"{_display(primary)} STT skipped for {left:.0f} s more after its last failure", flush=True)
     last_error: Optional[BaseException] = None
     last_kind: Optional[ProviderError] = None
     last_name = primary
@@ -1602,6 +1689,7 @@ def transcribe_cloud_with_failover(
         if exc is None:
             if has_words(answer.result()):
                 route["used"], route["failover"] = name, name != primary
+                print(f"Speech answered by {_display(name)}", flush=True)
                 return answer.result(), route
             heard_nothing = name
             continue

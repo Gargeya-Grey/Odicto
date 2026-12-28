@@ -7,6 +7,8 @@ Tap the dictation chord, speak, tap again: the transcript is pasted (typed into 
 - Toggle mode (`HOTKEY_TOGGLE=true`): tap to start, tap to stop. Hold mode: hold while speaking.
 - Mode choice from the modifiers held when the primary key goes down (`_match_active_chord`).
 - Cloud STT (Groq here). When it fails or is slow, the next cloud service with a saved key helps.
+- Groq with few requests left today sends one request for each dictation; `whisper-large-v3` at its limit gives way to
+  Turbo. The log says `Speech answered by <service>` and `Groq STT used <model>`.
 - Stop waits for a word that still sounds, half a second at most.
 - Seconds of noise after the last word are cut before the engine hears them. An ending that may be a whisper stays.
 

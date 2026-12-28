@@ -4,6 +4,12 @@ Odicto's version is the one line in `VERSION` (MAJOR.MINOR.PATCH). Each version 
 section here; the Release workflow (`.github/workflows/release.yml`) publishes that
 section as the release notes and refuses a version that has no section.
 
+## [1.17.2] - 2026-12-28
+
+- **Groq stays fast for longer each day.** Groq allows each account a number of requests a day, and some accounts get only 100. One dictation with pauses used up to 5 of them, to keep two languages apart. When few are left, Odicto now sends one request for each dictation. If you change language after a pause, that part can then come back translated or missing. To avoid that on a small account, choose Gemini as the speech engine for such dictations.
+- **Groq Turbo helps when Whisper Large v3 reaches its limit.** Turbo has its own allowance at Groq, so your text still comes quickly. Odicto returns to your model by itself.
+- **The log names the service that made your text,** and says when one is skipped after a failure. It still holds no word of what you said.
+
 ## [1.17.1] - 2026-12-23
 
 - **The pill moves smoothly on Windows.** With **Water** it fell to 30 or 40 pictures a second when your computer had other work to do. On the same computer it now keeps 60.

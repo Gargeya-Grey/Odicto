@@ -233,7 +233,8 @@ supplied it) with:
   that has pauses is also cut at them (`app/speech_pieces.py`) and the pieces
   go in parallel with the whole clip. A piece that hears another language wins
   over the whole clip, which would translate or drop that part
-  (`docs/engineering-notes.md`, "Speech keeps the spoken language").
+  (`docs/engineering-notes.md`, "Speech keeps the spoken language"). With under 200 Groq requests left today
+  no pieces go out, and `whisper-large-v3` at its limit gives way to Turbo (`transcriber._GroqAllowance`).
   OpenRouter speech uses `OPENROUTER_API_KEY` and `OPENROUTER_STT_MODEL`
   (default `openai/whisper-large-v3`), separate from the chat model. Grok
   speech models are selected there by slug (for example `x-ai/grok-stt-1.0`).

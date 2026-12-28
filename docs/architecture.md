@@ -770,7 +770,7 @@ value can still override F7.
 | `whisper` | local Whisper | local Whisper, batch on release |
 | `cohere` | Cohere Transcribe 2 Nano on this computer, always word for word (14 languages, no Hindi or Tamil) | captions while you speak, then the same model over the whole recording |
 | `gemini` | Gemini Transcribe (`verbatim`, or `smart` when saved) | Gemini Live |
-| `groq` | Groq `GROQ_STT_MODEL`; unless one language is listed, pause pieces keep a language switch | same model, batch on release |
+| `groq` | Groq `GROQ_STT_MODEL`; unless one language is listed, pause pieces keep a language switch while 200 or more requests are left today. `whisper-large-v3` at its limit gives way to Turbo | same model, batch on release |
 | `openrouter` | `OPENROUTER_STT_MODEL` (Grok speech models included, by slug) | same model, batch on release |
 | `auto` | Gemini when a key is saved, else Whisper | the same resolution |
 
